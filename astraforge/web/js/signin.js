@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The only page that works before sign-in. Secrets in a link stay after the #, so they never reach a server log.
+import {$, button, field, h, input, say} from "./ui.js";
+
+async function send(path, body) {
+  let response;
+  try { response = await fetch("/auth/" + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}); }
+  catch { throw new Error("The server cannot be reached. Try again in a moment."); }
+  const data = await response.json().catch(() => ({error: "The reply could not be read."}));
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+function form(title, intro, fields, label, work) {
+  const error = h("p", {class: "error-text", role: "alert"}), go = h("button", {class: "btn btn-primary btn-wide"}, label);
+  $("#main").replaceChildren(h("form", {class: "stack", onsubmit: async event => {
+    event.preventDefault();
+    error.textContent = "";
+    go.disabled = true;
+    go.textContent = "One moment";
+    try { await work(); } catch (failure) { error.textContent = failure.message; }
+    go.disabled = false;
+    go.textContent = label;
+  }}, h("h1", {}, title), intro && h("p", {class: "muted"}, intro), fields, error, go));
+  $("#main input")?.focus();
+}
+const code = () => input({inputmode: "numeric", autocomplete: "one-time-code", maxlength: 20, required: true});
+
+function signIn() {
+  const email = input({type: "email", autocomplete: "username", required: true}), password = input({type: "password", autocomplete: "current-password", required: true}), second = code();
+  form("Sign in", null, [field("Email address", email), field("Password", password), field("Authenticator code", second, "Lost your phone? Type a recovery code.")], "Sign in", async () => {
+    try { await send("sign-in", {email: email.value, password: password.value, code: second.value}); }
+    catch (error) { second.value = ""; throw error; }
+    location.replace("/");
+  });
+}
+function begin(kind, secret) {
+  const texts = {setup: ["Set up AstraForge", "You become the first administrator."], join: ["Accept your invitation", "Choose how you will sign in."], reset: ["Reset your sign-in", "Choose a new password. Then connect your authenticator app again."]}[kind];
+  const setup = input({autocomplete: "off", required: true}), name = input({autocomplete: "name", required: true, maxlength: 80}), email = input({type: "email", autocomplete: "username", required: true});
+  const password = input({type: "password", autocomplete: "new-password", required: true, minlength: 12}), again = input({type: "password", autocomplete: "new-password", required: true});
+  form(texts[0], texts[1], [kind === "setup" && [field("Setup code", setup, "The server shows it when it starts."), field("Your name", name), field("Email address", email)], field("New password", password, "At least 12 characters. A few unrelated words work well."), field("Same password again", again)], "Continue", async () => {
+    if (password.value !== again.value) throw new Error("The two passwords are not the same.");
+    connect(await send(kind, {secret: kind === "setup" ? setup.value.trim() : secret, name: name.value, email: email.value, password: password.value}));
+  });
+}
+function connect(step) {
+  const first = code(), key = step.key.match(/.{1,4}/g).join(" ");
+  form("Connect an authenticator app", "Use Microsoft Authenticator, Google Authenticator or a similar app. Add an account and choose to enter a key by hand.", [
+    h("div", {class: "signin-key"}, h("small", {}, "Account"), h("span", {}, step.email), h("small", {}, "Key"), h("code", {id: "key"}, key)),
+    h("div", {class: "btn-row"}, button("Copy key", async () => { await navigator.clipboard.writeText(step.key); say("Key copied"); }), h("a", {class: "btn", href: step.link}, "Open the app on this device")),
+    field("Code from the app", first)], "Finish", async () => recovery((await send("finish", {ticket: step.ticket, code: first.value})).codes));
+}
+function recovery(codes) {
+  history.replaceState(null, "", "/");
+  form("Save your recovery codes", "Each code works once, in place of the authenticator code. They are not shown again.", [
+    h("ol", {class: "signin-codes"}, codes.map(c => h("li", {}, h("code", {}, c)))),
+    button("Copy all codes", async () => { await navigator.clipboard.writeText(codes.join("\n")); say("Codes copied"); })], "I have saved them", async () => location.replace("/"));
+}
+
+fetch("/auth/look").then(r => r.json()).catch(() => ({})).then(look => {
+  AstraTheme.apply(look.brand || "#0e6170", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  if (look.name) { $("#brandName").textContent = look.name; document.title = `Sign in to ${look.name}`; }
+});
+function route() {
+  const [kind, secret] = location.hash.slice(1).split("=");
+  if (kind === "setup" || (kind === "join" || kind === "reset") && secret) begin(kind, secret); else signIn();
+}
+addEventListener("hashchange", route);
+route();

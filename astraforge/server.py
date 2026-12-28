@@ -51,8 +51,13 @@ class App:
         self.github = github.GitHub(self.db, self.connectors, self.approvals)
         self.cops = Cops(self.db, self.github)
         self.people = People(self.db)
+        self.accounts = None  # the personal edition has no accounts
         self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
+        if self.db.shared:
+            from .accounts import Accounts
+            self.accounts = Accounts(self.db, self.vault, self.people)
+            self.jobs.every("accounts.clean", 86400, lambda payload, job: self.accounts.clean())
         self.key = ""  # only the personal edition is unlocked by a launcher key
         if not self.db.shared:
             self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
@@ -124,7 +129,8 @@ def _as_person(person: access.Actor, needed: tuple, events):
 @route("GET", "/api/status", "app.use")
 def status(app, q):
     return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
-            "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected()}
+            "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected(),
+            "can": sorted(p for p in access.PERMISSIONS if access.current().can(p))}
 
 
 @route("PUT", "/api/appearance", "app.manage")
@@ -140,6 +146,30 @@ def appearance(app, q):
 def activity(app, q):
     where, teams = access.only("history.read")
     return app.db.rows(f"SELECT time,action,target,result FROM activity WHERE {where} OR person_id=? ORDER BY id DESC LIMIT 300", *teams, access.current().id)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+
+
+def accounts(app):
+    if not app.accounts:
+        raise NotFound("The personal edition has no accounts.")
+    return app.accounts
+
+
+# The person's own account
+@route("GET", "/api/account", "app.use")
+def account(app, q):
+    return accounts(app).mine()
+
+
+@route("POST", "/api/account/password", "app.use")
+def change_password(app, q):
+    accounts(app).change_password(str(q.get("old", "")), str(q.get("new", "")), str(q.get("code", "")), "account")
+    return {}
+
+
+@route("POST", "/api/account/sign-out-everywhere", "app.use")
+def sign_out_everywhere(app, q):
+    accounts(app).end_all(access.current().id)
+    return {}
 
 
 # People, teams and roles
@@ -199,6 +229,11 @@ def everyone(app, q):
 def person_status(app, q, id):
     app.people.set_status(id, q.get("status"))
     return {}
+
+
+@route("POST", "/api/people/<id>/reset", "org.manage")
+def reset_person(app, q, id):
+    return accounts(app).make_reset(id)
 
 
 @route("GET", "/api/roles", "team.read")

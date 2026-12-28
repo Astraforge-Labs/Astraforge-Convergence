@@ -9,13 +9,16 @@ import threading
 import time
 from dataclasses import dataclass
 from http import HTTPStatus
+from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import waitress
 
 from . import __version__, access, web
+from .accounts import SignInPages, look
 from .db import Database
+from .errors import NotFound
 from .jobs import Worker
 from .keys import Envelope, FileKeys, KeyProblem
 from .vault import Vault
@@ -64,22 +67,51 @@ def client_address(peer: str, forwarded: str, trusted: tuple) -> str:
 
 
 class TeamGate:
-    """Refuses wrong addresses. Signing in arrives with local accounts, so nobody gets further yet."""
+    """Refuses wrong addresses, answers the sign-in requests, and turns a session into a person."""
+
+    PUBLIC = {"/astraforge.css", "/app.css", "/theme.js", "/mark.svg", "/icons.svg", "/js/ui.js", "/js/signin.js",
+              "/fonts/hanken-grotesk.woff2", "/fonts/jetbrains-mono.woff2"}
 
     def __init__(self, app, settings: Settings):
         self.app, self.settings, self.origins = app, settings, (settings.url,)
         self.host = urlsplit(settings.url).netloc.lower()
+        secure = settings.url.startswith("https:")
+        self.cookie = "__Host-astraforge" if secure else "astraforge_team"
+        self.pages = SignInPages(app.accounts, self.cookie, secure)
+
+    def session(self, request: web.Request) -> str | None:
+        try:
+            jar = SimpleCookie(request.headers.get("cookie", ""))
+        except CookieError:
+            return None
+        return jar[self.cookie].value if self.cookie in jar else None
 
     def before(self, request: web.Request) -> web.Response | None:
         if request.headers.get("host", "").lower() != self.host:
             return web.json_response(421, {"error": "This address is not allowed."})
-        return None
+        if not request.path.startswith("/auth/"):
+            return None
+        if request.path == "/auth/look" and request.method == "GET":
+            return web.json_response(200, look(self.app.db))
+        if request.method != "POST":
+            raise NotFound("Not found.")
+        reply, cookie = self.pages.answer(request.path, web.own_body(self, request), request.client, self.session(request))
+        answer = web.json_response(200, reply)
+        if cookie:
+            answer.headers["Set-Cookie"] = cookie
+        return answer
 
     def person(self, request: web.Request) -> access.Actor | None:
-        return None
+        return self.app.accounts.who(self.session(request))
 
     def closed(self, request: web.Request) -> web.Response:
-        return web.page(401, "Sign in", "Sign-in is not set up on this server yet.")
+        if request.method != "GET":
+            raise NotFound("Not found.")
+        if request.path in self.PUBLIC:
+            return web.static(request.path)
+        if request.path == "/":
+            return web.static("/signin.html")
+        return web.page(401, "Sign in", "Open the start page to sign in.")
 
 
 class Application:
@@ -215,6 +247,9 @@ def serve() -> int:
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), stop)
     print(f"AstraForge Convergence {__version__} for teams\nListening on {settings.host}:{settings.port} for {settings.url}", flush=True)
+    code = app.accounts.setup_code()
+    if code:
+        print(f"Nobody can sign in yet. Open {settings.url}/#setup and use this code once:\n{code}", flush=True)
     try:
         server.run()
     finally:

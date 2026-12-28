@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T08 Local sign-in
+
+- **Built:** `accounts.py` with Argon2id passwords, authenticator codes, recovery codes, sessions, limits on attempts, one-time setup, invitations and reset links, plus the sign-in page and an account tab. The app hides sections a person may not use.
+- **Tested:** 17 new tests on both databases, 28 browser checks of the server edition in light and dark and at 390 pixels. No real authenticator app was used.
+- **Open:** Someone with many network addresses can keep one local account locked for 15 minutes at a time. Company sign-in (T14) is not affected by that. Links for invitations and resets get their screens in T11.
+- **For the next run:** Use `may(permission)` in the interface to hide what would be refused. Links are `/#join=…` and `/#reset=…`.
+
 ## 2026-12-28, T07 Roles
 
 - **Built:** The 13 roles as data, own roles, roles with an end date, and a list that explains why a person has a permission. Rights are read for each request. The last platform administrator cannot be removed.

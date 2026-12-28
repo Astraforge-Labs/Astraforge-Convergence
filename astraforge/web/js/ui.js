@@ -30,14 +30,18 @@ export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
+const allowed = new Set();
+export function allow(list) { allowed.clear(); list.forEach(p => allowed.add(p)); }
+export const may = permission => allowed.has(permission);  // only hides what would be refused; the server decides
 export async function api(method, path, body) {
   let response;
   try {
     response = await fetch("/api" + path, method === "GET" ? {} : {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body ?? {})});
   } catch {
-    throw new ApiError("AstraForge is not running. Start it again with Start-Astraforge.cmd.", 0);
+    throw new ApiError("AstraForge cannot be reached. If it runs on this PC, start it again with Start-Astraforge.cmd.", 0);
   }
   const data = await response.json().catch(() => ({error: "The reply could not be read."}));
+  if (response.status === 401) location.reload();  // the session ended, so the sign-in page takes over
   if (!response.ok) throw new ApiError(data.error, response.status);
   if (method !== "GET" && /^\/(models|connections)(\/[^/]+)?$/.test(path)) document.dispatchEvent(new Event("changed"));
   return data;

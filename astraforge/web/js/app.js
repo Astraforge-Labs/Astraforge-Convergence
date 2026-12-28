@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, failed, get, h, head, icon, layout, remember, scroll, toast} from "./ui.js";
+import {$, allow, empty, failed, get, h, head, icon, layout, may, remember, scroll, toast} from "./ui.js";
 import * as chat from "./chat.js";
 import * as orchestrator from "./orchestrator.js";
 import * as workbench from "./workbench.js";
@@ -9,13 +9,18 @@ import * as connections from "./connections.js";
 import * as models from "./models.js";
 import * as settings from "./settings.js";
 
-const SECTIONS = [["chat", "Chat", "message-square", chat], ["orchestrator", "Orchestrator", "kanban", orchestrator], ["workbench", "Workbench", "code-xml", workbench], ["cops", "Cops", "shield-check", cops], ["deploy", "Deploy", "rocket", deploy], ["connections", "Connections", "plug", connections], ["models", "Models", "box", models], ["settings", "Settings", "settings", settings]];
+const SECTIONS = [["chat", "Chat", "message-square", chat, "model.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["settings", "Settings", "settings", settings, "app.use"]];
 const PLACES = [["New conversation", "Chat", "chat", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Settings", "Go to", "settings", "settings"], ["Activity", "Settings", "settings/activity", "list-checks"]];
 
-$("#rail").replaceChildren(...SECTIONS.map(([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, onclick: () => { location.hash = id; }}, icon(symbol), label)));
+let open = [];
+function rail() {
+  open = SECTIONS.filter(s => may(s[4]));
+  $("#rail").replaceChildren(...open.map(([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, onclick: () => { location.hash = id; }}, icon(symbol), label)));
+}
 let turn = 0;
 async function route() {
-  const [name, ...rest] = location.hash.slice(1).split("/").map(decodeURIComponent), section = SECTIONS.find(s => s[0] === name) || SECTIONS[0], mine = ++turn;
+  const [name, ...rest] = location.hash.slice(1).split("/").map(decodeURIComponent), section = open.find(s => s[0] === name) || open[0], mine = ++turn;
+  if (!section) return layout({main: [head("No access yet", ""), scroll("No access yet", empty("You have no role yet", "Ask an administrator to give you a role in your team."))]});
   document.querySelectorAll("#rail button").forEach(b => b.dataset.id === section[0] ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   document.querySelectorAll("dialog:not(.palette)").forEach(d => d.close());
   if (section[0] === "chat" && rest[0]) remember("conversation", rest[0]);
@@ -23,7 +28,7 @@ async function route() {
   catch (error) { if (mine === turn) layout({main: [head(section[1], ""), scroll(section[1], failed(error, route))]}); }
 }
 async function status() {
-  const [info, list, linked] = await Promise.all([get("/status"), get("/models"), get("/connections")]);
+  const [info, list, linked] = await Promise.all([get("/status"), may("model.read") ? get("/models") : [], may("connection.read") ? get("/connections") : []]);
   $("#statusModel").textContent = list.length ? `${list.length} ${list.length === 1 ? "model" : "models"}` : "No AI model yet";
   $("#statusData").textContent = `${linked.length} ${linked.length === 1 ? "connection" : "connections"}`;
   $("#statusVersion").textContent = `Version ${info.version}`;
@@ -31,8 +36,8 @@ async function status() {
 }
 async function jump() {
   if (document.querySelector("dialog[open]")) return;
-  const [talks, projects] = await Promise.all([get("/conversations"), get("/projects")]).catch(() => [[], []]);
-  const all = [...PLACES, ...projects.map(p => [p.name, "Project", "orchestrator/" + p.id, "kanban"]), ...talks.map(c => [c.title, "Conversation", "chat/" + c.id, "message-square"])];
+  const [talks, projects] = await Promise.all([may("model.use") ? get("/conversations") : [], may("work.read") ? get("/projects") : []]).catch(() => [[], []]);
+  const all = [...PLACES.filter(p => open.some(s => s[0] === p[2].split("/")[0])), ...projects.map(p => [p.name, "Project", "orchestrator/" + p.id, "kanban"]), ...talks.map(c => [c.title, "Conversation", "chat/" + c.id, "message-square"])];
   let at = 0, shown = [];
   const box = h("input", {placeholder: "Search conversations, projects and screens", role: "combobox", "aria-expanded": "true", "aria-controls": "jumpList", "aria-label": "Search", autocomplete: "off"}), list = h("div", {role: "listbox", id: "jumpList", "aria-label": "Results"}), dialog = h("dialog", {class: "palette", "aria-label": "Search or jump to"}, box, list);
   const pick = i => { if (!shown[i]) return; dialog.close(); const next = shown[i][2]; if (location.hash.slice(1) === next) route(); else location.hash = next; };
@@ -60,4 +65,4 @@ addEventListener("hashchange", route);
 document.addEventListener("changed", () => status().catch(() => {}));
 addEventListener("resize", () => { if (innerWidth > 1240) $("#app").classList.remove("side-open"); });
 settings.applyLook();
-get("/status").then(info => { Object.assign(settings.look, info.settings); settings.applyLook(); }).catch(() => {}).then(route);
+get("/status").then(info => { allow(info.can); rail(); Object.assign(settings.look, info.settings); settings.applyLook(); }).catch(() => {}).then(route);

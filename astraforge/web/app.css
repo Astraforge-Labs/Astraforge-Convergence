@@ -52,3 +52,12 @@ a.btn{text-decoration:none}
 .form-row .input,.form-row .select{min-width:0;width:100%}
 .quick{display:flex;gap:var(--s1);min-width:0;overflow-x:auto;scrollbar-width:none}
 .quick .pick{white-space:nowrap;flex:none}
+.signin{display:grid;min-height:100vh;place-items:center;padding:var(--s6) var(--s4);background:var(--subtle)}
+.signin-card{width:min(100%,400px);padding:var(--s8) var(--s6);border:1px solid var(--line);border-radius:var(--r-panel);background:var(--surface)}
+.signin-brand{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s6);font-weight:600}
+.signin-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:var(--r-control);background:var(--topbar,var(--accent))}
+.signin h1{font-size:var(--text-lg)}
+.btn-wide{width:100%;justify-content:center}
+.signin-key{display:grid;gap:var(--s1);padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--r-control);overflow-wrap:anywhere}
+.signin-key small{color:var(--muted)}
+.signin-codes{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2) var(--s6);padding-left:var(--s6)}

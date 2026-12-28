@@ -146,10 +146,12 @@ class TeamServerTests(Contract, AppCase):
         self.addCleanup(running.close)
         return port
 
-    def test_nobody_gets_in_before_sign_in_exists(self):
+    def test_nobody_gets_in_without_a_session(self):
+        from astraforge.accounts import Accounts
         from astraforge.teamserver import TeamGate
+        self.app.accounts = Accounts(self.app.db, self.app.vault, self.app.people)
         self.application.gate = TeamGate(self.app, self.application.settings)
-        for path, status in (("/api/projects", 401), ("/", 401), ("/js/app.js", 401), ("/source.zip", 401)):
+        for path, status in (("/api/projects", 401), ("/", 200), ("/js/app.js", 401), ("/source.zip", 401)):
             self.assertEqual(self.ask("GET", path)[0], status)
 
     def test_health(self):
@@ -211,6 +213,8 @@ class ProcessTests(unittest.TestCase):
         self.addCleanup(process.kill)
         self.assertIn("for teams", process.stdout.readline())
         self.assertIn(urlsplit(env["ASTRAFORGE_URL"]).netloc, process.stdout.readline())
+        self.assertIn("/#setup", process.stdout.readline())
+        self.assertGreater(len(process.stdout.readline().strip()), 20)
         link = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         for _ in range(50):
             try:

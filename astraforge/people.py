@@ -187,6 +187,9 @@ class People:
             if not db.execute("UPDATE people SET status=? WHERE id=?", (status, person)).rowcount:
                 raise NotFound("That person does not exist.")
             log(db, "Disabled person" if status == "disabled" else "Enabled person", self._person_name(db, person))
+        if status == "disabled":
+            with access.acting_as(access.SYSTEM), self.db.write() as db:
+                db.execute("DELETE FROM sessions WHERE person_id=?", (person,))
 
     @staticmethod
     def _person_name(db, person: str) -> str:

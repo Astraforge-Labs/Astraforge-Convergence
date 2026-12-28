@@ -49,6 +49,9 @@ ROW_RULES = {3: "".join([
     _rule("messages", "EXISTS(SELECT 1 FROM conversations c WHERE c.id=conversation_id)"),
     f"ALTER TABLE activity ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON activity FOR SELECT USING ({TEAM} OR {PERSON}); "
     "CREATE POLICY add ON activity FOR INSERT WITH CHECK (true);",
+]), 4: "".join([
+    *(_rule(t, PERSON) for t in ("credentials", "recovery_codes", "sessions")),
+    *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
 ])}
 
 

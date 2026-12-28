@@ -109,6 +109,18 @@ CREATE TABLE new_drafts(
 INSERT INTO new_drafts SELECT id,'local',connection_id,repo,branch,path,base_commit,original,content,updated FROM drafts;
 DROP TABLE drafts;
 ALTER TABLE new_drafts RENAME TO drafts;
+""", """
+CREATE TABLE credentials(
+  person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, login TEXT NOT NULL UNIQUE, password TEXT NOT NULL,
+  totp_ref TEXT NOT NULL, totp_last INTEGER NOT NULL DEFAULT 0, changed REAL NOT NULL);
+CREATE TABLE recovery_codes(person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, used REAL, PRIMARY KEY(person_id, code_hash));
+CREATE TABLE sessions(
+  token_hash TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, created REAL NOT NULL, seen REAL NOT NULL, expires REAL NOT NULL);
+CREATE INDEX sessions_by_person ON sessions(person_id);
+CREATE TABLE attempts(login TEXT NOT NULL, client TEXT NOT NULL, time REAL NOT NULL);
+CREATE INDEX attempts_by_time ON attempts(time);
+CREATE TABLE resets(secret_hash TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, expires REAL NOT NULL);
+CREATE TABLE enrolments(ticket_hash TEXT PRIMARY KEY, expires REAL NOT NULL);
 """]
 
 

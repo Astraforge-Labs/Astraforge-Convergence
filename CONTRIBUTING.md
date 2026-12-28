@@ -20,6 +20,7 @@ Thank you for helping.
 
 | File | Purpose |
 | --- | --- |
+| `accounts.py` | Sign-in, authenticator codes, sessions, setup and resets for the server edition |
 | `people.py` | Divisions, teams, people, roles and invitations |
 | `access.py` | People, permissions and the check that every route needs |
 | `web.py` | The one path for every request: limits, headers, errors, streams |

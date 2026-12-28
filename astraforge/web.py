@@ -16,7 +16,7 @@ from typing import Callable, Iterator, Mapping, Protocol
 from urllib.parse import parse_qsl
 
 from . import access
-from .errors import AppError, NotFound
+from .errors import AppError, Forbidden, NotFound
 
 WEB = Path(__file__).resolve().parent / "web"
 MAX_BODY = 30 * 1024 * 1024
@@ -126,14 +126,19 @@ def _respond(app, gate: Gate, request: Request) -> Response:
     if request.method == "GET":
         body = request.query
     else:
-        if request.headers.get("origin") not in gate.origins or request.headers.get("content-type") != JSON:
-            return json_response(403, {"error": "This request did not come from AstraForge."})
-        body = request.json()
+        body = own_body(gate, request)
     result = dispatch(app, person, request.method, request.path, body)
     if not hasattr(result, "__next__"):
         return json_response(200, result)
     first = next(result)  # errors before the first event become normal error replies
     return Response(200, lines(first, result), "application/x-ndjson")
+
+
+def own_body(gate: Gate, request: Request) -> dict:
+    """The body of a request that changes something. Other websites cannot send one."""
+    if request.headers.get("origin") not in gate.origins or request.headers.get("content-type") != JSON:
+        raise Forbidden("This request did not come from AstraForge.")
+    return request.json()
 
 
 def static(path: str) -> Response:
