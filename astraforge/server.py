@@ -116,8 +116,9 @@ def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict,
             continue
         for named in filter(None, (team, body.get("team") if method != "GET" else None)):
             app.people.known(person, named)
-        if team and (r.permissions[0].split(".")[0] in TEAM_AREAS or r.function is status):
+        if team and r.permissions[0].split(".")[0] in TEAM_AREAS:
             person = person.within(team)
+        body = {**body, "looking_at": team}
         with access.acting_as(person, r.permissions):
             for permission in r.permissions:
                 access.require(permission)
@@ -144,9 +145,11 @@ def _as_person(person: access.Actor, needed: tuple, events):
 # Each handler gets the app, the JSON body or query, and the parts of the path.
 @route("GET", "/api/status", "app.use")
 def status(app, q):
+    person = access.current()
+    there = person.within(q["looking_at"]) if q.get("looking_at") else person
     return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
             "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected(),
-            "can": sorted(p for p in access.PERMISSIONS if access.current().can(p))}
+            "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
 
 
 @route("PUT", "/api/appearance", "app.manage")

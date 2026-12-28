@@ -15,6 +15,7 @@
 - Applications: a catalogue with owner, reviewers, repositories, environments, importance and data sensitivity. Scans, projects and pull requests lead to their application, and gaps are listed. Backstage `catalog-info.yaml` files can be imported.
 - Team screens: divisions, teams, members, invitations, people, roles and a check that explains why someone has a right. A switcher limits the view to one team, and new work goes to that team. Buttons appear only for people who may use them.
 - Installation on one server with containers, Linux and systemd, or Windows Server, with commands for setup, checks, updates, backup and restore. `astraforge move` copies the work of a personal edition into a team. See `docs/SERVER.md`.
+- Rights over the whole organization no longer come from an administrator role in a single team.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

@@ -2,6 +2,20 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T13 Isolation review
+
+- **Built:** `tests/test_isolation.py`: someone of each of the 13 roles tries every request, through the real server gate with a real session, with the records of another team and with records that do not exist. Status, text and the number of database requests must be the same, and the other team's data must not change.
+- **Tested:** About 2,200 pairs of requests on both databases. The review found one real gap and it is fixed: a platform administrator of a single team could change people, roles and teams of the whole organization.
+- **Open:** The amount of work is compared by counting database requests, because real time differs too much between runs. A review by a second person is still needed before real use.
+- **For the next run:** New routes are included by themselves. A new kind of record needs a line in `KIND` and in `body`.
+
+## 2026-12-28, T12 Install on one server
+
+- **Built:** `astraforge server init|check|update`, `backup`, `restore` and `move`, containers with PostgreSQL and Caddy, a Linux script with a locked-down systemd service, a Windows Server script with a startup task, and `docs/SERVER.md`. The running app never gets the database owner.
+- **Tested:** Real installations in GitHub's workflow on Ubuntu with containers, Ubuntu with systemd and Windows Server 2025: clean install, update, backup, restore into an empty database, start. Tests found and fixed two problems: a restore with newer PostgreSQL tools, and a damaged backup that was half stored.
+- **Open:** Not tried with a public certificate, IIS or a domain-joined server. A stop on Windows ends open requests at once.
+- **For the next run:** Settings come from the folder in `--config`. The GitHub jobs `containers`, `linux-server` and `windows-server` must stay green.
+
 ## 2026-12-28, T11 Team screens
 
 - **Built:** Screens for teams, members, invitations, people, own roles and the access check. A team switcher sends the chosen team with each request, and the server limits the person to it. Theme and density belong to each person in the server edition. Sections and buttons follow the person's rights.

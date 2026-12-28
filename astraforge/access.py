@@ -42,6 +42,8 @@ EVERYWHERE = "*"
 PERSONAL_TEAM = "personal"
 REFUSED = "You do not have access to do this."
 
+ORGANIZATION = {"org.manage", "app.manage"}  # these change something for every team
+
 
 @dataclass(frozen=True)
 class Actor:
@@ -52,10 +54,13 @@ class Actor:
     rights: Mapping[str, frozenset[str]]
 
     def can(self, permission: str, team: str | None = None) -> bool:
-        """With a team: may they do this there? Without one: may they do it in any team?"""
+        """With a team: may they do this there? Without one: may they do it in any team?
+
+        Rights over the whole organization never come from a role in one team.
+        """
         if permission not in PERMISSIONS:
             raise ValueError(f"Unknown permission: {permission}")
-        teams = self.rights if team is None else (team, EVERYWHERE)
+        teams = (EVERYWHERE,) if permission in ORGANIZATION and team is None else self.rights if team is None else (team, EVERYWHERE)
         return any(permission in self.rights.get(t, ()) for t in teams)
 
     def within(self, team: str) -> "Actor":
