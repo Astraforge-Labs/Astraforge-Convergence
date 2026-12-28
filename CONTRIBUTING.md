@@ -39,6 +39,7 @@ Thank you for helping.
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |
+| `board.py`, `tickets.py`, `planning.py`, `automation.py`, `notices.py` | Board design, the ticket page, sprints, rules of a project, messages and search |
 | `db.py`, `vault.py`, `approvals.py`, `net.py` | Storage, keys, approvals and network safety |
 | `web/` | Interface, one file for each section |
 

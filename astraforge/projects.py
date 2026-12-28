@@ -46,7 +46,7 @@ def _link(value) -> str | None:
 
 class Projects:
     def __init__(self, db: Database, people, notices):
-        self.db, self.people, self.notices = db, people, notices
+        self.db, self.people, self.notices, self.rules, self.planning = db, people, notices, None, None
         with access.acting_as(access.SYSTEM), db.write() as open_db:  # projects from before tickets had short names
             for row in open_db.execute("SELECT id,name,team_id FROM projects WHERE code=''").fetchall():
                 open_db.execute("UPDATE projects SET code=? WHERE id=?", (self._code(open_db, row["name"], row["team_id"]), row["id"]))
@@ -77,7 +77,11 @@ class Projects:
         design = board.read(project["design"])
         project["tasks"] = self.db.rows("SELECT * FROM tasks WHERE project_id=? ORDER BY stage, position", project_id)
         links = self.db.rows("SELECT l.* FROM task_links l JOIN tasks t ON t.id=l.task_id WHERE t.project_id=?", project_id)
+        blocked = self.planning.blocked(project_id)
+        with self.db.read() as db:
+            project["sprints"] = self.planning.of(db, project_id)
         for task in project["tasks"]:
+            task["blocked"] = task["id"] in blocked
             task["links"] = [link for link in links if link["task_id"] == task["id"]]
             task["state"] = board.state_of(design, task["state"], task["stage"])["id"]
             task["fields"] = json.loads(task["fields"])
@@ -122,15 +126,17 @@ class Projects:
             code = self._code(db, values["name"], team, _text(data.get("code"), 10).upper())
             db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,application_id,created,team_id,code) VALUES(?,?,?,?,?,?,?,?,?,?)",
                        (project, *values.values(), time.time(), team, code))
+            if values["sprint"]:  # a sprint that starts together with the project
+                db.execute("INSERT INTO sprints(id,project_id,name,starts,ends,people,state,created) VALUES(?,?,?,?,?,?,'active',?)", (project, project, values["sprint"], values["starts"], values["ends"], json.dumps({"Team": values["capacity"]} if values["capacity"] else {}), time.time()))
             log(db, "project.created", values["name"], team=team, item=project, after=values)
         return {"id": project}
 
     def update(self, project_id: str, data: dict) -> None:
-        values = self._fields(data)
         with self.db.write() as db:
             team = self._project(db, project_id)
-            self._application(db, values, team)
             old = db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
+            values = self._fields({**{k: old[k] for k in ("sprint", "starts", "ends", "capacity")}, **data})
+            self._application(db, values, team)
             values["code"] = self._code(db, values["name"], team, _text(data.get("code"), 10).upper() or old["code"], project_id)
             log(db, "project.changed", values["name"], team=team, item=project_id, **changes(old, values))
             db.execute("UPDATE projects SET name=?,sprint=?,starts=?,ends=?,capacity=?,application_id=?,code=? WHERE id=?", (*values.values(), project_id))
@@ -223,14 +229,14 @@ class Projects:
         """Kept for reports, with the category that counted at that moment."""
         db.execute("INSERT INTO task_moves VALUES(?,?,?,?,?,?,?,?,?,?)", (new_id(), project_id, task, time.time(), access.current().id, start and start["name"], target["name"], start and start["category"], target["category"], points))
 
-    def _insert(self, db, project_id: str, values: dict, state: dict, source: str | None, kind: str = "task", parent: str | None = None, fields: dict | None = None) -> str:
+    def _insert(self, db, project_id: str, values: dict, state: dict, source: str | None, kind: str = "task", parent: str | None = None, fields: dict | None = None, sprint: str | None = None) -> str:
         """The caller has checked access and holds the project."""
         row = db.execute("UPDATE projects SET next_number=next_number+1 WHERE id=? RETURNING next_number-1 AS number", (project_id,)).fetchone()
         last = db.execute("SELECT max(position) FROM tasks WHERE project_id=? AND stage=?", (project_id, state["category"])).fetchone()[0]
         task, now, stage = new_id(), time.time(), state["category"]
-        db.execute("""INSERT INTO tasks(id,project_id,number,title,description,owner,priority,points,due,stage,position,source_url,created,updated,type,parent_id,state,fields)
-                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                   (task, project_id, row["number"], *values.values(), stage, (last or 0) + GAP, source, now, now, kind, parent, state["id"], json.dumps(fields or {})))
+        db.execute("""INSERT INTO tasks(id,project_id,number,title,description,owner,priority,points,due,stage,position,source_url,created,updated,type,parent_id,state,fields,rank,sprint_id)
+                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   (task, project_id, row["number"], *values.values(), stage, (last or 0) + GAP, source, now, now, kind, parent, state["id"], json.dumps(fields or {}), row["number"] * GAP, sprint))
         self._moved(db, project_id, task, None, state, values["points"])
         return task
 
@@ -242,7 +248,10 @@ class Projects:
             state, fields = self._target(design, data), board.values(design, data.get("fields") or {})
             kind, parent = self._kind(db, project_id, design, data)
             self._may_enter(db, project_id, design, state, values, fields)
-            task = self._insert(db, project_id, values, state, _link(data.get("source_url")), kind, parent, fields)
+            sprint = data.get("sprint_id") or None
+            if sprint and not db.execute("SELECT 1 AS ok FROM sprints WHERE id=? AND project_id=? AND state<>'closed'", (sprint, project_id)).fetchone():
+                raise NotFound("That sprint does not exist any more.")
+            task = self._insert(db, project_id, values, state, _link(data.get("source_url")), kind, parent, fields, sprint)
             log(db, "task.added", values["title"], team=team, item=task, after={**values, "type": kind, "state": state["name"]})
             self._assign(db, task, values["owner"], team)
             self._happened(db, task, "added", f"Added to {state['name']}")
@@ -261,6 +270,7 @@ class Projects:
         if event == "moved":
             self.notices.tell(db, task, "moved", self.notices.interested(db, task), text)
         self.notices.announce(db, task, event, text)
+        self.rules.happened(db, task, event)
 
     @staticmethod
     def _target(design: dict, data: dict) -> dict:
@@ -317,6 +327,7 @@ class Projects:
             if not changed:
                 raise Conflict("This task changed somewhere else. Reload to see the latest version.")
             self._assign(db, task_id, values["owner"], old["team_id"])
+            self.rules.happened(db, old, "changed")
             log(db, "task.changed", values["title"], team=old["team_id"], item=task_id, **changes({**dict(old), **{f["name"]: json.loads(old["fields"]).get(f["id"]) for f in design["fields"]}}, {**values, "type": kind, "parent_id": parent, **{f["name"]: fields.get(f["id"]) for f in design["fields"]}}))
         return {"version": data["version"] + 1}
 

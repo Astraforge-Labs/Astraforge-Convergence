@@ -41,7 +41,7 @@ def check_file(name: str, data: bytes) -> str:
 
 class Tickets:
     def __init__(self, db: Database, people, notices):
-        self.db, self.people, self.notices = db, people, notices
+        self.db, self.people, self.notices, self.rules, self.planning = db, people, notices, None, None
 
     def _task(self, db, task_id: str):
         row = db.execute("SELECT t.*,p.team_id,p.name AS project,p.design,p.code FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (task_id,)).fetchone()
@@ -66,7 +66,7 @@ class Tickets:
         for event in events:
             event["before"], event["after"] = (json.loads(event.pop(k) or "{}") for k in ("old_values", "new_values"))
         return {**task, "fields": json.loads(task["fields"]), "state": board.state_of(design, task["state"], task["stage"])["id"], "design": design, "key": f"{task['code']}-{task['number']}" if task["code"] else "", "comments": comments, "files": files,
-                "watching": me in watching, "watchers": len(watching), "history": events, "links": links, "below": below, "parent": dict(parent) if parent else None}
+                "watching": me in watching, "watchers": len(watching), "history": events, "links": links, **self.planning.around(task_id), "below": below, "parent": dict(parent) if parent else None}
 
     def team(self, project: str) -> list[dict]:
         """Who can see this project, for the owner field and for mentions."""
@@ -87,7 +87,10 @@ class Tickets:
             named = self._mentioned(db, text, task["team_id"])
             self.notices.tell(db, task, "mentioned", named)
             self.notices.tell(db, task, "commented", self.notices.interested(db, task) - named)
-            db.execute("INSERT INTO watchers VALUES(?,?,?) ON CONFLICT DO NOTHING", (task_id, task["project_id"], person.id))
+            if not person.id.startswith("rule:"):
+                db.execute("INSERT INTO watchers VALUES(?,?,?) ON CONFLICT DO NOTHING", (task_id, task["project_id"], person.id))
+            self.notices.announce(db, task, "commented", f"{person.name} commented")
+            self.rules.happened(db, task, "commented")
         return {"id": comment}
 
     def _mentioned(self, db, text: str, team: str) -> set[str]:
@@ -187,6 +190,7 @@ class Tickets:
                                      (new_id(), task["id"], task["project_id"], kind, label[:200], target[:2000], status[:60], at)).rowcount
                 found += 1
                 if changed and (before is None or before["status"] != status[:60]):
+                    self.rules.happened(db, {"id": task["id"], "project_id": task["project_id"]}, "linked", {"label": label[:200], "status": status[:60]})
                     log(db, "work.linked", label[:200], status[:60] or "linked", team=team, item=task["id"])
         return found
 

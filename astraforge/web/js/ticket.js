@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The page of one ticket: comments, files, linked work and history.
-import {area, button, confirmDialog, del, get, h, icon, iconButton, link, may, post, put, say, tabs, toast, when} from "./ui.js";
+import {area, button, confirmDialog, del, dialog, get, h, icon, iconButton, input, link, may, post, put, say, tabs, toast, when} from "./ui.js";
 import {markdown} from "./markdown.js";
 
 export const WORK = {branch: ["git-branch", "Branch"], comparison: ["git-compare", "Comparison"], pull: ["git-pull-request", "Pull request"], run: ["workflow", "Pipeline"], test: ["list-checks", "Tests"], scan: ["shield-check", "Scan"], report: ["file-text", "Report"], deployment: ["rocket", "Release"]};
@@ -65,6 +65,17 @@ function workPart(t) {
 function historyPart(t) {
   return h("ol", {class: "events"}, t.history.map(e => h("li", {}, h("div", {}, h("strong", {}, e.person || "AstraForge"), " ", e.action.toLowerCase(), e.result !== "done" ? `: ${e.result}` : ""), [...new Set([...Object.keys(e.before), ...Object.keys(e.after)])].filter(k => words(e.before[k]) !== words(e.after[k])).map(k => h("div", {class: "muted small"}, `${k.replaceAll("_", " ")}: ${k in e.before ? words(e.before[k]) + " to " : ""}${words(e.after[k])}`)), h("span", {class: "muted small"}, when(e.time)))));
 }
+function waits(t, again) {
+  if (!t.needs.length && !t.needed_by.length && !may("work.edit")) return null;
+  const line = (n, own) => h("li", {}, h("div", {class: "grow"}, n.id ? h("a", {href: `#orchestrator/${n.project_id}/ticket/${n.id}`}, `#${n.number} ${n.title}`) : n.title, h("div", {class: "muted small"}, [n.project_id === t.project_id ? null : n.project, n.due ? `due ${n.due}` : null].filter(Boolean).join(", "))), h("span", {class: n.stage === 3 ? "tag tag-success" : "tag"}, n.progress), own && may("work.edit") ? iconButton("x", "Stop waiting for this", async () => { await del("/needs/" + n.link); await again(); }) : null);
+  const add = async () => {
+    const box = input({placeholder: "Number or words", "aria-label": "Find a ticket"}), list = h("div", {class: "stack stack-tight"});
+    let wait;
+    const made = dialog("Wait for another ticket", [h("p", {class: "muted small"}, "You can choose tickets that you may see, also from other teams."), box, list]);
+    box.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(async () => { const found = (await get("/search?q=" + encodeURIComponent(box.value))).filter(f => f.icon === "list-checks" && !f.place.endsWith(t.id)); list.replaceChildren(...found.map(f => h("button", {type: "button", class: "link truncate", onclick: async () => { try { await post(`/tasks/${t.id}/needs`, {other: f.place.split("/").pop()}); made.close(); await again(); } catch (error) { toast(error.message); } }}, `${f.title}, ${f.kind}`))); }, 200); });
+  };
+  return h("section", {class: "stack stack-tight"}, t.needs.length ? [h("h3", {}, "Waits for"), h("ul", {class: "files"}, t.needs.map(n => line(n, true)))] : null, t.needed_by.length ? [h("h3", {}, "Needed by"), h("ul", {class: "files"}, t.needed_by.map(n => line(n)))] : null, may("work.edit") ? h("div", {}, button("Wait for a ticket", add, {symbol: "clock"})) : null);
+}
 /** `form` is the same form as in the panel beside the board. */
 export async function ticketPage(id, form, typeNames, go) {
   const page = h("div", {class: "ticket"});
@@ -76,7 +87,7 @@ export async function ticketPage(id, form, typeNames, go) {
     page.replaceChildren(h("div", {class: "ticket-main"}, h("div", {class: "ticket-title"}, h("div", {class: "muted small"}, t.parent ? [h("button", {type: "button", class: "link-btn", onclick: () => go(t.parent.id)}, `#${t.parent.number} ${t.parent.title}`), " / "] : null, `${typeNames[t.type]} ${t.key || "#" + t.number}`), h("h2", {}, t.title)),
       t.description ? h("div", {class: "prose"}, markdown(t.description)) : null,
       t.below.length ? h("section", {class: "stack stack-tight"}, h("h3", {}, `${t.below.filter(b => b.stage === 3).length} of ${t.below.length} items below are done`), t.below.map(b => h("button", {type: "button", class: "link truncate", onclick: () => go(b.id)}, `#${b.number} ${b.title}`))) : null,
-      tabs("Ticket", parts, part, name => { part = name; draw(t); }), views[part]()),
+      waits(t, again), tabs("Ticket", parts, part, name => { part = name; draw(t); }), views[part]()),
       h("aside", {class: "ticket-side", "aria-label": "Details"}, h("div", {class: "row-line"}, button(t.watching ? "Stop watching" : "Watch", async () => { await post(`/tasks/${id}/watch`, {on: !t.watching}); await again(); }, {symbol: "bell"}), h("span", {class: "muted small"}, t.watchers === 1 ? "1 person watches" : `${t.watchers} people watch`)), form));
   };
   const [t, team] = await Promise.all([get("/tasks/" + id), get("/projects/" + (await get("/tasks/" + id)).project_id + "/people")]);

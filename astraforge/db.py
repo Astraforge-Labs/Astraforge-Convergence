@@ -228,6 +228,28 @@ CREATE INDEX notifications_by_person ON notifications(person_id, created);
 CREATE TABLE notice_settings(person_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE project_channels(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE, kind TEXT NOT NULL, secret_ref TEXT NOT NULL, events TEXT NOT NULL, titles INTEGER NOT NULL);
+""", """
+ALTER TABLE projects ADD COLUMN shares TEXT NOT NULL DEFAULT 'nothing';
+ALTER TABLE tasks ADD COLUMN sprint_id TEXT;
+ALTER TABLE tasks ADD COLUMN rank REAL NOT NULL DEFAULT 0;
+CREATE TABLE sprints(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, goal TEXT NOT NULL DEFAULT '', starts TEXT, ends TEXT,
+  people TEXT NOT NULL DEFAULT '{}', state TEXT NOT NULL, start_report TEXT, end_report TEXT, created REAL NOT NULL);
+INSERT INTO sprints(id,project_id,name,starts,ends,people,state,created)
+  SELECT id,id,sprint,starts,ends,CASE WHEN capacity>0 THEN '{"Team": ' || capacity || '}' ELSE '{}' END,'active',created FROM projects WHERE sprint<>'';
+UPDATE tasks SET rank=number*1024, sprint_id=(SELECT s.id FROM sprints s WHERE s.project_id=tasks.project_id);
+CREATE TABLE task_needs(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  other_project TEXT NOT NULL, other_task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, created REAL NOT NULL, UNIQUE(task_id, other_task));
+CREATE INDEX task_needs_other ON task_needs(other_task);
+CREATE TABLE rules(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, start TEXT NOT NULL, conditions TEXT NOT NULL, actions TEXT NOT NULL,
+  active INTEGER NOT NULL, owner_id TEXT NOT NULL, owner TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE rule_runs(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, rule_id TEXT NOT NULL, rule TEXT NOT NULL, task_id TEXT NOT NULL, time REAL NOT NULL,
+  result TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX rule_runs_by_project ON rule_runs(project_id, time);
+CREATE INDEX rule_runs_by_task ON rule_runs(task_id, time);
 """]
 
 

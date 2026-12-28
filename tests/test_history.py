@@ -89,6 +89,19 @@ class EveryChangeTests(AppCase):
         do("POST /api/tasks/<id>/links", {"kind": "branch", "label": "x", "target": "y"}, id=task)
         do("POST /api/projects/<id>/import", {"items": [{"title": "From outside"}]}, id=project)
         do("POST /api/projects/<id>/assist", {"model": model, "question": WORDS}, id=project)
+        do("DELETE /api/sprints/<id>", id=do("POST /api/projects/<id>/sprints", {"name": "Later"}, id=project)["id"])
+        sprint = do("POST /api/projects/<id>/sprints", {"name": "One"}, id=project)["id"]
+        do("PUT /api/sprints/<id>", {"name": "Two", "people": {"Asha": 5}}, id=sprint)
+        do("POST /api/tasks/<id>/plan", {"sprint": sprint}, id=task)
+        do("POST /api/sprints/<id>/start", id=sprint)
+        do("POST /api/sprints/<id>/close", id=sprint)
+        do("PUT /api/projects/<id>/shares", {"shares": "state"}, id=project)
+        other = do("POST /api/projects/<id>/tasks", {"title": "Other"}, id=project)["id"]
+        do("DELETE /api/needs/<id>", id=do("POST /api/tasks/<id>/needs", {"other": other}, id=task)["id"])
+        rule = {"name": "R", "trigger": "added", "actions": [{"do": "priority", "value": "4"}]}
+        rule_id = do("POST /api/projects/<id>/rules", rule, id=project)["id"]
+        do("PUT /api/rules/<id>", {**rule, "active": False}, id=rule_id)
+        do("DELETE /api/rules/<id>", id=rule_id)
         comment = do("POST /api/tasks/<id>/comments", {"text": WORDS}, id=task)["id"]
         do("PUT /api/comments/<id>", {"text": WORDS + "."}, id=comment)
         do("DELETE /api/comments/<id>", id=comment)

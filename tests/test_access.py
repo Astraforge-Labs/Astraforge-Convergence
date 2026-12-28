@@ -12,6 +12,9 @@ from tests.support import AppCase
 
 # The reviewed list. A new or changed route must be changed here too, so that someone looks at it.
 EXPECTED = {
+    "POST /api/projects/<id>/sprints": "work.manage", "PUT /api/sprints/<id>": "work.manage", "DELETE /api/sprints/<id>": "work.manage", "POST /api/sprints/<id>/start": "work.manage", "POST /api/sprints/<id>/close": "work.manage",
+    "POST /api/tasks/<id>/plan": "work.edit", "PUT /api/projects/<id>/shares": "work.manage", "POST /api/tasks/<id>/needs": "work.edit", "DELETE /api/needs/<id>": "work.edit",
+    "GET /api/projects/<id>/rules": "work.read", "POST /api/projects/<id>/rules": "work.manage", "PUT /api/rules/<id>": "work.manage", "DELETE /api/rules/<id>": "work.manage",
     "GET /api/tasks/<id>": "work.read", "GET /api/tickets/<key>": "work.read", "GET /api/projects/<id>/people": "work.read", "POST /api/tasks/<id>/comments": "work.edit", "PUT /api/comments/<id>": "work.edit", "DELETE /api/comments/<id>": "work.edit",
     "POST /api/tasks/<id>/watch": "work.read", "POST /api/tasks/<id>/files": "work.edit", "GET /api/files/<id>": "work.read", "DELETE /api/files/<id>": "work.edit", "POST /api/links": "work.edit",
     "GET /api/notifications": "app.use", "POST /api/notifications/seen": "app.use", "GET /api/notifications/settings": "app.use", "PUT /api/notifications/settings": "app.use",

@@ -107,3 +107,19 @@ a.btn{text-decoration:none}
 .mentions [aria-selected=true]{background:var(--hover)}
 .drop{outline:2px dashed var(--accent);outline-offset:6px}
 @media(max-width:900px){.ticket{grid-template-columns:minmax(0,1fr);padding-inline:var(--s4)}}
+.plan{display:grid;gap:var(--s5);padding:0 var(--s6) var(--s6)}
+.plan-block header{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);padding-bottom:var(--s2)}
+.plan-block h2{margin:0;font-size:var(--text-md)}
+.plan-block .task{display:flex;align-items:center;gap:var(--s3);padding:var(--s2) var(--s3)}
+.plan-block .task-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan-block .task footer{flex:none;gap:var(--s3);flex-wrap:nowrap}
+.plan-block .lane-cards{display:grid;gap:var(--s1);min-height:0}
+.plan-empty{margin:0;padding:var(--s2)}
+.plan-goal{margin:0 0 var(--s2)}
+.scroll>.plan-block{padding:0 var(--s6) var(--s6)}
+.sprint-report{border-top:1px solid var(--line)}
+.sprint-report summary{display:flex;align-items:center;gap:var(--s2);min-height:44px;cursor:pointer}
+.report-body{display:grid;gap:var(--s3);padding:0 0 var(--s4) var(--s6)}
+.report-body ul{margin:var(--s1) 0 0;padding-left:var(--s5)}
+td.wrap{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){.plan,.scroll>.plan-block{padding-inline:var(--s4)} .plan-block .task{flex-wrap:wrap} .plan-block .task-title{flex-basis:100%}}

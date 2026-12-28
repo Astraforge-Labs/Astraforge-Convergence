@@ -34,6 +34,9 @@
 - Projects have a short name. A ticket number such as PAY-12 in a branch, commit or pull request links runs, scans and releases to that ticket.
 - Notifications in the app, by email and to a Slack or Microsoft Teams channel, with personal choices and quiet hours.
 - The search box also looks through tickets, comments, applications and findings that you may open.
+- Rules do small steps when something happens to a ticket. They act with the rights of their owner, and a loop stops by itself.
+- The plan has a backlog in order, sprints with capacity by person, and a report for each closed sprint. A sprint from an older version is kept as a running sprint with all its tickets.
+- A ticket can wait for a ticket of another team. The other team decides what is shown.
 
 ## 0.1.0
 

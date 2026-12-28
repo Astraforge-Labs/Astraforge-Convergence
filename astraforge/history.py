@@ -39,6 +39,8 @@ EVENTS = {
     "board.designed": "Changed the board design", "view.removed": "Removed a board view", "view.saved": "Saved a board view",
     "channel.removed": "Removed the team channel", "channel.saved": "Saved the team channel", "comment.added": "Added a comment", "comment.changed": "Changed a comment", "comment.removed": "Removed a comment",
     "file.added": "Added a file", "file.removed": "Removed a file", "mail.saved": "Saved the mail server", "work.linked": "Linked work",
+    "project.shared": "Changed what other teams see", "rule.removed": "Removed a rule", "rule.saved": "Saved a rule", "sprint.added": "Added a sprint", "sprint.changed": "Changed a sprint",
+    "sprint.closed": "Closed a sprint", "sprint.removed": "Removed a sprint", "sprint.started": "Started a sprint", "task.planned": "Planned a task", "task.waits": "Set a task to wait", "task.waits_not": "Ended the wait of a task",
     "job.retried": "Started a failed job again", "look.changed": "Changed the look for everyone",
     "membership.given": "Gave role", "membership.kept": "Kept the last administrator", "membership.removed": "Removed role",
     "model.added": "Added model", "model.asked": "Used a model", "model.changed": "Changed model", "model.removed": "Removed model",

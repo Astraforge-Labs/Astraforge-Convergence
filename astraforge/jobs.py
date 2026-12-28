@@ -42,7 +42,7 @@ class Jobs:
             raise ValueError(f"No handler for {kind}")
         job, now = new_id(), time.time()
         with nullcontext(db) if db else self.db.write() as db:
-            added = db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,once,run_after,created,trace) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(once) DO NOTHING",
+            added = db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,once,run_after,created,trace) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                                (job, kind, json.dumps(payload), access.current().id, " ".join(access.needed()), once, now + delay, now, monitor.trace())).rowcount
         self.added.set()
         return job if added else None

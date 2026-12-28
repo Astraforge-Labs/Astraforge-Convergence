@@ -32,8 +32,10 @@ from .db import Database
 from .errors import AppError, NotFound
 from .history import History, log
 from .release import Release, system
+from .automation import Rules
 from .jobs import Jobs, Worker
 from .people import People
+from .planning import Planning
 
 ROOT = Path(__file__).resolve().parent
 LOCKED = """<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title>
@@ -54,6 +56,8 @@ class App:
         self.notices = notices.Notices(self.db, self.vault, self.people, self.jobs, os.environ.get("ASTRAFORGE_URL", "").rstrip("/") if self.db.shared else "")
         self.projects = projects.Projects(self.db, self.people, self.notices)
         self.tickets = tickets.Tickets(self.db, self.people, self.notices)
+        self.planning = self.projects.planning = self.tickets.planning = Planning(self.db, self.projects)
+        self.rules = Rules(self.db, self.people, self.jobs, self.projects, self.tickets, self.notices)
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
         self.models = Models(self.db, self.vault, self.chatgpt)
         self.chat = Chat(self.db, self.models)
@@ -859,6 +863,79 @@ def remove_file(app, q, id):
 @route("POST", "/api/links", "work.edit")
 def link_work(app, q):
     return app.tickets.links_of(q)
+
+
+# Planning
+@route("POST", "/api/projects/<id>/sprints", "work.manage")
+def add_sprint(app, q, id):
+    return app.planning.add(id, q)
+
+
+@route("PUT", "/api/sprints/<id>", "work.manage")
+def change_sprint(app, q, id):
+    app.planning.change(id, q)
+    return {}
+
+
+@route("DELETE", "/api/sprints/<id>", "work.manage")
+def remove_sprint(app, q, id):
+    app.planning.remove(id)
+    return {}
+
+
+@route("POST", "/api/sprints/<id>/start", "work.manage")
+def start_sprint(app, q, id):
+    return app.planning.start(id)
+
+
+@route("POST", "/api/sprints/<id>/close", "work.manage")
+def close_sprint(app, q, id):
+    return app.planning.close(id, q.get("to"))
+
+
+@route("POST", "/api/tasks/<id>/plan", "work.edit")
+def plan_task(app, q, id):
+    app.planning.place(id, q.get("sprint"), q.get("before"))
+    return {}
+
+
+@route("PUT", "/api/projects/<id>/shares", "work.manage")
+def share_project(app, q, id):
+    app.planning.share(id, str(q.get("shares") or ""))
+    return {}
+
+
+@route("POST", "/api/tasks/<id>/needs", "work.edit")
+def add_need(app, q, id):
+    return app.planning.wait_for(id, q.get("other"))
+
+
+@route("DELETE", "/api/needs/<id>", "work.edit")
+def remove_need(app, q, id):
+    app.planning.stop_waiting(id)
+    return {}
+
+
+# Rules
+@route("GET", "/api/projects/<id>/rules", "work.read")
+def list_rules(app, q, id):
+    return app.rules.list(id)
+
+
+@route("POST", "/api/projects/<id>/rules", "work.manage")
+def add_rule(app, q, id):
+    return app.rules.save(id, q)
+
+
+@route("PUT", "/api/rules/<id>", "work.manage")
+def change_rule(app, q, id):
+    return app.rules.save(app.rules.of(id), q, id)
+
+
+@route("DELETE", "/api/rules/<id>", "work.manage")
+def remove_rule(app, q, id):
+    app.rules.remove(id)
+    return {}
 
 
 # Messages and search

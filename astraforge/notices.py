@@ -55,7 +55,8 @@ class Notices:
         """Queues a message for the team's channel, if the project has one and wants this event."""
         row = db.execute("SELECT id FROM project_channels WHERE project_id=? AND events LIKE ?", (task["project_id"], f'%"{event}"%')).fetchone()
         if row:
-            self.jobs.add("channel", {"channel": row["id"], "number": task["number"], "title": task["title"], "text": text, "place": PLACE.format(project_id=task["project_id"], id=task["id"])}, db=db)
+            with access.acting_as(access.SYSTEM):
+                self.jobs.add("channel", {"channel": row["id"], "number": task["number"], "title": task["title"], "text": text, "place": PLACE.format(project_id=task["project_id"], id=task["id"])}, db=db)
 
     # -- reading ----------------------------------------------------------------------
     def list(self) -> dict:

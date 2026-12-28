@@ -2,6 +2,20 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T31 Planning
+
+- **Built:** Backlog in order, sprints with capacity by person, start and end reports that never change, and tickets that wait for other tickets.
+- **Tested:** Another team's ticket shows nothing, only its progress, or its title and date, as that team chose. Circles are refused. An older sprint keeps its tickets.
+- **Open:** Nothing.
+- **For the next run:** Sprint reports and task_moves are the source for measures in T47.
+
+## 2026-12-28, T30 Rules
+
+- **Built:** Six starts, conditions, five actions, a list of what the rules did. A rule acts under its own name with the rights its owner has at that moment, only for tickets of one team.
+- **Tested:** tests/test_planning.py: a loop stops and names the rule, a chain ends after five rules, one ticket gets at most 60 runs an hour, and a rule stops when its owner loses the right.
+- **Open:** Nothing.
+- **For the next run:** Call rules.happened inside the write that made the change.
+
 ## 2026-12-28, T29 Notifications and search
 
 - **Built:** In-app list, one email with everything new, Slack and Teams channel, quiet hours, due reminders, search.

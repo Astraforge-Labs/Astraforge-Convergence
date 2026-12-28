@@ -42,8 +42,8 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 - [x] **T27 Ticket page.** Comments, mentions, watchers, history, attachments with size, type and access checks. *Accept:* a mention gives nobody access; a file cannot run in the page. *Needs T25.*
 - [x] **T28 Linked work.** Branches, pull requests, pipeline runs, test results, scans, reports and deployments, linked by ticket number. *Accept:* repeated messages create one link; links to hidden work show nothing. *Needs T27.*
 - [x] **T29 Notifications and search.** In-app, email, Slack and Teams messages, personal settings, time zones. Search across permitted work. *Accept:* messages contain no hidden content; search respects access. *Needs T27.*
-- [ ] **T30 Rules.** Trigger, conditions, actions, run history, own service account, chain limit. *Accept:* a loop stops and names the rule; a rule cannot do what its owner cannot. *Needs T28.*
-- [ ] **T31 Planning.** Backlog order, sprints with history, capacity by person, dependencies between teams, start and end reports. *Accept:* a dependency shows only what the other team allows. *Needs T26.*
+- [x] **T30 Rules.** Trigger, conditions, actions, run history, own service account, chain limit. *Accept:* a loop stops and names the rule; a rule cannot do what its owner cannot. *Needs T28.*
+- [x] **T31 Planning.** Backlog order, sprints with history, capacity by person, dependencies between teams, start and end reports. *Accept:* a dependency shows only what the other team allows. *Needs T26.*
 
 ## 0.6 Roles at work
 
