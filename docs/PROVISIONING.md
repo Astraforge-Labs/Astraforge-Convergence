@@ -133,6 +133,21 @@ PATCH /scim/v2/Users/USER_ID
 }
 ```
 
+## SAML
+
+AstraForge itself speaks only OpenID Connect. Entra ID, Okta and Ping offer both, so use that first. If your company allows only SAML, put Keycloak in between. `deploy/saml` has a ready realm for it.
+
+1. Add `KEYCLOAK_HOST`, `KEYCLOAK_ADMIN_PASSWORD` and `KEYCLOAK_DATABASE_PASSWORD` to `deploy/container/.env`. Use long random passwords.
+2. In `deploy/saml/realm.json`, replace both `CHANGE-ME.example.com` addresses with yours.
+3. In `deploy/container`, run `docker compose -f compose.yaml -f ../saml/compose.yaml up -d --wait`.
+4. Open `https://KEYCLOAK_HOST/admin` from your own network, sign in as `admin`, and choose the realm **astraforge**.
+5. Under **Identity providers**, add **SAML** with the alias `company`. Import the metadata of your company's identity provider. Keep signature checks on, ask for signed assertions, and choose the persistent name ID.
+6. Add mappers of the type **Attribute Importer** for `email`, `firstName`, `lastName`, `employee` and `groups`. `employee` must be a permanent number that SCIM also sends as `externalId`.
+7. Give your company's administrators the metadata address of the broker, which Keycloak shows on the same page.
+8. Copy the secret of the client `astraforge` from Keycloak. In AstraForge, add a company sign-in of the type **Another provider** with the issuer `https://KEYCLOAK_HOST/realms/astraforge`, the claim `groups`, and `employee` as the claim that matches provisioned people.
+
+The administration pages of Keycloak answer only to private addresses. Give your own administrator account there a second factor, and delete the first `admin` account.
+
 ## When something does not work
 
 | What you see | What to do |

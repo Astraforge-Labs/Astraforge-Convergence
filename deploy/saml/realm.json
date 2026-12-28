@@ -1,0 +1,35 @@
+{
+  "realm": "astraforge",
+  "displayName": "AstraForge",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "accessTokenLifespan": 300,
+  "clients": [{
+    "clientId": "astraforge",
+    "name": "AstraForge Convergence",
+    "protocol": "openid-connect",
+    "publicClient": false,
+    "standardFlowEnabled": true,
+    "implicitFlowEnabled": false,
+    "directAccessGrantsEnabled": false,
+    "redirectUris": ["https://CHANGE-ME.example.com/auth/sso/callback"],
+    "attributes": {"pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "https://CHANGE-ME.example.com/"},
+    "protocolMappers": [
+      {"name": "employee", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
+       "config": {"user.attribute": "employee", "claim.name": "employee", "jsonType.label": "String", "id.token.claim": "true", "access.token.claim": "false", "userinfo.token.claim": "false"}},
+      {"name": "groups", "protocol": "openid-connect", "protocolMapper": "oidc-usermodel-attribute-mapper",
+       "config": {"user.attribute": "groups", "claim.name": "groups", "jsonType.label": "String", "multivalued": "true", "id.token.claim": "true", "access.token.claim": "false", "userinfo.token.claim": "false"}}
+    ]
+  }],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [{
+      "providerId": "declarative-user-profile",
+      "config": {"kc.user.profile.config": ["{\"attributes\":[{\"name\":\"username\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]}},{\"name\":\"email\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]}},{\"name\":\"firstName\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]}},{\"name\":\"lastName\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]}},{\"name\":\"employee\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]}},{\"name\":\"groups\",\"multivalued\":true,\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]}}]}"]}
+    }]
+  }
+}

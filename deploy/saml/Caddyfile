@@ -1,0 +1,16 @@
+{$ASTRAFORGE_HOST} {
+	reverse_proxy app:8080 {
+		flush_interval -1
+	}
+}
+{$KEYCLOAK_HOST} {
+	@admin path /admin/* /realms/master/*
+	handle @admin {
+		@outside not remote_ip private_ranges
+		respond @outside 404
+		reverse_proxy keycloak:8080
+	}
+	handle {
+		reverse_proxy keycloak:8080
+	}
+}
