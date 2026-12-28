@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import urlsplit
 
-from . import __version__, access, connector, deploy, github, home, monitor, notices, projects, providers, tickets, vault, web
+from . import __version__, access, connector, demo, deploy, github, home, monitor, notices, projects, providers, tickets, vault, web
 from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
@@ -35,6 +35,7 @@ from .evidence import Evidence
 from .feedback import Errors, Feedback
 from .grants import Grants
 from .history import History, log
+from .improve import Improve, on as improving
 from .issues import Issues
 from .measures import Measures
 from .release import Release, system
@@ -93,6 +94,7 @@ class App:
         self.measures.allowed = lambda: self.updates.allowed("dashboards")
         self.syncs.switch = self.rules.switch = self.updates
         self.feedback = Feedback(self.db)
+        self.improve = Improve(self.db, self.models)
         self.evidence = Evidence(self.db, self.people, Signer(self.db, self.vault), self.history)
         self.release = Release(self.db)
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
@@ -209,7 +211,7 @@ def status(app, q):
     there = person.within(q["looking_at"]) if q.get("looking_at") else person
     return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
             "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected(),
-            "features": app.updates.features(), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
+            "features": app.updates.features() + (["improve"] if improving() else []), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
 
 
 @route("PUT", "/api/appearance", "app.manage")
@@ -1065,7 +1067,18 @@ def compare(app, q):
 # Home, issues, reviews, tests, releases and evidence
 @route("GET", "/api/home", "app.use")
 def home_page(app, q):
-    return home.page(app)
+    return {**home.page(app), "start": demo.steps(app)}
+
+
+@route("POST", "/api/example", "work.manage", "scan.run", "application.manage")
+def add_example(app, q):
+    return demo.add(app)
+
+
+@route("DELETE", "/api/example", "work.manage", "scan.run", "application.manage")
+def remove_example(app, q):
+    demo.remove(app)
+    return {}
 
 
 @route("GET", "/api/issues", "scan.read")
@@ -1449,6 +1462,73 @@ def known_release(app, q):
     return app.updates.tell(str(q.get("manifest") or ""), str(q.get("signature") or ""))
 
 
+# The optional improvement pipeline. It answers only with ASTRAFORGE_IMPROVE=on
+@route("GET", "/api/improve", "app.manage")
+def improve_page(app, q):
+    return app.improve.page()
+
+
+@route("PUT", "/api/improve/limit", "app.manage")
+def improve_limit(app, q):
+    app.improve.set_limit(q.get("tokens"))
+    return {}
+
+
+@route("POST", "/api/improve/sort", "app.manage", "model.use")
+def improve_sort(app, q):
+    return app.improve.sort(q.get("model"))
+
+
+@route("POST", "/api/improve", "app.manage", "model.use")
+def improve_draft(app, q):
+    return app.improve.draft(q.get("feedback"), q.get("model"))
+
+
+@route("PUT", "/api/improve/<id>", "app.manage")
+def improve_save(app, q, id):
+    app.improve.save(id, q)
+    return {}
+
+
+@route("DELETE", "/api/improve/<id>", "app.manage")
+def improve_remove(app, q, id):
+    app.improve.remove(id)
+    return {}
+
+
+@route("POST", "/api/improve/<id>/approve", "app.manage")
+def improve_approve(app, q, id):
+    app.improve.approve(id, str(q.get("seen")), q.get("files"))
+    return {}
+
+
+@route("POST", "/api/improve/<id>/build", "app.manage", "model.use")
+def improve_build(app, q, id):
+    app.improve.build(id, q.get("model"))
+    return {}
+
+
+@route("GET", "/api/improve/<id>/package", "app.manage")
+def improve_package(app, q, id):
+    return app.improve.package(id)
+
+
+@route("POST", "/api/improve/<id>/tested", "app.manage")
+def improve_tested(app, q, id):
+    app.improve.tested(id, str(q.get("text")))
+    return {}
+
+
+@route("POST", "/api/improve/<id>/review", "app.manage")
+def improve_review(app, q, id):
+    return app.improve.review(id, str(q.get("seen")), q.get("yes") is True)
+
+
+@route("GET", "/api/improve/<id>/patch", "app.manage")
+def improve_patch(app, q, id):
+    return app.improve.patch(id)
+
+
 # Deploy
 @route("POST", "/api/deploy/build", "pipeline.read")
 def build_pipeline(app, q):
@@ -1478,7 +1558,7 @@ def source_zip() -> bytes:
         for path in sorted(ROOT.rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts:
                 archive.write(path, "astraforge-source/astraforge/" + path.relative_to(ROOT).as_posix())
-        for pattern in ("LICENSE", "*.md", "pyproject.toml", "Start-Astraforge.cmd", "tests/*.py", "docs/**/*.md", "docs/images/*.png", "requirements-server.*", "deploy/**/*", ".github/**/*.yml"):
+        for pattern in ("LICENSE", "*.md", "pyproject.toml", "Start-Astraforge.cmd", "tests/*.py", "docs/**/*.md", "docs/images/*.png", "docs/openapi.json", "requirements-server.*", "deploy/**/*", "editors/**/*", "lab/*", "tools/*", ".github/**/*.yml"):
             for path in sorted(project.glob(pattern)):
                 if path.is_file():
                     archive.write(path, "astraforge-source/" + path.relative_to(project).as_posix())

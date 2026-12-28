@@ -150,16 +150,16 @@ class Models:
             raise AppError("The model answered with nothing. Try a larger longest answer.")
         return {"reply": text.strip()[:200], "seconds": round(time.monotonic() - started, 1)}
 
-    def ask(self, model_id: str, system: str, prompt: str, purpose: str, sensitivity: str = "unknown") -> str:
+    def ask(self, model_id: str, system: str, prompt: str, purpose: str, sensitivity: str = "unknown", team: str | None = None) -> str:
         model = self.get(model_id)
         needed = context.estimate(system + prompt, model["token_factor"])
         if needed > model["context"] - model["max_output"]:
             raise AppError(f"This needs about {needed:,} tokens, which does not fit with {model['name']}. Choose a model with a larger context.")
-        return providers.full_answer(self.talk(model, system, [{"role": "user", "content": prompt}], purpose, needed, sensitivity))
+        return providers.full_answer(self.talk(model, system, [{"role": "user", "content": prompt}], purpose, needed, sensitivity, team))
 
-    def talk(self, model: dict, system: str, messages: list[dict], purpose: str, needed: int, sensitivity: str = "unknown") -> Iterator[dict]:
+    def talk(self, model: dict, system: str, messages: list[dict], purpose: str, needed: int, sensitivity: str = "unknown", team: str | None = None) -> Iterator[dict]:
         """The only way to a model. The rules come first, and each use is recorded with its size and never with its text."""
-        team = self.control.team_for(model)
+        team = self.control.team_for(model, team)
         self.control.allow(model, team, sensitivity)
         events = providers.stream(model, self.key(model), system, messages)
         said, read = 0, None

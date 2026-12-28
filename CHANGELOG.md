@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0rc1, not released
 
 - Every request now runs as a person with named permissions. The personal edition has one built-in person, so nothing changes there yet.
 - The server edition can store data in PostgreSQL. Set `ASTRAFORGE_DATABASE` to turn it on.
@@ -53,6 +53,13 @@
 - Reports with a written definition for each number. Teams with fewer than four members are hidden.
 - Feedback inside the app. Nothing is sent to the project by itself.
 - A list of unexpected errors without any text or names.
+- An example workspace and first steps on the home page.
+- Fixed: a finding that was silenced with a comment on the same line was called fixed.
+- Fixed: behind a proxy, an inner address could be entered as a number.
+- A threat model, and a review of 253 points of OWASP ASVS 5.0 with the proof or the gap for each.
+- An optional security lab that attacks an isolated copy of the server.
+- An optional pipeline from feedback to a change that two people review.
+- Release folders with a parts list. Two builds from the same source are equal.
 - Features for some teams first, and signed releases that are checked before installation.
 
 ## 0.1.0

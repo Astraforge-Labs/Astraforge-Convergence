@@ -129,6 +129,8 @@ class TeamGate:
         answer = web.json_response(200, reply)
         if cookie:
             answer.headers["Set-Cookie"] = cookie
+        if request.path == "/auth/sign-out":
+            answer.headers["Clear-Site-Data"] = '"cache"'
         return answer
 
     @staticmethod

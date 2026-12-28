@@ -212,7 +212,7 @@ class ProcessTests(unittest.TestCase):
         self.addCleanup(process.kill)
         self.assertIn("for teams", process.stdout.readline())
         self.assertIn(urlsplit(env["ASTRAFORGE_URL"]).netloc, process.stdout.readline())
-        self.assertIn("/#setup", process.stdout.readline())
+        self.assertTrue(any("/#setup" in process.stdout.readline() for _ in range(10)))  # a job may write a line in between
         self.assertGreater(len(process.stdout.readline().strip()), 20)
         link = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         for _ in range(50):

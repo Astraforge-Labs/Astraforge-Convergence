@@ -10,7 +10,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
-from astraforge import __version__, access, ed25519, server, updates
+from astraforge import __version__, access, server, updates
 from astraforge.access import EVERYWHERE
 from astraforge.errors import AppError, Forbidden, NotFound
 from tests.support import AppCase
@@ -160,48 +160,17 @@ class RolloutTests(PeopleCase):
         self.assertEqual(self.watch(), [])
 
 
-class SignatureTests(unittest.TestCase):
-    def test_the_examples_of_the_standard(self):
-        for secret, public, message, sign in (
-            ("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60", "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "", "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"),
-            ("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb", "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72", "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"),
-        ):
-            secret, message = bytes.fromhex(secret), bytes.fromhex(message)
-            self.assertEqual((ed25519.public(secret).hex(), ed25519.sign(secret, message).hex()), (public, sign))
-            self.assertTrue(ed25519.valid(bytes.fromhex(public), message, bytes.fromhex(sign)))
-            self.assertFalse(ed25519.valid(bytes.fromhex(public), message + b"x", bytes.fromhex(sign)))
-            for at in (0, 31, 32, 63):
-                self.assertFalse(ed25519.valid(bytes.fromhex(public), message, bytes(b ^ (i == at) for i, b in enumerate(bytes.fromhex(sign)))))
-
-    @unittest.skipUnless(find_spec("cryptography"), "compares with the cryptography package")
-    def test_it_agrees_with_another_library(self):
-        from cryptography.exceptions import InvalidSignature
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-        for n in range(15):
-            secret, message = os.urandom(32), os.urandom(n * 13)
-            other = Ed25519PrivateKey.from_private_bytes(secret)
-            key, sign = other.public_key().public_bytes_raw(), other.sign(message)
-            self.assertEqual((ed25519.public(secret), ed25519.sign(secret, message)), (key, sign))
-            broken = bytearray(sign)
-            broken[n * 4 % 64] ^= 1 << n % 8
-            try:
-                other.public_key().verify(bytes(broken), message)
-                right = True
-            except InvalidSignature:
-                right = False
-            self.assertEqual(ed25519.valid(key, message, bytes(broken)), right)
-        # A signature whose number was made larger by the order of the group is a copy and has to be refused.
-        larger = sign[:32] + (int.from_bytes(sign[32:], "little") + ed25519.L).to_bytes(32, "little")
-        self.assertFalse(ed25519.valid(key, message, larger))
-
-
+@unittest.skipUnless(find_spec("cryptography"), "needs the cryptography package")
 class ReleaseTests(AppCase):
     def setUp(self):
         super().setUp()
         self.package = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.secret = os.urandom(32)
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        self.key = Ed25519PrivateKey.generate()
+        self.other = Ed25519PrivateKey.generate()
+        self.secret = self.key.private_bytes_raw()
         self.make()
-        self.enterContext(patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": ed25519.public(self.secret).hex()}))
+        self.enterContext(patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": self.key.public_key().public_bytes_raw().hex()}))
 
     def make(self, **about):
         (self.package / "app-9.9.9.whl").write_bytes(b"the app")
@@ -222,7 +191,7 @@ class ReleaseTests(AppCase):
             "a missing file": lambda: (self.package / "parts.json").unlink(),
             "a changed list": lambda: (self.package / "release.json").write_text((self.package / "release.json").read_text().replace("9.9.9\"", "9.9.8\"")),
             "no signature": lambda: (self.package / "release.json.sig").unlink(),
-            "another key": lambda: (self.package / "release.json.sig").write_text(ed25519.sign(os.urandom(32), (self.package / "release.json").read_bytes()).hex()),
+            "another key": lambda: (self.package / "release.json.sig").write_text(self.other.sign((self.package / "release.json").read_bytes()).hex()),
             "an older version": lambda: self.make(version="0.0.1"),
             "a link": lambda: ((self.package / "parts.json").unlink(), (self.package / "parts.json").symlink_to("/etc/hostname")),
         }
@@ -246,6 +215,15 @@ class ReleaseTests(AppCase):
         with patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": ""}), self.assertRaisesRegex(AppError, "No key"):
             self.app.updates.tell(listed, sign)
         self.assertFalse(updates.newer(__version__, __version__))
+        order = ["0.1.0", "0.9.10", "1.0.0rc1", "1.0.0rc2", "1.0.0", "1.0.1", "1.10.0"]
+        for i, a in enumerate(order):
+            self.assertEqual([updates.newer(a, b) for b in order], [j < i for j in range(len(order))])
+
+
+class MissingPackageTests(AppCase):
+    def test_without_the_package_nothing_counts_as_signed(self):
+        with patch.dict("sys.modules", {"cryptography.hazmat.primitives.asymmetric": None}), patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": "0" * 64}), self.assertRaisesRegex(AppError, "need the cryptography package"):
+            self.app.updates.tell("{}", "0" * 128)
 
 
 if __name__ == "__main__":

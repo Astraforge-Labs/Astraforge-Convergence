@@ -52,11 +52,17 @@ def main(argv: list[str] | None = None) -> int:
     api.add_argument("path")
     api.add_argument("body", nargs="?", help="JSON, or - to read it from the input")
     api.add_argument("--team", help="the id of the team that this is about")
+    change = commands.add_parser("improve", help="test a change from the improvement page, without network and keys")
+    change.add_argument("change", type=Path)
+    change.add_argument("result", type=Path)
     signed = commands.add_parser("release", help="sign a release, or check one before you install it")
     signed.add_argument("action", choices=["key", "sign", "check"])
     signed.add_argument("folder", type=Path)
     args = parser.parse_args(argv)
 
+    if args.command == "improve":
+        from .builder import command as build
+        return build(args.change, args.result)
     if args.command == "release":
         from .errors import AppError
         from .updates import command

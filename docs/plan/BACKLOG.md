@@ -79,11 +79,11 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 
 ## 1.0 Ready to share
 
-- [ ] **T52 Security review.** Threat model, automatic tests for the OWASP ASVS level 2 points that apply, dependency and secret scan, signed build with a parts list. *Accept:* a list of each point with its proof or its gap. *Needs T51.*
-- [ ] **T53 Security lab.** Optional package: isolated copy with invented data, blocked outside network, scheduled attack tests, findings as tickets. *Accept:* the lab cannot reach an outside address. *Needs T52.*
-- [ ] **T54 AI improvement pipeline.** Optional package, off by default: sorting of feedback, specification for a person to approve, build in isolation, two human reviews, spending limit. *Accept:* planted instructions in feedback never reach code or keys; no step can approve or release. *Needs T53.*
-- [ ] **T55 First experience.** Demo data, guided first steps, full documentation, screenshots, README for both editions. *Accept:* a new person reaches a first result in ten minutes by following the README. *Needs T52.*
-- [ ] **T56 Release candidate.** Every check, upgrade from 0.1, full release checklist, list of `[L]` items and known gaps, draft release notes and draft launch post in `docs/launch/`. *Accept:* nothing is published. *Needs T55.*
+- [x] **T52 Security review.** Threat model, automatic tests for the OWASP ASVS level 2 points that apply, dependency and secret scan, signed build with a parts list. *Accept:* a list of each point with its proof or its gap. *Needs T51.*
+- [x] **T53 Security lab.** Optional package: isolated copy with invented data, blocked outside network, scheduled attack tests, findings as tickets. *Accept:* the lab cannot reach an outside address. *Needs T52.*
+- [x] **T54 AI improvement pipeline.** Optional package, off by default: sorting of feedback, specification for a person to approve, build in isolation, two human reviews, spending limit. *Accept:* planted instructions in feedback never reach code or keys; no step can approve or release. *Needs T53.*
+- [x] **T55 First experience.** Demo data, guided first steps, full documentation, screenshots, README for both editions. *Accept:* a new person reaches a first result in ten minutes by following the README. *Needs T52.*
+- [x] **T56 Release candidate.** Every check, upgrade from 0.1, full release checklist, list of `[L]` items and known gaps, draft release notes and draft launch post in `docs/launch/`. *Accept:* nothing is published. *Needs T55.*
 
 ## Owner tasks
 

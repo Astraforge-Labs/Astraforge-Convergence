@@ -31,6 +31,17 @@ SESSION, IDLE, ENROLMENT, RESET, STEP = 8 * 3600, 30 * 60, 15 * 60, 24 * 3600, 3
 WINDOW, PER_PAIR, PER_CLIENT, PER_LOGIN = 15 * 60, 5, 50, 30
 
 
+COMMON = re.compile("administrator|admin|welcome|letmein|iloveyou|login|secret|master|access|monkey|dragon|football|baseball|princess|sunshine|superman|batman|michael|jordan|hello|charlie|shadow|qazwsx|asdf|zxcv|summer|winter|spring|autumn|company|changeme|default|trustno1|whatever|starwars|computer|internet|january|february|march|april|june|july|august|september|october|november|december|[0-9]+")
+
+
+def _simple(plain: str, password: str) -> bool:
+    """Series, repeats, and one well-known word with some numbers. These fill the lists that attackers try first."""
+    steps = [ord(b) - ord(a) for a, b in zip(password, password[1:])]
+    series = sum(a == b and abs(a) <= 1 for a, b in zip(steps, steps[1:]))
+    repeated = any(password == (password[:n] * len(password))[:len(password)] for n in range(1, 7))
+    return repeated or series >= len(password) // 2 or plain.isascii() and len(plain) == len(password.strip()) and len(COMMON.sub("", plain)) < 4
+
+
 class Refused(AppError):
     status = 401
 
@@ -117,7 +128,7 @@ class Accounts:
             raise AppError("Use at least 12 characters. A few unrelated words work well.")
         plain = re.sub(r"[^a-z0-9]", "", password.lower())
         name = re.sub(r"[^a-z0-9]", "", email.split("@")[0].lower())
-        if len(set(password)) < 5 or len(name) > 3 and name in plain or any(w in plain for w in ("password", "astraforge", "123456", "qwerty")):
+        if len(set(password)) < 5 or len(name) > 3 and name in plain or any(w in plain for w in ("password", "astraforge", "123456", "qwerty")) or _simple(plain, password):
             raise AppError("That password is too easy to guess. Use a few unrelated words.")
         with self.slots:
             return self.hasher.hash(password)

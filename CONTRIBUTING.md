@@ -39,8 +39,11 @@ Thank you for helping.
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |
+| `demo.py` | The example workspace and the first steps |
+| `improve.py`, `builder.py`, `sandbox.py` | The optional pipeline from feedback to a change, and running code without a network |
+| `lab/` | Attacks against an isolated copy. Not part of the installed app |
 | `measures.py` | Daily totals, and what each number means |
-| `feedback.py`, `updates.py`, `ed25519.py` | Feedback, unexpected errors, features for some teams, signed releases |
+| `feedback.py`, `updates.py` | Feedback, unexpected errors, features for some teams, signed releases |
 | `sync.py`, `trackers.py` | Two-way sync, and the formats of Jira and Azure Boards |
 | `hosts.py`, `grants.py`, `outside.py` | GitLab and Azure Repos, sign-in to other services, ServiceNow |
 | `issues.py`, `readers.py`, `signing.py` | One record for each security problem, formats of other scanners, signed results |

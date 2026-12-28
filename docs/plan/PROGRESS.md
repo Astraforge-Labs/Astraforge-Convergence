@@ -2,10 +2,45 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T56 Release candidate
+
+- **Built:** Version 1.0.0rc1, checklist, known gaps, draft release notes and draft post in docs/launch/.
+- **Tested:** All checks, data made by the real 0.1 program opens with every record, the built package installs and starts.
+- **Open:** Nothing is published. The open boxes in docs/RELEASE_CHECKLIST.md need the owner.
+- **For the next run:** Next: split the app into parts that can be left out, then decide about the licence.
+
+## 2026-12-28, T55 First experience
+
+- **Built:** An example workspace that can be removed in one step, first steps by role, README for both editions, a guide by role, new screenshots.
+- **Tested:** A script followed the README on a clean copy with a bare Python: first result after 2.4 seconds of computer time, no console error, nothing left after removal. Making the example showed that a finding silenced on its own line was called fixed. That is corrected.
+- **Open:** No person who has never seen it has followed the README yet.
+- **For the next run:** demo.py holds the example.
+
+## 2026-12-28, T54 AI improvement pipeline
+
+- **Built:** Off by default: sorting, specification, approval, build, tests on another computer, two reviews, spending limit.
+- **Tested:** Planted orders never reach the build step, other files are refused, the tested code finds no keys and no network, one person cannot accept twice.
+- **Open:** Only tried with a stand-in for a model.
+- **For the next run:** Improve.PROTECTED lists files that only people change.
+
+## 2026-12-28, T53 Security lab
+
+- **Built:** An isolated copy with invented data, 11 attacks over HTTP, SARIF output that becomes issues and tickets, and a schedule example.
+- **Tested:** Ten planted weaknesses are all found. From inside, a server on the same computer, the internet and names cannot be reached.
+- **Open:** The container way was not run here.
+- **For the next run:** attacks.py, one function for each attack.
+
+## 2026-12-28, T52 Security review
+
+- **Built:** Threat model, a list of all 253 level 1 and 2 points of ASVS 5.0, 23 new tests for it, weekly checks for vulnerable packages, equal builds with a parts list.
+- **Tested:** A test proves that the list is complete and that every named test exists. It found three problems, now fixed: lists and objects in requests broke queries, a packed file was read before its size was checked, and common passwords were accepted.
+- **Open:** 10 gaps are listed. A second reviewer and a penetration test are missing. The online check for vulnerable packages could not run here, only on GitHub.
+- **For the next run:** Add a line to docs/security/ASVS.md with each new control.
+
 ## 2026-12-28, T51 Update groups
 
-- **Built:** Three groups, feature switches, a stop when errors rise, signed releases with plain Python, deadline for security fixes.
-- **Tested:** Eight kinds of a changed package are refused. Signatures are compared with RFC 8032 and another library.
+- **Built:** Three groups, feature switches, a stop when errors rise, signed releases, deadline for security fixes.
+- **Tested:** Eight kinds of a changed package are refused. The first version had its own signature code, against rule 6 of AGENTS.md. It now uses the cryptography package.
 - **Open:** Errors are not tied to one feature. There is no automatic installation.
 - **For the next run:** updates.FEATURES lists what can be switched.
 

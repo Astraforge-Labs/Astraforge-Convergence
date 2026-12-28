@@ -3,7 +3,7 @@
  "info": {
   "title": "AstraForge Convergence",
   "version": "1",
-  "summary": "Written by version 0.1.0",
+  "summary": "Written by version 1.0.0rc1",
   "license": {
    "name": "AGPL-3.0-only",
    "identifier": "AGPL-3.0-only"
@@ -2352,6 +2352,88 @@
        "type": "string"
       }
      },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/example": {
+   "post": {
+    "operationId": "post_api_v1_example",
+    "tags": [
+     "example"
+    ],
+    "summary": "Add example",
+    "description": "Permissions: work.manage, scan.run, application.manage",
+    "x-permissions": [
+     "work.manage",
+     "scan.run",
+     "application.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_api_v1_example",
+    "tags": [
+     "example"
+    ],
+    "summary": "Remove example",
+    "description": "Permissions: work.manage, scan.run, application.manage",
+    "x-permissions": [
+     "work.manage",
+     "scan.run",
+     "application.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
      {
       "$ref": "#/components/parameters/Team"
      }

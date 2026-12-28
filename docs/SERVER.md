@@ -2,7 +2,7 @@
 
 One server with 2 processors is enough for about 300 people who work at the same time. See [Size](#size) for the measurements.
 
-The server edition is on the `feature/team-edition` branch and is not released yet. Use it for trials.
+The server edition is a release candidate. Use it for trials first, see [what was not tested](launch/KNOWN_GAPS.md).
 
 ## What you need
 

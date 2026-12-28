@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import json
+import os
 import re
 import unittest
 from unittest.mock import patch
@@ -166,6 +167,9 @@ class NetworkTests(unittest.TestCase):
         self.blocked("ftp://x.example", "not valid")
         self.blocked("https://user:pw@x.example", "not valid")
         self.blocked("https://x.example", "line break", headers={"Authorization": "a\r\nb"})
+        with patch.dict(os.environ, {"https_proxy": "http://proxy.example:8080", "no_proxy": ""}):
+            self.blocked("https://169.254.169.254/latest", "not allowed", "169.254.169.254")
+            self.blocked("https://10.0.0.5/", "private network", "10.0.0.5")
 
 
 class RedirectTests(AppCase):

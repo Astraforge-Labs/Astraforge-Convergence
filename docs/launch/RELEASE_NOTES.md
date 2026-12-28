@@ -1,0 +1,28 @@
+# Draft: AstraForge Convergence 1.0.0rc1
+
+*A draft. Nothing is released.*
+
+Version 0.1 was for one person on one Windows PC. This one also runs on a server for teams.
+
+## New
+
+- **Teams:** 13 roles, company sign-in, provisioning, and work that other teams cannot see.
+- **Planning:** your own states, fields, sprints and rules, and two-way sync with Jira and Azure Boards.
+- **Security:** one entry for each issue from many scanners, deadlines, exceptions with an end, and proof that a fix worked.
+- **Releases:** reviewed infrastructure plans, approvals for exactly one commit, freezes, and signed evidence.
+- **Reports:** totals with a written definition, without numbers about single people.
+- **Running it:** installation for containers, Linux, Windows Server and Azure, updates without a pause, backup and restore.
+- **First steps:** an example to look around in, without a key or an account.
+
+## Fixed since 0.1
+
+- A finding that was silenced with a comment on the same line was called fixed.
+- Behind a proxy, an inner address could be entered as a number.
+
+## Update from 0.1
+
+Make a backup with `python -m astraforge backup FILE`. Then replace the program folder and start it. Your data is updated at the first start, and 0.1 cannot open it afterwards.
+
+## Before you rely on it
+
+It is a release candidate, tested against stand-ins. Read [the known gaps](KNOWN_GAPS.md).

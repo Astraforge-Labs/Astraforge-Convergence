@@ -13,6 +13,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from .errors import AppError
+
 
 MIGRATIONS = ["""
 CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -315,7 +317,30 @@ CREATE TABLE app_errors(
   type TEXT NOT NULL, place TEXT NOT NULL, version TEXT NOT NULL, side TEXT NOT NULL, role TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL, last REAL NOT NULL, PRIMARY KEY(type, place, version, side, role, hour));
 CREATE TABLE team_groups(team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, name TEXT NOT NULL);
 CREATE TABLE feature_rules(feature TEXT PRIMARY KEY, stage TEXT NOT NULL, before_stage TEXT NOT NULL, since REAL NOT NULL, stopped TEXT NOT NULL);
+""", """
+CREATE TABLE feedback_sorting(feedback_id TEXT PRIMARY KEY REFERENCES feedback(id) ON DELETE CASCADE, area TEXT NOT NULL, size TEXT NOT NULL, same_as TEXT NOT NULL);
+CREATE TABLE improvements(
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, feedback TEXT NOT NULL, spec TEXT NOT NULL, written TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'draft', approved TEXT NOT NULL DEFAULT '', approver TEXT NOT NULL DEFAULT '',
+  files TEXT NOT NULL DEFAULT '[]', change TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '', reviews TEXT NOT NULL DEFAULT '[]', created REAL NOT NULL);
 """]
+
+
+def checked(values) -> tuple:
+    """Lists and objects from a request are never a value for the database."""
+    for value in values:
+        if isinstance(value, (list, dict, set)):
+            raise AppError("Something in that request has the wrong form.")
+        if isinstance(value, str) and "\x00" in value:
+            raise AppError("This text contains a character that cannot be stored.")
+    return tuple(values)
+
+
+class Connection(sqlite3.Connection):
+    def execute(self, query: str, values=()):
+        return super().execute(query, checked(values))
+
+    def executemany(self, query: str, rows):
+        return super().executemany(query, [checked(r) for r in rows])
 
 
 def new_id() -> str:
@@ -352,7 +377,7 @@ class Database:
         return cls(default_folder())
 
     def _connect(self) -> sqlite3.Connection:
-        db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
+        db = sqlite3.connect(self.path, timeout=15, isolation_level=None, factory=Connection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         return db

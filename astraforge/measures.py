@@ -64,10 +64,16 @@ class Measures:
         now = now or time.time()
         today = int(now // DAY)
         last = self.db.one("SELECT max(day) AS day FROM daily_totals")["day"]
-        first = min(today - FRESH, last + 1) if last and not again else today - BACK
+        first = min(today - FRESH, last + 1) if last and not again else self._oldest(today)
         for day in range(max(first, today - BACK), today + 1):
             self._day(day)
         return {"days": today - first + 1}
+
+    def _oldest(self, today: int) -> int:
+        """The first day with anything to count, at most a year ago. A new server has nothing, and is ready at once."""
+        with self.db.read() as db:
+            times = [db.execute(f"SELECT min({column}) AS at FROM {table}").fetchone()["at"] for table, column in (("task_moves", "time"), ("issues", "first_seen"), ("releases", "finished"), ("test_runs", "created"))]  # astraforge-ignore: python-sql-text fixed names from this line
+        return max(today - BACK, min([today - FRESH, *(int(t // DAY) for t in times if t)]))
 
     def _day(self, day: int) -> None:
         a, b, rows = day * DAY, (day + 1) * DAY, []
@@ -109,7 +115,7 @@ class Measures:
         person = access.current()
         report, member = person.teams("report.read"), person.teams("work.read")
         teams = {r["id"]: r for r in self.db.rows("SELECT id,name,division_id AS division FROM teams")}
-        if not self.db.shared or access.PERSONAL_TEAM in report | member:
+        if person.id == access.LOCAL_PERSON.id or access.PERSONAL_TEAM in report | member:
             teams[access.PERSONAL_TEAM] = {"id": access.PERSONAL_TEAM, "name": "Your work", "division": None}
         everywhere = access.EVERYWHERE in report or access.EVERYWHERE in member
         allowed = self.allowed()

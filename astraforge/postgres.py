@@ -19,7 +19,7 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg_pool import ConnectionPool, PoolTimeout
 
 from . import access
-from .db import MIGRATIONS, Database, default_folder
+from .db import MIGRATIONS, Database, checked, default_folder
 from .errors import AppError, ServiceError
 
 MIGRATION_LOCK = 0x4173747261  # any fixed number, so that two starts wait for each other
@@ -54,6 +54,7 @@ ROW_RULES = {3: "".join([
     *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
 ]), 5: _rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(_rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
     7: _rule("sso_attempts", "current_setting('app.person', true)='system'"),
+    18: "".join(_rule(t, "current_setting('app.teams', true)='*'") for t in ("feedback_sorting", "improvements")),  # only administrators of the whole organization
     17: _rule("daily_totals", TEAM) + _rule("app_errors", "current_setting('app.person', true)='system'") + "".join(_rule(t, "current_setting('app.person', true)<>''") for t in ("feedback", "feedback_votes", "team_groups"))
         + f"ALTER TABLE dashboards ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON dashboards USING ({PERSON}); CREATE POLICY shared ON dashboards FOR SELECT USING (team_id<>'' AND ({TEAM} OR team_id='*'));",
     16: _rule("grant_attempts", PERSON) + _rule("outside_changes", TEAM) + "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("syncs", "sync_items", "sync_sending", "sync_comments"))
@@ -111,17 +112,11 @@ class Session:
     def execute(self, query: str, values=()):
         if not values:
             return self.connection.execute(query)
-        return self.connection.execute(placeholders(query), _checked(values))
+        return self.connection.execute(placeholders(query), checked(values))
 
     def executemany(self, query: str, rows) -> None:
         with self.connection.cursor() as cursor:
-            cursor.executemany(placeholders(query), [_checked(r) for r in rows])
-
-
-def _checked(values) -> tuple:
-    if any(isinstance(v, str) and "\x00" in v for v in values):
-        raise AppError("This text contains a character that cannot be stored.")
-    return tuple(values)
+            cursor.executemany(placeholders(query), [checked(r) for r in rows])
 
 
 class PostgresDatabase(Database):
@@ -175,6 +170,8 @@ class PostgresDatabase(Database):
                 yield Session(connection)
         except PoolTimeout:
             raise ServiceError("The database is busy. Try again in a moment.") from None
+        except (errors.DataError, errors.DatatypeMismatch, errors.UndefinedFunction, errors.IndeterminateDatatype):
+            raise AppError("Something in that request has the wrong form.") from None  # a number where text belongs, for example
         except (errors.LockNotAvailable, errors.DeadlockDetected, errors.QueryCanceled):
             raise ServiceError("Someone else is changing this right now. Try again.") from None
 

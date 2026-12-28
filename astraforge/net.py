@@ -57,6 +57,11 @@ def _connection(url, allow_private: bool, timeout: float) -> http.client.HTTPCon
     proxies = urllib.request.getproxies()
     proxy = proxies.get(url.scheme)
     if proxy and not urllib.request.proxy_bypass(host) and host not in ("localhost", "127.0.0.1", "::1"):
+        try:  # a proxy could reach an inner address for us, so a plain number is checked here too
+            ipaddress.ip_address(host)
+            _resolve(host, port, allow_private)
+        except ValueError:
+            pass  # a name, which only the proxy can look up
         target = urlsplit(proxy if "://" in proxy else "http://" + proxy)
         if url.scheme != "https":
             raise AppError("Plain HTTP through a proxy is not supported. Use HTTPS.")

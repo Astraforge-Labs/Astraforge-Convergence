@@ -32,6 +32,8 @@ astraforge release sign FOLDER      signs every file in the folder
 astraforge release check FOLDER     refuses a changed, missing or added file
 ```
 
+These commands need the package `cryptography`, which the server edition has.
+
 Put the public key into `ASTRAFORGE_RELEASE_KEYS`. For `sign`, set `ASTRAFORGE_RELEASE_PRIVATE_KEY` for that one command. Keep the private key offline.
 
 Before you sign, you can write `release.json` with `{"version": "1.2.0", "security": true, "deadline": "2027-03-01", "notes": "..."}`. An administrator can read the signed list in **Settings, Updates**. After the deadline, the system page shows a warning until the new version runs.

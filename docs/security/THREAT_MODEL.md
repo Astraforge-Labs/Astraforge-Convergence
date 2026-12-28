@@ -1,0 +1,71 @@
+# Threat model
+
+What AstraForge protects, from whom, and how. Read it with [the point-by-point review](ASVS.md), which lists the proof and the gaps.
+
+## What there is to protect
+
+| Level | Examples | Protection |
+| --- | --- | --- |
+| Secret | Keys of models and services, authenticator secrets, signing keys | Encrypted with AES-256-GCM, never sent to a browser, never in logs or backups in readable form |
+| Restricted | Findings, code, tickets, comments, files, evidence | Only the team, checked in the service and again by row rules in PostgreSQL. Turn on disk encryption for the database |
+| Internal | Names, roles, history, totals | People with that permission. Totals of small teams are hidden |
+| Open | The name and colour on the sign-in page, whether the server is alive | None |
+
+## Who could attack
+
+| Who | What they could try | What stands in the way |
+| --- | --- | --- |
+| A visitor without an account | Guess a password, use a stolen link, read a page | Every request needs a session. Attempts are limited for each account and address. Links work once |
+| A person of another team | Open a record by its id, search for it, count its totals | The same answer as for a record that does not exist. The isolation test tries every role with every request |
+| A person of the same team | Approve their own request, hide a change | Four-eyes checks, and a history that is sealed every minute |
+| A manager or administrator | Read work that is not theirs | They have totals only. Each role is listed in the architecture document |
+| Another website | Use the session of a signed-in person | Origin, content type and SameSite=Strict |
+| A stolen token or pipeline key | Approve, change an account, make more tokens | Tokens cannot do these at all. They have scopes and an end date |
+| Someone with a copy of the database | Read keys, sign in | Keys are encrypted with a master key that is kept elsewhere. Passwords use Argon2id |
+| Someone with the database and the master key | Everything | **Not stopped.** Use a key vault and keep the two apart |
+| Text in tickets, code, feedback or service replies | Give orders to an AI model | A model has no tools. Its answer is text, or a change that a person looks at first |
+| A connected service that was taken over | Send wrong data, lead the server to an inner address | Addresses are checked, redirects stop, answers have a size limit and are read as data |
+| A changed release of AstraForge | Run other code on your server | Signed releases that are checked before installation, packages pinned by hash |
+
+## Limits
+
+| What | Limit |
+| --- | --- |
+| Request body | 30 MB |
+| Attachment | 10 MB, always offered as a download, never opened by the server |
+| Files from scanners | 30 MB and 50,000 results. XML with its own definitions is refused |
+| Answer of a service | 20 MB, with a time limit |
+| Repository for a scan | Checked for its size before and while it is unpacked |
+| Password | 12 to 256 characters. Not the name, "password", "astraforge" or a well-known series |
+| Wrong sign-ins | See `accounts.py`: a growing wait for the account and for the address |
+| Session | Ends after 30 minutes without use, and after 8 hours. Several at once are allowed. A disabled person is out with the next request |
+| Invitation, reset link | Work once. A reset link ends after 24 hours |
+| Jobs that take long | Scans, imports, sync and evidence run in the background, five tries each |
+
+A request limit for signed-in people belongs into your proxy. `deploy/container/Caddyfile` has none.
+
+## Ways to sign in
+
+1. Password and authenticator code. A recovery code replaces the authenticator code once.
+2. Company sign-in with OpenID Connect. SAML works through Keycloak. The strength is set at the provider.
+3. A token, a device code or client credentials, for the API only.
+4. In the personal edition: the key from the launcher, only from the same computer.
+
+There is no other way in.
+
+## Keys
+
+| Key | Made by | Where | Change it |
+| --- | --- | --- | --- |
+| Master key | `astraforge keys create`, or your key vault | A file outside the database, or the vault | `keys rotate`, then `keys prune` |
+| Data keys, AES-256-GCM | AstraForge, one for each secret | In the database, encrypted with the master key | With each new value |
+| Signing key for evidence, Ed25519 | AstraForge at first use | In the database, encrypted | Not offered yet |
+| Release key, Ed25519 | `astraforge release key` | Offline, with whoever makes the releases | Make a new one and trust both for a while |
+| Session, token and link secrets | The random source of the system, 256 bits | Only their SHA-256 hash is stored | They end by themselves |
+
+## Known gaps
+
+- The checks were written by the same hands as the code. A second person and a penetration test are still missing.
+- Files are not scanned for malware.
+- Wrong requests of a signed-in person are counted, not limited.
+- The personal edition trusts every program that runs under the same account.

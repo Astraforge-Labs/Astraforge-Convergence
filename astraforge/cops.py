@@ -18,13 +18,16 @@ from .errors import AppError
 from .history import log
 from .rules import CRITICAL, HIGH, IGNORE, LOW, MEDIUM, RULES, RULES_VERSION
 
-MAX_FILES, MAX_FILE, MAX_TOTAL = 20000, 1_000_000, 300_000_000
+MAX_FILES, MAX_FILE, MAX_LOCK, MAX_TOTAL = 20000, 1_000_000, 20_000_000, 300_000_000
 SKIP_FOLDERS = {"node_modules", ".git", "dist", "build", "vendor", ".venv", "venv", "__pycache__", "bin", "obj"}
 LEVELS = {"low": LOW, "medium": MEDIUM, "moderate": MEDIUM, "high": HIGH, "critical": CRITICAL}
 OSV = "https://api.osv.dev/v1"
 
 
 # -- finding problems ---------------------------------------------------------
+COMMENT = re.compile(r"\s*(?:#|//|/\*|--|<!--|;)\s*astraforge-ignore:.*$")
+
+
 def scan_text(path: str, text: str) -> list[dict]:
     found, counts = [], {}
     lines = text.splitlines()
@@ -38,10 +41,11 @@ def scan_text(path: str, text: str) -> list[dict]:
             context = " ".join(line.split())
             if rule.type == "Secret":  # nothing derived from the secret is stored
                 context = " ".join(rule.pattern.sub("(hidden)", line).split())
-            count = counts[(rule.id, context)] = counts.get((rule.id, context), 0) + 1
+            same = COMMENT.sub("", context)  # a line with an ignore comment is still the same finding, and not a fixed one
+            count = counts[(rule.id, same)] = counts.get((rule.id, same), 0) + 1
             notes = [IGNORE.search(line), IGNORE.search(lines[index - 1]) if index else None]
             found.append(_finding(rule.id, rule.type, rule.severity, rule.title, rule.advice, path, index + 1,
-                                  context[:300], f"{context}#{count}",
+                                  context[:300], f"{same}#{count}",
                                   any(n and n[1] == rule.id for n in notes)))
     return found
 
@@ -105,6 +109,9 @@ def scan_files(files: Iterable[tuple[str, bytes]], online: bool) -> dict:
     for path, data in files:
         if any(part in SKIP_FOLDERS for part in path.split("/")[:-1]):
             continue
+        if data is None:
+            problems.append(f"{path} is too large to check.")
+            continue
         total += len(data)
         if len(paths) >= MAX_FILES or total > MAX_TOTAL:
             problems.append("The repository is larger than the scan limit.")
@@ -113,7 +120,7 @@ def scan_files(files: Iterable[tuple[str, bytes]], online: bool) -> dict:
             continue
         paths.append(path)
         is_lock = path.endswith("package-lock.json")
-        if len(data) > (20_000_000 if is_lock else MAX_FILE):
+        if len(data) > (MAX_LOCK if is_lock else MAX_FILE):
             problems.append(f"{path} is too large to check.")
             continue
         text = data.decode("utf-8", errors="replace")
@@ -132,7 +139,7 @@ def scan_files(files: Iterable[tuple[str, bytes]], online: bool) -> dict:
     return {"findings": findings, "problems": problems, "paths": paths, "checks": checks}
 
 
-def zip_files(data: bytes) -> Iterable[tuple[str, bytes]]:
+def zip_files(data: bytes) -> Iterable[tuple[str, bytes | None]]:
     """Reads a GitHub archive in memory. Nothing is unpacked to disk or run."""
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -146,7 +153,8 @@ def zip_files(data: bytes) -> Iterable[tuple[str, bytes]]:
         total += info.file_size
         if total > MAX_TOTAL * 2:
             raise AppError("The repository is larger than the scan limit.")
-        yield info.filename.split("/", 1)[-1], archive.read(info)
+        # A packed file can be thousands of times larger than the download, so its size is checked before it is read.
+        yield info.filename.split("/", 1)[-1], None if info.file_size > MAX_LOCK else archive.read(info)
 
 
 def folder_files(folder: Path) -> Iterable[tuple[str, bytes]]:

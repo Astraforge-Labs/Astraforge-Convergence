@@ -15,7 +15,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, access, ed25519
+from . import __version__, access
 from .db import Database
 from .errors import AppError, Forbidden, NotFound
 from .history import log
@@ -129,8 +129,30 @@ class Updates:
         return self.known()
 
 
+def _library():
+    """Signatures come from the cryptography package. The personal edition has no packages, so it says what is missing."""
+    try:
+        from cryptography.hazmat.primitives.asymmetric import ed25519
+        return ed25519
+    except ImportError:
+        raise AppError("Signed releases need the cryptography package: python -m pip install --require-hashes -r requirements-server.txt") from None
+
+
+def _signed(key: bytes, data: bytes, signature: bytes) -> bool:
+    library = _library()
+    from cryptography.exceptions import InvalidSignature
+    try:
+        library.Ed25519PublicKey.from_public_bytes(key).verify(signature, data)
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
 def newer(a: str, b: str) -> bool:
-    parts = lambda v: [int(n) for n in re.findall(r"\d+", v)[:4]]  # noqa: E731
+    def parts(version: str) -> tuple:
+        """1.0.0rc1 comes before 1.0.0."""
+        numbers, rest = re.match(r"([\d.]*)(.*)", version).groups()
+        return [int(n) for n in numbers.split(".") if n], not rest, [int(n) for n in re.findall(r"\d+", rest)]
     return parts(a) > parts(b)
 
 
@@ -148,7 +170,7 @@ def check_manifest(data: bytes, signature: str, keys: list[bytes]) -> dict:
         sign = bytes.fromhex(signature.strip())
     except ValueError:
         sign = b""
-    if len(sign) != 64 or not any(ed25519.valid(k, data, sign) for k in keys):
+    if len(sign) != 64 or not any(_signed(k, data, sign) for k in keys):
         raise AppError("The signature is not valid, so this release is refused.")
     try:
         found = json.loads(data)
@@ -185,11 +207,11 @@ def command(what: str, folder: Path) -> int:
         path = folder / "release-key"
         if path.exists():
             raise AppError(f"{path} exists already.")
-        secret = os.urandom(32)
+        made = _library().Ed25519PrivateKey.generate()
         folder.mkdir(parents=True, exist_ok=True)
         with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
-            file.write(secret.hex())
-        print(f"Private key: {path}\nKeep it offline and never put it into a repository.\nPublic key for ASTRAFORGE_RELEASE_KEYS:\n{ed25519.public(secret).hex()}")
+            file.write(made.private_bytes_raw().hex())
+        print(f"Private key: {path}\nKeep it offline and never put it into a repository.\nPublic key for ASTRAFORGE_RELEASE_KEYS:\n{made.public_key().public_bytes_raw().hex()}")
         return 0
     if what == "sign":
         key = os.environ.get("ASTRAFORGE_RELEASE_PRIVATE_KEY", "").strip()
@@ -199,7 +221,7 @@ def command(what: str, folder: Path) -> int:
         files = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.iterdir()) if p.is_file() and p.name not in ("release.json", "release.json.sig")}
         data = json.dumps({**about, "files": files}, indent=1, sort_keys=True).encode()
         (folder / "release.json").write_bytes(data)
-        (folder / "release.json.sig").write_text(ed25519.sign(bytes.fromhex(key), data).hex() + "\n", encoding="ascii")
+        (folder / "release.json.sig").write_text(_library().Ed25519PrivateKey.from_private_bytes(bytes.fromhex(key)).sign(data).hex() + "\n", encoding="ascii")
         print(f"Signed {len(files)} files of version {about['version']}.")
         return 0
     try:

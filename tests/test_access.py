@@ -12,6 +12,20 @@ from tests.support import AppCase
 
 # The reviewed list. A new or changed route must be changed here too, so that someone looks at it.
 EXPECTED = {
+    "POST /api/example": "work.manage scan.run application.manage",
+    "DELETE /api/example": "work.manage scan.run application.manage",
+    "GET /api/improve": "app.manage",
+    "PUT /api/improve/limit": "app.manage",
+    "POST /api/improve/sort": "app.manage model.use",
+    "POST /api/improve": "app.manage model.use",
+    "PUT /api/improve/<id>": "app.manage",
+    "DELETE /api/improve/<id>": "app.manage",
+    "POST /api/improve/<id>/approve": "app.manage",
+    "POST /api/improve/<id>/build": "app.manage model.use",
+    "GET /api/improve/<id>/package": "app.manage",
+    "POST /api/improve/<id>/tested": "app.manage",
+    "POST /api/improve/<id>/review": "app.manage",
+    "GET /api/improve/<id>/patch": "app.manage",
     "GET /api/measures": "app.use",
     "GET /api/measures/read": "app.use",
     "GET /api/measures/split": "app.use",
