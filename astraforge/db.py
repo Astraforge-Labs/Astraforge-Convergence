@@ -146,6 +146,19 @@ ALTER TABLE scans ADD COLUMN application_id TEXT;
 ALTER TABLE projects ADD COLUMN application_id TEXT;
 CREATE INDEX scans_by_application ON scans(application_id);
 CREATE INDEX pulls_by_application ON pull_requests(application_id);
+""", """
+CREATE TABLE identity_providers(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, issuer TEXT NOT NULL, client_id TEXT NOT NULL, claim TEXT NOT NULL, match_claim TEXT NOT NULL,
+  add_people INTEGER NOT NULL, enabled INTEGER NOT NULL, secret_ref TEXT, created REAL NOT NULL);
+CREATE TABLE identities(
+  provider_id TEXT NOT NULL REFERENCES identity_providers(id) ON DELETE CASCADE, subject TEXT NOT NULL,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY(provider_id, subject));
+CREATE TABLE role_mappings(
+  provider_id TEXT NOT NULL REFERENCES identity_providers(id) ON DELETE CASCADE, value TEXT NOT NULL, team_id TEXT NOT NULL,
+  role_id TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE, PRIMARY KEY(provider_id, value, team_id, role_id));
+CREATE TABLE sso_attempts(
+  state_hash TEXT PRIMARY KEY, provider_id TEXT NOT NULL REFERENCES identity_providers(id) ON DELETE CASCADE, browser_hash TEXT NOT NULL, expires REAL NOT NULL);
+ALTER TABLE sessions ADD COLUMN provider_id TEXT;
 """]
 
 

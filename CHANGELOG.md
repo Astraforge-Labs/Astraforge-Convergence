@@ -16,6 +16,7 @@
 - Team screens: divisions, teams, members, invitations, people, roles and a check that explains why someone has a right. A switcher limits the view to one team, and new work goes to that team. Buttons appear only for people who may use them.
 - Installation on one server with containers, Linux and systemd, or Windows Server, with commands for setup, checks, updates, backup and restore. `astraforge move` copies the work of a personal edition into a team. See `docs/SERVER.md`.
 - Rights over the whole organization no longer come from an administrator role in a single team.
+- Company sign-in with OpenID Connect for Entra ID, Okta, Ping, Keycloak and others. Groups or app roles give roles in teams, and people without a match get no access.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

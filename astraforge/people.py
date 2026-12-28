@@ -182,7 +182,7 @@ class People:
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
         found = self._grantable(role, team)
         with self.db.write() as db:
-            self._keep_an_admin(db, person, role, team)
+            self.keep_an_admin(db, person, role, team)
             if not db.execute("DELETE FROM memberships WHERE person_id=? AND role_id=? AND team_id=?", (person, role, team)).rowcount:
                 raise NotFound("That person does not have this role here.")
             log(db, "membership.removed", f"{found['name']} from {self._person_name(db, person)}", team="" if team == EVERYWHERE else team, item=person)
@@ -192,7 +192,7 @@ class People:
             raise AppError("Unknown status.")
         with self.db.write() as db:
             if status == "disabled":
-                self._keep_an_admin(db, person)
+                self.keep_an_admin(db, person)
             if not db.execute("UPDATE people SET status=? WHERE id=?", (status, person)).rowcount:
                 raise NotFound("That person does not exist.")
             log(db, "person.disabled" if status == "disabled" else "person.enabled", self._person_name(db, person), item=person)
@@ -205,7 +205,7 @@ class People:
         row = db.execute("SELECT name FROM people WHERE id=?", (person,)).fetchone()
         return row["name"] if row else "someone"
 
-    def _keep_an_admin(self, db, person: str, role: str = ADMIN, team: str = EVERYWHERE) -> None:
+    def keep_an_admin(self, db, person: str, role: str = ADMIN, team: str = EVERYWHERE) -> None:
         if (role, team) != (ADMIN, EVERYWHERE):
             return
         self.db.lock(db, "roles", ADMIN)  # so that two administrators cannot remove each other at the same moment

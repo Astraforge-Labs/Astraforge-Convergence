@@ -21,9 +21,11 @@ class AccountCase(AppCase):
         from argon2 import PasswordHasher
 
         from astraforge import accounts
+        from astraforge.sso import SignOn
         self.module = accounts
         self.accounts = accounts.Accounts(self.app.db, self.app.vault, self.app.people, PasswordHasher(time_cost=1, memory_cost=64, parallelism=1))
         self.app.accounts = self.accounts
+        self.app.sso = SignOn(self.app.db, self.app.vault, self.app.people, self.accounts)
         self.clock = time.time()
         for target in ("astraforge.accounts.time.time",):
             fake = patch(target, side_effect=lambda: self.clock)
@@ -249,7 +251,7 @@ class GateTests(AccountCase):
         for path in self.gate.PUBLIC:
             self.assertEqual(self.ask("GET", path).status, 200, path)
         self.app.db.set_setting("appearance", json.dumps({"name": "Acme", "brand": "#112233", "secret": "x"}))
-        self.assertEqual(json.loads(self.ask("GET", "/auth/look").body), {"name": "Acme", "brand": "#112233"})
+        self.assertEqual(json.loads(self.ask("GET", "/auth/look").body), {"name": "Acme", "brand": "#112233", "providers": []})
 
     def test_another_website_cannot_sign_someone_in_or_out(self):
         for path in ("/auth/sign-in", "/auth/sign-out", "/auth/setup", "/auth/finish"):

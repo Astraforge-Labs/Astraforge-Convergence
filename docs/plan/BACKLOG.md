@@ -20,7 +20,7 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 
 ## 0.3 Identity
 
-- [ ] **T14 OIDC.** Code flow with PKCE, several providers, key rotation, group and app role mapping, sign-out. *Accept:* wrong issuer, audience, nonce, state, algorithm and expiry are refused; an unmapped person gets nothing. *Needs T13.*
+- [x] **T14 OIDC.** Code flow with PKCE, several providers, key rotation, group and app role mapping, sign-out. *Accept:* wrong issuer, audience, nonce, state, algorithm and expiry are refused; an unmapped person gets nothing. *Needs T13.*
 - [ ] **T15 SCIM.** Users, groups, schemas, resource types, filters, paging, partial updates, versions, client credentials and bearer tokens. *Accept:* recorded message styles of Entra ID, Okta and SailPoint pass; disabling ends access; a run that would remove too many people pauses. *Needs T14.*
 - [ ] **T16 SailPoint guide.** Setup for the SCIM 2.0 source, entitlement names, certification, removal. *Accept:* the guide's requests run against the app in a test. *Needs T15.*
 - [ ] **T17 SAML broker.** Optional Keycloak with a ready realm, identifier mapping and setup guide. *Accept:* a SAML sign-in against a local test identity provider reaches the right person, also when SCIM created that person. *Needs T15.*

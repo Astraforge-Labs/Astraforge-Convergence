@@ -20,14 +20,19 @@ function form(title, intro, fields, label, work) {
     try { await work(); } catch (failure) { error.textContent = failure.message; }
     go.disabled = false;
     go.textContent = label;
-  }}, h("h1", {}, title), intro && h("p", {class: "muted"}, intro), fields, error, go));
+  }}, h("h1", {}, title), typeof intro === "string" ? h("p", {class: "muted"}, intro) : intro, fields, error, go));
   $("#main input")?.focus();
 }
+let providers = [];
 const code = () => input({inputmode: "numeric", autocomplete: "one-time-code", maxlength: 20, required: true});
 
 function signIn() {
   const email = input({type: "email", autocomplete: "username", required: true}), password = input({type: "password", autocomplete: "current-password", required: true}), second = code();
-  form("Sign in", null, [field("Email address", email), field("Password", password), field("Authenticator code", second, "Lost your phone? Type a recovery code.")], "Sign in", async () => {
+  const ways = providers.map(p => h("button", {type: "button", class: "btn btn-wide", onclick: async event => {
+    event.target.disabled = true;
+    try { location.assign((await send("sso/start", {provider: p.id})).url); } catch (failure) { event.target.disabled = false; $(".error-text").textContent = failure.message; }
+  }}, `Continue with ${p.name}`));
+  form("Sign in", ways.length ? h("span", {class: "stack"}, ways, h("span", {class: "signin-or"}, "or with an AstraForge account")) : null, [field("Email address", email), field("Password", password), field("Authenticator code", second, "Lost your phone? Type a recovery code.")], "Sign in", async () => {
     try { await send("sign-in", {email: email.value, password: password.value, code: second.value}); }
     catch (error) { second.value = ""; throw error; }
     location.replace("/");
@@ -58,6 +63,7 @@ function recovery(codes) {
 
 fetch("/auth/look").then(r => r.json()).catch(() => ({})).then(look => {
   AstraTheme.apply(look.brand || "#0e6170", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  if (look.providers?.length) { providers = look.providers; if (!location.hash) signIn(); }
   if (look.name) { $("#brandName").textContent = look.name; document.title = `Sign in to ${look.name}`; }
 });
 function route() {

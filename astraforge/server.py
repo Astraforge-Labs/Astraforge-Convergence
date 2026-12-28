@@ -56,12 +56,15 @@ class App:
         self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications)
         self.cops = Cops(self.db, self.github, self.applications)
         self.people = People(self.db)
-        self.accounts = None  # the personal edition has no accounts
+        self.accounts = self.sso = None  # the personal edition has no accounts
         self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         if self.db.shared:
             from .accounts import Accounts
+            from .sso import SignOn
             self.accounts = Accounts(self.db, self.vault, self.people)
+            self.sso = SignOn(self.db, self.vault, self.people, self.accounts, os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
+            self.jobs.every("sso.clean", 3600, lambda payload, job: self.sso.clean())
             self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
             self.jobs.every("accounts.clean", 86400, lambda payload, job: self.accounts.clean())
         self.key = ""  # only the personal edition is unlocked by a launcher key
@@ -204,6 +207,33 @@ def change_password(app, q):
 def sign_out_everywhere(app, q):
     accounts(app).end_all(access.current().id)
     accounts(app).note(access.current().id, "account.signed_out_everywhere")
+    return {}
+
+
+# Company sign-in
+def sso(app):
+    accounts(app)
+    return app.sso
+
+
+@route("GET", "/api/identity/providers", "org.manage")
+def providers_list(app, q):
+    return sso(app).list()
+
+
+@route("POST", "/api/identity/providers", "org.manage")
+def add_provider(app, q):
+    return sso(app).save(q)
+
+
+@route("PUT", "/api/identity/providers/<id>", "org.manage")
+def change_provider(app, q, id):
+    return sso(app).save(q, id)
+
+
+@route("DELETE", "/api/identity/providers/<id>", "org.manage")
+def remove_provider(app, q, id):
+    sso(app).remove(id)
     return {}
 
 

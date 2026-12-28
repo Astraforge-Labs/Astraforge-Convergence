@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T14 OIDC
+
+- **Built:** `sso.py`: code flow with PKCE, state tied to one browser, nonce, several providers, key rotation, groups and app roles mapped to roles in teams, sign-out at the provider, and a screen under Teams.
+- **Tested:** 16 tests on both databases with a stand-in provider that sends wrong issuers, audiences, nonces, times, algorithms, keys and states. The whole way was also checked in Chrome. No real Entra ID or Okta tenant was used.
+- **Open:** Back-channel sign-out is not there yet, so a session at the provider that ends early is noticed after at most 8 hours, or 30 minutes without use. A real tenant is needed to confirm each provider.
+- **For the next run:** `Directory.apply(person, provider, values)` gives and takes roles, so SCIM should use it. Provisioned people have `external_id` as `provider:value`, which sign-in matches with the claim in `match_claim`.
+
 ## 2026-12-28, T13 Isolation review
 
 - **Built:** `tests/test_isolation.py`: someone of each of the 13 roles tries every request, through the real server gate with a real session, with the records of another team and with records that do not exist. Status, text and the number of database requests must be the same, and the other team's data must not change.

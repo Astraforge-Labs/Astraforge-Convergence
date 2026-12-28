@@ -163,7 +163,7 @@ class Accounts:
             db.execute("INSERT INTO credentials(person_id,login,password,totp_ref,totp_last,changed) VALUES(?,?,?,?,?,?)", (person, data["email"], data["password"], seed, step, now))
             db.executemany("INSERT INTO recovery_codes VALUES(?,?,NULL)", [(person, digest(c.replace("-", ""))) for c in codes])
         self.note(person, {"setup": "account.setup", "join": "account.joined", "reset": "account.reset"}[data["kind"]])
-        return self._session(person), codes
+        return self.session(person), codes
 
     def _make_admin(self, data: dict) -> str:
         with access.acting_as(access.SYSTEM), self.db.write() as db:  # the code works once, also when used twice at the same moment
@@ -199,7 +199,7 @@ class Accounts:
                 db.execute("UPDATE credentials SET password=? WHERE person_id=?", (self.hasher.hash(password), row["person_id"]))
         self.end(old_session)
         self.note(row["person_id"], "account.signed_in")
-        return self._session(row["person_id"])
+        return self.session(row["person_id"])
 
     def _password_is(self, stored: str, password) -> bool:
         with self.slots:
@@ -248,10 +248,10 @@ class Accounts:
             log(db, event, row["name"], result, item=person)
 
     # -- sessions -----------------------------------------------------------------------------
-    def _session(self, person: str) -> str:
+    def session(self, person: str, provider: str | None = None) -> str:
         token, now = secrets.token_urlsafe(32), time.time()
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            db.execute("INSERT INTO sessions VALUES(?,?,?,?,?)", (digest(token), person, now, now, now + SESSION))
+            db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?)", (digest(token), person, now, now, now + SESSION, provider))
         return token
 
     def who(self, token: str | None) -> access.Actor | None:
@@ -267,13 +267,13 @@ class Accounts:
                     db.execute("UPDATE sessions SET seen=? WHERE token_hash=?", (now, digest(token)))
         return self.people.actor(row["person_id"])
 
-    def end(self, token: str | None) -> str | None:
-        """Returns whose session it was."""
+    def end(self, token: str | None) -> dict | None:
+        """Returns whose session it was, and through which provider."""
         if not token:
             return None
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            row = db.execute("DELETE FROM sessions WHERE token_hash=? RETURNING person_id", (digest(token),)).fetchone()
-        return row and row["person_id"]
+            row = db.execute("DELETE FROM sessions WHERE token_hash=? RETURNING person_id,provider_id", (digest(token),)).fetchone()
+        return row and {"person": row["person_id"], "provider": row["provider_id"]}
 
     def end_all(self, person: str) -> None:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
@@ -319,8 +319,8 @@ class Accounts:
 class SignInPages:
     """The requests that work before someone has signed in. Everything else needs a session."""
 
-    def __init__(self, accounts: Accounts, cookie: str, secure: bool):
-        self.accounts, self.cookie = accounts, cookie
+    def __init__(self, accounts: Accounts, sso, cookie: str, secure: bool):
+        self.accounts, self.sso, self.cookie = accounts, sso, cookie
         self.set = f"{cookie}={{}}; HttpOnly; SameSite=Strict; Path=/" + ("; Secure" if secure else "")
 
     def answer(self, path: str, body: dict, client: str, session: str | None) -> tuple[dict, str | None]:
@@ -329,10 +329,10 @@ class SignInPages:
         if path == "/auth/sign-in":
             return {}, self.set.format(a.sign_in(text("email"), text("password"), text("code"), client, session))
         if path == "/auth/sign-out":
-            person = a.end(session)
-            if person:
-                a.note(person, "account.signed_out")
-            return {}, self.set.format("") + "; Max-Age=0"
+            ended = a.end(session)
+            if ended:
+                a.note(ended["person"], "account.signed_out")
+            return {"next": self.sso.leave(ended["provider"]) if ended else None}, self.set.format("") + "; Max-Age=0"
         if path in ("/auth/setup", "/auth/join", "/auth/reset"):
             a._limit("begin-" + client, client)
             try:

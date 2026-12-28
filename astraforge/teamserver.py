@@ -2,6 +2,7 @@
 """The server edition: the same requests as the personal edition, under waitress and behind a TLS proxy."""
 from __future__ import annotations
 
+import html
 import ipaddress
 import os
 import signal
@@ -18,7 +19,7 @@ import waitress
 from . import __version__, access, web
 from .accounts import SignInPages, look
 from .db import Database
-from .errors import NotFound
+from .errors import AppError, NotFound
 from .jobs import Worker
 from .keys import Envelope, FileKeys, KeyProblem
 from .vault import Vault
@@ -77,14 +78,17 @@ class TeamGate:
         self.host = urlsplit(settings.url).netloc.lower()
         secure = settings.url.startswith("https:")
         self.cookie = "__Host-astraforge" if secure else "astraforge_team"
-        self.pages = SignInPages(app.accounts, self.cookie, secure)
+        self.pages = SignInPages(app.accounts, app.sso, self.cookie, secure)
+        self.trip = ("__Host-" if secure else "") + "astraforge-trip"  # Lax, because the provider sends the person back from another site
+        self.trip_set = f"{self.trip}={{}}; HttpOnly; SameSite=Lax; Path=/; Max-Age={{}}" + ("; Secure" if secure else "")
 
-    def session(self, request: web.Request) -> str | None:
+    def session(self, request: web.Request, name: str | None = None) -> str | None:
+        name = name or self.cookie
         try:
             jar = SimpleCookie(request.headers.get("cookie", ""))
         except CookieError:
             return None
-        return jar[self.cookie].value if self.cookie in jar else None
+        return jar[name].value if name in jar else None
 
     def before(self, request: web.Request) -> web.Response | None:
         if request.headers.get("host", "").lower() != self.host:
@@ -92,13 +96,34 @@ class TeamGate:
         if not request.path.startswith("/auth/"):
             return None
         if request.path == "/auth/look" and request.method == "GET":
-            return web.json_response(200, look(self.app.db))
+            return web.json_response(200, {**look(self.app.db), "providers": self.app.sso.public()})
+        if request.path == "/auth/sso/callback" and request.method == "GET":
+            return self.back(request)
         if request.method != "POST":
             raise NotFound("Not found.")
+        if request.path == "/auth/sso/start":
+            address, browser = self.app.sso.start(str(web.own_body(self, request).get("provider") or ""))
+            answer = web.json_response(200, {"url": address})
+            answer.headers["Set-Cookie"] = self.trip_set.format(browser, 600)
+            return answer
         reply, cookie = self.pages.answer(request.path, web.own_body(self, request), request.client, self.session(request))
         answer = web.json_response(200, reply)
         if cookie:
             answer.headers["Set-Cookie"] = cookie
+        return answer
+
+    def back(self, request: web.Request) -> web.Response:
+        """The person comes back from their company's sign-in page."""
+        try:
+            token = self.app.sso.finish(request.query, self.session(request, self.trip), self.session(request))
+        except AppError as exc:
+            answer = web.page(exc.status, "You are not signed in", html.escape(str(exc)) + ' <a href="/">Go to the sign-in page</a>')
+            answer.headers["Set-Cookie"] = self.trip_set.format("", 0)
+            return answer
+        # The page loads the app by itself. A plain redirect would still count as coming from the other site, and the strict cookie would stay out.
+        answer = web.page(200, "You are signed in", '<a href="/">Open AstraForge</a>')
+        answer.body = answer.body.replace(b"<title>", b'<meta http-equiv="refresh" content="0;url=/"><title>', 1)
+        answer.headers["Set-Cookie"] = self.pages.set.format(token)
         return answer
 
     def person(self, request: web.Request) -> access.Actor | None:

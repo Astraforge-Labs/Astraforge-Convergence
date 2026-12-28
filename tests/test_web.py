@@ -148,8 +148,10 @@ class TeamServerTests(Contract, AppCase):
 
     def test_nobody_gets_in_without_a_session(self):
         from astraforge.accounts import Accounts
+        from astraforge.sso import SignOn
         from astraforge.teamserver import TeamGate
         self.app.accounts = Accounts(self.app.db, self.app.vault, self.app.people)
+        self.app.sso = SignOn(self.app.db, self.app.vault, self.app.people, self.app.accounts)
         self.application.gate = TeamGate(self.app, self.application.settings)
         for path, status in (("/api/projects", 401), ("/", 200), ("/js/app.js", 401), ("/source.zip", 401)):
             self.assertEqual(self.ask("GET", path)[0], status)

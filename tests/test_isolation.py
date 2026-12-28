@@ -22,8 +22,10 @@ class IsolationTests(Records):
     def setUp(self):
         super().setUp()
         from astraforge.accounts import Accounts
+        from astraforge.sso import SignOn
         from astraforge.teamserver import Settings, TeamGate
         self.app.accounts = Accounts(self.app.db, self.app.vault, self.app.people)
+        self.app.sso = SignOn(self.app.db, self.app.vault, self.app.people, self.app.accounts)
         self.gate = TeamGate(self.app, Settings(f"https://{HOST}"))
         self.who = self.asha.id
         self.own_role = self.app.people.save_role("Shared role", ["work.read"])["id"]
@@ -75,7 +77,7 @@ class IsolationTests(Records):
                     return path, {k: v for k, v in self.body(of).items() if named or k not in ("team", "team_id")}
                 answers = []
                 for of in (lambda name: getattr(self, name), lambda name: "0" * 32):
-                    session = self.app.accounts._session(person)  # a new one, because one of the requests signs the person out
+                    session = self.app.accounts.session(person)  # a new one, because one of the requests signs the person out
                     answers.append(self.ask(session, r.method, *fill(of)))
                 other, missing = answers
                 with self.subTest(f"{role}: {r.method} {r.path} {named}"):
@@ -95,14 +97,14 @@ class IsolationTests(Records):
         return who
 
     def test_an_administrator_of_one_team_is_not_an_administrator_of_the_organization(self):
-        session = self.app.accounts._session(self.member("platform_admin"))
+        session = self.app.accounts.session(self.member("platform_admin"))
         for method, path, body in (("PUT", f"/api/people/{self.who}", {"status": "disabled"}), ("POST", f"/api/people/{self.who}/reset", {}), ("GET", "/api/people", {}), ("POST", "/api/teams", {"name": "x"}),
                                    ("DELETE", f"/api/roles/{self.own_role}", {}), ("PUT", "/api/appearance", {"name": "x"}), ("GET", "/api/jobs", {})):
             with self.subTest(path):
                 self.assertEqual(self.ask(session, method, path, body)[0], 403)
 
     def test_looking_at_the_other_team_is_refused(self):
-        session = self.app.accounts._session(self.member("tech_lead"))
+        session = self.app.accounts.session(self.member("tech_lead"))
         for r in server.ROUTES:
             if r.method == "GET" and "<" not in r.path:
                 other, missing = (self.ask(session, "GET", r.path, {}, team) for team in (self.red, "0" * 32))

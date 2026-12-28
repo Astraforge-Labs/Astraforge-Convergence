@@ -35,15 +35,16 @@ EVENTS = {
     "data.moved": "Moved work in",
     "division.created": "Added division", "draft.discarded": "Discarded a draft", "draft.saved": "Saved a draft",
     "job.retried": "Started a failed job again", "look.changed": "Changed the look for everyone",
-    "membership.given": "Gave role", "membership.removed": "Removed role",
+    "membership.given": "Gave role", "membership.kept": "Kept the last administrator", "membership.removed": "Removed role",
     "model.added": "Added model", "model.asked": "Used a model", "model.changed": "Changed model", "model.removed": "Removed model",
     "person.added": "Added person", "person.disabled": "Disabled person", "person.enabled": "Enabled person", "person.invited": "Invited", "person.uninvited": "Withdrew an invitation",
     "project.changed": "Changed project", "project.created": "Created project", "project.deleted": "Deleted project",
+    "provider.removed": "Removed company sign-in", "provider.saved": "Saved company sign-in",
     "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
     "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.imported": "Imported tasks",
     "task.linked": "Linked task", "task.moved": "Moved task", "team.created": "Added team",
 }
-PRIVATE = {"description", "content", "text", "body", "key", "password", "token", "secret", "config", "secret_ref"}  # only the fact of a change is kept
+PRIVATE = {"description", "content", "text", "body", "key", "password", "token", "secret", "config", "secret_ref", "client_secret"}  # only the fact of a change is kept
 SEALED = ("id", "time", "event", "action", "target", "result", "team_id", "person_id", "person", "item", "old_values", "new_values")
 LATE = 900  # an event should be sealed within this time
 
