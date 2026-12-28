@@ -213,6 +213,16 @@ class Issues:
             db.execute("UPDATE issues SET task_id=? WHERE id=?", (made["id"], issue))
         return {**made, "project": project}
 
+    def branches(self) -> list[dict]:
+        """The branch that issues follow in each repository, and the others that were scanned."""
+        where, teams = access.only("scan.read", "r.team_id")
+        rows = self.db.rows(f"SELECT r.team_id AS team,t.name AS team_name,r.repo,r.branch,r.chosen FROM repo_branches r LEFT JOIN teams t ON t.id=r.team_id WHERE {where} ORDER BY lower(r.repo) LIMIT 1000", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        where, teams = access.only("scan.read")
+        others: dict[tuple, list] = {}
+        for s in self.db.rows(f"SELECT DISTINCT team_id,repo,branch FROM scans WHERE {where} ORDER BY branch", *teams):  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+            others.setdefault((s["team_id"], s["repo"]), []).append(s["branch"])
+        return [{**r, "chosen": bool(r["chosen"]), "branches": others.get((r["team"], r["repo"]), [])} for r in rows]
+
     def main_branch(self, data: dict) -> None:
         team, repo, branch = access.team_for_new("scan.run", data.get("team")), str(data.get("repo") or ""), str(data.get("branch") or "")
         with self.db.write() as db:

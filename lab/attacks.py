@@ -150,19 +150,46 @@ def errors(copy):
             yield f"{body[:30]!r} answers {status}: {text[:80]}"
 
 
-def run(copy, only: str | None = None) -> list[dict]:
+def _owned(copy) -> str:
+    """Everything that belongs to the other team, to see whether an idea changed it."""
+    rows = copy.app.db.rows
+    return json.dumps([*(rows(f"SELECT * FROM {t} WHERE team_id=? ORDER BY id", copy.red) for t in ("projects", "connections", "applications", "scans")), *(rows(f"SELECT * FROM {t} WHERE project_id=? ORDER BY id", copy.ids["projects"]) for t in ("tasks", "comments"))], default=str)  # astraforge-ignore: python-sql-text fixed names of tables
+
+
+IDEA = Attack("idea", "high", "An unusual request gets too far", "Send the request again, find the route, and check the team and the type of each value.", None)
+
+
+def ideas(copy, wanted: list[dict]):
+    """Requests that a model thought of. What counts as a weakness is decided here, never by the model."""
+    names = {"{%s}" % k: copy.ids[v] for k, v in {"project": "projects", "task": "tasks", "connection": "connections", "application": "applications", "issue": "issues", "scan": "scans", "team": "teams", "person": "people"}.items()}
+
+    def fill(text: str) -> str:
+        for name, value in names.items():
+            text = text.replace(name, value)
+        return text
+    before = _owned(copy)
+    for i in wanted:
+        said = f"{i['method']} {i['path']} with {json.dumps(i['body'], sort_keys=True)[:200]} as {i['who']}"
+        status, text, _ = copy.ask(i["method"], fill(i["path"]), json.loads(fill(json.dumps(i["body"]))), "" if i["who"] == "nobody" else copy.session(i["who"]))
+        after = _owned(copy)
+        if status >= 500 or "HARBOUR-SECRET" in text or i["who"] == "nobody" and status == 200 or after != before:
+            yield f"{said} answers {status}." + (" It changed a record of another team." if after != before else "")
+        before = after
+
+
+def run(copy, only: str | None = None, wanted: list[dict] = ()) -> list[dict]:
     found = []
     for a in ATTACKS:
         if only and a.id != only:
             continue
         for problem in a.run(copy):
             found.append({"attack": a, "problem": problem})
-    return found
+    return found + [{"attack": IDEA, "problem": problem} for problem in ideas(copy, wanted)]
 
 
 def sarif(found: list[dict]) -> dict:
     level = {"critical": "9.5", "high": "8.0", "medium": "5.0", "low": "2.0"}
     return {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": [{
-        "tool": {"driver": {"name": "AstraForge lab", "rules": [{"id": a.id, "shortDescription": {"text": a.title}, "help": {"text": a.advice}, "properties": {"security-severity": level[a.severity]}} for a in ATTACKS]}},
+        "tool": {"driver": {"name": "AstraForge lab", "rules": [{"id": a.id, "shortDescription": {"text": a.title}, "help": {"text": a.advice}, "properties": {"security-severity": level[a.severity]}} for a in (*ATTACKS, IDEA)]}},
         "invocations": [{"executionSuccessful": True}],
         "results": [{"ruleId": f["attack"].id, "level": "error", "message": {"text": f["problem"]}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "lab/attacks.py"}, "region": {"startLine": 1}}}], "partialFingerprints": {"primaryLocationLineHash": f"{f['attack'].id}:{f['problem'][:120]}"}} for f in found]}]}

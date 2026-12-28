@@ -134,6 +134,8 @@ class IssueTests(Base):
         self.call(self.dev, "PUT", "/api/issue-branch", {"repo": "o/r", "branch": "develop"})
         self.scan(sarif(("R9", "a", 1, "z")), branch="develop")
         self.assertEqual({i["rule"] for i in self.issues()}, {"Tool:R9"})
+        self.assertEqual(self.call(self.dev, "GET", "/api/issue-branches"), [{"team": self.red, "team_name": "Red", "repo": "o/r", "branch": "develop", "chosen": True, "branches": ["develop", "main"]}])
+        self.assertEqual(self.call(self.other, "GET", "/api/issue-branches"), [])
 
     def test_an_issue_becomes_a_ticket(self):
         self.scan(TRIVY)
@@ -225,7 +227,7 @@ class ChangeTests(Base):
         cases = [(("aws_security_group.a", ["create"], {"ingress": [{"cidr_blocks": ["0.0.0.0/0"]}]}), "every address"), (("aws_security_group_rule.e", ["create"], {"type": "egress", "cidr_blocks": ["0.0.0.0/0"]}), None),
                  (("azurerm_storage_account.s", ["update"], {"public_network_access_enabled": True}), "internet"), (("aws_db_instance.d", ["delete", "create"], {}), "replaces"), (("aws_db_instance.d", ["delete"], None), "deletes"),
                  (("aws_db_instance.d", ["create"], {"storage_encrypted": False, "password": "TOPSECRET"}), "encryption"), (("azurerm_role_assignment.r", ["create"], {"role_definition_name": "Owner"}), "role Owner"),
-                 (("aws_iam_policy.p", ["create"], {"policy": '{"Statement":[{"Action": "*"}]}'}), "every action"), (("aws_instance.i", ["no-op"], {"public_network_access_enabled": True}), None)]
+                 (("aws_s3_bucket.b", ["create"], {"acl": "public-read"}), "bucket public"), (("aws_s3_bucket.b", ["create"], {"acl": "private"}), None), (("aws_iam_policy.p", ["create"], {"policy": '{"Statement":[{"Action": "*"}]}'}), "every action"), (("aws_instance.i", ["no-op"], {"public_network_access_enabled": True}), None)]
         for change, words in cases:
             with self.subTest(change[0]):
                 found = reviews.read_plan(plan(change))
@@ -332,6 +334,9 @@ class QualityTests(Base):
         made = self.call(self.dev, "POST", "/api/tests/from-service", {"connection": rail, "run": "5", "repo": "o/r"})
         self.assertEqual((made["passed"], made["failed"], made["skipped"], made["tickets"]), (1, 1, 1, 1))
         self.assertEqual(self.call(self.dev, "POST", "/api/tests/from-service", {"connection": azure, "project": "Shop", "run": "9"})["failed"], 1)
+        kept = self.app.db.rows("SELECT repo,branch,name FROM test_runs ORDER BY created")
+        self.assertEqual([r["repo"] for r in kept][0], "o/r")
+        self.assertNotEqual(kept[1]["repo"], "")  # without a repository it stands under the name of the connection
 
 
 class ReleaseTests(Base):
@@ -378,6 +383,18 @@ class ReleaseTests(Base):
             self.do(self.ops, release["id"], "start")
         with self.assertRaises(Conflict):
             self.ask(self.live, B)
+
+    def test_the_result_is_kept_as_it_was_reported(self):
+        self.call(self.lead, "POST", "/api/projects", {"name": "Payments", "code": "PAY"})
+        project = self.call(self.lead, "GET", "/api/projects")[0]["id"]
+        task = self.call(self.lead, "POST", f"/api/projects/{project}/tasks", {"title": "Faster payments"})["id"]
+        for result in ("done", "failed", "stopped"):
+            release = self.ask(self.test, version=f"PAY-1 {result}")["id"]
+            self.do(self.ops, release, "start")
+            self.do(self.ops, release, "finish", result=result)
+            self.assertEqual(self.shown(release)["state"], result)
+        links = self.call(self.dev, "GET", f"/api/tasks/{task}")["links"]
+        self.assertEqual({w["label"].split()[1]: w["status"] for w in links if w["kind"] == "deployment"}, {r: r for r in ("done", "failed", "stopped")})
 
     def test_everything_that_stands_in_the_way(self):
         problems = self.ask(self.live, B)["problems"]
@@ -460,13 +477,24 @@ class ReleaseTests(Base):
                 digest, name = line.split("  ")
                 self.assertEqual(hashlib.sha256((Path(folder) / name).read_bytes()).hexdigest(), digest)
             record = json.loads((Path(folder) / "record.json").read_text(encoding="utf-8"))
-            self.assertEqual([t["ticket"] for t in record["tickets"]], ["PAY-1"])
+            self.assertEqual([(t["ticket"], t["done"]) for t in record["tickets"]], [("PAY-1", False)])
             self.assertTrue(record["history"] and all(h["hash"] for h in record["history"]))
             if self.app.db.shared and shutil.which("openssl"):
                 command = ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", "public-key.pem", "-rawin", "-in", "SHA256SUMS", "-sigfile", "SHA256SUMS.sig"]
                 self.assertEqual(subprocess.run(command, cwd=folder, capture_output=True).returncode, 0)
                 (Path(folder) / "SHA256SUMS").write_text("changed")
                 self.assertNotEqual(subprocess.run(command, cwd=folder, capture_output=True).returncode, 0)
+
+    def test_a_control_is_missing_without_its_proof(self):
+        good = {"release": {"approvals": [{}], "approvals_needed": 1, "emergency": False, "review": ""}, "tickets": [{}], "reviews": [{"state": "approved"}], "tests": [{"passed": 1}], "scans": [{}], "exceptions": [], "access_reviews": [{}], "history": [{"hash": "x"}]}
+        found = lambda **more: {c["id"] for c in self.app.evidence.controls({**good, **more}) if not c["found"]}  # noqa: E731
+        self.assertEqual(found(), set())
+        cases = {"AF-01": {"tickets": []}, "AF-02": {"reviews": [{"state": "asked"}]}, "AF-03": {"tests": [{"passed": 0}]}, "AF-04": {"release": {**good["release"], "approvals": []}}, "AF-05": {"release": {**good["release"], "emergency": True}},
+                 "AF-06": {"scans": []}, "AF-07": {"exceptions": [{"reason": "x", "until": ""}]}, "AF-08": {"access_reviews": []}, "AF-09": {"history": [{"hash": None}]}}
+        for control, more in cases.items():
+            with self.subTest(control):
+                self.assertEqual(found(**more), {control})
+        self.assertEqual(found(release={**good["release"], "approvals": [{}], "approvals_needed": 2}), {"AF-04"})
 
     def test_the_control_list_uses_our_own_words(self):
         text = json.dumps(evidence.CONTROLS)

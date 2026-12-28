@@ -19,11 +19,13 @@ from .db import Database, new_id
 from .errors import AppError, Conflict, ServiceError
 from .history import log
 from .tickets import FILE_LIMIT
-from .trackers import FIELDS, TRACKERS
+from .trackers import FIELD_KINDS, FIELDS, TRACKERS
 
 OWNERS = ("both", "here", "there", "off")
 OVERLAP, EVERY, TRIES = 300, 120, 6
 UNKNOWN = "\0unknown"  # nobody knows what both sides agreed on, so a difference is a conflict
+WAITS_THERE, WAITS_HERE = "Not under its parent here yet: ", "Not under its parent there yet."  # looked at again when the parent changes
+BOUND = ("state", "type", "parent", "sprint")  # None means: it cannot be said in the words of the other side, so it is left alone
 GONE = "That sync does not exist any more."
 
 
@@ -82,9 +84,20 @@ class Syncs:
             raise AppError("Choose who wins for each field.")
         people = {str(k)[:120]: str(v)[:200] for k, v in list((data.get("people") or {}).items())[:500]}
         points = str(data.get("points_field") or "")[:80]
-        settings = {"project": self._name(data.get("project")), "states": maps, "types": types, "owners": owners, "people": people, "comments": bool(data.get("comments")), "files": bool(data.get("files")), "send_new": bool(data.get("send_new")), "points_field": points}
+        own, fields = {f["id"]: f["kind"] for f in design["fields"]}, {}
+        for there, here in list((data.get("fields") or {}).items())[:40]:
+            if not isinstance(here, dict) or here.get("here") not in own or here.get("kind") not in FIELD_KINDS or not re.fullmatch(r"[\w.]{1,150}", str(there)):
+                raise AppError("Match each own field to a field of this board.")
+            if own[here["here"]] not in (here["kind"], "text") or here["here"] in [f["here"] for f in fields.values()]:
+                raise AppError("Match fields of the same kind, and each one only once.")
+            fields[str(there)] = {"here": here["here"], "kind": here["kind"]}
+        settings = {"fields": fields, "project": self._name(data.get("project")), "states": maps, "types": types, "owners": owners, "people": people, "comments": bool(data.get("comments")), "files": bool(data.get("files")), "send_new": bool(data.get("send_new")), "points_field": points}
         person, now = access.current(), time.time()
         with self.db.write() as db:
+            design = board.read(db.execute("SELECT design FROM projects WHERE id=?", (project,)).fetchone()["design"])
+            if not set(types.values()) <= set(design["types"]):  # items of this type could not be stored otherwise
+                design = {**design, "version": design["version"] + 1, "types": [t for t in board.TYPES if t in design["types"] or t in types.values()]}
+                db.execute("UPDATE projects SET design=? WHERE id=?", (json.dumps(design), project))
             old = db.execute("SELECT id,connection_id,settings,secret FROM syncs WHERE project_id=?", (project,)).fetchone()
             if old and (old["connection_id"] != connection["id"] or json.loads(old["settings"])["project"] != settings["project"]) and db.execute("SELECT 1 AS ok FROM sync_items WHERE sync_id=? LIMIT 1", (old["id"],)).fetchone():
                 raise Conflict("Remove this sync first if you want to connect another project.")
@@ -198,17 +211,45 @@ class _Run:
         self.count = {"new_here": 0, "new_there": 0, "here": 0, "there": 0, "conflicts": 0, "errors": 0}
         self.team = {p["name"].lower(): p["name"] for p in syncs.people.who_can("work.read", row["team_id"])}
         self.there = {v.lower(): k for k, v in self.set["people"].items()}  # name there: name here
+        self.planning, self.dates, self.later = syncs.tickets.planning, {}, []  # items whose parent was not here yet when they came
+        self.own = {"field:" + v["here"]: k for k, v in (self.set.get("fields") or {}).items()}  # own field here: its id there
 
     # -- the two forms of a value ---------------------------------------------------------
     def _here(self, task: dict) -> dict:
         state = board.state_of(self.design, task["state"], task["stage"])
-        return {**{f: task[f] for f in ("title", "description", "type", "priority", "due", "points")}, "owner": task["owner"], "state": state["id"]}
+        return {**{f: task[f] for f in ("title", "description", "type", "priority", "due", "points")}, "owner": task["owner"], "state": state["id"], **self._place(task), **{f: json.loads(task["fields"] or "{}").get(f[6:], "") for f in self.own}}
+
+    def _place(self, task: dict) -> dict:
+        """The parent by its key there, and the sprint by its name."""
+        parent, sprint = "", ""
+        if task["parent_id"]:
+            row = self.db.one("SELECT key FROM sync_items WHERE sync_id=? AND task_id=?", self.row["id"], task["parent_id"])
+            parent = row["key"] if row else None
+        if task["sprint_id"]:
+            row = self.db.one("SELECT name,state FROM sprints WHERE id=?", task["sprint_id"])
+            sprint = None if not row or row["state"] == "closed" else row["name"]
+        return {"parent": parent, "sprint": sprint}
+
+    def _above(self, key: str) -> dict | None:
+        return self.db.one("SELECT t.id,t.type FROM sync_items i JOIN tasks t ON t.id=i.task_id WHERE i.sync_id=? AND i.key=?", self.row["id"], key)
+
+    def _fits(self, key: str, kind: str) -> bool:
+        row = self._above(key)
+        return bool(row) and board.TYPES[row["type"]] < board.TYPES[kind]
 
     def _read(self, item: dict) -> dict:
         """An item from outside in our own words. A state or type that nobody matched stays out."""
         found = {f: item[f] for f in ("title", "description", "priority", "due", "points")}
         found["title"], found["description"] = " ".join(found["title"].split())[:240] or item["key"], found["description"].strip()[:20000]
         found["state"], found["type"] = self.set["states"].get(item["state"]), self.set["types"].get(item["type"])
+        above, sprint = item.get("parent") or "", item.get("sprint")
+        if above:
+            row = self._above(above)
+            above = above if row and board.TYPES[row["type"]] < board.TYPES[found["type"] or "task"] else None  # not here yet, or on a level that a parent cannot have here
+        if sprint:
+            self.dates[" ".join(sprint["name"].split())] = sprint
+        found["parent"], found["sprint"] = above, None if sprint and sprint["over"] else " ".join(sprint["name"].split()) if sprint else ""
+        found |= {f: (item.get("custom") or {}).get(there, "") for f, there in self.own.items()}
         name = item["owner"]
         found["owner"] = self.there.get(name.lower()) or self.there.get(item.get("owner_id", "").lower()) or name
         return found
@@ -229,12 +270,17 @@ class _Run:
                 who = self.set["people"].get(v)
                 if who or not v:
                     found[f] = who or ""
+            elif f == "sprint":
+                if not v or v in self.tracker.sprints():  # a sprint that does not exist there is not made there
+                    found[f] = v
+            elif f in self.own:
+                found.setdefault("custom", {})[self.own[f]] = v
             else:
                 found[f] = v
         return found
 
     def _fields(self) -> list[str]:
-        return [f for f in FIELDS if self.set["owners"].get(f) != "off" and (f != "points" or self.set.get("points_field") or self.row["kind"] != "jira")]  # Jira has no common field for points
+        return list(self.own) + [f for f in FIELDS if self.set["owners"].get(f, "off") != "off" and (f != "points" or self.set.get("points_field") or self.row["kind"] != "jira")]  # Jira has no common field for points
 
     # -- the pass -----------------------------------------------------------------------------
     def all(self) -> dict:
@@ -246,11 +292,18 @@ class _Run:
                     seen.add(item["id"])
                     self._one(item)
             self._alive()
+        late, self.later = self.later, []
+        for item in late:  # their parents are here now
+            self._one(item)
         for row in self._changed_here(seen):
             item = self.tracker.get(row["remote_id"])
             self._one(item, row) if item else self._note(row["id"], "gone", "This item does not exist there any more.")
         if self.set["send_new"]:
             self._send_new()
+        for row in self._waiting():
+            item = self.tracker.get(row["remote_id"])
+            if item:
+                self._one(item, row)
         if self.set["comments"]:
             self._comments_out()
         with self.db.write() as db:  # only now, so that a pass which stopped half way starts at the same place again
@@ -265,6 +318,12 @@ class _Run:
         rows = self.db.rows("SELECT i.*,t.version AS now FROM sync_items i JOIN tasks t ON t.id=i.task_id WHERE i.sync_id=? AND (i.version='' OR i.local<>t.version OR i.state='error' AND i.tries<?) AND i.state NOT IN ('gone','conflict')", self.row["id"], TRIES)
         return [r for r in rows if r["remote_id"] not in seen]
 
+    def _waiting(self) -> list[dict]:
+        """Items whose parent was not known on the other side, and whose parent has been looked at since. Without this they would never be looked at again."""
+        same = "SELECT i.*,t.version AS now FROM sync_items i JOIN tasks t ON t.id=i.task_id JOIN sync_items p ON p.sync_id=i.sync_id AND p.checked>i.checked"
+        return [*self.db.rows(f"{same} AND p.key=substr(i.detail,?) WHERE i.sync_id=? AND i.state='ok' AND i.detail LIKE ?", len(WAITS_THERE) + 1, self.row["id"], WAITS_THERE + "%"),  # astraforge-ignore: python-sql-text the added part is our own text from the line above
+                *self.db.rows(f"{same} AND p.task_id=t.parent_id WHERE i.sync_id=? AND i.state='ok' AND i.detail=?", self.row["id"], WAITS_HERE)]  # astraforge-ignore: python-sql-text the added part is our own text from the line above
+
     def _task(self, task_id: str | None) -> dict | None:
         return self.db.one("SELECT * FROM tasks WHERE id=?", task_id) if task_id else None
 
@@ -275,6 +334,8 @@ class _Run:
                 with self.db.write() as db:
                     db.execute("DELETE FROM sync_items WHERE id=?", (row["id"],))
                 row = None
+            if item.get("parent") and "parent" in self._fields() and self._read(item)["parent"] is None:
+                self.later.append(item)
             if row is None:
                 self._new_here(item)
                 return
@@ -309,11 +370,13 @@ class _Run:
         take, send, conflict = {}, {}, {}
         for f in self._fields():
             a, b, was = here[f], there[f], base.get(f)
-            if b is None and f in ("state", "type") or a == b:
+            if f in BOUND and (a is None or b is None) or a == b:
                 continue
+            if f not in base or f in ("parent", "sprint") and was is None:  # synced before this field was: whoever has a value keeps it
+                was = "" if not a or not b else UNKNOWN
             if f == "owner" and a and a not in self.set["people"] and b == was:
                 continue  # nobody matched this person, so the other side cannot know them
-            owner = self.set["owners"][f]
+            owner = self.set["owners"].get(f, "both")
             changed_here, changed_there = a != was, b != was
             if owner == "here" or owner == "both" and changed_here and not changed_there:
                 send[f] = a
@@ -321,6 +384,12 @@ class _Run:
                 take[f] = b
             else:
                 conflict[f] = {"here": a, "there": b}
+        # One side changed the type and the other the parent, and the two do not fit together: the type stays.
+        if "type" in take and send.get("parent") and not self._fits(send["parent"], take["type"]):
+            del send["parent"]
+        if "type" in send and take.get("parent") and not self._fits(take["parent"], send["type"]):
+            del take["parent"]
+            send["parent"] = ""
         if take:
             self._take(task, take)
             self.count["here"] += 1
@@ -332,24 +401,36 @@ class _Run:
                 self.count["there"] += 1
         task = self._task(task["id"])
         here, there = self._here(task), self._read(item)
-        agreed = {f: base.get(f) if f in conflict else here[f] if here[f] == there[f] else there[f] if there[f] is not None else here[f] for f in FIELDS}
+        agreed = {f: base.get(f) if f in conflict else here[f] if here[f] == there[f] else there[f] if there[f] is not None else here[f] for f in here}
         self.count["conflicts"] += bool(conflict)
+        waits = "" if "parent" not in self._fields() else WAITS_THERE + item["parent"] if there["parent"] is None else WAITS_HERE if here["parent"] is None else ""
         with self.db.write() as db:
             db.execute("UPDATE sync_items SET base=?,version=?,local=?,key=?,url=?,state=?,detail=?,conflict=?,tries=0,checked=? WHERE id=?",
-                       (json.dumps(agreed), item["version"], task["version"], item["key"], item["url"], "conflict" if conflict else "ok", "Both sides changed the same field." if conflict else "", json.dumps(conflict) if conflict else "", time.time(), row["id"]))
+                       (json.dumps(agreed), item["version"], task["version"], item["key"], item["url"], "conflict" if conflict else "ok", "Both sides changed the same field." if conflict else waits, json.dumps(conflict) if conflict else "", time.time(), row["id"]))
         if self.set["comments"]:
             self._comments_in(item["id"], row["id"], task["id"])
 
     def _take(self, task: dict, values: dict) -> None:
         values = dict(values)
-        state = values.pop("state", None)
+        state, sprint = values.pop("state", None), values.pop("sprint", None)
         if values:
             kept = {k: task[k] for k in ("title", "description", "owner", "priority", "points", "due", "type", "version", "parent_id")}
             if values.get("type") and values["type"] != task["type"]:
                 kept["parent_id"] = None
+            if "parent" in values:
+                above = values.pop("parent")
+                kept["parent_id"] = self._above(above)["id"] if above else None
+            kept["fields"] = {f[6:]: values.pop(f) for f in list(values) if f in self.own}
             self.s.projects.update_task(task["id"], {**kept, **values})
         if state:
             self.s.projects.move_task(task["id"], None, None, state)
+        if sprint is not None:
+            self.planning.place(task["id"], self._sprint_here(sprint) if sprint else None, None)
+
+    def _sprint_here(self, name: str) -> str:
+        """The sprint with this name. One that only exists there is made here, with its dates. Starting and closing it stays with people."""
+        row = self.db.one("SELECT id FROM sprints WHERE project_id=? AND lower(name)=? AND state<>'closed' ORDER BY created LIMIT 1", self.row["project_id"], name.lower())
+        return row["id"] if row else self.planning.add(self.row["project_id"], {"name": name, **{k: v for k, v in (self.dates.get(name) or {}).items() if k in ("goal", "starts", "ends")}})["id"]
 
     # -- new items ----------------------------------------------------------------------------
     def _new_here(self, item: dict) -> None:
@@ -366,7 +447,9 @@ class _Run:
         if known:  # we made it and the answer got lost, or it was imported before the sync began
             here = self._here(known)
             base = {f: v if v == here[f] or f == "owner" else UNKNOWN if ours else here[f] for f, v in values.items()}
-        task = known["id"] if known else self.s.projects.add_task(self.row["project_id"], {**values, "source_url": item["url"]})["id"]
+        else:
+            base = {**values, "parent": "", "sprint": ""}  # these two follow right after the ticket exists
+        task = known["id"] if known else self.s.projects.add_task(self.row["project_id"], {**{k: v for k, v in values.items() if k in FIELDS and k not in ("parent", "sprint")}, "fields": {f[6:]: values[f] for f in self.own}, "source_url": item["url"]})["id"]
         now, link = self._task(task), new_id()
         with self.db.write() as db:
             if not db.execute("INSERT INTO sync_items(id,sync_id,project_id,task_id,remote_id,key,url,state,detail,base,version,local,checked) VALUES(?,?,?,?,?,?,?,'ok','',?,?,?,?) ON CONFLICT DO NOTHING",
@@ -375,6 +458,9 @@ class _Run:
         if not known:
             self.count["new_here"] += 1
             self._history(item, task)
+            if any(values[f] != "" for f in ("parent", "sprint") if f in self._fields()):
+                self._merge(item, self.db.one("SELECT * FROM sync_items WHERE id=?", link), now)
+                return
         if self.set["comments"]:
             self._comments_in(item["id"], link, task)
 
@@ -396,7 +482,7 @@ class _Run:
 
     def _send_new(self) -> None:
         rows = self.db.rows("SELECT t.* FROM tasks t WHERE t.project_id=? AND NOT EXISTS(SELECT 1 FROM sync_items i WHERE i.sync_id=? AND i.task_id=t.id) ORDER BY t.number LIMIT 500", self.row["project_id"], self.row["id"])
-        for task in rows:
+        for task in sorted(rows, key=lambda t: board.TYPES[t["type"]]):  # parents first
             values = self._here(task)
             words = self._send({f: values[f] for f in self._fields()}, None)
             if "type" not in words:

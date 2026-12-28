@@ -8,7 +8,7 @@
 | Sign-in to Jira and Slack, GitHub Apps (T40) | An app registered with each of them |
 | Two-way sync with Jira (T42) and Azure Boards (T43) | A test project in each |
 | ServiceNow (T44) | A developer instance |
-| GitLab and Azure Repos (T45) | A test repository in each |
+| GitHub, GitLab and Azure Repos, also watching a repository (T45) | A test repository in each |
 | Company sign-in and provisioning | Entra ID, Okta and SailPoint. Keycloak was tested as a real server |
 | AI providers and the ChatGPT plan | One real answer from each |
 | 45 connections | A real account for each |
@@ -30,7 +30,9 @@
 - The company sign-in does not tell AstraForge which factors were used.
 - A person can end all their sessions, but not one of them.
 - The connection to the database uses TLS only when its address asks for it.
-- Azure Boards sync does not copy files.
+- The sync does not make sprints in Jira or Azure Boards, and does not start or close them.
+- The state of an incident in ServiceNow is read when it is linked, not by itself.
+- Attack ideas from a model try single requests, not a chain of steps like a person would.
 - When a rollout stops because errors rose, the cause can be somewhere else.
 - The parts cannot be left out yet. This is the next step, see the roadmap.
 

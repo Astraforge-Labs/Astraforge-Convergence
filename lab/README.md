@@ -23,6 +23,19 @@ The lab checks by itself that nothing outside answers. If it can reach a network
 
 The exit code is 0 without findings, 1 with findings, and 2 when it could not run.
 
+## Ideas from a model
+
+The fixed attacks try what people thought of. A model can add unusual requests. On your server, an administrator turns on **Settings, Improve, On a schedule, Collect attack ideas**. Then:
+
+```
+python -m lab ideas ideas.json
+python -m lab found.sarif ideas.json
+```
+
+You can also write such a file yourself: a JSON list of `{"who": "developer", "method": "GET", "path": "/api/tasks/{task}", "body": {}}`. `who` is nobody, developer, manager or auditor. All of them are strangers to the team that owns the records.
+
+A model only proposes requests. The lab decides what is a weakness: an answer with private text of the other team, a changed record, an answer without signing in, or a server error. Up to 500 ideas are kept, so that an old weakness is tried again.
+
 ## Findings as tickets
 
 ```
@@ -37,7 +50,7 @@ The server makes an issue from each finding, with a deadline. Open **Cops, Issue
 With cron on Linux, every night at 02:10:
 
 ```
-10 2 * * * cd /opt/astraforge/source && python -m lab /var/tmp/found.sarif; python -m lab send /var/tmp/found.sarif
+10 2 * * * cd /opt/astraforge/source && python -m lab ideas /var/tmp/ideas.json; python -m lab /var/tmp/found.sarif /var/tmp/ideas.json; python -m lab send /var/tmp/found.sarif
 ```
 
 ## Add an attack

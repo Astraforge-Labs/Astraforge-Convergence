@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Change requests in ServiceNow. A release can wait for the approval that was given there."""
+"""Change requests and incidents in ServiceNow. A release can wait for the approval that was given there, and an emergency or a failed release can open an incident."""
 from __future__ import annotations
 
 import re
@@ -14,6 +14,7 @@ from .history import log
 
 FRESH = 600  # an approval is asked for again when it is older than this
 TABLES = {"CHG": "change_request", "INC": "incident"}
+STATES = {"1": "new", "2": "in progress", "3": "on hold", "6": "resolved", "7": "closed", "8": "canceled"}  # what an incident has instead of an approval
 
 
 class Outside:
@@ -33,11 +34,11 @@ class Outside:
             raise NotFound("Choose a ServiceNow connection of this team.")
         return row
 
-    def _release(self, release: str) -> dict:
-        row = self.db.one("SELECT r.id,r.team_id,r.version,r.state,r.repo,r.commit_id,r.reason,e.name AS place FROM releases r LEFT JOIN environments e ON e.id=r.environment_id WHERE r.id=?", release)
+    def _release(self, release: str, incident: bool = False) -> dict:
+        row = self.db.one("SELECT r.id,r.team_id,r.version,r.state,r.repo,r.commit_id,r.reason,r.emergency,e.name AS place FROM releases r LEFT JOIN environments e ON e.id=r.environment_id WHERE r.id=?", release)
         access.reach(row and row["team_id"], "pipeline.read", ("pipeline", "work", "connection"), "That release does not exist any more.")
-        if row["state"] not in ("asked", "approved"):
-            raise Conflict("This release has started already.")
+        if row["state"] not in ("asked", "approved") and not incident:
+            raise Conflict("This release has started already, so only an incident can be added.")
         return row
 
     def _read(self, row: dict, number: str) -> dict:
@@ -45,14 +46,20 @@ class Outside:
         found = self._call(row, table, sysparm_query=f"number={number}", sysparm_limit="1", sysparm_fields="sys_id,number,state,approval,short_description", sysparm_exclude_reference_link="true")
         if not found:
             raise NotFound(f"ServiceNow has no {number}.")
-        return {**found[0], "url": f"https://{row['config']['instance']}.service-now.com/nav_to.do?uri={table}.do?sys_id={found[0]['sys_id']}"}
+        return self._shape(row, table, found[0])
+
+    @staticmethod
+    def _shape(row: dict, table: str, found: dict) -> dict:
+        if table == "incident":
+            found = {**found, "approval": STATES.get(str(found.get("state") or ""), "")}
+        return {**found, "url": f"https://{row['config']['instance']}.service-now.com/nav_to.do?uri={table}.do?sys_id={found['sys_id']}"}
 
     def link(self, release: str, connection: str, number: str) -> dict:
         """Links a change request, or the incident behind an emergency."""
         number = str(number or "").strip().upper()
         if not re.fullmatch(r"(CHG|INC)\d{4,12}", number):
             raise AppError("Enter a number such as CHG0030001 or INC0010001.")
-        target = self._release(release)
+        target = self._release(release, number.startswith("INC"))
         found = self._read(self._connection(connection, target["team_id"]), number)
         return self._keep(target, connection, found)
 
@@ -64,19 +71,28 @@ class Outside:
             log(db, "release.linked", f"{found['number']} for {target['version']}", str(found.get("approval") or ""), target["team_id"], target["id"])
         return {"number": found["number"], "approval": found.get("approval") or "", "url": found["url"]}
 
-    def prepare(self, release: str, connection: str) -> dict:
-        """Making a change request is a change outside, so the person sees exactly what will be sent."""
-        target = self._release(release)
+    def prepare(self, release: str, connection: str, incident: bool = False) -> dict:
+        """Making something there is a change outside, so the person sees exactly what will be sent."""
+        target = self._release(release, incident)
         row = self._connection(connection, target["team_id"])
-        fields = {"short_description": f"Release {target['version']} to {target['place']}", "description": f"Repository {target['repo']}\nCommit {target['commit_id']}\n{target['reason']}".strip(), "type": "normal"}
-        ticket = self.approvals.ask("outside_change", f"Create a change request in {row['name']}", {"release": release, "connection": connection, "fields": fields}, target["team_id"])
+        name, about = f"elease {target['version']} to {target['place']}", f"Repository {target['repo']}\nCommit {target['commit_id']}\n{target['reason']}".strip()
+        if incident:
+            if not target["emergency"] and target["state"] != "failed":
+                raise AppError("An incident belongs to an emergency or to a failed release.")
+            if self.db.one("SELECT 1 AS ok FROM outside_changes WHERE release_id=? AND number LIKE 'INC%'", release):
+                raise Conflict("This release has an incident already.")
+            fields = {"short_description": f"R{name} failed" if target["state"] == "failed" else f"Emergency r{name}", "description": about, "urgency": "1" if target["emergency"] else "2", "correlation_id": release}
+        else:
+            fields = {"short_description": f"R{name}", "description": about, "type": "normal"}
+        ticket = self.approvals.ask("outside_change", f"Create {'an incident' if incident else 'a change request'} in {row['name']}", {"release": release, "connection": connection, "fields": fields, "table": "incident" if incident else "change_request"}, target["team_id"])
         return {**ticket, "details": [{"label": k.replace("_", " ").capitalize(), "value": v} for k, v in fields.items()]}
 
     def _create(self, payload: dict) -> dict:
-        target = self._release(payload["release"])
+        table = payload.get("table") or "change_request"
+        target = self._release(payload["release"], table == "incident")
         row = self._connection(payload["connection"], target["team_id"])
-        made = self._call(row, "change_request", payload["fields"], sysparm_fields="sys_id,number,state,approval,short_description")
-        kept = self._keep(target, payload["connection"], {**made, "url": f"https://{row['config']['instance']}.service-now.com/nav_to.do?uri=change_request.do?sys_id={made['sys_id']}"})
+        made = self._call(row, table, payload["fields"], sysparm_fields="sys_id,number,state,approval,short_description")
+        kept = self._keep(target, payload["connection"], self._shape(row, table, made))
         return {"message": f"{kept['number']} was created", "url": kept["url"]}
 
     def refresh(self, release: str) -> None:

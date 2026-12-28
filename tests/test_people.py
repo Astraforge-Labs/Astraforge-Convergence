@@ -202,7 +202,9 @@ class SeparationTests(PeopleCase):
             with app.db.write() as db:
                 db.execute("UPDATE feedback SET hidden=1")
                 db.execute("INSERT INTO grant_attempts VALUES('h',?,'SECRET',1)", (self.asha.id,))
-            self.sync, self.sync_item = "5" * 32, "6" * 32
+            with app.db.write() as db:
+                db.execute("INSERT INTO code_watches(id,team_id,connection_id,repo,owner_id,owner,secret,created) VALUES(?,?,?,'SECRET/repo',?,'Asha','',1)", ("7" * 32, self.red, self.connection, self.asha.id))
+            self.sync, self.sync_item, self.watch = "5" * 32, "6" * 32, "7" * 32
             self.proof = app.evidence.prove(app.cops.compare(self.scan, self.scan))["id"]
             self.access_review = app.evidence.start_review(self.red)["id"]
 
@@ -307,7 +309,7 @@ class SeparationTests(PeopleCase):
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_the_database_refuses_when_the_app_forgets_the_team(self):
         import psycopg
-        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews", "outside_changes", "grant_attempts", "daily_totals", "dashboards", "syncs", "sync_items", "sync_sending", "sync_comments", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
+        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews", "outside_changes", "grant_attempts", "daily_totals", "dashboards", "syncs", "sync_items", "sync_sending", "sync_comments", "code_watches", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
         for table in tables:
             with access.acting_as(self.asha):
                 self.assertTrue(self.app.db.rows(f"SELECT * FROM {table}"), table)

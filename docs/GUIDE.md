@@ -8,7 +8,7 @@ Sign in, then open **Home**. It lists what waits for you. Press Ctrl K anywhere 
 
 1. **Orchestrator:** open your project and take a ticket. Drag it, or move it with the arrow keys after pressing Space.
 2. **Workbench:** open the file, change it, or ask AI for a change. Read the change, then publish a draft pull request.
-3. Write the ticket number, such as `PAY-12`, into the branch or the commit. Pull requests, runs and tests then link themselves.
+3. Write the ticket number, such as `PAY-12`, into the branch or the commit. Branches, pull requests, commits and runs then link themselves to it, once your team watches the repository under **Connections**. Without that, open the pull request from Workbench, and its link is made there.
 4. **Cops, Compare branches:** scan `main` and your branch, and see whether the fix worked.
 
 The extension for Visual Studio Code in `editors/vscode` shows issues beside the code.
@@ -26,7 +26,7 @@ The extension for Visual Studio Code in `editors/vscode` shows issues beside the
 
 ## Security champion and AppSec lead
 
-- **Cops, Issues** holds one entry for each problem, also when several scanners found it. Deadlines follow the severity and the importance of the application.
+- **Cops, Issues** holds one entry for each problem, also when several scanners found it. It follows one branch of each repository. *Main branches* shows which one, and lets you change it. Deadlines follow the severity and the importance of the application.
 - Someone who cannot fix an issue in time asks for an exception with an end date. Another person decides.
 ![Security issues with their deadlines](images/issues.png)
 

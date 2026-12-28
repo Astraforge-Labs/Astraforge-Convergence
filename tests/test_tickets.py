@@ -39,6 +39,9 @@ class TicketTests(TicketCase):
         self.assertTrue(self.page()["comments"][0]["edited"])
         with self.assertRaises(NotFound):
             self.call(self.eve, "DELETE", f"/api/comments/{one}")
+        other = self.call(self.asha, "GET", f"/api/tasks/{self.task}")["comments"][1]["id"]
+        with self.assertRaises(Forbidden):
+            self.call(self.ben, "DELETE", f"/api/comments/{other}")  # he does not manage the work, and it is not his
         self.call(self.asha, "DELETE", f"/api/comments/{one}")  # she manages the work
         self.assertNotIn("I will look", json.dumps(self.app.db.rows("SELECT * FROM activity")))
         self.assertIn("Added a comment", [e["action"] for e in self.page()["history"]])

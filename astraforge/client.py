@@ -55,17 +55,24 @@ def _poll(address: str, code: str) -> dict:
         return json.loads(net.read_limited(reply, 100_000))
 
 
-def api(method: str, path: str, body: str | None, team: str | None, folder: Path | None = None) -> int:
-    """Prints the answer as JSON. The exit code is 1 when the server refuses."""
+def call(method: str, path: str, body: str | None = None, team: str | None = None, folder: Path | None = None) -> tuple[int, object]:
+    """The status and the answer of the server where the person has signed in. The status is 0 without a sign-in."""
     try:
         saved = json.loads(PersonalProtector().open("server-login", _file(folder).read_bytes()))
     except OSError:
-        print("Sign in first: astraforge login https://your-server", file=sys.stderr)
-        return 1
+        return 0, "Sign in first: astraforge login https://your-server"
     headers = {"Authorization": "Bearer " + saved["token"], "Content-Type": "application/json", **({"AstraForge-Team": team} if team else {})}
     text = sys.stdin.read() if body == "-" else body
     with net.open_url(saved["address"] + "/api/v1/" + path.lstrip("/"), method=method.upper(), headers=headers, body=(text or "{}").encode() if method.upper() != "GET" else None, allow_private=True, timeout=60) as reply:
-        value, status = json.loads(net.read_limited(reply)), reply.status
+        return reply.status, json.loads(net.read_limited(reply))
+
+
+def api(method: str, path: str, body: str | None, team: str | None, folder: Path | None = None) -> int:
+    """Prints the answer as JSON. The exit code is 1 when the server refuses."""
+    status, value = call(method, path, body, team, folder)
+    if not status:
+        print(value, file=sys.stderr)
+        return 1
     print(json.dumps(value, indent=2, ensure_ascii=False), file=sys.stdout if status == 200 else sys.stderr)
     return 0 if status == 200 else 1
 

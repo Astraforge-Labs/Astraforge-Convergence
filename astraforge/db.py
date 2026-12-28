@@ -322,6 +322,11 @@ CREATE TABLE feedback_sorting(feedback_id TEXT PRIMARY KEY REFERENCES feedback(i
 CREATE TABLE improvements(
   id TEXT PRIMARY KEY, title TEXT NOT NULL, feedback TEXT NOT NULL, spec TEXT NOT NULL, written TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'draft', approved TEXT NOT NULL DEFAULT '', approver TEXT NOT NULL DEFAULT '',
   files TEXT NOT NULL DEFAULT '[]', change TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '', reviews TEXT NOT NULL DEFAULT '[]', created REAL NOT NULL);
+""", """
+CREATE TABLE code_watches(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, repo TEXT NOT NULL, owner_id TEXT NOT NULL, owner TEXT NOT NULL, secret TEXT NOT NULL,
+  cursor REAL NOT NULL DEFAULT 0, held REAL NOT NULL DEFAULT 0, ran REAL, error TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, UNIQUE(team_id, repo));
+CREATE INDEX task_moves_by_time ON task_moves(time);
 """]
 
 

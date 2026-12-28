@@ -54,6 +54,7 @@ ROW_RULES = {3: "".join([
     *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
 ]), 5: _rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(_rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
     7: _rule("sso_attempts", "current_setting('app.person', true)='system'"),
+    19: _rule("code_watches", TEAM),
     18: "".join(_rule(t, "current_setting('app.teams', true)='*'") for t in ("feedback_sorting", "improvements")),  # only administrators of the whole organization
     17: _rule("daily_totals", TEAM) + _rule("app_errors", "current_setting('app.person', true)='system'") + "".join(_rule(t, "current_setting('app.person', true)<>''") for t in ("feedback", "feedback_votes", "team_groups"))
         + f"ALTER TABLE dashboards ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON dashboards USING ({PERSON}); CREATE POLICY shared ON dashboards FOR SELECT USING (team_id<>'' AND ({TEAM} OR team_id='*'));",

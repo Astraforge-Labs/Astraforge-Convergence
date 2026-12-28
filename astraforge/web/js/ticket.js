@@ -3,7 +3,7 @@
 import {area, button, confirmDialog, del, dialog, get, h, icon, iconButton, input, link, may, post, put, say, tabs, toast, when} from "./ui.js";
 import {markdown} from "./markdown.js";
 
-export const WORK = {branch: ["git-branch", "Branch"], comparison: ["git-compare", "Comparison"], pull: ["git-pull-request", "Pull request"], run: ["workflow", "Pipeline"], test: ["list-checks", "Tests"], scan: ["shield-check", "Scan"], report: ["file-text", "Report"], deployment: ["rocket", "Release"], review: ["git-compare", "Change review"]};
+export const WORK = {branch: ["git-branch", "Branch"], commit: ["git-commit-horizontal", "Commit"], comparison: ["git-compare", "Comparison"], pull: ["git-pull-request", "Pull request"], run: ["workflow", "Pipeline"], test: ["list-checks", "Tests"], scan: ["shield-check", "Scan"], report: ["file-text", "Report"], deployment: ["rocket", "Release"], review: ["git-compare", "Change review"]};
 const GOOD = /^(success|passed|done|complete|merged|0 findings)/i, BAD = /^(fail|error|cancel|rejected|[1-9]\d* findings)/i;
 export const tone = status => GOOD.test(status) ? "tag tag-success" : BAD.test(status) ? "tag tag-danger" : "tag";
 const size = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
@@ -60,7 +60,7 @@ export function workLines(links) {
   return h("ul", {class: "files"}, links.map(l => h("li", {}, icon(WORK[l.kind]?.[0] || "link", true), h("div", {class: "grow"}, /^https?:/.test(l.target) ? link(l.target, l.label) : h("a", {href: "#" + l.target}, l.label), h("div", {class: "muted small"}, (WORK[l.kind]?.[1] || "Link") + (l.time ? ", " + when(l.time) : ""))), l.status ? h("span", {class: tone(l.status)}, l.status) : null)));
 }
 function workPart(t) {
-  return h("div", {class: "stack"}, t.source_url ? link(t.source_url, "Open the original item") : null, t.links.length ? workLines(t.links) : h("p", {class: "muted"}, `Nothing is linked yet. Put ${t.key} in a branch name, a commit message or a pull request, and its runs, scans and releases appear here.`));
+  return h("div", {class: "stack"}, t.source_url ? link(t.source_url, "Open the original item") : null, t.links.length ? workLines(t.links) : h("p", {class: "muted"}, `Nothing is linked yet. Put ${t.key} in a branch name, a commit message or a pull request, and it appears here once the repository is watched. You turn that on in Connections, at your code host.`));
 }
 function historyPart(t) {
   return h("ol", {class: "events"}, t.history.map(e => h("li", {}, h("div", {}, h("strong", {}, e.person || "AstraForge"), " ", e.action.toLowerCase(), e.result !== "done" ? `: ${e.result}` : ""), [...new Set([...Object.keys(e.before), ...Object.keys(e.after)])].filter(k => words(e.before[k]) !== words(e.after[k])).map(k => h("div", {class: "muted small"}, `${k.replaceAll("_", " ")}: ${k in e.before ? words(e.before[k]) + " to " : ""}${words(e.after[k])}`)), h("span", {class: "muted small"}, when(e.time)))));

@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, depth pass after the 56 items
+
+- **Built:** `codework.py` watches repositories. The sync moves parents, sprints, own fields and files from Azure. `measures.py` counts all days at once. Screens for watched repositories, main branches, own fields in the sync, and the schedule of the improvement pipeline. Incidents in ServiceNow. Ideas from a model for the security lab.
+- **Tested:** Both databases, stand-ins for every service, and 228 random histories of a sync with outages, in which both sides ended the same. This found three faults with parents, which are fixed. The first year of 500,000 tickets was counted in 39 seconds. Simulated services.
+- **Open:** Nothing here was tried with a real account. See `docs/launch/KNOWN_GAPS.md`.
+- **For the next run:** Split the parts into modules that can be left out, then write the guide for changing it.
+
 ## 2026-12-28, T56 Release candidate
 
 - **Built:** Version 1.0.0rc1, checklist, known gaps, draft release notes and draft post in docs/launch/.

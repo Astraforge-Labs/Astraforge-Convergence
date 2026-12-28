@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+import datetime
 import sqlite3
 import tempfile
 import unittest
@@ -182,6 +183,17 @@ class RuleTests(TicketCase):
             self.call(self.asha, "POST", "/api/links", {"tickets": "PAY-1", "kind": "run", "url": "https://ci/1", "status": "failure", "time": 5})
             self.run_jobs()
         self.assertEqual((self.runs(), self.notices(self.ben)), ([("Broken", "done")], ["rule"]))
+
+    def test_each_comparison(self):
+        due = lambda n: (datetime.date.today() + datetime.timedelta(days=n)).isoformat()  # noqa: E731
+        cases = [("is", "type", "task", True), ("is", "type", "bug", False), ("is_not", "type", "bug", True), ("is_not", "type", "task", False), ("at_least", "priority", "2", True), ("at_least", "priority", "3", False), ("at_most", "priority", "2", True),
+                 ("at_most", "priority", "1", False), ("at_least", "due_in", "3", True), ("at_least", "due_in", "4", False), ("at_most", "due_in", "3", True), ("at_most", "due_in", "2", False), ("at_most", "age", "0", True), ("at_least", "age", "1", False)]
+        with self.app.db.write() as db:
+            db.execute("UPDATE tasks SET due=?,priority=2 WHERE id=?", (due(3), self.task))
+        for n, (sign, field, value, _) in enumerate(cases):
+            self.rule(f"Rule {n:02}", "moved", ("tell", "owner"), conditions=[{"field": field, "sign": sign, "value": value}])
+        self.move(1)
+        self.assertEqual(sorted(name for name, _ in self.runs()), [f"Rule {n:02}" for n, case in enumerate(cases) if case[3]])
 
     def test_every_day(self):
         self.rule("Late", "daily", ("priority", "4"), conditions=[{"field": "due_in", "sign": "at_most", "value": "0"}])

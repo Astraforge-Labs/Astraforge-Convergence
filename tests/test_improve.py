@@ -56,6 +56,46 @@ class ImproveCase(PeopleCase):
 
 
 class ImproveTests(ImproveCase):
+    def save(self, who, **steps):
+        self.call(who, "PUT", "/api/improve/schedule", {"model": self.model, **steps})
+
+    def test_the_schedule_sorts_drafts_and_collects(self):
+        self.assertEqual(self.box.daily(), {})
+        self.save(self.admins[0], sort=True, draft=True, ideas=True)
+        ideas = [{"who": "nobody", "method": "GET", "path": "/api/tasks/{task}", "body": {}}, {"who": "root", "method": "GET", "path": "/api/x"}, {"who": "nobody", "method": "GET", "path": "https://evil.example"}, "x"]
+        self.answers += [json.dumps([{"id": "F1", "area": "board", "size": "small", "same_as": ""}]), json.dumps(ideas)]
+        with access.acting_as(access.SYSTEM):
+            self.assertEqual(self.box.daily(), {"done": ["1 sorted", "0 drafted", "1 ideas for the lab"]})  # one vote is not enough for a draft
+        self.assertNotIn("Higher limit", self.asked[1])  # that model never sees feedback
+        self.assertEqual(self.call(self.person("Lab", ("developer", self.red)), "GET", "/api/lab-ideas")["ideas"], ideas[:1])
+        for person in self.admins:
+            self.call(person, "POST", f"/api/feedback/{self.idea}/vote")
+        self.answers.append("People want a higher limit.")
+        with access.acting_as(access.SYSTEM):
+            self.assertEqual(self.box.daily(), {"done": ["0 sorted", "1 drafted"]})  # ideas only once a week
+            self.assertEqual(self.box.daily(), {"done": ["0 sorted", "0 drafted"]})  # never twice for the same wish
+        page = self.box.page()
+        self.assertEqual([(i["state"], i["written"], i["reviews"]) for i in page["items"]], [("draft", "model", [])])
+        self.assertIn("0 drafted", page["last"])
+
+    def test_the_schedule_can_do_nothing_else(self):
+        item = self.built()
+        robot = access.Actor("schedule:improve", "Schedule", {EVERYWHERE: frozenset(access.PERMISSIONS)})
+        for step in (lambda: self.box.approve(item, "", []), lambda: self.box.build(item, self.model), lambda: self.box.review(item, "", True), lambda: self.box.tested(item, "{}"), lambda: self.box.patch(item), lambda: self.box.save(item, {}),
+                     lambda: self.box.remove(item), lambda: self.box.package(item), lambda: self.box.set_limit(9), lambda: self.box.set_schedule({})):
+            with access.acting_as(robot), self.assertRaisesRegex(Forbidden, "Only a person"):
+                step()
+
+    def test_the_schedule_ends_with_the_rights_of_its_owner(self):
+        self.save(self.admins[0], sort=True)
+        self.people.set_status(self.admins[0].id, "disabled")
+        with access.acting_as(access.SYSTEM):
+            self.assertIn("Ada may not do this any more", self.box.daily()["done"][0])
+        self.assertEqual(self.asked, [])
+        self.save(self.admins[1])  # nothing chosen turns it off
+        with access.acting_as(access.SYSTEM):
+            self.assertEqual(self.box.daily(), {})
+
     def test_it_is_off_by_default(self):
         with patch.dict(os.environ, {"ASTRAFORGE_IMPROVE": ""}):
             self.assertNotIn("improve", server.dispatch(self.app, access.LOCAL_PERSON, "GET", "/api/status", {})["features"])

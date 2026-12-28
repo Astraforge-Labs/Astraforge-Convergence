@@ -61,6 +61,14 @@
 - An optional pipeline from feedback to a change that two people review.
 - Release folders with a parts list. Two builds from the same source are equal.
 - Features for some teams first, and signed releases that are checked before installation.
+- Watch a repository on GitHub, GitLab or Azure Repos: branches, pull requests with their state, commits and runs find their ticket by themselves, every five minutes or at once with a webhook.
+- The sync with Jira and Azure Boards also moves parents, the sprint of an item, and own fields. Azure Boards brings files.
+- Fixed: a ticket that was synced before its parent stayed without it.
+- Reports count all days in one pass. The first year of 500,000 tickets took 39 seconds on the test machine, before that about 4 to 9 seconds for each day.
+- The main branch of each repository can be chosen on the Issues page.
+- Tabs of features that are turned off are hidden.
+- An emergency or a failed release can open an incident in ServiceNow.
+- The improvement pipeline can sort, draft and collect ideas for the security lab on a schedule. The lab tries these ideas.
 
 ## 0.1.0
 

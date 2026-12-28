@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import datetime
 import re
 from urllib.parse import quote, urlencode
 
@@ -12,6 +13,19 @@ from .errors import AppError, NotFound, ServiceError
 ZERO = "0" * 40
 BIG = 100 * 1024 * 1024
 RESULT = {"success": "success", "succeeded": "success", "failed": "failure", "partiallysucceeded": "failure", "canceled": "cancelled", "skipped": "skipped", "manual": "waiting", "waiting_for_resource": "waiting"}
+
+
+def moment(text: str | None) -> float:
+    """Seconds since 1970 from the forms of ISO 8601 that the services use."""
+    if not text:
+        return 0.0
+    text = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", text.replace("Z", "+00:00"))
+    text = re.sub(r"\.(\d+)", lambda m: "." + (m[1] + "000000")[:6], text)
+    return datetime.datetime.fromisoformat(text).timestamp()
+
+
+def utc(at: float) -> str:
+    return datetime.datetime.fromtimestamp(at, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _result(value) -> str:
@@ -127,6 +141,21 @@ class GitLab(Host):
     def archive(self, repo: str, sha: str) -> bytes:
         return self.raw(self._p(repo) + "/repository/archive.zip", BIG, sha=sha)
 
+    def branch_url(self, repo: str, branch: str) -> str:
+        return f"{self.base.removesuffix('/api/v4')}/{quote(repo)}/-/tree/{quote(branch)}"
+
+    def pulls(self, repo: str, since: float) -> list[dict]:
+        rows = self._pages(self._p(repo) + "/merge_requests", 10, state="all", order_by="updated_at", sort="desc", updated_after=utc(since))[0]
+        return [{"number": m["iid"], "title": m["title"], "branch": m["source_branch"], "text": f"{m['title']} {(m.get('description') or '')[:3000]}", "url": m["web_url"], "at": moment(m["updated_at"]),
+                 "state": "merged" if m["state"] == "merged" else "closed" if m["state"] == "closed" else "draft" if m.get("draft") else "open"} for m in rows]
+
+    def pull_commits(self, repo: str, number: int) -> list[str]:
+        return [c["message"][:500] for c in self.call(f"{self._p(repo)}/merge_requests/{int(number)}/commits", per_page=100)]
+
+    def commits_since(self, repo: str, branch: str, since: float) -> list[dict]:
+        rows = self._pages(self._p(repo) + "/repository/commits", 10, ref_name=branch, since=utc(since))[0]
+        return [{"sha": c["id"], "text": c["message"] or c["id"], "url": c["web_url"], "at": moment(c["committed_date"])} for c in rows]
+
 
 class AzureRepos(Host):
     label, checks_path = "Azure DevOps", r"(^|/)azure-pipelines[^/]*\.ya?ml$"
@@ -209,3 +238,34 @@ class AzureRepos(Host):
 
     def archive(self, repo: str, sha: str) -> bytes:
         return self.raw(self._p(repo) + "/items", BIG, "application/zip", scopePath="/", **{"api-version": "7.1", "$format": "zip", "recursionLevel": "Full"}, **self._at(sha))
+
+    def _web(self, repo: str) -> str:
+        project, name = self._split(repo)
+        return f"{self.base}/{quote(project)}/_git/{quote(name)}"
+
+    def branch_url(self, repo: str, branch: str) -> str:
+        return f"{self._web(repo)}?version=GB{quote(branch, safe='')}"
+
+    def pulls(self, repo: str, since: float) -> list[dict]:
+        """Azure does not say when an open pull request changed, so all open ones are read, and those that ended since then."""
+        rows = []
+        for q in ({"searchCriteria.status": "active"}, {"searchCriteria.status": "all", "searchCriteria.queryTimeRangeType": "closed", "searchCriteria.minTime": utc(since)}):
+            for skip in range(0, 1000, 100):
+                part = self.call(self._p(repo) + "/pullrequests", **q, **{"$top": "100", "$skip": str(skip)})["value"]
+                rows += part
+                if len(part) < 100:
+                    break
+        return [{"number": p["pullRequestId"], "title": p["title"], "branch": p["sourceRefName"].removeprefix("refs/heads/"), "text": f"{p['title']} {(p.get('description') or '')[:3000]}", "url": f"{self._web(repo)}/pullrequest/{p['pullRequestId']}",
+                 "at": moment(p.get("closedDate") or p["creationDate"]), "state": {"completed": "merged", "abandoned": "closed"}.get(p["status"]) or ("draft" if p.get("isDraft") else "open")} for p in rows]
+
+    def pull_commits(self, repo: str, number: int) -> list[str]:
+        return [(c.get("comment") or "")[:500] for c in self.call(f"{self._p(repo)}/pullRequests/{int(number)}/commits", **{"$top": "100"})["value"]]
+
+    def commits_since(self, repo: str, branch: str, since: float) -> list[dict]:
+        found = []
+        for skip in range(0, 1000, 100):
+            part = self.call(self._p(repo) + "/commits", **{"searchCriteria.itemVersion.version": branch, "searchCriteria.itemVersion.versionType": "branch", "searchCriteria.fromDate": utc(since), "searchCriteria.$top": "100", "searchCriteria.$skip": str(skip)})["value"]
+            found += [{"sha": c["commitId"], "text": c.get("comment") or c["commitId"], "url": f"{self._web(repo)}/commit/{c['commitId']}", "at": moment(c["committer"]["date"])} for c in part]
+            if len(part) < 100:
+                break
+        return found

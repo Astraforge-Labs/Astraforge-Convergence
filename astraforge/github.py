@@ -17,7 +17,7 @@ from .connector import Connectors
 from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound, ServiceError
 from .history import log
-from .hosts import AzureRepos, GitLab
+from .hosts import AzureRepos, GitLab, moment, utc
 from .tickets import TICKET
 
 API = "https://api.github.com"
@@ -218,6 +218,43 @@ class GitHub:
         except ServiceError:
             raise ServiceError(f"The branch {p['branch']} was created, but the pull request was not. Open it on GitHub.") from None
         return {"number": pull["number"], "url": pull["html_url"], "what": "Draft pull request"}
+
+    # -- work that was done elsewhere -------------------------------------------------
+    def branch_url(self, connection: str, repo: str, branch: str) -> str:
+        host = self._host(connection, repo)
+        return host.branch_url(repo, branch) if host else f"https://github.com/{repo}/tree/{quote(branch)}"
+
+    def pulls(self, connection: str, repo: str, since: float) -> list[dict]:
+        """Pull requests that changed since then, newest first: number, title, branch, text, url, state, at."""
+        if host := self._host(connection, repo):
+            return host.pulls(repo, since)
+        found = []
+        for page in range(1, 11):
+            rows = self._call(connection, f"/repos/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=100&page={page}")
+            for p in rows:
+                if moment(p["updated_at"]) < since:
+                    return found
+                found.append({"number": p["number"], "title": p["title"], "branch": p["head"]["ref"], "text": f"{p['title']} {(p.get('body') or '')[:3000]}", "url": p["html_url"], "at": moment(p["updated_at"]),
+                              "state": "merged" if p.get("merged_at") else "closed" if p["state"] == "closed" else "draft" if p.get("draft") else "open"})
+            if len(rows) < 100:
+                break
+        return found
+
+    def pull_commits(self, connection: str, repo: str, number: int) -> list[str]:
+        if host := self._host(connection, repo):
+            return host.pull_commits(repo, number)
+        return [c["commit"]["message"][:500] for c in self._call(connection, f"/repos/{repo}/pulls/{number}/commits?per_page=100")]
+
+    def commits_since(self, connection: str, repo: str, branch: str, since: float) -> list[dict]:
+        if host := self._host(connection, repo):
+            return host.commits_since(repo, branch, since)
+        found, when = [], quote(utc(since))
+        for page in range(1, 11):
+            rows = self._call(connection, f"/repos/{repo}/commits?sha={quote(branch, safe='')}&since={when}&per_page=100&page={page}")
+            found += [{"sha": c["sha"], "text": c["commit"]["message"] or c["sha"], "url": c["html_url"], "at": moment(c["commit"]["committer"]["date"])} for c in rows]
+            if len(rows) < 100:
+                break
+        return found
 
     # -- checks, runs, code -------------------------------------------------------
     def checks(self, connection: str, repo: str, branch: str) -> list[dict]:

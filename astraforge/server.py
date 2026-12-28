@@ -28,6 +28,7 @@ from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
 from .chatgpt import ChatGPTSignIn
+from .codework import Watches
 from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
@@ -86,6 +87,7 @@ class App:
         self.outside = Outside(self.db, self.connectors, self.approvals, self.releases)
         self.grants = Grants(self.db, self.vault, self.connectors, self.people, self.notices.url)
         self.port = 0  # known when the server starts
+        self.watches = Watches(self.db, self.github, self.people, self.jobs, self.tickets, self.vault)
         self.syncs = Syncs(self.db, self.connectors, self.people, self.jobs, self.projects, self.tickets, self.vault)
         self.errors = Errors(self.db, self.jobs)
         self.jobs.failed = self.errors.add
@@ -94,7 +96,7 @@ class App:
         self.measures.allowed = lambda: self.updates.allowed("dashboards")
         self.syncs.switch = self.rules.switch = self.updates
         self.feedback = Feedback(self.db)
-        self.improve = Improve(self.db, self.models)
+        self.improve = Improve(self.db, self.models, people=self.people, jobs=self.jobs, routes=lambda: [f"{r.method} {r.path} needs {' and '.join(r.permissions)}" for r in ROUTES])
         self.evidence = Evidence(self.db, self.people, Signer(self.db, self.vault), self.history)
         self.release = Release(self.db)
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
@@ -1113,6 +1115,11 @@ def ask_exception(app, q, id):
     return app.issues.ask(id, q.get("reason"), q.get("until"))
 
 
+@route("GET", "/api/issue-branches", "scan.read")
+def issue_branches(app, q):
+    return app.issues.branches()
+
+
 @route("PUT", "/api/issue-branch", "scan.run")
 def issue_branch(app, q):
     app.issues.main_branch(q)
@@ -1340,6 +1347,32 @@ def remove_sync(app, q, id):
     return {}
 
 
+@route("GET", "/api/connections/<id>/repositories", "connection.read")
+def watched(app, q, id):
+    return app.watches.of(id)
+
+
+@route("POST", "/api/connections/<id>/repositories", "connection.use", "work.edit")
+def watch_repository(app, q, id):
+    return app.watches.add(id, q.get("repo"))
+
+
+@route("POST", "/api/repositories/<id>/run", "connection.use", "work.edit")
+def look_at_repository(app, q, id):
+    return app.watches.ask(id)
+
+
+@route("POST", "/api/repositories/<id>/hook", "connection.use", "work.edit")
+def repository_hook(app, q, id):
+    return app.watches.hook(id)
+
+
+@route("DELETE", "/api/repositories/<id>", "connection.use", "work.edit")
+def unwatch_repository(app, q, id):
+    app.watches.remove(id)
+    return {}
+
+
 @route("POST", "/api/sync-items/<id>/settle", "work.edit")
 def settle_sync(app, q, id):
     app.syncs.settle(id, q.get("choice") or {})
@@ -1353,7 +1386,7 @@ def link_outside(app, q, id):
 
 @route("POST", "/api/releases/<id>/outside/prepare", "pipeline.read", "connection.change")
 def prepare_outside(app, q, id):
-    return app.outside.prepare(id, str(q.get("connection") or ""))
+    return app.outside.prepare(id, str(q.get("connection") or ""), q.get("kind") == "incident")
 
 
 # Measures and dashboards
@@ -1472,6 +1505,17 @@ def improve_page(app, q):
 def improve_limit(app, q):
     app.improve.set_limit(q.get("tokens"))
     return {}
+
+
+@route("PUT", "/api/improve/schedule", "app.manage", "model.use")
+def improve_schedule(app, q):
+    app.improve.set_schedule(q)
+    return {}
+
+
+@route("GET", "/api/lab-ideas", "scan.run")
+def lab_ideas(app, q):
+    return {"ideas": app.improve.ideas()}
 
 
 @route("POST", "/api/improve/sort", "app.manage", "model.use")

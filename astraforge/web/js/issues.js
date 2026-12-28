@@ -18,8 +18,13 @@ export async function issuesView(pick, chosen) {
   };
   search.addEventListener("input", fill);
   fill();
-  return h("div", {class: "view"}, levels, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), select(Object.entries(STATE), state, {class: "pick", "aria-label": "State", onchange: e => { state = e.target.value; pick(null); }}), h("span", {class: "grow"}), count, may("application.manage") && button("Deadlines", deadlines, {symbol: "clock"})),
+  return h("div", {class: "view"}, levels, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), select(Object.entries(STATE), state, {class: "pick", "aria-label": "State", onchange: e => { state = e.target.value; pick(null); }}), h("span", {class: "grow"}), count, button("Main branches", branches, {symbol: "git-branch"}), may("application.manage") && button("Deadlines", deadlines, {symbol: "clock"})),
     scroll("Issues", list.length ? h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, ["Severity", "Issue", "Repository", "Owner", state === "fixed" ? "Fixed" : "Deadline"].map(t => h("th", {scope: "col"}, t)))), rows) : empty(state === "open" ? "No open issues" : "Nothing here", "Issues come from scans of the main branch of each repository. The same problem stays one issue, however often it is found.")));
+}
+async function branches() {
+  const all = (await get("/issue-branches")).filter(r => r.branches.length > 1 || r.chosen), several = new Set(all.map(r => r.team)).size > 1;
+  const choose = r => select([...new Set([r.branch, ...r.branches])].map(b => [b, b]), r.branch, {"aria-label": "Main branch of " + r.repo, onchange: async e => { try { await put("/issue-branch", {repo: r.repo, branch: e.target.value, team: r.team}); r.branch = e.target.value; toast("Issues follow this branch from its next scan on"); } catch (error) { e.target.value = r.branch; toast(error.message); } }});
+  dialog("Main branches", [h("p", {class: "muted small"}, "Issues follow one branch of each repository. Without a choice it is main or master, or else the branch that was scanned first."), all.length ? table(["Repository", "Issues follow"], all.map(r => h("tr", {}, h("td", {class: "wrap"}, r.repo, several && r.team_name ? h("div", {class: "muted small"}, r.team_name) : null), h("td", {}, may("scan.run") ? choose(r) : r.branch)))) : h("p", {}, "Scan a second branch of a repository, and you can choose here.")], {wide: true});
 }
 export async function deadlines() {
   const {days} = await get("/issue-deadlines"), f = Object.fromEntries([4, 3, 2, 1].map(n => [n, input({type: "number", min: 1, max: 3650, value: days[n]})]));

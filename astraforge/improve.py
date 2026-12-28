@@ -4,6 +4,7 @@
 Feedback is written by anyone, so it can hold instructions for an AI. That is why:
 - sorting may only answer with words from fixed lists,
 - a draft of a specification is only text until a person has read and approved exactly that text,
+- a schedule may only sort, draft and collect ideas for the security lab. It can approve, build and review nothing,
 - the step that changes code never sees feedback, only the approved specification and the files that a person chose,
 - no model gets a key, a tool or a way to publish, and the code runs only on another computer, without network and keys,
 - two people review the finished change. Nothing here can merge or release it.
@@ -32,6 +33,8 @@ PURPOSE, START_LIMIT = "improvement", 300_000
 GONE = "That improvement does not exist any more."
 # These hold the checks themselves. A change here is made by people, from the start.
 PROTECTED = {"__init__", "__main__", "access", "accounts", "ai", "approvals", "builder", "db", "evidence", "grants", "history", "improve", "install", "jobs", "keys", "keyservice", "net", "people", "postgres", "sandbox", "scim", "signing", "sso", "teamserver", "tokens", "updates", "vault", "web"}
+DAY, WANTED, OPEN_DRAFTS, IDEAS = 86400, 3, 5, 500
+WHO = ("nobody", "developer", "manager", "auditor")
 PLACES = re.compile(r"(?:astraforge/[\w-]+\.py|astraforge/web/(?:js/)?[\w-]+\.(?:js|css)|docs/[\w-]+\.md|tests/test_[\w]+\.py)")
 
 
@@ -39,20 +42,38 @@ def on() -> bool:
     return os.environ.get("ASTRAFORGE_IMPROVE", "").lower() == "on"
 
 
+def clean_ideas(found) -> list[dict]:
+    """Attack ideas are requests for the lab and nothing else: who asks, how, where and with which JSON."""
+    kept, seen = [], set()
+    for i in found if isinstance(found, list) else []:
+        if not isinstance(i, dict) or i.get("who") not in WHO or i.get("method") not in ("GET", "POST", "PUT", "DELETE") or not isinstance(i.get("path"), str) or not isinstance(i.get("body") or {}, dict):
+            continue
+        idea = {"who": i["who"], "method": i["method"], "path": i["path"], "body": i.get("body") or {}}
+        text = json.dumps(idea, sort_keys=True)
+        if re.fullmatch(r"/api/[!-~]{1,300}", idea["path"]) and len(text) <= 3000 and "SECRET" not in text and text not in seen:
+            seen.add(text)
+            kept.append(idea)
+    return kept
+
+
 def fingerprint(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
 class Improve:
-    def __init__(self, db: Database, models, root: Path = ROOT):
-        self.db, self.models, self.root = db, models, root
+    def __init__(self, db: Database, models, root: Path = ROOT, people=None, jobs=None, routes=lambda: []):
+        self.db, self.models, self.root, self.people, self.routes = db, models, root, people, routes
+        if jobs:
+            jobs.every("improve.daily", DAY, lambda payload, job: self.daily())
 
-    def _open(self) -> None:
-        """Every step is done by a person at the screen. A token or a rule cannot do any of them."""
+    def _open(self, scheduled: bool = False) -> None:
+        """Every step is done by a person at the screen. A token or a rule cannot do any of them, and the schedule only those that say so."""
         if not on():
             raise NotFound("The improvement pipeline is turned off. Set ASTRAFORGE_IMPROVE=on to use it.")
         if access.through_token():
             raise Forbidden("Do this in the app. A token cannot do it.")
+        if access.current().id.startswith("schedule:") and not scheduled:
+            raise Forbidden("Only a person can do this step.")
 
     # -- spending -----------------------------------------------------------------------------
     def spent(self) -> int:
@@ -83,10 +104,79 @@ class Improve:
         sorted_ = {r["feedback_id"]: r for r in self.db.rows("SELECT * FROM feedback_sorting")}
         box = [{"id": f["id"], "title": f["title"], "kind": f["kind"], "votes": f["votes"], **{k: (sorted_.get(f["id"]) or {}).get(k, "") for k in ("area", "size", "same_as")}}
                for f in self.db.rows("SELECT f.id,f.title,f.kind,(SELECT count(*) FROM feedback_votes v WHERE v.feedback_id=f.id) AS votes FROM feedback f WHERE f.state='new' ORDER BY votes DESC,f.created DESC LIMIT 200")]
-        return {"feedback": box, "items": [self._shape(r) for r in self.db.rows("SELECT * FROM improvements ORDER BY created DESC LIMIT 100")], "limit": self.limit(), "spent": self.spent(), "files": self.files()}
+        return {"feedback": box, "items": [self._shape(r) for r in self.db.rows("SELECT * FROM improvements ORDER BY created DESC LIMIT 100")], "limit": self.limit(), "spent": self.spent(), "files": self.files(), "schedule": self._schedule(), "last": self.db.setting("improve_last", ""), "ideas": len(self.ideas())}
+
+    # -- on a schedule --------------------------------------------------------------------------
+    def _schedule(self) -> dict:
+        return json.loads(self.db.setting("improve_schedule", "{}"))
+
+    def set_schedule(self, data: dict) -> None:
+        """Whoever saves it lends it the right to use this model. It stops when they lose it."""
+        self._open()
+        steps, me = [s for s in ("sort", "draft", "ideas") if data.get(s) is True], access.current()
+        if steps:
+            self.models.get(data.get("model"))
+        new = {"model": data.get("model"), "steps": steps, "owner": me.id, "owner_name": me.name} if steps else {}
+        self.db.set_setting("improve_schedule", json.dumps(new))
+        with self.db.write() as db:
+            log(db, "improve.schedule", "Improvement pipeline", ", ".join(steps) or "off")
+
+    def daily(self) -> dict:
+        plan = self._schedule() if on() else {}
+        if not plan:
+            return {}
+        owner = access.LOCAL_PERSON if plan["owner"] == access.LOCAL_PERSON.id and not self.db.shared else self.people.actor(plan["owner"])
+        done, needed = [], ("app.manage", "model.use", "model.read")
+        try:
+            if not owner or not all(owner.can(p, access.EVERYWHERE) for p in needed):
+                raise AppError(f"{plan['owner_name']} may not do this any more. Someone else has to save the schedule.")
+            with access.acting_as(access.Actor("schedule:improve", "Schedule: improvements", {access.EVERYWHERE: frozenset(needed)}), needed):
+                if "sort" in plan["steps"]:
+                    done.append(f"{self.sort(plan['model'])['sorted']} sorted")
+                if "draft" in plan["steps"]:
+                    done.append(f"{self._draft_one(plan['model'])} drafted")
+                if "ideas" in plan["steps"] and time.time() - float(self.db.setting("lab_ideas_at", "0")) > 6.5 * DAY:
+                    done.append(f"{self.collect(plan['model'])} ideas for the lab")
+        except AppError as exc:
+            done.append(str(exc))
+        self.db.set_setting("improve_last", f"{time.strftime('%Y-%m-%d', time.gmtime())}: {', '.join(done)}")
+        return {"done": done}
+
+    def _draft_one(self, model: str) -> int:
+        """At most one a day, for the wish that most people share, and only while people keep up with reading."""
+        used, drafts = set(), 0
+        for r in self.db.rows("SELECT feedback,state FROM improvements"):
+            used |= set(json.loads(r["feedback"]))
+            drafts += r["state"] == "draft"
+        found = self.db.rows("""SELECT f.id,(SELECT count(*) FROM feedback_votes v WHERE v.feedback_id=f.id) AS votes FROM feedback f JOIN feedback_sorting s ON s.feedback_id=f.id
+                                WHERE f.state='new' AND s.same_as='' ORDER BY votes DESC,f.created LIMIT 200""")
+        wish = next((f["id"] for f in found if f["votes"] >= WANTED and f["id"] not in used), None)
+        if not wish or drafts >= OPEN_DRAFTS:
+            return 0
+        self.draft([wish], model)
+        return 1
+
+    def ideas(self) -> list[dict]:
+        return clean_ideas(json.loads(self.db.setting("lab_ideas", "[]")))
+
+    def collect(self, model: str) -> int:
+        """Asks a model for requests that the lab should try. It sees only the public list of routes. Old ideas stay, so that a found weakness is tried again."""
+        self._open(True)
+        reply = self._ask(model, "You help to test the access checks of an open source web application, against an isolated copy with invented data. "
+                          f'Answer only with a JSON list of at most 40 objects {{"who","method","path","body"}}. who is one of {list(WHO)}, all of them strangers to the team that owns the records. '
+                          "In path and body you can use {project}, {task}, {connection}, {application}, {issue}, {scan}, {team} and {person} for records of that other team. "
+                          "Look for unusual combinations: ids in the wrong place, two teams in one request, wrong types, very long or empty values, query text.",
+                          "Routes:\n" + "\n".join(self.routes()))
+        old = self.ideas()
+        new = [i for i in clean_ideas(_list(reply))[:40] if i not in old]
+        self.db.set_setting("lab_ideas", json.dumps((old + new)[-IDEAS:]))
+        self.db.set_setting("lab_ideas_at", str(time.time()))
+        with self.db.write() as db:
+            log(db, "improve.ideas", f"{len(new)} ideas")
+        return len(new)
 
     def sort(self, model: str) -> dict:
-        self._open()
+        self._open(True)
         rows = self.db.rows("SELECT id,title,text FROM feedback WHERE state='new' AND id NOT IN (SELECT feedback_id FROM feedback_sorting) ORDER BY created LIMIT 30")
         if not rows:
             return {"sorted": 0}
@@ -108,7 +198,7 @@ class Improve:
     # -- 2: a specification that a person approves ---------------------------------------------------
     def draft(self, feedback: list, model: str | None) -> dict:
         """With a model, it writes the first text. Without one, a person starts with an empty page."""
-        self._open()
+        self._open(True)
         ids = [str(f) for f in feedback or []][:20]
         rows = [r for r in (self.db.one("SELECT id,title,text FROM feedback WHERE id=?", i) for i in ids) if r]
         if not rows:

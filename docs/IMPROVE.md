@@ -14,6 +14,18 @@ This part is optional and off. Set `ASTRAFORGE_IMPROVE=on` and restart to get th
 
 There is no step that merges or releases. A token cannot do any step.
 
+## On a schedule
+
+Choose **On a schedule** to let AstraForge do three things by itself. All are off at first.
+
+| Step | When |
+| --- | --- |
+| Sort new feedback | Every day |
+| Draft a specification for the wish with the most votes, from three votes on | One a day, and none while five drafts wait for a person |
+| Collect ideas for the [security lab](../lab/README.md) | Every week. The model sees only the list of routes |
+
+The schedule uses the model right of the person who saved it, and the monthly limit. It can approve, build, test and review nothing.
+
 ## Why it is built like this
 
 Anyone can write feedback, so it can hold orders for an AI model. Such orders end at step 3, when a person reads the text that will be used. Read a drafted specification carefully: that is the one place where a planted sentence could get through.

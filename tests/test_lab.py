@@ -59,6 +59,15 @@ class AttackTests(unittest.TestCase):
                 self.assertIn(name, self.find(name))
         self.assertEqual({a.id for a in attacks.ATTACKS} - set(holes), {"large"})  # waitress itself refuses those
 
+    def test_ideas_are_only_requests_and_the_lab_decides(self):
+        wanted = [{"who": "nobody", "method": "GET", "path": "/api/tasks/{task}", "body": {}}, {"who": "developer", "method": "PUT", "path": "/api/projects/{project}", "body": {"name": "taken", "team": "{team}"}}, {"who": "auditor", "method": "GET", "path": "/api/projects/{project}?team={team}", "body": {}}]
+        self.assertEqual(list(attacks.ideas(self.copy, wanted)), [])
+        everyone = access.Actor("someone", "Someone", {access.EVERYWHERE: frozenset(access.PERMISSIONS)})
+        with patch.object(self.copy.gate, "person", lambda request: everyone):
+            found = list(attacks.ideas(self.copy, wanted))
+        self.assertEqual(len(found), 3)
+        self.assertIn("changed a record of another team", found[1])
+
     def test_findings_become_issues(self):
         found = [{"attack": attacks.ATTACKS[0], "problem": "GET /api/x answers 200."}]
         self.assertEqual(readers.read(json.dumps(attacks.sarif(found)))["findings"][0]["severity"], 4)

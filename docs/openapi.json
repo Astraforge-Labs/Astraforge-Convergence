@@ -1415,6 +1415,92 @@
     }
    }
   },
+  "/api/v1/connections/{id}/repositories": {
+   "get": {
+    "operationId": "get_api_v1_connections_id_repositories",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Watched",
+    "description": "Permissions: connection.read",
+    "x-permissions": [
+     "connection.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_connections_id_repositories",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Watch repository",
+    "description": "Permissions: connection.use, work.edit",
+    "x-permissions": [
+     "connection.use",
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/connections/{id}/test": {
    "post": {
     "operationId": "post_api_v1_connections_id_test",
@@ -3136,6 +3222,37 @@
     }
    }
   },
+  "/api/v1/issue-branches": {
+   "get": {
+    "operationId": "get_api_v1_issue_branches",
+    "tags": [
+     "issue-branches"
+    ],
+    "summary": "Issue branches",
+    "description": "Permissions: scan.read",
+    "x-permissions": [
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/issue-deadlines": {
    "get": {
     "operationId": "get_api_v1_issue_deadlines",
@@ -3503,6 +3620,37 @@
        "type": "string"
       }
      },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/lab-ideas": {
+   "get": {
+    "operationId": "get_api_v1_lab_ideas",
+    "tags": [
+     "lab-ideas"
+    ],
+    "summary": "Lab ideas",
+    "description": "Permissions: scan.run",
+    "x-permissions": [
+     "scan.run"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
      {
       "$ref": "#/components/parameters/Team"
      }
@@ -5477,6 +5625,153 @@
     "description": "Permissions: pipeline.run",
     "x-permissions": [
      "pipeline.run"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repositories/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_repositories_id",
+    "tags": [
+     "repositories"
+    ],
+    "summary": "Unwatch repository",
+    "description": "Permissions: connection.use, work.edit",
+    "x-permissions": [
+     "connection.use",
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repositories/{id}/hook": {
+   "post": {
+    "operationId": "post_api_v1_repositories_id_hook",
+    "tags": [
+     "repositories"
+    ],
+    "summary": "Repository hook",
+    "description": "Permissions: connection.use, work.edit",
+    "x-permissions": [
+     "connection.use",
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/repositories/{id}/run": {
+   "post": {
+    "operationId": "post_api_v1_repositories_id_run",
+    "tags": [
+     "repositories"
+    ],
+    "summary": "Look at repository",
+    "description": "Permissions: connection.use, work.edit",
+    "x-permissions": [
+     "connection.use",
+     "work.edit"
     ],
     "responses": {
      "200": {

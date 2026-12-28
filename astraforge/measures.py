@@ -17,6 +17,8 @@ from .history import log
 SMALL = 4  # a team needs this many active members before others see its numbers
 DAY = 86400
 BACK = 365
+ZERO = datetime.date(1970, 1, 1).toordinal()
+NONE, CHUNK = "''", 14
 FRESH = 2  # days that are counted again; older days never change
 # id: (name, kind, better, definition). flow = add up; stock = the last value of a period; share = first part by both parts; average = sum by count
 MEASURES = {
@@ -64,9 +66,17 @@ class Measures:
         now = now or time.time()
         today = int(now // DAY)
         last = self.db.one("SELECT max(day) AS day FROM daily_totals")["day"]
-        first = min(today - FRESH, last + 1) if last and not again else self._oldest(today)
-        for day in range(max(first, today - BACK), today + 1):
-            self._day(day)
+        first = max(today - BACK, min(today - FRESH, last + 1) if last and not again else self._oldest(today))
+        rows = self._flows(first, today) + self._stocks(first, today)
+        rows.sort(key=lambda r: r[0])
+        at = 0
+        for start in range(first, today + 1, CHUNK):  # small writes, so that nobody has to wait for the whole year
+            end = min(start + CHUNK, today + 1)
+            until = next((n for n in range(at, len(rows)) if rows[n][0] >= end), len(rows))
+            with self.db.write() as db:
+                db.execute("DELETE FROM daily_totals WHERE day>=? AND day<?", (start, end))
+                db.executemany("INSERT INTO daily_totals VALUES(?,?,?,?,?,?)", rows[at:until])
+            at = until
         return {"days": today - first + 1}
 
     def _oldest(self, today: int) -> int:
@@ -75,39 +85,74 @@ class Measures:
             times = [db.execute(f"SELECT min({column}) AS at FROM {table}").fetchone()["at"] for table, column in (("task_moves", "time"), ("issues", "first_seen"), ("releases", "finished"), ("test_runs", "created"))]  # astraforge-ignore: python-sql-text fixed names from this line
         return max(today - BACK, min([today - FRESH, *(int(t // DAY) for t in times if t)]))
 
-    def _day(self, day: int) -> None:
-        a, b, rows = day * DAY, (day + 1) * DAY, []
-        date = datetime.date.fromordinal(datetime.date(1970, 1, 1).toordinal() + day).isoformat()
+    def _day(self, column: str) -> str:
+        """The number of the day in SQL. The two databases round in different ways."""
+        return f"CAST(floor({column}/86400.0) AS INTEGER)" if self.db.shared else f"CAST({column}/86400.0 AS INTEGER)"
 
+    def _flows(self, first: int, today: int) -> list[tuple]:
+        """What happened on each day, all days with one question for each measure."""
+        a, b, rows = first * DAY, (today + 1) * DAY, []
         with self.db.read() as open_db:
-            def put(measure: str, query: str, *values) -> None:
-                rows.extend((day, r["team"], r["project"], measure, float(r["value"] or 0), int(r["n"] or 0)) for r in open_db.execute(query, values).fetchall())
-            moved = "FROM task_moves m JOIN projects p ON p.id=m.project_id WHERE m.time>=? AND m.time<?"
-            put("added", f"SELECT p.team_id AS team,p.id AS project,count(*) AS value,0 AS n {moved} AND m.from_category IS NULL GROUP BY p.team_id,p.id", a, b)
-            done = "AND m.to_category=3 AND (m.from_category IS NULL OR m.from_category<>3)"
-            put("done", f"SELECT p.team_id AS team,p.id AS project,count(*) AS value,0 AS n {moved} {done} GROUP BY p.team_id,p.id", a, b)
-            put("points", f"SELECT p.team_id AS team,p.id AS project,sum(m.points) AS value,0 AS n {moved} {done} GROUP BY p.team_id,p.id", a, b)
-            put("days_to_done", f"""SELECT team,project,sum(finished-started)/{DAY}.0 AS value,count(*) AS n FROM (SELECT p.team_id AS team,p.id AS project,m.time AS finished,
-                  (SELECT min(s.time) FROM task_moves s WHERE s.project_id=m.project_id AND s.task_id=m.task_id AND s.to_category=1 AND s.time<=m.time) AS started {moved} {done}) x WHERE started IS NOT NULL GROUP BY team,project""", a, b)
-            # The state at the end of a day comes from the last move before it, so it can be counted for past days too.
-            last = """SELECT p.team_id AS team,p.id AS project,(SELECT m.to_category FROM task_moves m WHERE m.project_id=p.id AND m.task_id=t.id AND m.time<? ORDER BY m.time DESC,m.id DESC LIMIT 1) AS at FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.created<?"""
-            put("open", f"SELECT team,project,count(*) AS value,0 AS n FROM ({last}) x WHERE at<3 GROUP BY team,project", b, b)  # astraforge-ignore: python-sql-text the added part is one of our own texts above
-            put("running", f"SELECT team,project,count(*) AS value,0 AS n FROM ({last}) x WHERE at IN (1,2) GROUP BY team,project", b, b)  # astraforge-ignore: python-sql-text the added part is one of our own texts above
-            alone = "FROM issues WHERE joined_to IS NULL AND"
-            put("issues_new", f"SELECT team_id AS team,'' AS project,count(*) AS value,0 AS n {alone} first_seen>=? AND first_seen<? GROUP BY team_id", a, b)
-            put("issues_fixed", f"SELECT team_id AS team,'' AS project,count(*) AS value,0 AS n {alone} fixed_at>=? AND fixed_at<? GROUP BY team_id", a, b)
-            put("days_to_fix", f"SELECT team_id AS team,'' AS project,sum(fixed_at-first_seen)/{DAY}.0 AS value,count(*) AS n {alone} fixed_at>=? AND fixed_at<? GROUP BY team_id", a, b)
-            opened = "first_seen<? AND (state='open' OR state='fixed' AND fixed_at>=?)"
-            put("issues_open", f"SELECT team_id AS team,'' AS project,count(*) AS value,0 AS n {alone} {opened} GROUP BY team_id", b, b)
-            put("issues_late", f"SELECT team_id AS team,'' AS project,count(*) AS value,0 AS n {alone} {opened} AND due<? GROUP BY team_id", b, b, date)
-            ended = "FROM releases WHERE finished>=? AND finished<? AND state IN ('done','failed')"
-            put("releases", f"SELECT team_id AS team,'' AS project,count(*) AS value,0 AS n {ended} AND state='done' GROUP BY team_id", a, b)
-            put("failed_releases", f"SELECT team_id AS team,'' AS project,sum(CASE WHEN state='failed' THEN 1 ELSE 0 END) AS value,count(*) AS n {ended} GROUP BY team_id", a, b)
-            put("emergencies", f"SELECT team_id AS team,'' AS project,count(*) AS value,0 AS n {ended} AND emergency=1 GROUP BY team_id", a, b)
-            put("failed_tests", "SELECT team_id AS team,'' AS project,sum(failed) AS value,sum(failed+passed) AS n FROM test_runs WHERE created>=? AND created<? GROUP BY team_id", a, b)
-        with self.db.write() as db:
-            db.execute("DELETE FROM daily_totals WHERE day=?", (day,))
-            db.executemany("INSERT INTO daily_totals VALUES(?,?,?,?,?,?)", rows)
+            def put(measure: str, time_: str, value: str, n: str, rest: str, by: str = "team_id", project: str = "''") -> None:
+                day = self._day(time_)
+                found = open_db.execute(f"SELECT {day} AS day,{by} AS team,{project} AS project,{value} AS value,{n} AS n {rest} AND {time_}>=? AND {time_}<? GROUP BY {day},{by}{'' if project == NONE else ',' + project}", (a, b)).fetchall()  # astraforge-ignore: python-sql-text every part is written below in this function
+                rows.extend((r["day"], r["team"], r["project"], measure, float(r["value"] or 0), int(r["n"] or 0)) for r in found)
+            task = {"by": "p.team_id", "project": "p.id"}
+            moved = "FROM task_moves m JOIN projects p ON p.id=m.project_id WHERE"
+            done = f"{moved} m.to_category=3 AND (m.from_category IS NULL OR m.from_category<>3)"
+            put("added", "m.time", "count(*)", "0", f"{moved} m.from_category IS NULL", **task)
+            put("done", "m.time", "count(*)", "0", done, **task)
+            put("points", "m.time", "sum(m.points)", "0", done, **task)
+            began = "(SELECT min(s.time) FROM task_moves s WHERE s.project_id=m.project_id AND s.task_id=m.task_id AND s.to_category=1 AND s.time<=m.time)"
+            put("days_to_done", "m.time", f"sum(m.time-{began})/{DAY}.0", f"count({began})", done, **task)
+            alone = "FROM issues WHERE joined_to IS NULL"
+            put("issues_new", "first_seen", "count(*)", "0", alone)
+            put("issues_fixed", "fixed_at", "count(*)", "0", alone)
+            put("days_to_fix", "fixed_at", f"sum(fixed_at-first_seen)/{DAY}.0", "count(*)", alone)
+            ended = "FROM releases WHERE state IN ('done','failed')"
+            put("releases", "finished", "count(*)", "0", ended + " AND state='done'")
+            put("failed_releases", "finished", "sum(CASE WHEN state='failed' THEN 1 ELSE 0 END)", "count(*)", ended)
+            put("emergencies", "finished", "count(*)", "0", ended + " AND emergency=1")
+            put("failed_tests", "created", "sum(failed)", "sum(failed+passed)", "FROM test_runs WHERE 1=1")
+        return [r for r in rows if r[4] or r[5]]
+
+    def _stocks(self, first: int, today: int) -> list[tuple]:
+        """How many there were at the end of each day.
+
+        Everything has a span: a ticket is in a state from one move to the next. A span that starts adds one, and one that
+        ends takes one away, so all days need a single look at the moves.
+        """
+        change: dict[tuple, dict[int, int]] = {}
+
+        def span(key: tuple, start: int, end: int | None, n: int) -> None:
+            """It counts at the end of each day from `start` to the day before `end`."""
+            start = max(start, first)
+            if start <= today and (end is None or end > start):
+                days = change.setdefault(key, {})
+                days[start] = days.get(start, 0) + n
+                if end is not None and end <= today:
+                    days[end] = days.get(end, 0) - n
+        start, end = self._day("CASE WHEN x.created>x.time THEN x.created ELSE x.time END"), self._day("x.next")
+        with self.db.read() as db:
+            for r in db.execute(f"""SELECT p.team_id AS team,x.project_id AS project,x.to_category AS category,CASE WHEN {start}<? THEN ? ELSE {start} END AS since,{end} AS until,count(*) AS n
+                    FROM (SELECT m.project_id,m.to_category,m.time,t.created,LEAD(m.time) OVER (PARTITION BY m.project_id,m.task_id ORDER BY m.time,m.id) AS next FROM task_moves m JOIN tasks t ON t.id=m.task_id AND t.project_id=m.project_id) x
+                    JOIN projects p ON p.id=x.project_id WHERE x.to_category<3 AND (x.next IS NULL OR x.next>=?) GROUP BY 1,2,3,4,5""", (first, first, first * DAY)).fetchall():  # astraforge-ignore: python-sql-text the added parts are our own texts from this function
+                span((r["team"], r["project"], "open"), r["since"], r["until"], int(r["n"]))
+                if r["category"] in (1, 2):
+                    span((r["team"], r["project"], "running"), r["since"], r["until"], int(r["n"]))
+            seen, fixed = self._day("first_seen"), self._day("fixed_at")
+            for r in db.execute(f"SELECT team_id AS team,{seen} AS since,CASE WHEN state='fixed' THEN {fixed} END AS until,due,count(*) AS n FROM issues WHERE joined_to IS NULL AND (state='open' OR state='fixed' AND fixed_at>=?) GROUP BY 1,2,3,4", (first * DAY,)).fetchall():  # astraforge-ignore: python-sql-text the added parts are our own texts from this function
+                span((r["team"], "", "issues_open"), r["since"], r["until"], int(r["n"]))
+                if r["due"]:
+                    span((r["team"], "", "issues_late"), max(r["since"], datetime.date.fromisoformat(r["due"]).toordinal() - ZERO + 1), r["until"], int(r["n"]))
+        rows = []
+        for (team, project, measure), days in change.items():
+            now = 0
+            for day in range(min(days), today + 1):
+                now += days.get(day, 0)
+                if now:
+                    rows.append((day, team, project, measure, float(now), 0))
+        return rows
 
     # -- who may see what ------------------------------------------------------------------
     def _teams(self) -> tuple[dict[str, dict], set[str]]:

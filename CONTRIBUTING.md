@@ -45,6 +45,7 @@ Thank you for helping.
 | `measures.py` | Daily totals, and what each number means |
 | `feedback.py`, `updates.py` | Feedback, unexpected errors, features for some teams, signed releases |
 | `sync.py`, `trackers.py` | Two-way sync, and the formats of Jira and Azure Boards |
+| `codework.py` | Watches repositories and links work to tickets |
 | `hosts.py`, `grants.py`, `outside.py` | GitLab and Azure Repos, sign-in to other services, ServiceNow |
 | `issues.py`, `readers.py`, `signing.py` | One record for each security problem, formats of other scanners, signed results |
 | `reviews.py`, `releases.py`, `quality.py`, `evidence.py`, `home.py` | Change review, release control, tests, evidence and the first page |
