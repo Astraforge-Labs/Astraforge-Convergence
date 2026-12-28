@@ -27,6 +27,7 @@ from .chatgpt import ChatGPTSignIn
 from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
+from .jobs import Jobs
 
 ROOT = Path(__file__).resolve().parent
 LOCKED = """<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title>
@@ -46,6 +47,8 @@ class App:
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
         self.github = github.GitHub(self.db, self.connectors, self.approvals)
         self.cops = Cops(self.db, self.github)
+        self.jobs = Jobs(self.db, lambda person: access.LOCAL_PERSON if person == access.LOCAL_PERSON.id else None)
+        self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
         self.db.set_setting("browser_key", self.key)
         with self.db.write() as db:
@@ -130,6 +133,23 @@ def appearance(app, q):
 @route("GET", "/api/activity", "history.read")
 def activity(app, q):
     return app.db.rows("SELECT time,action,target,result FROM activity ORDER BY id DESC LIMIT 300")
+
+
+# Background jobs
+@route("GET", "/api/jobs/<id>", "app.use")
+def job(app, q, id):
+    return app.jobs.status(id)
+
+
+@route("GET", "/api/jobs", "app.manage")
+def dead_jobs(app, q):
+    return app.jobs.dead()
+
+
+@route("POST", "/api/jobs/<id>/retry", "app.manage")
+def retry_job(app, q, id):
+    app.jobs.retry(id)
+    return {}
 
 
 # Models
@@ -410,6 +430,8 @@ def scan(app, q, id):
 
 @route("POST", "/api/scans", "scan.run")
 def new_scan(app, q):
+    if app.db.shared:
+        return {"job": app.jobs.add("scan", {"connection": q["connection"], "repo": q["repo"], "branch": q["branch"]})}
     return {"id": app.cops.scan(q["connection"], q["repo"], q["branch"])}
 
 

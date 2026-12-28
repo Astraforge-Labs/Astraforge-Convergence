@@ -247,9 +247,11 @@ class Cops:
     def __init__(self, db: Database, github):
         self.db, self.github = db, github
 
-    def _store(self, repo: str, branch: str, commit: str, result: dict) -> str:
-        scan = new_id()
+    def _store(self, repo: str, branch: str, commit: str, result: dict, scan: str | None = None) -> str:
+        scan = scan or new_id()
         with self.db.write() as db:
+            if db.execute("SELECT 1 FROM scans WHERE id=?", (scan,)).fetchone():
+                return scan  # a repeated job
             db.execute("INSERT INTO scans VALUES(?,?,?,?,?,?,?,?,?)", (
                 scan, repo, branch, commit, result["checks"], "incomplete" if result["problems"] else "complete",
                 json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time()))
@@ -262,9 +264,10 @@ class Cops:
             log(db, "Scanned", f"{repo} {branch}", f"{len(result['findings'])} findings")
         return scan
 
-    def scan(self, connection: str, repo: str, branch: str) -> str:
+    def scan(self, connection: str, repo: str, branch: str, scan: str | None = None) -> str:
+        """With `scan` the result gets that id, so that a repeated job stores it once."""
         commit = self.github.commit(connection, repo, branch)["sha"]
-        return self._store(repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True))
+        return self._store(repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True), scan)
 
     def import_sarif(self, repo: str, branch: str, text: str) -> str:
         repo, branch = repo.strip()[:200], branch.strip()[:200]

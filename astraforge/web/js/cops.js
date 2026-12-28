@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, dialog, empty, facts, field, get, h, head, icon, input, layout, levelLabel, panel, post, scroll, select, setSide, table, tabs, when} from "./ui.js";
+import {$, button, dialog, empty, facts, field, get, h, head, icon, input, layout, levelLabel, panel, post, scroll, select, setSide, settle, table, tabs, when} from "./ui.js";
 import {chosen, ready, repoForm, where, branchSelect, choose} from "./repo.js";
 import {linkTask, taskFromFinding} from "./orchestrator.js";
 
@@ -15,7 +15,7 @@ async function newScan() {
   if (!ready()) return dialog("Scan a repository", h("p", {}, "Connect GitHub and choose a repository on the left first. You can also import SARIF results from another scanner."));
   const {info} = await branchSelect(() => {}), branch = select(info.branches, chosen.branch);
   dialog("Scan " + chosen.repo, [field("Branch", branch), h("p", {class: "note"}, icon("info", true), h("span", {}, "The code is read on this PC and never run. Package names and versions are sent to osv.dev to find known problems."))], {label: "Scan", busy: "Scanning", submit: async () => {
-    const r = await post("/scans", {...where(), branch: branch.value});
+    const r = await settle(await post("/scans", {...where(), branch: branch.value}));
     repo = chosen.repo; scans = await get("/scans"); scan = await get("/scans/" + r.id); finding = null; tab = "findings"; await render();
   }});
 }

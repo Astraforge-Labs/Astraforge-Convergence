@@ -56,6 +56,7 @@ class Actor:
 
 
 # The personal edition has one person, who uses the same checks as everyone else.
+SYSTEM = Actor("system", "AstraForge", {})  # housekeeping only: it holds no permission
 LOCAL_PERSON = Actor("local", "You", {EVERYWHERE: frozenset(PERMISSIONS)})
 
 _actor: ContextVar[Actor | None] = ContextVar("astraforge_actor", default=None)

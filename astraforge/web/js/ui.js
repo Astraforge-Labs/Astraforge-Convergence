@@ -47,6 +47,18 @@ export const post = (path, body) => api("POST", path, body);
 export const put = (path, body) => api("PUT", path, body);
 export const del = path => api("DELETE", path);
 
+/** Waits for a background job. Work that finished at once is returned as it is. */
+export async function settle(started) {
+  if (!started.job) return started;
+  for (let wait = 500; ; wait = Math.min(wait * 1.4, 4000)) {
+    await new Promise(done => setTimeout(done, wait));
+    const job = await get("/jobs/" + started.job);
+    if (job.status === "done") return job.result;
+    if (job.status === "waiting" && job.error) throw new ApiError(`${job.error} AstraForge tries again in the background.`, 502);
+    if (job.status === "dead") throw new ApiError(job.error, 400);
+  }
+}
+
 let toastTimer;
 export function toast(text) {
   const box = $("#toast");

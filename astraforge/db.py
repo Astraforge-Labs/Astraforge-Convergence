@@ -67,6 +67,12 @@ CREATE TABLE activity(
   id INTEGER PRIMARY KEY, time REAL NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, result TEXT NOT NULL);
 CREATE TRIGGER activity_no_update BEFORE UPDATE ON activity BEGIN SELECT RAISE(ABORT,'activity is append-only'); END;
 CREATE TRIGGER activity_no_delete BEFORE DELETE ON activity BEGIN SELECT RAISE(ABORT,'activity is append-only'); END;
+""", """
+CREATE TABLE jobs(
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL, person_id TEXT NOT NULL, once TEXT UNIQUE,
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN('waiting','running','done','dead')), attempts INTEGER NOT NULL DEFAULT 0,
+  run_after REAL NOT NULL, holder TEXT, held_until REAL, result TEXT, error TEXT, created REAL NOT NULL, finished REAL);
+CREATE INDEX jobs_to_run ON jobs(status, run_after);
 """]
 
 
@@ -85,6 +91,7 @@ def default_folder() -> Path:
 
 class Database:
     changed_history: tuple = (sqlite3.IntegrityError,)
+    skip_locked = ""  # added to a SELECT that several workers run at the same time
     shared = False  # True when several people and servers use the same data
 
     def __init__(self, folder: Path):

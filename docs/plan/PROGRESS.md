@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T04 Background worker
+
+- **Built:** `jobs.py` with a jobs table, workers that hold and renew a job, growing waits, a list of dead jobs, retry, and schedules that add one job for each time slot. Scans run there in the server edition.
+- **Tested:** 10 tests on both databases: 30 jobs with 6 workers, a dead worker, a late result, a job that always stops its worker, schedules asked twice. Simulated services.
+- **Open:** The list of dead jobs has routes but no screen yet. That belongs to T23.
+- **For the next run:** Register a handler in `App.jobs.handlers` or with `jobs.every`. Handlers get the payload and the job id, so use the id to avoid storing twice. T07 must give `Jobs` a function that loads a person's current rights.
+
 ## 2026-12-28, T03 Server web edition
 
 - **Built:** `web.py` handles every request for both editions, and a gate decides who is asking. `teamserver.py` runs it under waitress with size and time limits, a list of trusted proxies, health pages, and a stop that lets open requests finish.

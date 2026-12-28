@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 import waitress
 
 from . import __version__, access, web
+from .jobs import Worker
 
 DRAIN_SECONDS = 25
 
@@ -153,8 +154,13 @@ def serve() -> int:
     application = Application(app, TeamGate(app, settings), settings)
     server = create(application)
 
+    worker = Worker(app.jobs)
+    worker.start()
+
     def drain() -> None:
+        end = time.monotonic() + DRAIN_SECONDS
         application.busy.stop(DRAIN_SECONDS)
+        worker.stop(max(1, end - time.monotonic()))
         time.sleep(0.3)  # let the last bytes leave
         signal.raise_signal(signal.SIGINT)
 

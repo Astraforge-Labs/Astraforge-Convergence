@@ -87,6 +87,7 @@ def _checked(values) -> tuple:
 
 class PostgresDatabase(Database):
     changed_history = (errors.InsufficientPrivilege, errors.IntegrityConstraintViolation)
+    skip_locked = " FOR UPDATE SKIP LOCKED"
     shared = True
 
     def __init__(self, address: str, owner: str | None = None, folder: Path | None = None, size: int = 10):
