@@ -29,6 +29,11 @@
 - Azure files for Container Apps, PostgreSQL, Key Vault and Front Door, with settings for dev, test and production. See `docs/AZURE.md`.
 - Measured sizes, a load test tool and a support policy. More than 500 open connections no longer wait.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
+- Boards have item types with parents, own states, work limits, allowed moves, own fields, swimlanes and saved views.
+- Each ticket has a page with comments, mentions, watchers, files, linked work and history.
+- Projects have a short name. A ticket number such as PAY-12 in a branch, commit or pull request links runs, scans and releases to that ticket.
+- Notifications in the app, by email and to a Slack or Microsoft Teams channel, with personal choices and quiet hours.
+- The search box also looks through tickets, comments, applications and findings that you may open.
 
 ## 0.1.0
 

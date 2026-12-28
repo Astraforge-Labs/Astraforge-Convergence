@@ -2,6 +2,7 @@
 """Repository work through the GitHub API: files, branches, checks and draft pull requests."""
 from __future__ import annotations
 
+import datetime
 import base64
 import difflib
 import json
@@ -16,6 +17,7 @@ from .connector import Connectors
 from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound, ServiceError
 from .history import log
+from .tickets import TICKET
 
 API = "https://api.github.com"
 MAX_FILE = 400_000
@@ -45,9 +47,9 @@ def check_branch(name: str) -> str:
 
 
 class GitHub:
-    def __init__(self, db: Database, connectors: Connectors, approvals: Approvals, applications):
+    def __init__(self, db: Database, connectors: Connectors, approvals: Approvals, applications, tickets):
         self.db, self.connectors = db, connectors
-        self.applications = applications
+        self.applications, self.tickets = applications, tickets
         self.approvals = approvals
         approvals.handlers["pull_request"] = self._publish
         approvals.handlers["workflow"] = self._dispatch
@@ -180,6 +182,7 @@ class GitHub:
             for f in p["files"]:
                 db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=? AND content=?",
                            (access.current().id, connection, repo, p["base"], f["path"], f["content"]))
+        self.tickets.record(team, f"{p['title']} {p['branch']} {p['body'][:3000]}", "pull", pull["html_url"], f"{repo} #{pull['number']}", "open")
         return {"message": f"Draft pull request #{pull['number']} created", "url": pull["html_url"], "branch": p["branch"]}
 
     # -- checks, runs, code -------------------------------------------------------
@@ -211,8 +214,15 @@ class GitHub:
 
     def runs(self, connection: str, repo: str) -> list[dict]:
         reply = self._call(connection, f"/repos/{check_repo(repo)}/actions/runs?per_page=30")
-        return [{"name": r.get("name") or "", "branch": r.get("head_branch") or "", "result": r.get("conclusion") or r["status"],
-                 "url": r["html_url"], "time": r["created_at"]} for r in reply.get("workflow_runs", [])]
+        team, found = self.connectors.get(connection)["team_id"], []
+        for r in reply.get("workflow_runs", []):
+            run = {"name": r.get("name") or "", "branch": r.get("head_branch") or "", "result": r.get("conclusion") or r["status"], "url": r["html_url"], "time": r["created_at"]}
+            text = f"{run['branch']} {r.get('display_title') or ''} {(r.get('head_commit') or {}).get('message') or ''}"
+            if TICKET.search(text.upper()):
+                at = datetime.datetime.fromisoformat((r.get("updated_at") or run["time"]).replace("Z", "+00:00")).timestamp()
+                self.tickets.record(team, text, "run", run["url"], f"{run['name']} on {run['branch']}", run["result"], at)
+            found.append(run)
+        return found
 
     def workflows(self, connection: str, repo: str) -> list[dict]:
         reply = self._call(connection, f"/repos/{check_repo(repo)}/actions/workflows?per_page=100")

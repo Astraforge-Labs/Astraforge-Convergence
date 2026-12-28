@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, allow, chooseTeam, chosenTeam, empty, failed, get, h, head, icon, layout, may, remember, scroll, select, setPlace, toast} from "./ui.js";
+import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, may, post, remember, scroll, select, setPlace, toast, when} from "./ui.js";
 import * as chat from "./chat.js";
 import * as orchestrator from "./orchestrator.js";
 import * as workbench from "./workbench.js";
@@ -14,7 +14,7 @@ import * as settings from "./settings.js";
 const SECTIONS = [["chat", "Chat", "message-square", chat, "model.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
 const PLACES = [["New conversation", "Chat", "chat", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
 
-let open = [], shared = false;
+let open = [], shared = false, bell;
 function rail() {
   open = SECTIONS.filter(s => may(s[4]) && (shared || s[0] !== "teams"));
   $("#rail").replaceChildren(...open.map(([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, onclick: () => { location.hash = id; }}, icon(symbol), label)));
@@ -34,24 +34,42 @@ async function status() {
   $("#statusModel").textContent = list.length ? `${list.length} ${list.length === 1 ? "model" : "models"}` : "No AI model yet";
   $("#statusData").textContent = `${linked.length} ${linked.length === 1 ? "connection" : "connections"}`;
   $("#statusVersion").textContent = `Version ${info.version}`;
+  await notices().catch(() => {});
   return info;
+}
+/** What is new for this person. */
+async function notices() {
+  const {unread} = await get("/notifications");
+  bell.classList.toggle("has-new", unread > 0);
+  bell.setAttribute("aria-label", unread ? `Notifications, ${unread} new` : "Notifications");
+  bell.querySelector(".count")?.remove();
+  if (unread) bell.append(h("span", {class: "count", "aria-hidden": "true"}, unread > 99 ? "99+" : unread));
+}
+async function openNotices() {
+  const {items} = await get("/notifications");
+  const box = dialog("Notifications", items.length ? [h("ul", {class: "files notices"}, items.map(n => h("li", {class: n.seen ? "" : "new"}, h("button", {type: "button", class: "grow notice", onclick: async () => { box.close(); await post("/notifications/seen", {id: n.id}); if (chosenTeam() && chosenTeam() !== n.team) chooseTeam(""); location.hash = n.place; notices(); }}, h("span", {}, n.seen ? null : h("span", {class: "sr-only"}, "New: "), n.kind === "due" ? n.text : `${n.by_person} ${n.text}`), h("strong", {}, n.title), n.note ? h("span", {class: "muted small"}, n.note) : null, h("span", {class: "muted small"}, when(n.created)))))), h("div", {class: "btn-row"}, button("Mark all as read", async () => { await post("/notifications/seen"); box.close(); await notices(); }), button("Settings", () => { box.close(); location.hash = "settings/notifications"; }))] : h("p", {class: "muted"}, "Nothing new. You will hear about tickets that you own, watch or are mentioned in."));
 }
 async function jump() {
   if (document.querySelector("dialog[open]")) return;
   const [talks, projects] = await Promise.all([may("model.use") ? get("/conversations") : [], may("work.read") ? get("/projects") : []]).catch(() => [[], []]);
   const all = [...PLACES.filter(p => open.some(s => s[0] === p[2].split("/")[0])), ...projects.map(p => [p.name, "Project", "orchestrator/" + p.id, "kanban"]), ...talks.map(c => [c.title, "Conversation", "chat/" + c.id, "message-square"])];
-  let at = 0, shown = [];
-  const box = h("input", {placeholder: "Search conversations, projects and screens", role: "combobox", "aria-expanded": "true", "aria-controls": "jumpList", "aria-label": "Search", autocomplete: "off"}), list = h("div", {role: "listbox", id: "jumpList", "aria-label": "Results"}), dialog = h("dialog", {class: "palette", "aria-label": "Search or jump to"}, box, list);
+  let at = 0, shown = [], deep = [];
+  const box = h("input", {placeholder: "Search tickets, comments, findings and screens", role: "combobox", "aria-expanded": "true", "aria-controls": "jumpList", "aria-label": "Search", autocomplete: "off"}), list = h("div", {role: "listbox", id: "jumpList", "aria-label": "Results"}), dialog = h("dialog", {class: "palette", "aria-label": "Search or jump to"}, box, list);
   const pick = i => { if (!shown[i]) return; dialog.close(); const next = shown[i][2]; if (location.hash.slice(1) === next) route(); else location.hash = next; };
   const fill = () => {
     const q = box.value.toLowerCase();
-    shown = all.filter(a => (a[0] + " " + a[1]).toLowerCase().includes(q)).slice(0, 14);
+    shown = [...all.filter(a => (a[0] + " " + a[1]).toLowerCase().includes(q)).slice(0, deep.length ? 6 : 14), ...deep];
     at = Math.min(at, Math.max(0, shown.length - 1));
-    list.replaceChildren(...(shown.length ? shown.map((a, i) => h("div", {role: "option", id: "jump" + i, "aria-selected": String(i === at), onclick: () => pick(i)}, icon(a[3]), h("span", {class: "truncate"}, a[0]), h("small", {}, a[1]))) : [h("div", {role: "option", "aria-disabled": "true", "aria-selected": "false"}, "Nothing matches. Try a shorter word.")]));
+    list.replaceChildren(...(shown.length ? shown.map((a, i) => h("div", {role: "option", id: "jump" + i, "aria-selected": String(i === at), onclick: () => pick(i)}, icon(a[3]), h("span", {class: "truncate"}, a[0]), h("small", {}, a[1]))) : [h("div", {role: "option", "aria-disabled": "true", "aria-selected": "false"}, "Nothing matches yet. Try another word.")]));
     box.setAttribute("aria-activedescendant", shown.length ? "jump" + at : "");
     $("#jump" + at)?.scrollIntoView({block: "nearest"});
   };
-  box.addEventListener("input", () => { at = 0; fill(); });
+  let wait;
+  box.addEventListener("input", () => {
+    at = 0; deep = []; fill(); clearTimeout(wait);
+    const q = box.value.trim();
+    if (q.length > 1) wait = setTimeout(async () => { const found = await get("/search?q=" + encodeURIComponent(q)).catch(() => []); if (box.value.trim() !== q) return; deep = found.filter(f => !all.some(a => a[2] === f.place && a[0] === f.title)).map(f => [f.title, f.kind, f.place, f.icon, f.team]); fill(); }, 180);
+  });
   box.addEventListener("keydown", event => { const step = {ArrowDown: 1, ArrowUp: -1}[event.key]; if (step && shown.length) { event.preventDefault(); at = (at + step + shown.length) % shown.length; fill(); } if (event.key === "Enter") { event.preventDefault(); pick(at); } });
   dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener("close", () => dialog.remove());
@@ -59,6 +77,9 @@ async function jump() {
   fill();
   dialog.showModal();
 }
+bell = h("button", {type: "button", class: "icon-btn bell", id: "bell", "aria-label": "Notifications", onclick: () => openNotices().catch(e => toast(e.message))}, icon("bell"));
+$("#themeBtn").before(bell);
+setInterval(() => { if (!document.hidden) notices().catch(() => {}); }, 60000);
 $("#jump").addEventListener("click", jump);
 document.addEventListener("keydown", event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); jump(); } });
 document.addEventListener("look", () => { const isDark = document.documentElement.dataset.theme === "dark"; $("#themeBtn").replaceChildren(icon(isDark ? "sun" : "moon")); $("#themeBtn").setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} theme`); });

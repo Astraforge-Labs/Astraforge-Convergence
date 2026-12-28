@@ -45,8 +45,26 @@ def _link(value) -> str | None:
 
 
 class Projects:
-    def __init__(self, db: Database):
-        self.db = db
+    def __init__(self, db: Database, people, notices):
+        self.db, self.people, self.notices = db, people, notices
+        with access.acting_as(access.SYSTEM), db.write() as open_db:  # projects from before tickets had short names
+            for row in open_db.execute("SELECT id,name,team_id FROM projects WHERE code=''").fetchall():
+                open_db.execute("UPDATE projects SET code=? WHERE id=?", (self._code(open_db, row["name"], row["team_id"]), row["id"]))
+
+    @staticmethod
+    def _code(db, name: str, team: str, wanted: str = "", project: str = "") -> str:
+        """The short name in front of ticket numbers, such as PAY in PAY-12. Each team uses it once."""
+        used = {r["code"] for r in db.execute("SELECT code FROM projects WHERE team_id=? AND id<>?", (team, project)).fetchall()}
+        if wanted:
+            if not re.fullmatch(r"[A-Z][A-Z0-9]{1,9}", wanted):
+                raise AppError("The short name has 2 to 10 letters or digits and starts with a letter.")
+            if wanted in used:
+                raise Conflict("Another project of this team uses that short name.")
+            return wanted
+        words = re.findall(r"[A-Z0-9]+", name.upper())
+        base = ("".join(w[0] for w in words)[:4] if len(words) > 1 else "".join(words)[:4]).lstrip("0123456789")
+        base = base if len(base) > 1 else "PRJ"
+        return next(c for c in (base, *(f"{base}{n}" for n in range(2, 10000))) if c not in used)
 
     def list(self) -> list[dict]:
         where, teams = access.only("work.read", "p.team_id")
@@ -78,7 +96,7 @@ class Projects:
         return row["team_id"]
 
     def _task(self, db, task_id: str):
-        row = db.execute("SELECT t.*,p.team_id,p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (task_id,)).fetchone()
+        row = db.execute("SELECT t.*,p.team_id,p.design,p.code FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (task_id,)).fetchone()
         self._reach(row, "That task no longer exists.")
         return row
 
@@ -101,8 +119,9 @@ class Projects:
         values, project, team = self._fields(data), new_id(), access.team_for_new("work.manage", data.get("team"))
         with self.db.write() as db:
             self._application(db, values, team)
-            db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,application_id,created,team_id) VALUES(?,?,?,?,?,?,?,?,?)",
-                       (project, *values.values(), time.time(), team))
+            code = self._code(db, values["name"], team, _text(data.get("code"), 10).upper())
+            db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,application_id,created,team_id,code) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                       (project, *values.values(), time.time(), team, code))
             log(db, "project.created", values["name"], team=team, item=project, after=values)
         return {"id": project}
 
@@ -112,8 +131,9 @@ class Projects:
             team = self._project(db, project_id)
             self._application(db, values, team)
             old = db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
+            values["code"] = self._code(db, values["name"], team, _text(data.get("code"), 10).upper() or old["code"], project_id)
             log(db, "project.changed", values["name"], team=team, item=project_id, **changes(old, values))
-            db.execute("UPDATE projects SET name=?,sprint=?,starts=?,ends=?,capacity=?,application_id=? WHERE id=?", (*values.values(), project_id))
+            db.execute("UPDATE projects SET name=?,sprint=?,starts=?,ends=?,capacity=?,application_id=?,code=? WHERE id=?", (*values.values(), project_id))
 
     def delete(self, project_id: str) -> None:
         project = self.get(project_id)
@@ -177,6 +197,11 @@ class Projects:
                 "priority": _number(data.get("priority") or 2, 1, 4, "Priority"), "points": _number(data.get("points"), 0, 1000, "Points"),
                 "due": _date(data.get("due"))}
 
+    def _owner(self, db, name: str, team: str) -> str | None:
+        """The person behind the name, when exactly one person who can see the ticket has it."""
+        found = [p["id"] for p in self.people.who_can("work.read", team, db) if p["name"].lower() == name.lower()] if name else []
+        return found[0] if len(found) == 1 else None
+
     @staticmethod
     def _kind(db, project_id: str, design: dict, data: dict, old: dict | None = None) -> tuple[str, str | None]:
         """The type and the parent. A parent stands on a higher level, so a circle is not possible."""
@@ -219,7 +244,23 @@ class Projects:
             self._may_enter(db, project_id, design, state, values, fields)
             task = self._insert(db, project_id, values, state, _link(data.get("source_url")), kind, parent, fields)
             log(db, "task.added", values["title"], team=team, item=task, after={**values, "type": kind, "state": state["name"]})
+            self._assign(db, task, values["owner"], team)
+            self._happened(db, task, "added", f"Added to {state['name']}")
             return {"id": task}
+
+    def _assign(self, db, task_id: str, owner: str, team: str) -> None:
+        person = self._owner(db, owner, team)
+        old = db.execute("SELECT owner_id FROM tasks WHERE id=?", (task_id,)).fetchone()["owner_id"]
+        if person != old:
+            db.execute("UPDATE tasks SET owner_id=? WHERE id=?", (person, task_id))
+            if person:
+                self.notices.tell(db, self._task(db, task_id), "assigned", {person})
+
+    def _happened(self, db, task_id: str, event: str, text: str) -> None:
+        task = self._task(db, task_id)
+        if event == "moved":
+            self.notices.tell(db, task, "moved", self.notices.interested(db, task), text)
+        self.notices.announce(db, task, event, text)
 
     @staticmethod
     def _target(design: dict, data: dict) -> dict:
@@ -275,6 +316,7 @@ class Projects:
                                     WHERE id=? AND version=?""", (*values.values(), kind, parent, json.dumps(fields), time.time(), task_id, data.get("version"))).rowcount
             if not changed:
                 raise Conflict("This task changed somewhere else. Reload to see the latest version.")
+            self._assign(db, task_id, values["owner"], old["team_id"])
             log(db, "task.changed", values["title"], team=old["team_id"], item=task_id, **changes({**dict(old), **{f["name"]: json.loads(old["fields"]).get(f["id"]) for f in design["fields"]}}, {**values, "type": kind, "parent_id": parent, **{f["name"]: fields.get(f["id"]) for f in design["fields"]}}))
         return {"version": data["version"] + 1}
 
@@ -300,6 +342,8 @@ class Projects:
             position = (low + high) / 2
             log(db, "task.moved", task["title"], team=task["team_id"], item=task_id, before={"state": start["name"]}, after={"state": target["name"]})
             db.execute("UPDATE tasks SET stage=?,state=?,position=?,version=version+1,updated=? WHERE id=?", (stage, target["id"], position, time.time(), task_id))
+            if start["id"] != target["id"]:
+                self._happened(db, task_id, "moved", f"{start['name']} to {target['name']}")
             if high - low < 1e-6:  # no room left between neighbours, so number the column again
                 for index, item in enumerate(order, 1):
                     db.execute("UPDATE tasks SET position=? WHERE id=?", (index * GAP, item))

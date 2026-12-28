@@ -37,11 +37,11 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 
 ## 0.5 Boards
 
-- [ ] **T25 Item types and states.** Epic, feature, story, task, bug, finding, parent items, custom states in fixed categories, allowed moves. *Accept:* old projects move without loss; reports do not change when a state is edited. *Needs T13.*
-- [ ] **T26 Fields and board design.** Custom fields, required fields by state, columns, swimlanes, work limits, card fields, saved views. *Accept:* drag and drop and keyboard respect rules and limits. *Needs T25.*
-- [ ] **T27 Ticket page.** Comments, mentions, watchers, history, attachments with size, type and access checks. *Accept:* a mention gives nobody access; a file cannot run in the page. *Needs T25.*
-- [ ] **T28 Linked work.** Branches, pull requests, pipeline runs, test results, scans, reports and deployments, linked by ticket number. *Accept:* repeated messages create one link; links to hidden work show nothing. *Needs T27.*
-- [ ] **T29 Notifications and search.** In-app, email, Slack and Teams messages, personal settings, time zones. Search across permitted work. *Accept:* messages contain no hidden content; search respects access. *Needs T27.*
+- [x] **T25 Item types and states.** Epic, feature, story, task, bug, finding, parent items, custom states in fixed categories, allowed moves. *Accept:* old projects move without loss; reports do not change when a state is edited. *Needs T13.*
+- [x] **T26 Fields and board design.** Custom fields, required fields by state, columns, swimlanes, work limits, card fields, saved views. *Accept:* drag and drop and keyboard respect rules and limits. *Needs T25.*
+- [x] **T27 Ticket page.** Comments, mentions, watchers, history, attachments with size, type and access checks. *Accept:* a mention gives nobody access; a file cannot run in the page. *Needs T25.*
+- [x] **T28 Linked work.** Branches, pull requests, pipeline runs, test results, scans, reports and deployments, linked by ticket number. *Accept:* repeated messages create one link; links to hidden work show nothing. *Needs T27.*
+- [x] **T29 Notifications and search.** In-app, email, Slack and Teams messages, personal settings, time zones. Search across permitted work. *Accept:* messages contain no hidden content; search respects access. *Needs T27.*
 - [ ] **T30 Rules.** Trigger, conditions, actions, run history, own service account, chain limit. *Accept:* a loop stops and names the rule; a rule cannot do what its owner cannot. *Needs T28.*
 - [ ] **T31 Planning.** Backlog order, sprints with history, capacity by person, dependencies between teams, start and end reports. *Accept:* a dependency shows only what the other team allows. *Needs T26.*
 

@@ -11,7 +11,7 @@ import random
 import threading
 import time
 import traceback
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Callable
 
@@ -36,12 +36,12 @@ class Jobs:
     def every(self, kind: str, seconds: int, handler: Callable[[dict, str], dict | None]) -> None:
         self.handlers[kind], self.schedules[kind] = handler, seconds
 
-    def add(self, kind: str, payload: dict, once: str | None = None, delay: float = 0) -> str | None:
-        """Returns the job id, or None when a job with the same `once` text exists already."""
+    def add(self, kind: str, payload: dict, once: str | None = None, delay: float = 0, db=None) -> str | None:
+        """Returns the job id, or None when a job with the same `once` text exists already. With `db` it belongs to that write."""
         if kind not in self.handlers:
             raise ValueError(f"No handler for {kind}")
         job, now = new_id(), time.time()
-        with self.db.write() as db:
+        with nullcontext(db) if db else self.db.write() as db:
             added = db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,once,run_after,created,trace) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(once) DO NOTHING",
                                (job, kind, json.dumps(payload), access.current().id, " ".join(access.needed()), once, now + delay, now, monitor.trace())).rowcount
         self.added.set()

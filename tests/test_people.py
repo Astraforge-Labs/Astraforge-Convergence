@@ -26,6 +26,9 @@ CAN = {  # the reviewed table: what each role may do, beyond opening the app and
     "platform_admin": "app.manage org.manage team.manage history.read model.read model.manage connection.read connection.manage",
 }
 
+# Read before anyone has signed in, or only by services for administrators. They hold no work and no readable key.
+OPEN_TABLES = {"ai_limits", "api_clients", "identities", "identity_providers", "invitations", "memberships", "role_mappings", "scim_members", "scim_users"}
+
 
 class PeopleCase(AppCase):
     def setUp(self):
@@ -35,7 +38,7 @@ class PeopleCase(AppCase):
 
     def person(self, name, *roles) -> Actor:
         """roles: (role, team) pairs"""
-        who = self.people.add_person(name, f"{name.lower()}@example.com")
+        who = self.people.add_person(name, f"{name.lower().replace(" ", ".")}@example.com")
         for role, team in roles:
             self.people.give(who, role, team)
         return self.people.actor(who)
@@ -155,6 +158,14 @@ class SeparationTests(PeopleCase):
             self.project = app.projects.create({"name": "SECRET plan"})["id"]
             self.task = app.projects.add_task(self.project, {"title": "SECRET task"})["id"]
             app.projects.link(self.task, "branch", "SECRET link", "x")
+            self.comment = app.tickets.comment(self.task, "SECRET comment")["id"]
+            self.file = app.tickets.attach(self.task, "SECRET.txt", b"SECRET")["id"]
+            app.tickets.record(self.red, "SP-1", "run", "https://ci/SECRET", "SECRET run")
+            app.notices.save_settings({"zone": "SECRET"})
+            app.notices.save_channel(self.project, {"kind": "slack", "url": "https://hooks.slack.com/SECRET"})
+            self.view = app.projects.save_view(self.project, {"name": "SECRET view", "shared": True, "settings": {}})["id"]
+            with app.db.write() as db:
+                app.notices.tell(db, app.projects._task(db, self.task), "due", {self.asha.id})
             self.shop = app.applications.save({"name": "SECRET shop", "repositories": "SECRET/shop"})["id"]
             self.model = self.add_model(name="SECRET model")
             self.connection = app.connectors.save("github", "SECRET connection", {"token": "t"})["id"]
@@ -260,9 +271,15 @@ class SeparationTests(PeopleCase):
             self.call(dan, "POST", f"/api/approvals/{self.ticket}/confirm")
 
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
+    def test_every_table_with_an_owner_has_a_row_rule(self):
+        open_tables = {r["relname"] for r in self.app.db.rows("""SELECT DISTINCT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relkind='r' AND NOT c.relrowsecurity AND a.attname IN ('person_id','team_id','project_id','task_id','secret_ref')""")}
+        self.assertEqual(open_tables, OPEN_TABLES)
+
+    @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_the_database_refuses_when_the_app_forgets_the_team(self):
         import psycopg
-        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
+        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
         for table in tables:
             with access.acting_as(self.asha):
                 self.assertTrue(self.app.db.rows(f"SELECT * FROM {table}"), table)

@@ -12,6 +12,10 @@ from tests.support import AppCase
 
 # The reviewed list. A new or changed route must be changed here too, so that someone looks at it.
 EXPECTED = {
+    "GET /api/tasks/<id>": "work.read", "GET /api/tickets/<key>": "work.read", "GET /api/projects/<id>/people": "work.read", "POST /api/tasks/<id>/comments": "work.edit", "PUT /api/comments/<id>": "work.edit", "DELETE /api/comments/<id>": "work.edit",
+    "POST /api/tasks/<id>/watch": "work.read", "POST /api/tasks/<id>/files": "work.edit", "GET /api/files/<id>": "work.read", "DELETE /api/files/<id>": "work.edit", "POST /api/links": "work.edit",
+    "GET /api/notifications": "app.use", "POST /api/notifications/seen": "app.use", "GET /api/notifications/settings": "app.use", "PUT /api/notifications/settings": "app.use",
+    "GET /api/mail": "app.manage", "PUT /api/mail": "app.manage", "POST /api/mail/test": "app.manage", "GET /api/projects/<id>/channel": "work.manage", "PUT /api/projects/<id>/channel": "work.manage", "GET /api/search": "app.use",
     "PUT /api/projects/<id>/design": "work.manage", "POST /api/projects/<id>/views": "work.read", "DELETE /api/views/<id>": "work.read",
     "GET /api/system": "app.manage",
     "GET /api/ai/policy": "model.read", "PUT /api/ai/policy": "app.manage", "GET /api/ai/usage": "report.read", "PUT /api/ai/limits/<id>": "app.manage",

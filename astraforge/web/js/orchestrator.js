@@ -2,9 +2,10 @@
 import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, may, panel, post, PRIORITY, put, recall, remember, say, scroll, select, setSide, table, tabs, toast} from "./ui.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
+import {ticketPage, workLines} from "./ticket.js";
 
 const TABS = [["plan", "Plan"], ["board", "Board"], ["assistant", "Assistant"]];
-let projects = [], project = null, tab = "board", selected = null, filter = "", replies = {};
+let projects = [], project = null, tab = "board", selected = null, people = [], ticketView = null, filter = "", replies = {};
 
 const go = (id, view = tab) => { location.hash = `orchestrator/${id}/${view}`; };
 const initials = name => name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
@@ -19,15 +20,28 @@ function listView() {
 }
 async function editProject(existing) {
   const apps = may("application.read") ? (await get("/applications")).applications : [];
-  const f = {name: input({value: existing?.name || "", maxlength: 80}), sprint: input({value: existing?.sprint || "", placeholder: "Sprint 1", maxlength: 80}), starts: input({type: "date", value: existing?.starts || ""}), ends: input({type: "date", value: existing?.ends || ""}), capacity: input({type: "number", min: 0, value: existing?.capacity || ""}), application: select([["", "None"], ...apps.map(a => [a.id, a.name])], existing?.application_id || "")};
-  const box = dialog(existing ? "Project details" : "New project", [field("Name", f.name), field("Sprint", f.sprint), h("div", {class: "form-row"}, field("Starts", f.starts), field("Ends", f.ends)), field("Capacity in points", f.capacity, "How much work fits in this sprint."), apps.length ? field("Application", f.application) : null,
+  const f = {name: input({value: existing?.name || "", maxlength: 80}), code: input({value: existing?.code || "", maxlength: 10, placeholder: "PAY"}), sprint: input({value: existing?.sprint || "", placeholder: "Sprint 1", maxlength: 80}), starts: input({type: "date", value: existing?.starts || ""}), ends: input({type: "date", value: existing?.ends || ""}), capacity: input({type: "number", min: 0, value: existing?.capacity || ""}), application: select([["", "None"], ...apps.map(a => [a.id, a.name])], existing?.application_id || "")};
+  const box = dialog(existing ? "Project details" : "New project", [h("div", {class: "form-row"}, field("Name", f.name), field("Short name", f.code, "Stands in ticket numbers, such as PAY-12.")), field("Sprint", f.sprint), h("div", {class: "form-row"}, field("Starts", f.starts), field("Ends", f.ends)), field("Capacity in points", f.capacity, "How much work fits in this sprint."), apps.length ? field("Application", f.application) : null,
+    existing && button("Team channel", () => { box.close(); teamChannel(existing); }, {symbol: "bell"}),
     existing && button("Delete project", () => { box.close(); confirmDialog("Delete this project?", `${existing.name} and its ${existing.tasks.length} tasks will be deleted. This cannot be undone.`, "Delete project", async () => { await del("/projects/" + existing.id); remember("project", null); location.hash = "orchestrator"; await open(); }); }, {kind: "danger"})],
     {label: existing ? "Save changes" : "Create project", submit: async () => {
       const data = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]));
       if (existing) { await put("/projects/" + existing.id, data); await reload(); } else { const made = await post("/projects", data); go(made.id, "board"); }
     }});
 }
-async function reload() { projects = await get("/projects"); project = await get("/projects/" + project.id); selected = project.tasks.find(t => t.id === selected?.id) || null; render(); }
+async function teamChannel(p) {
+  const now = (await get(`/projects/${p.id}/channel`)).channel, kind = select([["", "None"], ["slack", "Slack"], ["teams", "Microsoft Teams"]], now?.kind || ""), url = input({type: "url", placeholder: now ? "Leave empty to keep the address" : "https://", autocomplete: "off"}), titles = h("input", {type: "checkbox", checked: !!now?.titles});
+  const events = [["added", "New tickets"], ["moved", "Moved tickets"]].map(([id, text]) => [id, h("input", {type: "checkbox", checked: now ? now.events.includes(id) : id === "moved"}), text]);
+  dialog("Team channel", [h("p", {class: "muted small"}, "Create an incoming webhook in the channel and paste its address. It is stored encrypted."), field("Service", kind), field("Webhook address", url), h("div", {class: "ticks"}, events.map(([, box, text]) => h("label", {class: "tick"}, box, text))), h("label", {class: "check-row"}, titles, h("span", {}, "Show titles. Without this, a message has only the number and a link, because a channel can hold people who may not see this project."))],
+    {submit: async () => { await put(`/projects/${p.id}/channel`, {kind: kind.value, url: url.value, titles: titles.checked, events: events.filter(e => e[1].checked).map(e => e[0])}); toast("Team channel saved"); }});
+}
+async function reload() {
+  if (ticketView) return open(project.id, "ticket", selected.id);
+  projects = await get("/projects");
+  project = await get("/projects/" + project.id);
+  selected = project.tasks.find(t => t.id === selected?.id) || null;
+  render();
+}
 
 const TYPE = {epic: "Epic", feature: "Feature", story: "Story", task: "Task", bug: "Bug", finding: "Finding"}, LEVEL = {epic: 0, feature: 1, story: 2, task: 3, bug: 3, finding: 3};
 const stateOf = t => project.design.states.find(s => s.id === t.state) || project.design.states[0];
@@ -116,7 +130,7 @@ function taskFields(task = {}) {
   parents();
   const f = {title: area({rows: 2, value: task.title || "", maxlength: 240}), description: area({rows: 5, value: task.description || ""}), owner: input({value: task.owner || "", placeholder: "Unassigned", list: "owners"}),
     priority: select(PRIORITY.map((p, i) => [i, p]).slice(1), task.priority || 2), points: input({type: "number", min: 0, value: task.points || ""}), due: input({type: "date", value: task.due || ""})};
-  const owners = h("datalist", {id: "owners"}, [...new Set(project.tasks.map(t => t.owner).filter(Boolean))].map(o => h("option", {value: o})));
+  const owners = h("datalist", {id: "owners"}, [...new Set([...people.map(p => p.name), ...project.tasks.map(t => t.owner).filter(Boolean)])].map(o => h("option", {value: o})));
   return [f, [field("Title", f.title), top, field("Description", f.description), h("div", {class: "form-row"}, field("Owner", f.owner), field("Due", f.due)), h("div", {class: "form-row"}, field("Priority", f.priority), field("Points", f.points)), extra.map(([x, box]) => x.kind === "checkbox" ? h("label", {class: "check-row"}, box, h("span", {}, x.name)) : field(x.name, box)), owners],
     () => ({title: f.title.value, description: f.description.value, owner: f.owner.value, due: f.due.value, priority: f.priority.value, points: f.points.value, type: kind.value, parent_id: parent.value || null, fields: Object.fromEntries(extra.map(([x, box]) => [x.id, x.kind === "checkbox" ? box.checked : box.value]))})];
 }
@@ -124,7 +138,7 @@ function addTask(state, seed) {
   const [, body, read] = taskFields(seed);
   dialog("Add task", body, {label: "Add task", submit: async () => { await post(`/projects/${project.id}/tasks`, {...read(), state}); await reload(); }});
 }
-function taskPanel() {
+function taskPanel(whole) {
   const task = selected, [, body, read] = taskFields(task), status = select(project.design.states.map(x => [x.id, x.name]), task.state), error = h("p", {class: "error-text", role: "alert"});
   const saveBtn = h("button", {class: "btn btn-primary"}, "Save changes");
   const form = h("form", {class: "side-form stack", onsubmit: async event => {
@@ -138,9 +152,10 @@ function taskPanel() {
       toast("Task saved");
     } catch (failure) { error.textContent = failure.message; saveBtn.disabled = false; }
   }}, field("Status", status), body, error, may("work.edit") && saveBtn);
+  if (whole) return h("div", {class: "stack"}, form, may("work.edit") && button("Delete task", () => confirmDialog("Delete this task?", task.title, "Delete task", async () => { await del("/tasks/" + task.id); selected = null; go(project.id, "board"); }), {kind: "danger", symbol: "trash-2"}));
   const below = project.tasks.filter(t => t.parent_id === task.id);
-  return panel(`${TYPE[task.type]} #${task.number}`, form, below.length ? h("div", {class: "side-list"}, h("h3", {}, `${below.filter(t => t.stage === 3).length} of ${below.length} items below are done`), below.map(t => h("button", {type: "button", class: "link truncate", onclick: () => pick(t)}, `#${t.number} ${t.title}`))) : null,
-    task.source_url || task.links.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Linked work"), task.source_url ? link(task.source_url, "Open the original item") : null, task.links.map(l => /^https?:/.test(l.target) ? link(l.target, l.label) : h("a", {href: "#" + l.target}, l.label))) : null,
+  return panel(`${TYPE[task.type]} #${task.number}`, h("a", {class: "btn", href: `#orchestrator/${project.id}/ticket/${task.id}`}, icon("message-square", true), "Comments, files and history"), form, below.length ? h("div", {class: "side-list"}, h("h3", {}, `${below.filter(t => t.stage === 3).length} of ${below.length} items below are done`), below.map(t => h("button", {type: "button", class: "link truncate", onclick: () => pick(t)}, `#${t.number} ${t.title}`))) : null,
+    task.source_url || task.links.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Linked work"), task.source_url ? link(task.source_url, "Open the original item") : null, workLines(task.links)) : null,
     may("work.edit") && button("Delete task", () => confirmDialog("Delete this task?", task.title, "Delete task", async () => { await del("/tasks/" + task.id); selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
 }
 function planView() {
@@ -190,16 +205,25 @@ async function importTasks() {
 }
 function render() {
   if (!project) return layout({list: listView(), main: [head("Astra Orchestrator", "", [], {list: true}), scroll("Projects", empty("Plan your work in one place", "Create a project to get a sprint plan, a board and an assistant that reads it.", may("work.manage") && button("Create a project", () => editProject(), {kind: "primary"})))]});
+  if (ticketView) return layout({list: listView(), main: [head(project.name, project.sprint, [button("Back to the board", () => go(project.id, "board"))], {plain: true, list: true}), scroll("Ticket", ticketView)]});
   const views = {plan: planView, board: boardView, assistant: assistantView};
   layout({list: listView(), side: selected && tab !== "assistant" ? taskPanel() : null, main: [head(project.name, project.sprint, [may("work.manage") && iconButton("pencil", "Project details", () => editProject(project))], {plain: true, list: true, side: !!selected && tab !== "assistant"}), tabs("Astra Orchestrator", TABS, tab, id => go(project.id, id)), views[tab]()]});
 }
-export async function open(id, view) {
+export async function open(id, view, ticket) {
   projects = await get("/projects");
   const wanted = projects.find(p => p.id === id) || projects.find(p => p.id === recall("project")) || projects[0];
   tab = TABS.some(t => t[0] === view) ? view : tab;
   if (project?.id !== wanted?.id) { selected = null; filter = lanes = kinds = ""; }
   project = wanted ? await get("/projects/" + wanted.id) : null;
   if (project) { remember("project", project.id); selected = project.tasks.find(t => t.id === selected?.id) || null; }
+  people = project ? await get(`/projects/${project.id}/people`) : [];
+  ticketView = null;
+  if (project && view === "ticket") {
+    if (project.id !== id) return go(project.id, "board");
+    selected = project.tasks.find(t => t.id === ticket) || null;
+    if (!selected) { toast("That task no longer exists."); return go(project.id, "board"); }
+    ticketView = await ticketPage(ticket, taskPanel(true), TYPE, other => { location.hash = `orchestrator/${project.id}/ticket/${other}`; });
+  }
   render();
 }
 /** Lets other sections attach a result to a task. */

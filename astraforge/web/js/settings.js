@@ -2,7 +2,7 @@
 import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, post, put, recall, remember, scroll, select, table, tabs, toast, when} from "./ui.js";
 
 const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["history", "History"], ["system", "System"], ["about", "About"]];
+const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["system", "System"], ["about", "About"]];
 export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable"};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
@@ -105,6 +105,23 @@ async function system() {
     s.dead.length ? h("section", {}, h("h2", {class: "pad"}, "Failed jobs"), table(["Job", "Why", "Tries", "When", "Action"], s.dead.map(j => h("tr", {}, h("td", {}, j.kind), h("td", {}, j.error), h("td", {class: "num"}, j.attempts), h("td", {class: "muted"}, when(j.finished)), h("td", {}, button("Try again", async () => { await post(`/jobs/${j.id}/retry`); await render(); })))))) : null,
     h("section", {}, h("h2", {class: "pad"}, "Schedules"), table(["Job", "Runs every", "Last run"], s.schedules.map(x => h("tr", {}, h("td", {}, x.kind), h("td", {}, hours(x.every)), h("td", {class: "muted"}, x.last ? when(x.last) : "Not yet", x.late ? h("span", {class: "tag tag-warning"}, "Late") : null))))));
 }
+const KIND = {assigned: "You get a ticket", mentioned: "Someone mentions you", commented: "A comment on a ticket you own or watch", moved: "A move of a ticket you own or watch", due: "A ticket of yours is due tomorrow", rule: "A rule writes to you", waiting: "Something waits for your decision"};
+async function notices(edition) {
+  const now = await get("/notifications/settings"), here = Intl.DateTimeFormat().resolvedOptions().timeZone || "", mails = edition === "server";
+  const boxes = now.kinds.map(k => [k, h("input", {type: "checkbox", checked: now.app.includes(k), "aria-label": `${KIND[k]}, in the app`}), mails ? h("input", {type: "checkbox", checked: now.email.includes(k), "aria-label": `${KIND[k]}, by email`}) : null]);
+  const quiet = h("input", {type: "checkbox", checked: !!now.quiet}), from = input({type: "time", value: now.quiet?.[0] || "18:00"}), to = input({type: "time", value: now.quiet?.[1] || "08:00"});
+  const picked = i => boxes.filter(b => b[i]?.checked).map(b => b[0]);
+  const mine = h("div", {class: "setting-group stack"}, h("h2", {}, "What you hear about"), table(["Event", "In the app", ...(mails ? ["Email"] : [])], boxes.map(b => h("tr", {}, h("td", {}, KIND[b[0]]), h("td", {}, b[1]), mails ? h("td", {}, b[2]) : null))),
+    mails && !now.mail ? h("p", {class: "muted small"}, "Email starts when an administrator has added a mail server.") : null,
+    mails ? [h("label", {class: "check-row"}, quiet, h("span", {}, "No email during quiet hours. It comes together afterwards.")), h("div", {class: "form-row"}, field("From", from), field("To", to)), h("p", {class: "muted small"}, here ? `Times are in ${here}.` : "")] : null,
+    h("div", {}, button("Save", async () => { await put("/notifications/settings", {app: picked(1), email: mails ? picked(2) : now.email, zone: here, offset: -new Date().getTimezoneOffset(), quiet: quiet.checked ? [from.value, to.value] : null}); toast("Notifications saved"); }, {kind: "primary"})));
+  return h("div", {class: "page-narrow"}, mine, mails && may("app.manage") ? await mailServer() : null);
+}
+async function mailServer() {
+  const m = await get("/mail"), f = {host: input({value: m.host, placeholder: "smtp.example.com"}), port: select([["587", "587"], ["465", "465"], ["25", "25"], ["2525", "2525"]], String(m.port)), sender: input({type: "email", value: m.sender, placeholder: "astraforge@example.com"}), user: input({value: m.user}), password: input({type: "password", autocomplete: "new-password", placeholder: m.host ? "Leave empty to keep it" : ""})};
+  return h("div", {class: "setting-group stack"}, h("h2", {}, "Mail server"), h("p", {class: "muted small"}, "AstraForge sends only over an encrypted connection."), h("div", {class: "form-row"}, field("Server", f.host), field("Port", f.port)), field("Sent from", f.sender), h("div", {class: "form-row"}, field("User name", f.user), field("Password", f.password)),
+    h("div", {class: "btn-row"}, button("Save mail server", async () => { await put("/mail", Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]))); toast("Mail server saved"); }, {kind: "primary"}), button("Send me a test", async () => { toast(`Sent to ${(await post("/mail/test")).to}`); })));
+}
 let save;
 async function render() {
   const status = await get("/status");
@@ -113,6 +130,7 @@ async function render() {
   if (tab === "account" && status.edition === "server") body = await account();
   else if (tab === "tokens" && status.edition === "server") body = await tokens();
   else if (tab === "system" && status.edition === "server" && may("app.manage")) body = await system();
+  else if (tab === "notifications") body = await notices(status.edition);
   else if (tab === "history" && may("history.read")) {
     body = await history();
   } else if (tab === "about") {

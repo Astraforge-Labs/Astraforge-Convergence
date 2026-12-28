@@ -205,6 +205,29 @@ CREATE TABLE task_moves(
 CREATE INDEX task_moves_by_project ON task_moves(project_id, time);
 CREATE TABLE project_views(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, person_id TEXT, name TEXT NOT NULL, settings TEXT NOT NULL, created REAL NOT NULL);
+""", """
+ALTER TABLE projects ADD COLUMN code TEXT NOT NULL DEFAULT '';
+ALTER TABLE tasks ADD COLUMN owner_id TEXT;
+CREATE TABLE comments(
+  id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, project_id TEXT NOT NULL, person_id TEXT NOT NULL, author TEXT NOT NULL,
+  text TEXT NOT NULL, created REAL NOT NULL, edited REAL);
+CREATE INDEX comments_by_task ON comments(task_id, created);
+CREATE TABLE watchers(task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, project_id TEXT NOT NULL, person_id TEXT NOT NULL, PRIMARY KEY(task_id, person_id));
+CREATE TABLE attachments(
+  id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, project_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL,
+  size INTEGER NOT NULL, data BLOB NOT NULL, person_id TEXT NOT NULL, author TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX attachments_by_task ON attachments(task_id);
+CREATE INDEX attachments_by_project ON attachments(project_id);
+CREATE TABLE linked_work(
+  id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, project_id TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL,
+  target TEXT NOT NULL, status TEXT NOT NULL, time REAL NOT NULL, UNIQUE(task_id, kind, target));
+CREATE TABLE notifications(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, team_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL, by_person TEXT NOT NULL,
+  place TEXT NOT NULL, created REAL NOT NULL, seen REAL, mailed INTEGER NOT NULL DEFAULT 0, once TEXT UNIQUE);
+CREATE INDEX notifications_by_person ON notifications(person_id, created);
+CREATE TABLE notice_settings(person_id TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE project_channels(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE, kind TEXT NOT NULL, secret_ref TEXT NOT NULL, events TEXT NOT NULL, titles INTEGER NOT NULL);
 """]
 
 

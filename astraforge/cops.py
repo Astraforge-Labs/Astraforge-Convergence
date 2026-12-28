@@ -10,6 +10,7 @@ import time
 import zipfile
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import quote
 
 from . import access, net
 from .db import Database, new_id
@@ -263,6 +264,7 @@ class Cops:
             old = db.execute("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (team, repo, branch)).fetchall()
             db.executemany("DELETE FROM scans WHERE id=?", [(r["id"],) for r in old])
             log(db, "scan.saved", f"{repo} {branch}", f"{len(result['findings'])} findings", team)
+        self.github.tickets.record(team, branch, "scan", f"cops/findings/{quote(repo, safe='')}/{quote(branch, safe='')}", f"Scan of {branch}", f"{len(result['findings'])} findings")
         return scan
 
     def scan(self, connection: str, repo: str, branch: str, scan: str | None = None) -> str:

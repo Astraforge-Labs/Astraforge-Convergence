@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+import base64
 import contextlib
 import io
 import json
@@ -21,7 +22,7 @@ SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 # Requests that change nothing that is kept, or only pass a question on. Reviewed by hand.
 NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
-            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check"}
+            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test"}
 SERVER_ONLY = {"POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py test_sso.py and test_scim.py
 
 
@@ -88,6 +89,14 @@ class EveryChangeTests(AppCase):
         do("POST /api/tasks/<id>/links", {"kind": "branch", "label": "x", "target": "y"}, id=task)
         do("POST /api/projects/<id>/import", {"items": [{"title": "From outside"}]}, id=project)
         do("POST /api/projects/<id>/assist", {"model": model, "question": WORDS}, id=project)
+        comment = do("POST /api/tasks/<id>/comments", {"text": WORDS}, id=task)["id"]
+        do("PUT /api/comments/<id>", {"text": WORDS + "."}, id=comment)
+        do("DELETE /api/comments/<id>", id=comment)
+        do("DELETE /api/files/<id>", id=do("POST /api/tasks/<id>/files", {"name": "a.txt", "data": base64.b64encode(WORDS.encode()).decode()}, id=task)["id"])
+        code = self.app.db.one("SELECT code FROM projects WHERE id=?", project)["code"]
+        do("POST /api/links", {"tickets": f"{code}-1", "kind": "report", "url": "https://ci.example.com/1", "label": "Report"})
+        do("PUT /api/projects/<id>/channel", {"kind": "slack", "url": "https://hooks.slack.com/services/" + SECRET}, id=project)
+        do("PUT /api/mail", {"host": "mail.example.com", "sender": "a@example.com", "password": SECRET})
         do("DELETE /api/tasks/<id>", id=task)
         do("DELETE /api/projects/<id>", id=project)
         connection = do("POST /api/connections", {"connector": "github", "fields": {"token": SECRET}})["id"]

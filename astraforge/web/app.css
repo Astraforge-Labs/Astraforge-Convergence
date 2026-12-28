@@ -81,3 +81,29 @@ a.btn{text-decoration:none}
 .signin-or{display:block;color:var(--muted);font-size:var(--text-sm);text-align:center}
 @media(max-width:600px){.map-row{grid-template-columns:minmax(0,1fr) auto}.map-row>:nth-child(2),.map-row>:nth-child(3){grid-column:1}.map-row>:last-child{grid-area:1/2}}
 .copy-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2);align-items:end}
+.bell{position:relative}
+.bell .count{position:absolute;top:1px;right:0;min-width:16px;padding:0 4px;border-radius:8px;background:#c8372d;color:#fff;font-size:10px;font-weight:650;line-height:16px;text-align:center}
+.files,.events{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.files li{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-bottom:1px solid var(--line);min-width:0}
+.files li>div{min-width:0;overflow-wrap:anywhere}
+.files img{width:40px;height:40px;object-fit:cover;border-radius:4px;border:1px solid var(--line)}
+.notices{max-height:60vh;overflow:auto}
+.notices li{padding:0}
+.notices .new{box-shadow:inset 3px 0 0 var(--accent)}
+.notice{display:grid;gap:2px;padding:var(--s3);text-align:left;color:var(--text)}
+.notice:hover{background:var(--hover)}
+.ticket{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:var(--s8);padding:var(--s2) var(--s6) var(--s8);align-items:start}
+.ticket-main{display:grid;gap:var(--s5);max-width:80ch;min-width:0}
+.ticket-main .tabs{padding:0}
+.ticket-title h2{margin:var(--s1) 0 0;font-size:var(--text-lg);overflow-wrap:anywhere}
+.ticket-side{display:grid;gap:var(--s4)}
+.ticket-side .side-form{padding:0}
+.comment{padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.comment header{display:flex;align-items:center;gap:var(--s2);min-height:28px}
+.events li{display:grid;gap:2px;padding:var(--s3) 0;border-bottom:1px solid var(--line);font-size:var(--text-sm);overflow-wrap:anywhere}
+.mention-box{position:relative}
+.mentions{position:absolute;z-index:5;left:0;right:0;top:100%;max-width:280px;padding:var(--s1);border:1px solid var(--line);border-radius:var(--r-control);background:var(--surface);box-shadow:var(--shadow)}
+.mentions [role=option]{padding:6px var(--s2);border-radius:4px;cursor:pointer}
+.mentions [aria-selected=true]{background:var(--hover)}
+.drop{outline:2px dashed var(--accent);outline-offset:6px}
+@media(max-width:900px){.ticket{grid-template-columns:minmax(0,1fr);padding-inline:var(--s4)}}

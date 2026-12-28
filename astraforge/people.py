@@ -145,6 +145,16 @@ class People:
         return self.db.rows("""SELECT p.id,p.name,p.email,p.status,r.id AS role,r.name AS role_name,m.source,m.ends FROM memberships m JOIN people p ON p.id=m.person_id
                                JOIN roles r ON r.id=m.role_id WHERE m.team_id=? ORDER BY lower(p.name), r.name""", team)
 
+    def who_can(self, permission: str, team: str, db=None) -> list[dict]:
+        """People who hold this permission in this team today. The caller has checked access to the team."""
+        query = """SELECT DISTINCT p.id,p.name,r.permissions FROM people p JOIN memberships m ON m.person_id=p.id JOIN roles r ON r.id=m.role_id
+                               WHERE m.team_id IN (?,'*') AND p.status='active' AND (m.ends IS NULL OR m.ends>?)"""
+        rows = db.execute(query, (team, time.time())).fetchall() if db else self.db.rows(query, team, time.time())
+        found = {r["id"]: r["name"] for r in rows if permission in json.loads(r["permissions"])}
+        if team == PERSONAL_TEAM:
+            found[access.LOCAL_PERSON.id] = access.LOCAL_PERSON.name
+        return [{"id": i, "name": n} for i, n in sorted(found.items(), key=lambda p: p[1].lower())]
+
     def add_person(self, name, email, external_id: str | None = None) -> str:
         """Used by setup, invitations and provisioning. The email is contact data and never identifies a person."""
         person = new_id()

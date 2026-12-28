@@ -754,6 +754,100 @@
     }
    }
   },
+  "/api/v1/comments/{id}": {
+   "put": {
+    "operationId": "put_api_v1_comments_id",
+    "tags": [
+     "comments"
+    ],
+    "summary": "Edit comment",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_api_v1_comments_id",
+    "tags": [
+     "comments"
+    ],
+    "summary": "Remove comment",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/connections": {
    "get": {
     "operationId": "get_api_v1_connections",
@@ -1445,6 +1539,91 @@
     ]
    }
   },
+  "/api/v1/files/{id}": {
+   "get": {
+    "operationId": "get_api_v1_files_id",
+    "tags": [
+     "files"
+    ],
+    "summary": "Download file",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "delete": {
+    "operationId": "delete_api_v1_files_id",
+    "tags": [
+     "files"
+    ],
+    "summary": "Remove file",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/history": {
    "get": {
     "operationId": "get_api_v1_history",
@@ -1632,6 +1811,46 @@
       "$ref": "#/components/parameters/Team"
      }
     ]
+   }
+  },
+  "/api/v1/links": {
+   "post": {
+    "operationId": "post_api_v1_links",
+    "tags": [
+     "links"
+    ],
+    "summary": "Link work",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/me": {
@@ -1901,6 +2120,146 @@
        "type": "string"
       }
      },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/notifications": {
+   "get": {
+    "operationId": "get_api_v1_notifications",
+    "tags": [
+     "notifications"
+    ],
+    "summary": "List notices",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/notifications/seen": {
+   "post": {
+    "operationId": "post_api_v1_notifications_seen",
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Notices seen",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/notifications/settings": {
+   "get": {
+    "operationId": "get_api_v1_notifications_settings",
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Notice settings",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_notifications_settings",
+    "tags": [
+     "notifications"
+    ],
+    "summary": "Save notice settings",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
      {
       "$ref": "#/components/parameters/Team"
      }
@@ -2227,6 +2586,91 @@
     }
    }
   },
+  "/api/v1/projects/{id}/channel": {
+   "get": {
+    "operationId": "get_api_v1_projects_id_channel",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Project channel",
+    "description": "Permissions: work.manage",
+    "x-permissions": [
+     "work.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_projects_id_channel",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Save project channel",
+    "description": "Permissions: work.manage",
+    "x-permissions": [
+     "work.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/projects/{id}/design": {
    "put": {
     "operationId": "put_api_v1_projects_id_design",
@@ -2321,6 +2765,45 @@
       }
      }
     }
+   }
+  },
+  "/api/v1/projects/{id}/people": {
+   "get": {
+    "operationId": "get_api_v1_projects_id_people",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Project people",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
    }
   },
   "/api/v1/projects/{id}/tasks": {
@@ -2709,6 +3192,37 @@
     ]
    }
   },
+  "/api/v1/search": {
+   "get": {
+    "operationId": "get_api_v1_search",
+    "tags": [
+     "search"
+    ],
+    "summary": "Search everything",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/status": {
    "get": {
     "operationId": "get_api_v1_status",
@@ -2832,6 +3346,139 @@
       }
      }
     }
+   },
+   "get": {
+    "operationId": "get_api_v1_tasks_id",
+    "tags": [
+     "tasks"
+    ],
+    "summary": "Ticket",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/tasks/{id}/comments": {
+   "post": {
+    "operationId": "post_api_v1_tasks_id_comments",
+    "tags": [
+     "tasks"
+    ],
+    "summary": "Add comment",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tasks/{id}/files": {
+   "post": {
+    "operationId": "post_api_v1_tasks_id_files",
+    "tags": [
+     "tasks"
+    ],
+    "summary": "Attach file",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/tasks/{id}/links": {
@@ -2892,6 +3539,54 @@
     "description": "Permissions: work.edit",
     "x-permissions": [
      "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tasks/{id}/watch": {
+   "post": {
+    "operationId": "post_api_v1_tasks_id_watch",
+    "tags": [
+     "tasks"
+    ],
+    "summary": "Watch ticket",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
     ],
     "responses": {
      "200": {
@@ -3191,6 +3886,45 @@
     "parameters": [
      {
       "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/tickets/{key}": {
+   "get": {
+    "operationId": "get_api_v1_tickets_key",
+    "tags": [
+     "tickets"
+    ],
+    "summary": "Ticket by key",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "key",
       "in": "path",
       "required": true,
       "schema": {

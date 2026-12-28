@@ -2,6 +2,7 @@
 """The local web server. Only this PC can connect, and only with the key from the launcher."""
 from __future__ import annotations
 
+import base64
 import hmac
 import html
 import io
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import urlsplit
 
-from . import __version__, access, connector, deploy, github, monitor, projects, providers, vault, web
+from . import __version__, access, connector, deploy, github, monitor, notices, projects, providers, tickets, vault, web
 from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
@@ -31,7 +32,7 @@ from .db import Database
 from .errors import AppError, NotFound
 from .history import History, log
 from .release import Release, system
-from .jobs import Jobs
+from .jobs import Jobs, Worker
 from .people import People
 
 ROOT = Path(__file__).resolve().parent
@@ -48,18 +49,20 @@ class App:
         self.vault = vault.Vault(self.db, protector)
         self.history = History(self.db, self.vault, os.environ.get("ASTRAFORGE_HISTORY_COPY"))
         self.approvals = Approvals(self.db)
+        self.people = People(self.db)
+        self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
+        self.notices = notices.Notices(self.db, self.vault, self.people, self.jobs, os.environ.get("ASTRAFORGE_URL", "").rstrip("/") if self.db.shared else "")
+        self.projects = projects.Projects(self.db, self.people, self.notices)
+        self.tickets = tickets.Tickets(self.db, self.people, self.notices)
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
         self.models = Models(self.db, self.vault, self.chatgpt)
         self.chat = Chat(self.db, self.models)
-        self.projects = projects.Projects(self.db)
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
         self.applications = Catalog(self.db)
-        self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications)
+        self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications, self.tickets)
         self.cops = Cops(self.db, self.github, self.applications)
-        self.people = People(self.db)
         self.release = Release(self.db)
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
-        self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         if self.db.shared:
             self.add_team_services(os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
@@ -794,6 +797,129 @@ def checks(app, q):
     return app.github.checks(q["connection"], q["repo"], q["branch"])
 
 
+# Tickets
+@route("GET", "/api/tasks/<id>", "work.read")
+def ticket(app, q, id):
+    return app.tickets.page(id)
+
+
+@route("GET", "/api/tickets/<key>", "work.read")
+def ticket_by_key(app, q, key):
+    return tickets.open_ticket(app.tickets, key)
+
+
+@route("GET", "/api/projects/<id>/people", "work.read")
+def project_people(app, q, id):
+    return app.tickets.team(id)
+
+
+@route("POST", "/api/tasks/<id>/comments", "work.edit")
+def add_comment(app, q, id):
+    return app.tickets.comment(id, q.get("text"))
+
+
+@route("PUT", "/api/comments/<id>", "work.edit")
+def edit_comment(app, q, id):
+    app.tickets.edit_comment(id, q.get("text"))
+    return {}
+
+
+@route("DELETE", "/api/comments/<id>", "work.edit")
+def remove_comment(app, q, id):
+    app.tickets.remove_comment(id)
+    return {}
+
+
+@route("POST", "/api/tasks/<id>/watch", "work.read")
+def watch_ticket(app, q, id):
+    app.tickets.watch(id, bool(q.get("on")))
+    return {}
+
+
+@route("POST", "/api/tasks/<id>/files", "work.edit")
+def attach_file(app, q, id):
+    try:
+        data = base64.b64decode(str(q.get("data") or ""), validate=True)
+    except ValueError:
+        raise AppError("The file could not be read.") from None
+    return app.tickets.attach(id, q.get("name"), data)
+
+
+@route("GET", "/api/files/<id>", "work.read")
+def download_file(app, q, id):
+    return app.tickets.download(id)
+
+
+@route("DELETE", "/api/files/<id>", "work.edit")
+def remove_file(app, q, id):
+    app.tickets.detach(id)
+    return {}
+
+
+@route("POST", "/api/links", "work.edit")
+def link_work(app, q):
+    return app.tickets.links_of(q)
+
+
+# Messages and search
+@route("GET", "/api/notifications", "app.use")
+def list_notices(app, q):
+    return app.notices.list()
+
+
+@route("POST", "/api/notifications/seen", "app.use")
+def notices_seen(app, q):
+    app.notices.seen(q.get("id"))
+    return {}
+
+
+@route("GET", "/api/notifications/settings", "app.use")
+def notice_settings(app, q):
+    return {**app.notices.settings(), "kinds": list(notices.KINDS), "mail": bool(app.notices.mail_settings()["host"])}
+
+
+@route("PUT", "/api/notifications/settings", "app.use")
+def save_notice_settings(app, q):
+    app.notices.save_settings(q)
+    return {}
+
+
+@route("GET", "/api/mail", "app.manage")
+def mail_server(app, q):
+    return {k: v for k, v in app.notices.mail_settings().items() if k != "secret_ref"}
+
+
+@route("PUT", "/api/mail", "app.manage")
+def save_mail_server(app, q):
+    app.notices.save_mail(q)
+    return {}
+
+
+@route("POST", "/api/mail/test", "app.manage")
+def test_mail(app, q):
+    person = app.db.one("SELECT email FROM people WHERE id=?", access.current().id)
+    if not person:
+        raise AppError("Only the server edition can send email.")
+    app.notices.email(person["email"], "Test message", "Email from AstraForge works.")
+    return {"to": person["email"]}
+
+
+@route("GET", "/api/projects/<id>/channel", "work.manage")
+def project_channel(app, q, id):
+    return {"channel": app.notices.channel(id)}
+
+
+@route("PUT", "/api/projects/<id>/channel", "work.manage")
+def save_project_channel(app, q, id):
+    app.notices.save_channel(id, q)
+    return {}
+
+
+@route("GET", "/api/search", "app.use")
+def search_everything(app, q):
+    return notices.search(app, q.get("q"))
+
+
 # Cops
 @route("GET", "/api/scans", "scan.read")
 def scans(app, q):
@@ -966,10 +1092,13 @@ def serve(port: int, browser: bool) -> int:
     if browser:
         threading.Timer(0.5, webbrowser.open, (address,)).start()
     app.history.seal()
+    worker = Worker(app.jobs, 1)
+    worker.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nAstraForge stopped.")
     finally:
         server.server_close()
+        worker.stop(5)
     return 0

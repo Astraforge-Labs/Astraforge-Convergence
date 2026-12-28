@@ -54,7 +54,9 @@ ROW_RULES = {3: "".join([
     *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
 ]), 5: _rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(_rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
     7: _rule("sso_attempts", "current_setting('app.person', true)='system'"),
-    13: "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("task_moves", "project_views")),
+    13: "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("comments", "watchers", "attachments", "linked_work", "project_channels")) + _rule("notice_settings", PERSON)
+        + f"ALTER TABLE notifications ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON notifications USING ({PERSON}); CREATE POLICY add ON notifications FOR INSERT WITH CHECK (true);",
+    12: "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("task_moves", "project_views")),
     10: _rule("ai_usage", TEAM) + "CREATE POLICY shared ON models FOR SELECT USING (team_id='*' AND current_setting('app.teams', true)<>'');",
     9: _rule("api_tokens", PERSON) + _rule("device_codes", "current_setting('app.person', true)='system'"),
     8: _rule("scim_tokens", "current_setting('app.person', true)='system'")}

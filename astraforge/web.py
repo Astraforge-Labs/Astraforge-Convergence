@@ -136,8 +136,10 @@ def _respond(app, gate: Gate, request: Request) -> Response:
             result = dispatch(app, person, request.method, path, body, request.headers.get("astraforge-team") or None)
             if hasattr(result, "__next__"):
                 raise AppError("This answer arrives in pieces and is only for the app itself.")
-            return json_response(200, result)
+            return result if isinstance(result, Response) else json_response(200, result)
     result = dispatch(app, person, request.method, path, body, request.headers.get("astraforge-team") or None)
+    if isinstance(result, Response):
+        return result  # a file
     if not hasattr(result, "__next__"):
         return json_response(200, result)
     first = next(result)  # errors before the first event become normal error replies

@@ -12,8 +12,8 @@ from astraforge import access, people, server, web
 from tests.test_people import SeparationTests as Records
 
 HOST = "a.example.com"
-KIND = {"applications": "shop", "projects": "project", "tasks": "task", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
-        "jobs": "job", "approvals": "ticket", "teams": "red", "invitations": "invitation", "people": "who", "roles": "own_role"}
+KIND = {"applications": "shop", "projects": "project", "tasks": "task", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
+        "jobs": "job", "tickets": "key", "approvals": "ticket", "teams": "red", "invitations": "invitation", "people": "who", "roles": "own_role"}
 OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history/check", "POST /api/chatgpt/start"}  # only about the person who asks or, for the last two, without any record
 
 
@@ -24,7 +24,7 @@ class IsolationTests(Records):
         from astraforge.teamserver import Settings, TeamGate
         self.app.add_team_services(f"https://{HOST}")
         self.gate = TeamGate(self.app, Settings(f"https://{HOST}"))
-        self.who = self.asha.id
+        self.who, self.key = self.asha.id, "SP-1"
         self.own_role = self.app.people.save_role("Shared role", ["work.read"])["id"]
         self.calls = 0
         for name in ("read", "write"):
@@ -52,7 +52,7 @@ class IsolationTests(Records):
                 "model": of("model"), "conversation": of("chat"), "text": "hello", "question": "what", "request": "do", "before": of("scan"), "after": of("scan"), "same_key_as": of("model"), "provider": "openai",
                 "application": of("shop"), "stage": 1, "kind": "branch", "label": "l", "target": "t", "version": 1, "items": [{"title": "x"}], "operation": "repos", "params": {}, "person": of("who"), "role": "developer",
                 "permission": "app.use", "email": "x@example.com", "status": "disabled", "permissions": ["work.read"], "team": of("red"), "team_id": of("red"), "item": of("project"), "search": "SECRET", "connector": "github", "fields": {"token": "t"},
-                "context": 9000, "max_output": 1000, "points": 1, "division": None, "format": "jsonl", "brand": "#112233", "mode": "dark", "density": "compact"}
+                "context": 9000, "max_output": 1000, "points": 1, "division": None, "format": "jsonl", "brand": "#112233", "mode": "dark", "density": "compact", "data": "eA==", "url": "https://ci.example.com/1", "tickets": "SP-1", "q": "SECRET", "on": True, "settings": {}, "host": "mail.example.com", "sender": "a@example.com", "zone": ""}
 
     def red_data(self):
         with access.acting_as(self.asha):
@@ -69,7 +69,7 @@ class IsolationTests(Records):
                 kind = r.path.split("/")[2]
 
                 def fill(of, kind=kind, r=r, named=named):
-                    path = re.sub("<id>", of(KIND.get(kind, "project")), r.path).replace("<person>", of("who")).replace("<role>", "developer")
+                    path = re.sub("<id>|<key>", of(KIND.get(kind, "project")), r.path).replace("<person>", of("who")).replace("<role>", "developer")
                     self.made += 1
                     return path, {k: v for k, v in self.body(of).items() if named or k not in ("team", "team_id")}
                 answers = []

@@ -2,6 +2,41 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T29 Notifications and search
+
+- **Built:** In-app list, one email with everything new, Slack and Teams channel, quiet hours, due reminders, search.
+- **Tested:** Rights are checked when a message is written and again when it is sent. The mail server and both channels are stand-ins in the tests.
+- **Open:** Not tried with a real mail server, Slack or Teams.
+- **For the next run:** Kinds of messages are in notices.KINDS.
+
+## 2026-12-28, T28 Linked work
+
+- **Built:** Short project names and ticket numbers. Pull requests, runs and scans link themselves; pipelines can send a link to /api/links.
+- **Tested:** Repeated and late messages keep one link; another team's ticket is never touched.
+- **Open:** Test results and releases link when T37 and T38 exist.
+- **For the next run:** Call tickets.record with the text that holds the number.
+
+## 2026-12-28, T27 Ticket page
+
+- **Built:** Comments, mentions, watchers, files with type and size checks, history of one ticket.
+- **Tested:** tests/test_tickets.py: a mention gives no access; a file is only saved and cannot run.
+- **Open:** Files are not scanned for malware. Files live in the database.
+- **For the next run:** Notices.tell is the one way to write to a person.
+
+## 2026-12-28, T26 Fields and board design
+
+- **Built:** Own fields, required fields by state, allowed moves, work limits, swimlanes, card fields, saved views.
+- **Tested:** Limits hold with ten people at once. Browser checks for mouse, keyboard and accessibility.
+- **Open:** Row rules for the two new tables had the wrong number in the first push; corrected in the next one, with a test that every table with an owner has a rule.
+- **For the next run:** Row rules use the number of the migration.
+
+## 2026-12-28, T25 Item types and states
+
+- **Built:** Six item types on four levels, parents, own states in four fixed categories, a log of moves for reports.
+- **Tested:** tests/test_board.py on both databases: old tickets keep their place, reports stay the same after a state is edited, the previous version can still move tickets.
+- **Open:** Nothing.
+- **For the next run:** task_moves is the source for reports.
+
 ## 2026-12-28, T24 Sizing and support policy
 
 - **Built:** `tools/load.py`, measured sizes in `docs/SERVER.md`, and `docs/SUPPORT.md` with supported versions and updates.
