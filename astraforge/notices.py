@@ -21,8 +21,8 @@ from .errors import AppError, ServiceError
 from .history import log
 from .vault import Vault
 
-KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you"}
-START = {"email": ["assigned", "mentioned", "waiting"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
+KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you"}
+START = {"email": ["assigned", "mentioned", "waiting", "decided"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
 KEEP = 90 * 86400
 CHANNELS = {"slack": re.compile(r"hooks\.slack\.com"), "teams": re.compile(r"[\w.-]+\.(webhook\.office\.com|logic\.azure\.com|environment\.api\.powerplatform\.com)")}
 PLACE = "orchestrator/{project_id}/ticket/{id}"
@@ -42,14 +42,21 @@ class Notices:
 
     def tell(self, db, task, kind: str, people: set[str], text: str = "", once: str = "") -> int:
         """`task` is a row with its team. Nobody hears about their own change, and nobody hears about a ticket they cannot see."""
-        me, told = access.current(), 0
-        may = {p["id"] for p in self.people.who_can("work.read", task["team_id"], db)} if people else set()
-        for person in sorted(people & may):
-            if person == me.id and kind != "due":
+        return self.say(db, task["team_id"], people, kind, task["title"], PLACE.format(**{k: task[k] for k in ("project_id", "id")}), text, once)
+
+    def say(self, db, team: str, people: set, kind: str, title: str, place: str, text: str = "", once: str = "", right: str = "work.read") -> int:
+        me, told, may = access.current(), 0, {p["id"] for p in self.people.who_can(right, team, db)} if people else set()
+        for person in sorted(filter(None, people)):
+            if person not in may or person == me.id and kind != "due":
                 continue
             told += db.execute("INSERT INTO notifications(id,person_id,team_id,kind,title,note,by_person,place,created,once) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-                               (new_id(), person, task["team_id"], kind, task["title"], text[:500], me.name, PLACE.format(**{k: task[k] for k in ("project_id", "id")}), time.time(), f"{once}:{person}" if once else None)).rowcount
+                               (new_id(), person, team, kind, title[:300], text[:500], me.name, place, time.time(), f"{once}:{person}" if once else None)).rowcount
         return told
+
+    def wait(self, db, team: str, right: str, title: str, place: str, names: list[str] | None = None) -> int:
+        """Tells everyone who may decide, or only those that the catalogue names."""
+        wanted = {n.lower() for n in names or []}
+        return self.say(db, team, {p["id"] for p in self.people.who_can(right, team, db) if not wanted or p["name"].lower() in wanted}, "waiting", title, place)
 
     def announce(self, db, task, event: str, text: str) -> None:
         """Queues a message for the team's channel, if the project has one and wants this event."""

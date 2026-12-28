@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The first page: what waits for this person, by what they may do. Each line leads to the place where the work is done."""
+from __future__ import annotations
+
+import datetime
+import time
+
+from . import access
+
+
+def page(app) -> dict:
+    person, db, today, cards = access.current(), app.db, datetime.date.today().isoformat(), []
+
+    def card(name: str, title: str, permission: str, column: str, query: str, shape, empty: str, *values, to: str = "") -> None:
+        """A list of at most eight lines, with the full number."""
+        if not person.can(permission):
+            return
+        where, teams = access.only(permission, column)
+        rows = db.rows(query.format(where=where), *teams, *values)
+        cards.append({"id": name, "title": title, "count": len(rows), "items": [shape(r) for r in rows[:8]], "empty": empty, "to": to})
+    ticket = lambda r: {"text": f"#{r['number']} {r['title']}", "note": r["name"], "due": r["due"], "late": bool(r["due"] and r["due"] < today), "to": f"orchestrator/{r['project_id']}/ticket/{r['id']}"}  # noqa: E731
+    who = "local" if person.id == access.LOCAL_PERSON.id else person.id
+
+    if person.can("risk.approve"):
+        card("exceptions", "Exceptions to decide", "risk.approve", "e.team_id", "SELECT e.id,i.title,i.severity,e.until,e.asked_name FROM exceptions e JOIN issues i ON i.id=e.issue_id WHERE {where} AND e.state='asked' AND (e.asked_by<>? OR ?='local') ORDER BY i.severity DESC,e.created LIMIT 200",
+             lambda r: {"text": r["title"], "note": f"{r['asked_name']} asks until {r['until']}", "severity": r["severity"], "to": "cops/exceptions"}, "Nobody waits for a decision about an exception.", who, who, to="cops/exceptions")
+    if person.can("change.review"):
+        card("changes", "Changes to review", "change.review", "team_id", "SELECT id,title,repo,asked_name,reviewers FROM changes WHERE {where} AND state='asked' AND (asked_by<>? OR ?='local') ORDER BY created LIMIT 200",
+             lambda r: {"text": r["title"], "note": f"{r['asked_name']}, {r['repo']}", "to": f"deploy/changes/{r['id']}"}, "No change waits for a review.", who, who, to="deploy/changes")
+    if person.can("release.approve"):
+        card("releases", "Releases to decide", "release.approve", "r.team_id", "SELECT r.id,r.version,r.emergency,r.state,r.asked_name,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND (r.state='asked' OR r.emergency=1 AND r.state IN ('done','failed') AND r.reviewed_name='') AND (r.asked_by<>? OR ?='local') ORDER BY r.emergency DESC,r.created LIMIT 200",
+             lambda r: {"text": f"{r['version']} to {r['name']}", "note": f"Emergency by {r['asked_name']}, review it" if r["emergency"] else f"Asked by {r['asked_name']}", "late": bool(r["emergency"]), "to": "deploy/releases"}, "No release waits for you.", who, who, to="deploy/releases")
+    if person.can("work.edit"):
+        card("mine", "Your tickets", "work.read", "p.team_id", "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage<3 AND (t.owner_id=? OR ?='local' AND lower(t.owner) IN ('you','me')) ORDER BY t.stage DESC,CASE WHEN t.due IS NULL THEN 1 ELSE 0 END,t.due,t.priority DESC LIMIT 200",
+             ticket, "No open ticket has your name.", who, who, to="orchestrator")
+        card("failing", "Tickets with failing tests or runs", "work.read", "p.team_id", "SELECT DISTINCT t.id,t.project_id,t.number,t.title,t.due,p.name,w.label,w.status FROM linked_work w JOIN tasks t ON t.id=w.task_id JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage<3 AND w.kind IN ('test','run') AND (w.status LIKE '%fail%' AND w.status NOT LIKE '0 %') AND w.time>? ORDER BY t.number LIMIT 200",  # astraforge-ignore: python-sql-text a name, not SQL
+             lambda r: {**ticket(r), "note": f"{r['label']}: {r['status']}"}, "No linked test or run has failed in the last two weeks.", time.time() - 14 * 86400)
+    if person.can("work.manage"):
+        card("sprints", "Running sprints", "work.manage", "p.team_id", "SELECT s.name,s.ends,p.name AS project,p.id,(SELECT count(*) FROM tasks t WHERE t.sprint_id=s.id) AS total,(SELECT count(*) FROM tasks t WHERE t.sprint_id=s.id AND t.stage=3) AS done FROM sprints s JOIN projects p ON p.id=s.project_id WHERE {where} AND s.state='active' ORDER BY s.ends LIMIT 100",
+             lambda r: {"text": f"{r['project']}: {r['name']}", "note": f"{r['done']} of {r['total']} tickets done", "due": r["ends"], "late": bool(r["ends"] and r["ends"] < today), "to": f"orchestrator/{r['id']}/plan"}, "No sprint is running.")
+        card("unowned", "Late or without an owner", "work.manage", "p.team_id", "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage IN (0,1,2) AND (t.due<? OR t.stage>0 AND t.owner='') ORDER BY t.due LIMIT 200", ticket, "Every running ticket has an owner and is on time.", today)
+    if person.can("scan.run") or person.can("risk.approve") or person.can("change.review"):
+        card("issues", "Security issues past their deadline or soon", "scan.read", "team_id", "SELECT id,title,severity,repo,due FROM issues WHERE {where} AND state='open' AND joined_to IS NULL AND due<=? ORDER BY severity DESC,due LIMIT 200",
+             lambda r: {"text": r["title"], "note": r["repo"], "severity": r["severity"], "due": r["due"], "late": r["due"] < today, "to": f"cops/issues/{r['id']}"}, "No issue is due within a week.", (datetime.date.today() + datetime.timedelta(days=7)).isoformat(), to="cops/issues")
+    if person.can("pipeline.run"):
+        card("ready", "Releases ready to start or running", "pipeline.run", "r.team_id", "SELECT r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('approved','running') ORDER BY r.created LIMIT 100",
+             lambda r: {"text": f"{r['version']} to {r['name']}", "note": "Running" if r["state"] == "running" else "Approved, start it", "to": "deploy/releases"}, "Nothing is ready to release.", to="deploy/releases")
+    if person.can("history.read") and not person.can("work.edit") or person.can("report.read") and person.can("history.read"):
+        card("evidence", "Latest releases for evidence", "history.read", "r.team_id", "SELECT r.id,r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('done','failed') ORDER BY r.finished DESC LIMIT 50",
+             lambda r: {"text": f"{r['version']} to {r['name']}", "note": "Released" if r["state"] == "done" else "Failed", "to": f"evidence/release/{r['id']}"}, "There are no finished releases yet.", to="evidence")
+    if person.can("report.read"):
+        where, teams = access.only("report.read", "t.id") if app.db.shared or access.EVERYWHERE not in person.teams("report.read") else ("1=1", [])
+        names = {r["id"]: r["name"] for r in db.rows(f"SELECT t.id,t.name FROM teams t WHERE {where}", *teams)}  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        found = totals(app, set(names))
+        cards.append({"id": "totals", "title": "Your teams", "count": len(found), "items": [{"text": names[t], "note": f"{n['open']} open tickets, {n['done']} done in 30 days, {n['issues']} open security issues", "to": "teams"} for t, n in sorted(found.items(), key=lambda x: names[x[0]].lower())][:50], "empty": "You have no team yet.", "to": ""})
+    if app.db.shared and person.can("app.manage"):
+        with access.acting_as(access.SYSTEM):
+            dead = db.rows("SELECT kind,error FROM jobs WHERE status='dead' ORDER BY finished DESC LIMIT 100")
+        cards.append({"id": "system", "title": "Failed background jobs", "count": len(dead), "items": [{"text": r["kind"], "note": r["error"] or "", "to": "settings/system"} for r in dead[:8]], "empty": "Every background job works.", "to": "settings/system"})
+    cards.sort(key=lambda c: c["count"] == 0)
+    return {"name": person.name, "cards": cards}
+
+
+def totals(app, teams: set[str]) -> dict[str, dict]:
+    """Numbers only. A manager may see these without seeing any ticket, so they are read by the system for exactly these teams."""
+    if not teams:
+        return {}
+    marks, found = ",".join("?" * len(teams)), {t: {"open": 0, "done": 0, "issues": 0} for t in teams}
+    with access.acting_as(access.SYSTEM):
+        for name, query, values in (("open", f"SELECT p.team_id AS team,count(*) AS n FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.stage<3 AND p.team_id IN ({marks}) GROUP BY p.team_id", ()),  # astraforge-ignore: python-sql-text only ? marks are added
+                                    ("done", f"SELECT p.team_id AS team,count(DISTINCT m.task_id) AS n FROM task_moves m JOIN projects p ON p.id=m.project_id WHERE m.to_category=3 AND p.team_id IN ({marks}) AND m.time>? GROUP BY p.team_id", (time.time() - 30 * 86400,)),  # astraforge-ignore: python-sql-text only ? marks are added
+                                    ("issues", f"SELECT team_id AS team,count(*) AS n FROM issues WHERE state='open' AND joined_to IS NULL AND team_id IN ({marks}) GROUP BY team_id", ())):  # astraforge-ignore: python-sql-text only ? marks are added
+            for r in app.db.rows(query, *sorted(teams), *values):
+                found[r["team"]][name] = r["n"]
+    return found

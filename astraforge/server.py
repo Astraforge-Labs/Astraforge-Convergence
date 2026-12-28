@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import urlsplit
 
-from . import __version__, access, connector, deploy, github, monitor, notices, projects, providers, tickets, vault, web
+from . import __version__, access, connector, deploy, github, home, monitor, notices, projects, providers, tickets, vault, web
 from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
@@ -30,12 +30,18 @@ from .chatgpt import ChatGPTSignIn
 from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
+from .evidence import Evidence
 from .history import History, log
+from .issues import Issues
 from .release import Release, system
+from .releases import Releases
+from .reviews import Reviews
+from .signing import Signer
 from .automation import Rules
 from .jobs import Jobs, Worker
 from .people import People
 from .planning import Planning
+from .quality import Quality
 
 ROOT = Path(__file__).resolve().parent
 LOCKED = """<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title>
@@ -64,7 +70,12 @@ class App:
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
         self.applications = Catalog(self.db)
         self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications, self.tickets)
-        self.cops = Cops(self.db, self.github, self.applications)
+        self.issues = Issues(self.db, self.people, self.notices, self.jobs, self.projects)
+        self.cops = Cops(self.db, self.github, self.applications, self.issues)
+        self.reviews = Reviews(self.db, self.applications, self.notices, self.tickets)
+        self.quality = Quality(self.db, self.tickets)
+        self.releases = Releases(self.db, self.applications, self.github, self.approvals, self.reviews, self.quality, self.notices, self.tickets)
+        self.evidence = Evidence(self.db, self.people, Signer(self.db, self.vault), self.history)
         self.release = Release(self.db)
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
@@ -1018,12 +1029,225 @@ def new_scan(app, q):
 
 @route("POST", "/api/scans/import", "scan.run")
 def import_scan(app, q):
-    return {"id": app.cops.import_sarif(str(q.get("repo", "")), str(q.get("branch", "")), str(q.get("text", "")), q.get("team"))}
+    return {"id": app.cops.import_sarif(str(q.get("repo", "")), str(q.get("branch", "")), str(q.get("text", "")), q.get("team"), str(q.get("commit") or "")[:64])}
 
 
 @route("POST", "/api/scans/compare", "scan.read")
 def compare(app, q):
     return app.cops.compare(q.get("before", ""), q.get("after", ""))
+
+
+# Home, issues, reviews, tests, releases and evidence
+@route("GET", "/api/home", "app.use")
+def home_page(app, q):
+    return home.page(app)
+
+
+@route("GET", "/api/issues", "scan.read")
+def list_issues(app, q):
+    return app.issues.list(q)
+
+
+@route("GET", "/api/issues/<id>", "scan.read")
+def issue(app, q, id):
+    return app.issues.get(id)
+
+
+@route("POST", "/api/issues/<id>/split", "scan.run")
+def split_issue(app, q, id):
+    app.issues.split(id)
+    return {}
+
+
+@route("POST", "/api/issues/<id>/mark", "risk.approve", "scan.read")
+def mark_issue(app, q, id):
+    app.issues.mark(id, bool(q.get("wrong")))
+    return {}
+
+
+@route("POST", "/api/issues/<id>/task", "work.edit", "scan.read")
+def issue_to_task(app, q, id):
+    return app.issues.to_task(id, str(q.get("project") or ""))
+
+
+@route("POST", "/api/issues/<id>/exceptions", "work.edit", "scan.read")
+def ask_exception(app, q, id):
+    return app.issues.ask(id, q.get("reason"), q.get("until"))
+
+
+@route("PUT", "/api/issue-branch", "scan.run")
+def issue_branch(app, q):
+    app.issues.main_branch(q)
+    return {}
+
+
+@route("GET", "/api/issue-deadlines", "scan.read")
+def issue_deadlines(app, q):
+    return app.issues.deadlines(q.get("looking_at"))
+
+
+@route("PUT", "/api/issue-deadlines", "application.manage")
+def save_deadlines(app, q):
+    return app.issues.deadlines(q.get("team"), q)
+
+
+@route("GET", "/api/exceptions", "scan.read")
+def list_exceptions(app, q):
+    return app.issues.exceptions()
+
+
+@route("POST", "/api/exceptions/<id>/decide", "risk.approve")
+def decide_exception(app, q, id):
+    app.issues.decide(id, bool(q.get("yes")), q.get("note"))
+    return {}
+
+
+@route("POST", "/api/exceptions/<id>/end", "scan.read", "work.edit")
+def end_exception(app, q, id):
+    app.issues.end(id)
+    return {}
+
+
+@route("POST", "/api/proofs", "scan.read")
+def keep_proof(app, q):
+    return app.evidence.prove(app.cops.compare(q.get("before", ""), q.get("after", "")))
+
+
+@route("GET", "/api/proofs/<id>", "scan.read")
+def proof(app, q, id):
+    return app.evidence.proof(id)
+
+
+@route("GET", "/api/changes", "work.read")
+def list_changes(app, q):
+    return app.reviews.list()
+
+
+@route("POST", "/api/changes", "work.edit")
+def ask_change(app, q):
+    return app.reviews.ask(q)
+
+
+@route("GET", "/api/changes/<id>", "work.read")
+def change(app, q, id):
+    return app.reviews.get(id)
+
+
+@route("POST", "/api/changes/<id>/decide", "change.review", "work.read")
+def decide_change(app, q, id):
+    app.reviews.decide(id, bool(q.get("yes")), q.get("note"))
+    return {}
+
+
+@route("POST", "/api/tests", "work.edit")
+def add_tests(app, q):
+    return app.quality.add(q)
+
+
+@route("POST", "/api/tests/from-service", "work.edit", "connection.use")
+def tests_from_service(app, q):
+    return app.quality.from_service(app.connectors, q)
+
+
+@route("GET", "/api/tests/<id>", "work.read")
+def test_run(app, q, id):
+    return app.quality.run(id)
+
+
+@route("GET", "/api/projects/<id>/tests", "work.read")
+def project_tests(app, q, id):
+    return app.quality.coverage(id)
+
+
+@route("GET", "/api/releases", "pipeline.read")
+def list_releases(app, q):
+    return app.releases.overview()
+
+
+@route("POST", "/api/releases", "pipeline.read", "work.edit")
+def ask_release(app, q):
+    return app.releases.ask(q)
+
+
+@route("POST", "/api/releases/<id>/decide", "release.approve")
+def decide_release(app, q, id):
+    app.releases.decide(id, bool(q.get("yes")))
+    return {}
+
+
+@route("POST", "/api/releases/<id>/start", "pipeline.run")
+def start_release(app, q, id):
+    return app.releases.start(id)
+
+
+@route("POST", "/api/releases/<id>/finish", "pipeline.run")
+def finish_release(app, q, id):
+    app.releases.finish(id, q)
+    return {}
+
+
+@route("POST", "/api/releases/<id>/review", "release.approve")
+def review_release(app, q, id):
+    app.releases.review(id, q.get("text"))
+    return {}
+
+
+@route("POST", "/api/environments", "release.manage")
+def add_environment(app, q):
+    return app.releases.save_place(q)
+
+
+@route("PUT", "/api/environments/<id>", "release.manage")
+def change_environment(app, q, id):
+    return app.releases.save_place(q, id)
+
+
+@route("DELETE", "/api/environments/<id>", "release.manage")
+def remove_environment(app, q, id):
+    app.releases.remove_place(id)
+    return {}
+
+
+@route("POST", "/api/environments/<id>/lock", "release.manage")
+def lock_environment(app, q, id):
+    app.releases.lock(id, q.get("reason"))
+    return {}
+
+
+@route("POST", "/api/freezes", "release.manage")
+def add_freeze(app, q):
+    return app.releases.freeze(q)
+
+
+@route("DELETE", "/api/freezes/<id>", "release.manage")
+def end_freeze(app, q, id):
+    app.releases.end_freeze(id)
+    return {}
+
+
+@route("GET", "/api/evidence", "history.read")
+def list_evidence(app, q):
+    return app.evidence.list()
+
+
+@route("GET", "/api/evidence/<id>", "history.read")
+def evidence_of(app, q, id):
+    return app.evidence.show(id)
+
+
+@route("POST", "/api/evidence/<id>/export", "history.read")
+def export_evidence(app, q, id):
+    return app.evidence.package(id)
+
+
+@route("POST", "/api/teams/<id>/access-reviews", "team.manage")
+def start_access_review(app, q, id):
+    return app.evidence.start_review(id)
+
+
+@route("POST", "/api/access-reviews/<id>/finish", "team.manage")
+def finish_access_review(app, q, id):
+    return app.evidence.finish_review(id, q.get("decisions"))
 
 
 # Deploy

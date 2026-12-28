@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import base64
 import contextlib
+import datetime
 import io
 import json
 import re
@@ -23,7 +24,7 @@ SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
             "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test"}
-SERVER_ONLY = {"POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py test_sso.py and test_scim.py
+SERVER_ONLY = {"POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py test_sso.py and test_scim.py
 
 
 class EveryChangeTests(AppCase):
@@ -110,6 +111,41 @@ class EveryChangeTests(AppCase):
         do("POST /api/links", {"tickets": f"{code}-1", "kind": "report", "url": "https://ci.example.com/1", "label": "Report"})
         do("PUT /api/projects/<id>/channel", {"kind": "slack", "url": "https://hooks.slack.com/services/" + SECRET}, id=project)
         do("PUT /api/mail", {"host": "mail.example.com", "sender": "a@example.com", "password": SECRET})
+        report = {"runs": [{"tool": {"driver": {"name": "T"}}, "results": [{"ruleId": "R", "message": {"text": "Weak hash"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.py"}}}]}]}]}
+        first = do("POST /api/scans/import", {"repo": "o/z", "branch": "main", "text": json.dumps(report)})["id"]
+        issue = self.app.db.one("SELECT id FROM issues")["id"]
+        do("POST /api/issues/<id>/mark", {"wrong": True}, id=issue)
+        do("POST /api/issues/<id>/mark", {"wrong": False}, id=issue)
+        do("PUT /api/issue-branch", {"repo": "o/z", "branch": "main"})
+        do("PUT /api/issue-deadlines", {"4": 5, "3": 10, "2": 20, "1": 30})
+        do("POST /api/issues/<id>/task", {"project": project}, id=issue)
+        soon = (datetime.date.today() + datetime.timedelta(days=9)).isoformat()
+        wish = do("POST /api/issues/<id>/exceptions", {"reason": WORDS, "until": soon}, id=issue)["id"]
+        do("POST /api/exceptions/<id>/decide", {"yes": True}, id=wish)
+        do("POST /api/exceptions/<id>/end", id=wish)
+        with self.app.db.write() as db:
+            db.execute("UPDATE issues SET joined_to='x'")
+        do("POST /api/issues/<id>/split", id=issue)
+        second = do("POST /api/scans/import", {"repo": "o/z", "branch": "fix", "text": json.dumps({"runs": [{**report["runs"][0], "results": []}]})})["id"]
+        do("POST /api/proofs", {"before": first, "after": second})
+        change = do("POST /api/changes", {"kind": "access", "repo": "o/z", "commit": "b" * 40, "title": "Give access", "note": WORDS})["id"]
+        do("POST /api/changes/<id>/decide", {"yes": True}, id=change)
+        do("POST /api/tests", {"repo": "o/z", "commit": "b" * 40, "text": "<testsuite><testcase name='a'/></testsuite>"})
+        place = do("POST /api/environments", {"name": "Test", "repo": "o/z"})["id"]
+        do("PUT /api/environments/<id>", {"name": "Test 2", "repo": "o/z", "approvals": 1}, id=place)
+        do("POST /api/environments/<id>/lock", {"reason": ""}, id=place)
+        until = datetime.datetime.now(datetime.timezone.utc)
+        do("DELETE /api/freezes/<id>", id=do("POST /api/freezes", {"name": "Holidays", "starts": until.isoformat(), "ends": (until + datetime.timedelta(days=1)).isoformat()})["id"])
+        release = do("POST /api/releases", {"environment": place, "version": "1.0", "commit": "b" * 40})["id"]
+        do("POST /api/releases/<id>/decide", {"yes": True}, id=release)
+        do("POST /api/releases/<id>/start", id=release)
+        do("POST /api/releases/<id>/finish", {"result": "done"}, id=release)
+        do("POST /api/evidence/<id>/export", id=release)
+        urgent = do("POST /api/releases", {"environment": place, "version": "1.1", "commit": "b" * 40, "emergency": True, "reason": WORDS})["id"]
+        do("POST /api/releases/<id>/start", id=urgent)
+        do("POST /api/releases/<id>/finish", {"result": "failed"}, id=urgent)
+        do("POST /api/releases/<id>/review", {"text": WORDS}, id=urgent)
+        do("DELETE /api/environments/<id>", id=place)
         do("DELETE /api/tasks/<id>", id=task)
         do("DELETE /api/projects/<id>", id=project)
         connection = do("POST /api/connections", {"connector": "github", "fields": {"token": SECRET}})["id"]
@@ -132,6 +168,7 @@ class EveryChangeTests(AppCase):
         with access.acting_as(access.SYSTEM):
             person = self.app.people.add_person("Asha", "asha@example.com")
         do("POST /api/teams/<id>/members", {"person": person, "role": "developer"}, id=team)
+        do("POST /api/access-reviews/<id>/finish", {"decisions": [{"person": person, "role": "developer", "keep": True}]}, id=do("POST /api/teams/<id>/access-reviews", id=team)["id"])
         do("DELETE /api/teams/<id>/members/<person>/<role>", id=team, person=person, role="developer")
         do("POST /api/teams/<id>/invitations", {"name": "Ben", "email": "ben@example.com", "role": "qa"}, id=team)
         do("DELETE /api/invitations/<id>", id=self.app.people.invitations(team)[0]["id"])

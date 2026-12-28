@@ -39,6 +39,8 @@ Thank you for helping.
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |
+| `issues.py`, `readers.py`, `signing.py` | One record for each security problem, formats of other scanners, signed results |
+| `reviews.py`, `releases.py`, `quality.py`, `evidence.py`, `home.py` | Change review, release control, tests, evidence and the first page |
 | `board.py`, `tickets.py`, `planning.py`, `automation.py`, `notices.py` | Board design, the ticket page, sprints, rules of a project, messages and search |
 | `db.py`, `vault.py`, `approvals.py`, `net.py` | Storage, keys, approvals and network safety |
 | `web/` | Interface, one file for each section |

@@ -36,8 +36,12 @@ PERMISSIONS = {
     "scan.run": "Run and import scans",
     "pipeline.read": "See pipelines, runs and starter files",
     "pipeline.run": "Start a pipeline",
+    "risk.approve": "Decide about exceptions for security issues",
+    "change.review": "Decide about infrastructure, pipeline and access changes",
+    "release.approve": "Approve releases",
+    "release.manage": "Set up environments, locks and freezes",
 }
-APPROVAL_RIGHTS = {"connector": "connection.change", "pull_request": "code.publish", "workflow": "pipeline.run"}
+APPROVAL_RIGHTS = {"connector": "connection.change", "pull_request": "code.publish", "workflow": "pipeline.run", "release": "pipeline.run"}
 EVERYWHERE = "*"
 PERSONAL_TEAM = "personal"
 REFUSED = "You do not have access to do this."

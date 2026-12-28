@@ -123,3 +123,26 @@ a.btn{text-decoration:none}
 .report-body ul{margin:var(--s1) 0 0;padding-left:var(--s5)}
 td.wrap{white-space:normal;overflow-wrap:anywhere}
 @media(max-width:600px){.plan,.scroll>.plan-block{padding-inline:var(--s4)} .plan-block .task{flex-wrap:wrap} .plan-block .task-title{flex-basis:100%}}
+.home{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:var(--s4);padding:var(--s4) var(--s6) var(--s8);align-items:start;max-width:1280px}
+.home-hello,.home-quiet{grid-column:1/-1;margin:0}
+.home-hello{font-size:var(--text-lg)}
+.home-card{border:1px solid var(--line);border-radius:var(--r-panel);background:var(--surface);min-width:0}
+.home-card header{display:flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s4);border-bottom:1px solid var(--line)}
+.home h2{margin:0;font-size:var(--text-md)}
+.home ul{margin:0;padding:0;list-style:none}
+.home-line{display:flex;align-items:center;gap:var(--s3);min-height:44px;padding:var(--s2) var(--s4);color:var(--text);text-decoration:none}
+.home-line:hover{background:var(--hover)}
+.home-line .grow{display:grid;min-width:0;overflow-wrap:anywhere}
+.home-line .tag{flex:none}
+.home-more{display:block;margin:0;padding:var(--s2) var(--s4) var(--s3);font-size:var(--text-sm)}
+.home-quiet{padding:var(--s3) 0}
+.home-quiet li{display:flex;gap:var(--s2);align-items:center;padding:var(--s1) 0;color:var(--muted);font-size:var(--text-sm)}
+.places{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:var(--s3);padding:var(--s2) var(--s6) var(--s5)}
+.place{display:grid;gap:var(--s2);align-content:start;padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--r-panel)}
+.place header{display:flex;align-items:center;min-height:32px}
+.place h2{margin:0;font-size:var(--text-md)}
+.place.locked{border-color:var(--danger)}
+.place .btn{justify-self:start}
+tr.emergency>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
+@media(max-width:600px){.home,.places{padding-inline:var(--s4);grid-template-columns:minmax(0,1fr)}}
+.grid-table td{padding-block:6px}

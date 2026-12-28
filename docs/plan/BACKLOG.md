@@ -47,14 +47,14 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 
 ## 0.6 Roles at work
 
-- [ ] **T32 Home pages.** One for each role, showing work that waits for that person. *Accept:* each role reaches its main task in two steps. *Needs T31.*
-- [ ] **T33 Findings from other scanners.** SARIF plus CycloneDX, Trivy, Checkov, Gitleaks and DefectDojo, one record for repeated results, deadlines by severity and importance, owner from the catalogue. *Accept:* a second import changes nothing; joined findings show the reason and can be split. *Needs T10.*
-- [ ] **T34 Fix verification.** Comparison by tool and version, across branches and releases, with a signed result. *Accept:* the full case list in `tests/test_work.py`, plus renamed files, changed tool versions and partial scans. *Needs T33.*
-- [ ] **T35 Exceptions.** Request, review, approval, end date, reminder, reopening. *Accept:* nobody approves their own; an ended exception reopens the finding. *Needs T33.*
-- [ ] **T36 Change review.** Queue for infrastructure, pipeline and access changes, with policies on Terraform plan and Bicep what-if output, reviewer from the catalogue, decision tied to the commit. *Accept:* a new commit ends an approval; an old plan is marked as old. *Needs T35.*
-- [ ] **T37 Release control.** Environments, approvals, freeze periods, locks, emergency path with a review afterwards. *Accept:* only an approved commit can be released; the emergency path is always visible. *Needs T36.*
-- [ ] **T38 Tests and requirements.** Import JUnit results, link them to items, show untested items, connect TestRail and Azure Test Plans for reading. *Accept:* a failed or missing test is shown before release. *Needs T28.*
-- [ ] **T39 Evidence.** The full record of a change, export with check file, control list with own wording, auditor view with an end date, access reviews. *Accept:* the export can be checked without AstraForge; no copyrighted standard text is included. *Needs T37.*
+- [x] **T32 Home pages.** One for each role, showing work that waits for that person. *Accept:* each role reaches its main task in two steps. *Needs T31.*
+- [x] **T33 Findings from other scanners.** SARIF plus CycloneDX, Trivy, Checkov, Gitleaks and DefectDojo, one record for repeated results, deadlines by severity and importance, owner from the catalogue. *Accept:* a second import changes nothing; joined findings show the reason and can be split. *Needs T10.*
+- [x] **T34 Fix verification.** Comparison by tool and version, across branches and releases, with a signed result. *Accept:* the full case list in `tests/test_work.py`, plus renamed files, changed tool versions and partial scans. *Needs T33.*
+- [x] **T35 Exceptions.** Request, review, approval, end date, reminder, reopening. *Accept:* nobody approves their own; an ended exception reopens the finding. *Needs T33.*
+- [x] **T36 Change review.** Queue for infrastructure, pipeline and access changes, with policies on Terraform plan and Bicep what-if output, reviewer from the catalogue, decision tied to the commit. *Accept:* a new commit ends an approval; an old plan is marked as old. *Needs T35.*
+- [x] **T37 Release control.** Environments, approvals, freeze periods, locks, emergency path with a review afterwards. *Accept:* only an approved commit can be released; the emergency path is always visible. *Needs T36.*
+- [x] **T38 Tests and requirements.** Import JUnit results, link them to items, show untested items, connect TestRail and Azure Test Plans for reading. *Accept:* a failed or missing test is shown before release. *Needs T28.*
+- [x] **T39 Evidence.** The full record of a change, export with check file, control list with own wording, auditor view with an end date, access reviews. *Accept:* the export can be checked without AstraForge; no copyrighted standard text is included. *Needs T37.*
 
 ## 0.7 Integrations
 

@@ -2,6 +2,62 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T39 Evidence
+
+- **Built:** Full record of a release, export with a check file and signature, nine control themes in our own words, access reviews.
+- **Tested:** The test checks the export with SHA-256 and OpenSSL, without AstraForge.
+- **Open:** The list of themes is short, and an auditor has not looked at it.
+- **For the next run:** Controls are in controls.json.
+
+## 2026-12-28, T38 Tests and requirements
+
+- **Built:** JUnit import, link by ticket number, list of untested items, reading from TestRail and Azure DevOps.
+- **Tested:** A failed or missing test stands in the way of a release. Dangerous XML is refused.
+- **Open:** TestRail and Azure DevOps are stand-ins in the tests; at most 200 tests of a run are read.
+- **For the next run:** Quality.missing answers for one commit.
+
+## 2026-12-28, T37 Release control
+
+- **Built:** Environments, approvals, freezes, locks, start of a GitHub pipeline, and an emergency path with a review.
+- **Tested:** Only the approved commit starts, also when the branch moved in between.
+- **Open:** Not tried with a real pipeline.
+- **For the next run:** A pipeline reports the end to /api/releases/<id>/finish.
+
+## 2026-12-28, T36 Change review
+
+- **Built:** Queue for infrastructure, pipeline and access changes with policies, reviewers from the catalogue and a decision for one commit.
+- **Tested:** A new commit ends an approval, and a plan older than a day cannot be approved.
+- **Open:** Plans in the tests were written by hand after the documented formats.
+- **For the next run:** Reviews.open_for tells a release what is missing.
+
+## 2026-12-28, T35 Exceptions
+
+- **Built:** Request, decision, end date, reminder a week before, and reopening.
+- **Tested:** Nobody approves their own, and an ended exception opens the issue again.
+- **Open:** Nothing.
+- **For the next run:** not_own in issues.py is the four-eyes check for all decisions.
+
+## 2026-12-28, T34 Fix verification
+
+- **Built:** Comparison by scanner and version, renamed files, partial scans, and a signed result.
+- **Tested:** All cases in tests/test_work.py and tests/test_security.py. A new scanner version never makes something fixed by itself.
+- **Open:** Nothing.
+- **For the next run:** Signer signs with Ed25519 on the server and a keyed hash on a PC.
+
+## 2026-12-28, T33 Findings from other scanners
+
+- **Built:** SARIF, CycloneDX, Trivy, Checkov, Gitleaks and DefectDojo. One issue for a problem, deadlines, owner from the catalogue.
+- **Tested:** A second import changes nothing, joined issues show the reason and can be split, and secrets are never kept.
+- **Open:** Files were made after the documented formats, not taken from real scanner runs.
+- **For the next run:** Issues follow the main branch only.
+
+## 2026-12-28, T32 Home pages
+
+- **Built:** One page that shows only what waits for this person, by their permissions. Each line opens the place where the work is done.
+- **Tested:** tests/test_security.py checks the main card of each of the 13 roles, and that a manager sees numbers only.
+- **Open:** Nothing.
+- **For the next run:** Add a card in home.py when something new can wait for a person.
+
 ## 2026-12-28, T31 Planning
 
 - **Built:** Backlog in order, sprints with capacity by person, start and end reports that never change, and tickets that wait for other tickets.

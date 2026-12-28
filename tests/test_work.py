@@ -174,6 +174,8 @@ class CompareTests(unittest.TestCase):
 
     def test_different_checks_are_not_compared(self):
         result, kinds = self.check(files(a_dot_py=SQL), files(a_dot_py="x = 1"), change_after={"checks": "other"})
+        self.assertEqual((result["complete"], kinds), (False, ["unknown"]))  # another version of the same checks proves nothing
+        result, kinds = self.check(files(a_dot_py=SQL), files(a_dot_py="x = 1"), change_after={"checks": "sarif:Tool 1"})
         self.assertEqual((result["complete"], kinds), (False, []))
 
     def test_fix_that_adds_a_problem(self):

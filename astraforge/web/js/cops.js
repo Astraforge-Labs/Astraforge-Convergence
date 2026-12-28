@@ -3,8 +3,10 @@ import {$, button, dialog, empty, facts, field, get, h, head, icon, input, layou
 import {chosen, ready, repoForm, where, branchSelect, choose} from "./repo.js";
 import {linkTask, taskFromFinding} from "./orchestrator.js";
 
-const TABS = [["findings", "Findings"], ["compare", "Compare branches"]];
-let tab = "findings", scans = [], scan = null, finding = null, only = 0, filter = "", result = null, picks = {before: "", after: ""}, repo = "";
+import {exceptionsView, issuePanel, issuesView} from "./issues.js";
+
+const TABS = [["issues", "Issues"], ["findings", "Findings"], ["compare", "Compare branches"], ["exceptions", "Exceptions"]];
+let issue = null, tab = "issues", scans = [], scan = null, finding = null, only = 0, filter = "", result = null, picks = {before: "", after: ""}, repo = "";
 
 const label = s => `${s.branch}${s.commit_id ? " at " + s.commit_id.slice(0, 7) : ""}, ${when(s.created)}`;
 async function listView() {
@@ -20,16 +22,16 @@ async function newScan() {
   }});
 }
 function importScan() {
-  const name = input({value: repo || chosen.repo, placeholder: "owner/repository"}), branch = input({value: chosen.branch || "main"}), file = h("input", {type: "file", class: "input", accept: ".sarif,.json"});
-  dialog("Import scan results", [h("p", {class: "muted"}, "Use a SARIF file from Snyk, CodeQL, Semgrep, Veracode, SonarQube or any other scanner that exports it."), field("Repository", name), field("Branch", branch), field("SARIF file", file)], {label: "Import", submit: async () => {
-    if (!file.files[0]) throw new Error("Choose a SARIF file.");
-    const r = await post("/scans/import", {repo: name.value, branch: branch.value, text: await file.files[0].text()});
+  const name = input({value: repo || chosen.repo, placeholder: "owner/repository"}), branch = input({value: chosen.branch || "main"}), commit = input({maxlength: 64}), file = h("input", {type: "file", class: "input", accept: ".sarif,.json"});
+  dialog("Import scan results", [h("p", {class: "muted"}, "Use SARIF (Snyk, CodeQL, Semgrep, Veracode, SonarQube and many others), CycloneDX, Trivy, Checkov, Gitleaks or DefectDojo. The format is recognised."), field("Repository", name), field("Branch", branch), field("Commit", commit, "Needed if the scan should count for a release."), field("File", file)], {label: "Import", submit: async () => {
+    if (!file.files[0]) throw new Error("Choose a file.");
+    const r = await post("/scans/import", {repo: name.value, branch: branch.value, commit: commit.value, text: await file.files[0].text()});
     repo = name.value.trim(); scans = await get("/scans"); scan = await get("/scans/" + r.id); finding = null; tab = "findings"; await render();
   }});
 }
 function findingsView() {
   const mine = scans.filter(s => s.repo === repo);
-  if (!scan) return scroll("Findings", empty("Find problems before they ship", "Scan a branch for risky code, stored secrets, open infrastructure, pipeline mistakes and vulnerable packages.", may("scan.run") && button("Scan a repository", newScan, {kind: "primary"}), may("scan.run") && button("Import SARIF", importScan)));
+  if (!scan) return scroll("Findings", empty("Find problems before they ship", "Scan a branch for risky code, stored secrets, open infrastructure, pipeline mistakes and vulnerable packages.", may("scan.run") && button("Scan a repository", newScan, {kind: "primary"}), may("scan.run") && button("Import results", importScan)));
   const visible = scan.findings.filter(f => !f.suppressed), search = input({placeholder: "Filter findings", "aria-label": "Filter findings", value: filter}), rows = h("tbody"), count = h("span", {class: "muted small"});
   const levels = h("div", {class: "levels", role: "group", "aria-label": "Filter by severity"});
   const fill = () => {
@@ -72,11 +74,13 @@ function resultPanel() {
   return panel("Result", !result.complete ? h("p", {class: "note note-danger"}, icon("info", true), h("span", {}, h("strong", {}, "Comparison incomplete. "), "Nothing is marked as fixed. ", result.reasons.slice(0, 4).join(" "))) : h("p", {class: `note ${good ? "note-success" : t.new || t.suppressed ? "note-warning" : ""}`}, icon(good ? "circle-check" : "info", true), h("span", {}, [t.fixed ? `${t.fixed} no longer found after the change.` : "No finding was fixed.", t.new ? ` ${t.new} new.` : "", t.suppressed ? ` ${t.suppressed} hidden by an ignore comment, which is not a fix.` : ""].join(""))),
     facts([["Checks used", h("span", {class: "small"}, result.checks)], ["Files before", result.before.files], ["Files after", result.after.files], ["Commit before", h("span", {class: "mono"}, result.before.commit?.slice(0, 7))], ["Commit after", h("span", {class: "mono"}, result.after.commit?.slice(0, 7))]]),
     h("p", {class: "muted small"}, "Fixed means the same checks no longer find the problem. Run your tests before you rely on it. A removed secret still exists in Git history, so replace it."),
-    result.complete ? may("work.edit") && button("Link result to a task", () => linkTask("comparison", `${t.fixed} fixed, ${t.open} still open, ${t.new} new`, "cops/compare"), {kind: "primary"}) : null);
+    result.complete ? [button("Keep a signed result", async () => { const p = await post("/proofs", picks); const kept = await get("/proofs/" + p.id); dialog("Signed result", [facts([["Kept by", kept.by], ["Time", kept.time], ["Signature", kept.valid ? "Valid" : "Not valid"]]), h("p", {class: "mono small wrap"}, kept.signature)]); }, {symbol: "shield-check"}), may("work.edit") && button("Link result to a task", () => linkTask("comparison", `${t.fixed} fixed, ${t.open} still open, ${t.new} new`, "cops/compare"), {kind: "primary"})] : null);
 }
 async function render() {
-  const body = tab === "findings" ? findingsView() : await compareView(), list = await listView(), side = tab === "findings" ? finding && findingPanel() : result?.checks && resultPanel();
-  layout({list, side, main: [head(repo || "Astra Cops", scan && tab === "findings" ? `Scanned ${when(scan.created)}` : "", [may("scan.run") && button("Import SARIF", importScan, {symbol: "upload"}), may("scan.run") && button("Scan", newScan, {symbol: "scan-search", kind: "primary"})], {plain: true, list: true, side: !!side}), tabs("Astra Cops", TABS, tab, id => { location.hash = "cops/" + id; }), body]});
+  const again = () => render();
+  const views = {issues: () => issuesView(id => { issue = id; location.hash = id ? "cops/issues/" + id : "cops/issues"; if (!id) render(); }, issue), findings: findingsView, compare: compareView, exceptions: () => exceptionsView(again)};
+  const body = await views[tab](), list = await listView(), side = tab === "issues" ? issue && await issuePanel(issue, again) : tab === "findings" ? finding && findingPanel() : tab === "compare" ? result?.checks && resultPanel() : null;
+  layout({list, side, main: [head(["issues", "exceptions"].includes(tab) ? "Astra Cops" : repo || "Astra Cops", scan && tab === "findings" ? `Scanned ${when(scan.created)}` : "", [may("scan.run") && button("Import results", importScan, {symbol: "upload"}), may("scan.run") && button("Scan", newScan, {symbol: "scan-search", kind: "primary"})], {plain: true, list: true, side: !!side}), tabs("Astra Cops", TABS, tab, id => { location.hash = "cops/" + id; }), body]});
 }
 async function load() {
   scans = await get("/scans");
@@ -85,4 +89,10 @@ async function load() {
   if (scan?.repo !== repo) { scan = latest ? await get("/scans/" + latest.id) : null; finding = null; result = null; }
   await render();
 }
-export async function open(view) { if (TABS.some(t => t[0] === view)) tab = view; await load(); }
+export async function open(view, first, second) {
+  if (TABS.some(t => t[0] === view)) tab = view;
+  issue = view === "issues" ? first || null : null;
+  if (view === "findings" && second) { scans = await get("/scans"); const wanted = scans.find(s => s.repo === first && s.branch === second); if (wanted) { repo = first; scan = await get("/scans/" + wanted.id); finding = null; } }
+  await load();
+  if (issue) document.querySelector("#app").classList.add("side-open");
+}

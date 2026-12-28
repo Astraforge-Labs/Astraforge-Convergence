@@ -250,6 +250,42 @@ CREATE TABLE rule_runs(
   result TEXT NOT NULL, detail TEXT NOT NULL);
 CREATE INDEX rule_runs_by_project ON rule_runs(project_id, time);
 CREATE INDEX rule_runs_by_task ON rule_runs(task_id, time);
+""", """
+CREATE TABLE repo_branches(team_id TEXT NOT NULL, repo TEXT NOT NULL, branch TEXT NOT NULL, chosen INTEGER NOT NULL, PRIMARY KEY(team_id, repo));
+CREATE TABLE issues(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, repo TEXT NOT NULL, mark TEXT NOT NULL, fingerprint TEXT NOT NULL, tool TEXT NOT NULL, rule TEXT NOT NULL, type TEXT NOT NULL,
+  severity INTEGER NOT NULL, title TEXT NOT NULL, advice TEXT NOT NULL, path TEXT NOT NULL, line INTEGER NOT NULL, numbers TEXT NOT NULL, package TEXT NOT NULL,
+  state TEXT NOT NULL, first_seen REAL NOT NULL, last_seen REAL NOT NULL, due TEXT NOT NULL, fixed_at REAL, fixed_by TEXT, note TEXT NOT NULL DEFAULT '',
+  application_id TEXT, joined_to TEXT, why TEXT NOT NULL DEFAULT '', apart INTEGER NOT NULL DEFAULT 0, task_id TEXT, UNIQUE(team_id, repo, mark));
+CREATE INDEX issues_open ON issues(team_id, state, due);
+CREATE TABLE issue_deadlines(team_id TEXT PRIMARY KEY, days TEXT NOT NULL);
+CREATE TABLE exceptions(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, issue_id TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE, reason TEXT NOT NULL, until TEXT NOT NULL, state TEXT NOT NULL,
+  asked_by TEXT NOT NULL, asked_name TEXT NOT NULL, decided_by TEXT, decided_name TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', reminded INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, decided REAL);
+CREATE INDEX exceptions_by_state ON exceptions(state, until);
+CREATE TABLE proofs(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, repo TEXT NOT NULL, content TEXT NOT NULL, signature TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE changes(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, kind TEXT NOT NULL, repo TEXT NOT NULL, branch TEXT NOT NULL, commit_id TEXT NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL, plan TEXT NOT NULL, planned REAL NOT NULL,
+  state TEXT NOT NULL, reviewers TEXT NOT NULL, application_id TEXT, asked_by TEXT NOT NULL, asked_name TEXT NOT NULL, decided_by TEXT, decided_name TEXT NOT NULL DEFAULT '', decision TEXT NOT NULL DEFAULT '', created REAL NOT NULL, decided REAL);
+CREATE INDEX changes_by_commit ON changes(team_id, repo, commit_id);
+CREATE TABLE test_runs(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, repo TEXT NOT NULL, commit_id TEXT NOT NULL, branch TEXT NOT NULL, name TEXT NOT NULL, passed INTEGER NOT NULL, failed INTEGER NOT NULL, skipped INTEGER NOT NULL, created REAL NOT NULL);
+CREATE INDEX test_runs_by_commit ON test_runs(team_id, repo, commit_id);
+CREATE TABLE test_cases(
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES test_runs(id) ON DELETE CASCADE, team_id TEXT NOT NULL, name TEXT NOT NULL, suite TEXT NOT NULL, result TEXT NOT NULL, message TEXT NOT NULL);
+CREATE INDEX test_cases_by_run ON test_cases(run_id);
+CREATE TABLE task_tests(task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, case_id TEXT NOT NULL REFERENCES test_cases(id) ON DELETE CASCADE, team_id TEXT NOT NULL, PRIMARY KEY(task_id, case_id));
+CREATE INDEX task_tests_by_case ON task_tests(case_id);
+CREATE TABLE environments(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, repo TEXT NOT NULL, position INTEGER NOT NULL, approvals INTEGER NOT NULL, needs_tests INTEGER NOT NULL,
+  connection_id TEXT, workflow BIGINT, branch TEXT NOT NULL, locked TEXT NOT NULL DEFAULT '', locked_by TEXT NOT NULL DEFAULT '');
+CREATE TABLE freezes(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, environment_id TEXT REFERENCES environments(id) ON DELETE CASCADE, name TEXT NOT NULL, starts REAL NOT NULL, ends REAL NOT NULL, person TEXT NOT NULL);
+CREATE TABLE releases(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, environment_id TEXT NOT NULL, repo TEXT NOT NULL, commit_id TEXT NOT NULL, version TEXT NOT NULL, state TEXT NOT NULL, emergency INTEGER NOT NULL, reason TEXT NOT NULL,
+  problems TEXT NOT NULL, approved TEXT NOT NULL, asked_by TEXT NOT NULL, asked_name TEXT NOT NULL, created REAL NOT NULL, started REAL, finished REAL, url TEXT NOT NULL DEFAULT '',
+  reviewed_by TEXT, reviewed_name TEXT NOT NULL DEFAULT '', review TEXT NOT NULL DEFAULT '');
+CREATE INDEX releases_by_place ON releases(environment_id, created);
+CREATE TABLE access_reviews(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, person TEXT NOT NULL, decisions TEXT NOT NULL, created REAL NOT NULL, finished REAL);
 """]
 
 

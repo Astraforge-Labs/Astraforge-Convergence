@@ -194,11 +194,25 @@ def read_sarif(text: str) -> dict:
 
 
 # -- comparing ------------------------------------------------------------------
+def tools_of(checks: str) -> dict[str, str]:
+    """{scanner: version} of a scan."""
+    if not checks.startswith("sarif:"):
+        return {"AstraForge": checks}
+    found = {}
+    for part in filter(None, checks.removeprefix("sarif:").split(", ")):
+        name, _, version = part.rpartition(" ")
+        versioned = bool(name) and version[:1].isdigit()
+        found[name if versioned else part] = version if versioned else ""
+    return found
+
+
 def compare(before: dict, after: dict) -> dict:
     """Classifies every finding. Anything uncertain is never called fixed."""
-    if before["checks"] != after["checks"]:
+    old_tools, new_tools = tools_of(before["checks"]), tools_of(after["checks"])
+    if set(old_tools) != set(new_tools):
         return {"complete": False, "reasons": ["The two scans used different checks. Scan both branches again."], "items": [], "totals": {}}
     reasons = [f"Before: {p}" for p in before["problems"]] + [f"After: {p}" for p in after["problems"]]
+    reasons += [f"{n} changed from version {v or 'unknown'} to {new_tools[n] or 'unknown'}, so a missing finding may only be a changed check." for n, v in old_tools.items() if new_tools[n] != v]
     imported = before["checks"].startswith("sarif:")
     after_paths = set(after["paths"])
     left = list(after["findings"])
@@ -246,14 +260,17 @@ def _pair(old: dict, new: dict) -> dict | None:
 
 # -- stored scans -------------------------------------------------------------------
 class Cops:
-    def __init__(self, db: Database, github, applications):
-        self.db, self.github, self.applications = db, github, applications
+    def __init__(self, db: Database, github, applications, issues):
+        self.db, self.github, self.applications, self.issues = db, github, applications, issues
 
     def _store(self, repo: str, branch: str, commit: str, result: dict, team: str, scan: str | None = None) -> str:
         scan, owner = scan or new_id(), self.applications.resolve(team, repo)
         with self.db.write() as db:
             if db.execute("SELECT 1 FROM scans WHERE id=?", (scan,)).fetchone():
                 return scan  # a repeated job
+            before: dict[str, str] = {}
+            for row in db.execute("SELECT checks FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 10", (team, repo, branch)).fetchall():
+                before = {**tools_of(row["checks"]), **before}  # the newest version of each scanner wins
             db.execute("INSERT INTO scans(id,repo,branch,commit_id,checks,status,problems,paths,created,team_id,application_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
                 scan, repo, branch, commit, result["checks"], "incomplete" if result["problems"] else "complete",
                 json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time(), team, owner and owner["id"]))
@@ -263,6 +280,7 @@ class Cops:
                              f["context"], int(f["suppressed"])) for f in result["findings"]])
             old = db.execute("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (team, repo, branch)).fetchall()
             db.executemany("DELETE FROM scans WHERE id=?", [(r["id"],) for r in old])
+            self.issues.update(db, team, repo, branch, scan, result, owner, before)
             log(db, "scan.saved", f"{repo} {branch}", f"{len(result['findings'])} findings", team)
         self.github.tickets.record(team, branch, "scan", f"cops/findings/{quote(repo, safe='')}/{quote(branch, safe='')}", f"Scan of {branch}", f"{len(result['findings'])} findings")
         return scan
@@ -273,11 +291,18 @@ class Cops:
         commit = self.github.commit(connection, repo, branch)["sha"]
         return self._store(repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True), team, scan)
 
-    def import_sarif(self, repo: str, branch: str, text: str, team: str | None = None) -> str:
+    def import_sarif(self, repo: str, branch: str, text: str, team: str | None = None, commit: str = "") -> str:
+        from .readers import read
         repo, branch = repo.strip()[:200], branch.strip()[:200]
         if not repo or not branch:
             raise AppError("Enter a repository and a branch name for these results.")
-        return self._store(repo, branch, "", read_sarif(text), access.team_for_new("scan.run", team))
+        result, team = read(text), access.team_for_new("scan.run", team)
+        last = self.db.one("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? AND checks=? ORDER BY created DESC LIMIT 1", team, repo, branch, result["checks"])
+        if last:  # the same file again changes nothing
+            kept = sorted((r["fingerprint"], r["path"]) for r in self.db.rows("SELECT fingerprint,path FROM findings WHERE scan_id=?", last["id"]))
+            if kept == sorted((f["fingerprint"], f["path"]) for f in result["findings"]) and not result["problems"]:
+                return last["id"]
+        return self._store(repo, branch, commit, result, team)
 
     def scans(self) -> list[dict]:
         where, teams = access.only("scan.read", "s.team_id")
@@ -300,7 +325,7 @@ class Cops:
             raise AppError("Choose two scans of the same repository.")
         result = compare(old, new)
         head = lambda s: {"id": s["id"], "branch": s["branch"], "commit": s["commit_id"], "files": len(s["paths"]), "created": s["created"]}
-        return {**result, "before": head(old), "after": head(new), "repo": old["repo"], "checks": old["checks"]}
+        return {**result, "before": head(old), "after": head(new), "repo": old["repo"], "checks": old["checks"], "checks_after": new["checks"], "team": old["team_id"]}
 
 
 def scan_folder_command(folder: Path, fail_on: str, online: bool) -> int:

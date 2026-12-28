@@ -17,7 +17,7 @@ FILE_LIMIT, FILES, PROJECT_LIMIT = 10 * 1024 * 1024, 100, 1024 * 1024 * 1024
 PICTURES = {"png": (b"\x89PNG\r\n\x1a\n", "image/png"), "jpg": (b"\xff\xd8\xff", "image/jpeg"), "jpeg": (b"\xff\xd8\xff", "image/jpeg"), "gif": (b"GIF8", "image/gif"), "webp": (b"RIFF", "image/webp")}
 OTHERS = {"pdf": b"%PDF-", "zip": b"PK", "docx": b"PK", "xlsx": b"PK", "pptx": b"PK"}
 TEXTS = ("txt", "md", "csv", "json", "log", "yml", "yaml", "xml", "sarif", "patch", "diff")
-WORK = ("branch", "comparison", "pull", "run", "test", "scan", "report", "deployment")
+WORK = ("branch", "comparison", "pull", "run", "test", "scan", "report", "deployment", "review")
 TICKET = re.compile(r"(?<![A-Z0-9])([A-Z][A-Z0-9]{1,9})-(\d{1,9})(?!\d)")
 GONE = "That task no longer exists."
 

@@ -37,6 +37,14 @@
 - Rules do small steps when something happens to a ticket. They act with the rights of their owner, and a loop stops by itself.
 - The plan has a backlog in order, sprints with capacity by person, and a report for each closed sprint. A sprint from an older version is kept as a running sprint with all its tickets.
 - A ticket can wait for a ticket of another team. The other team decides what is shown.
+- A home page with what waits for you, by what you may do.
+- Imports results from SARIF, CycloneDX, Trivy, Checkov, Gitleaks and DefectDojo. The same problem stays one issue with a deadline and an owner, and problems that several scanners found are joined with the reason.
+- An issue counts as fixed only when a complete scan with the same version of the scanner no longer finds it. The result of a comparison can be kept with a signature.
+- Exceptions for issues, with a reason, a decision by someone else and an end date.
+- Reviews for infrastructure, pipeline and access changes. Policies look at Terraform plans and Bicep what-if results. A decision counts for one commit.
+- Releases with environments, approvals, locks, freezes and an emergency path that needs a review.
+- Test results from JUnit files, TestRail and Azure DevOps, and which tickets they cover.
+- Evidence for each release that can be checked without AstraForge, and access reviews.
 
 ## 0.1.0
 

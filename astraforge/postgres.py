@@ -54,6 +54,7 @@ ROW_RULES = {3: "".join([
     *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
 ]), 5: _rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(_rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
     7: _rule("sso_attempts", "current_setting('app.person', true)='system'"),
+    15: "".join(_rule(t, TEAM) for t in ("repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews")),
     14: "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("sprints", "rules", "rule_runs"))
         + _rule("task_needs", "EXISTS(SELECT 1 FROM projects p WHERE p.id IN (project_id, other_project))")
         + "CREATE POLICY from_a_change ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind IN ('rules','channel'));",  # a change by a person may start these

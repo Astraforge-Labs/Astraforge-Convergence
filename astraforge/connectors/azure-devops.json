@@ -85,6 +85,34 @@
           "type": "text"
         }
       ]
+    },
+    {
+      "id": "test_results",
+      "label": "List results of a test run",
+      "path": "/{project}/_apis/test/Runs/{run}/results",
+      "items": "value",
+      "map": {
+        "title": "testCase.name",
+        "key": "id",
+        "status": "outcome",
+        "detail": "automatedTestName"
+      },
+      "query": {
+        "api-version": "7.1",
+        "$top": "200"
+      },
+      "params": [
+        {
+          "id": "project",
+          "label": "Project",
+          "type": "text"
+        },
+        {
+          "id": "run",
+          "label": "Run ID",
+          "type": "text"
+        }
+      ]
     }
   ],
   "evidence": {

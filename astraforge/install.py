@@ -256,7 +256,7 @@ def restore(file: Path) -> int:
 
 
 # What moves, in an order that respects the links between tables. Numbers that the database gives are left out.
-MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "models", "connections", "scans", "findings", "conversations", "messages",
+MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "models", "connections", "scans", "findings", "repo_branches", "issues", "issue_deadlines", "exceptions", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "conversations", "messages",
          "drafts", "pull_requests", "activity")
 
 
@@ -297,6 +297,9 @@ def _copy(old: Database, db: Database, keys: Vault, seal: Envelope, team: str, e
                     row["team_id"] = into["id"]
                 if "person_id" in row:
                     row["person_id"] = who["id"]
+                for name in ("asked_by", "decided_by", "reviewed_by"):
+                    if row.get(name):
+                        row[name] = who["id"]
                 if row.get("owner_id"):  # of a task or a rule
                     row["owner_id"] = who["id"]
                 if table == "projects" and db.one("SELECT 1 AS ok FROM projects WHERE team_id=? AND code=?", into["id"], row["code"]):

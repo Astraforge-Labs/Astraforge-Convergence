@@ -3,10 +3,12 @@ import {$, approve, area, button, dialog, empty, facts, failed, field, get, h, h
 import {branchSelect, chosen, ready, repoForm, where} from "./repo.js";
 import {download} from "./chat.js";
 
-const TABS = [["pipelines", "Pipelines"], ["infrastructure", "Infrastructure"], ["policies", "Policies"], ["runs", "Runs"]];
+import {changePanel, changesView, releasesView} from "./releases.js";
+
+const TABS = [["releases", "Releases"], ["changes", "Changes"], ["pipelines", "Pipelines"], ["infrastructure", "Infrastructure"], ["policies", "Policies"], ["runs", "Runs"]];
 const STAGE = {build: ["Build", "Package"], test: ["Test", "Your tests"], scan: ["Scan", "Dependencies"], approve: ["Approve", "Before release"], deploy: ["Deploy", "Your command"]};
 const HELP = {build: "Installs locked dependencies and saves one package.", test: "Runs your tests. A failure stops the pipeline.", scan: "Stops the pipeline when a dependency has a known serious problem.", approve: "Waits for a person. You add the reviewers in GitHub or Azure DevOps.", deploy: "Runs your command with the package from the Build stage."};
-let tab = "pipelines", plan = recall("pipeline", {target: "github", stack: "python", stages: ["build", "test", "scan", "approve", "deploy"], branch: "main", command: "./deploy.ps1"}), selected = "build", built = null, starters = [], file = null, texts = {};
+let change = null, tab = "releases", plan = recall("pipeline", {target: "github", stack: "python", stages: ["build", "test", "scan", "approve", "deploy"], branch: "main", command: "./deploy.ps1"}), selected = "build", built = null, starters = [], file = null, texts = {};
 
 const code = (lines, isLit = () => false) => h("div", {class: "scroll code-pane", tabindex: "0", role: "region", "aria-label": "File"}, h("div", {class: "diff yaml"}, lines.map((l, i) => h("div", {class: isLit(l) ? "lit" : ""}, h("span", {}, i + 1), h("span"), h("span", {}, l.text)))));
 async function useFile(path, text) {
@@ -72,11 +74,13 @@ async function runsView() {
 let turn = 0;
 async function render(openPanel) {
   const mine = ++turn, form = await repoForm(() => render());
-  const body = tab === "pipelines" ? await pipelinesView() : tab === "runs" ? await runsView() : tab === "infrastructure" ? starterView("infrastructure", "infra", "Starting points with safe defaults. Check them against your own rules. AstraForge never applies infrastructure itself.") : starterView("policies", "policies", "Policies for Open Policy Agent. Each comes with tests. Run them with: opa test policies");
+  const again = () => render();
+  const body = tab === "releases" ? await releasesView(again) : tab === "changes" ? await changesView(change, id => { location.hash = "deploy/changes/" + id; }, again) : tab === "pipelines" ? await pipelinesView() : tab === "runs" ? await runsView() : tab === "infrastructure" ? starterView("infrastructure", "infra", "Starting points with safe defaults. Check them against your own rules. AstraForge never applies infrastructure itself.") : starterView("policies", "policies", "Policies for Open Policy Agent. Each comes with tests. Run them with: opa test policies");
+  const side = tab === "pipelines" ? stagePanel() : tab === "changes" && change ? await changePanel(change, again) : null;
   if (mine !== turn || !location.hash.startsWith("#deploy")) return;
   const group = (title, id, items) => h("section", {class: "group"}, h("h3", {}, title), items.map(s => h("button", {type: "button", class: "item", "aria-current": tab === id && file === s ? "true" : null, onclick: () => { file = s; location.hash = "deploy/" + id; if (tab === id) render(); }}, icon(id === "policies" ? "scroll-text" : "cloud-cog", true), h("span", {class: "truncate"}, s.name))));
-  layout({list: [h("div", {class: "head"}, h("h2", {}, "Astra Deploy")), form, h("div", {class: "scroll"}, group("Infrastructure", "infrastructure", starters.filter(s => s.group === "infrastructure")), group("Policies", "policies", starters.filter(s => s.group === "policies")))], side: tab === "pipelines" ? stagePanel() : null,
-    main: [head("Astra Deploy", chosen.repo, [], {plain: true, list: true, side: tab === "pipelines"}), tabs("Astra Deploy", TABS, tab, id => { location.hash = "deploy/" + id; }), body]});
+  layout({list: [h("div", {class: "head"}, h("h2", {}, "Astra Deploy")), form, h("div", {class: "scroll"}, group("Infrastructure", "infrastructure", starters.filter(s => s.group === "infrastructure")), group("Policies", "policies", starters.filter(s => s.group === "policies")))], side,
+    main: [head("Astra Deploy", chosen.repo, [], {plain: true, list: true, side: !!side}), tabs("Astra Deploy", TABS, tab, id => { location.hash = "deploy/" + id; }), body]});
   document.querySelector(".yaml .lit")?.scrollIntoView({block: "nearest"});
 }
-export async function open(view) { if (TABS.some(t => t[0] === view)) tab = view; if (!starters.length) starters = await get("/deploy/starters"); await render(); }
+export async function open(view, id) { if (TABS.some(t => t[0] === view)) tab = view; change = view === "changes" ? id || null : null; if (!starters.length) starters = await get("/deploy/starters"); await render(); if (change) $("#app").classList.add("side-open"); }

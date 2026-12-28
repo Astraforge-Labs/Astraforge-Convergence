@@ -23,4 +23,4 @@ astraforge = "astraforge.__main__:main"
 packages = ["astraforge"]
 
 [tool.setuptools.package-data]
-astraforge = ["connectors/*.json", "starters/**/*", "web/**/*"]
+astraforge = ["controls.json", "connectors/*.json", "starters/**/*", "web/**/*"]

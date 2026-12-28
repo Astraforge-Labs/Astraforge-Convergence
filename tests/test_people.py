@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+import datetime
 import json
 import os
 import re
@@ -13,16 +14,16 @@ from tests.support import AppCase
 CAN = {  # the reviewed table: what each role may do, beyond opening the app and seeing the team
     "developer": "model.read model.use work.read work.edit connection.read connection.use code.read code.edit code.publish scan.read scan.run pipeline.read",
     "qa": "model.read model.use work.read work.edit connection.read connection.use code.read scan.read pipeline.read",
-    "devops": "model.read model.use work.read work.edit connection.read connection.use connection.change code.read code.edit code.publish scan.read scan.run pipeline.read pipeline.run",
+    "devops": "model.read model.use work.read work.edit connection.read connection.use connection.change code.read code.edit code.publish scan.read scan.run pipeline.read pipeline.run change.review release.manage",
     "tech_lead": "model.read model.use model.manage work.read work.edit work.manage connection.read connection.use connection.change connection.manage "
-                 "code.read code.edit code.publish scan.read scan.run pipeline.read pipeline.run team.manage history.read",
-    "app_lead": "model.read model.use work.read work.edit work.manage connection.read connection.use code.read scan.read pipeline.read team.manage history.read report.read",
+                 "code.read code.edit code.publish scan.read scan.run pipeline.read pipeline.run team.manage history.read change.review release.approve release.manage",
+    "app_lead": "model.read model.use work.read work.edit work.manage connection.read connection.use code.read scan.read pipeline.read team.manage history.read report.read release.approve",
     "scrum_master": "model.read model.use work.read work.edit work.manage connection.read connection.use scan.read report.read",
     "manager": "report.read",
     "champion": "model.read model.use work.read work.edit connection.read connection.use code.read scan.read scan.run",
-    "appsec_lead": "model.read model.use work.read work.edit connection.read connection.use code.read scan.read scan.run pipeline.read history.read report.read",
-    "cloud_reviewer": "model.read model.use work.read connection.read connection.use code.read scan.read pipeline.read",
-    "auditor": "work.read connection.read scan.read history.read", "compliance": "work.read work.edit connection.read scan.read history.read report.read",
+    "appsec_lead": "model.read model.use work.read work.edit connection.read connection.use code.read scan.read scan.run pipeline.read history.read report.read risk.approve change.review",
+    "cloud_reviewer": "model.read model.use work.read connection.read connection.use code.read scan.read pipeline.read change.review",
+    "auditor": "pipeline.read work.read connection.read scan.read history.read", "compliance": "pipeline.read work.read work.edit connection.read scan.read history.read report.read",
     "platform_admin": "app.manage org.manage team.manage history.read model.read model.manage connection.read connection.manage",
 }
 
@@ -181,6 +182,16 @@ class SeparationTests(PeopleCase):
             self.ticket = app.approvals.ask("workflow", "SECRET run", {}, self.red)["id"]
             app.jobs.handlers["noop"] = lambda payload, job: None
             self.job = app.jobs.add("noop", {"name": "SECRET"})
+            self.issue = app.db.one("SELECT id FROM issues")["id"]
+            self.wish = app.issues.ask(self.issue, "SECRET reason", str(datetime.date.today() + datetime.timedelta(days=5)))["id"]
+            app.issues.deadlines(self.red, {"4": 1, "3": 2, "2": 3, "1": 4})
+            self.change = app.reviews.ask({"kind": "access", "repo": "SECRET/repo", "commit": "c" * 40, "title": "SECRET change", "note": "SECRET"})["id"]
+            self.run_id = app.quality.add({"repo": "SECRET/repo", "commit": "c" * 40, "text": "<t><testcase name='SP-1 SECRET'/></t>"})["id"]
+            self.place = app.releases.save_place({"name": "SECRET place", "repo": "SECRET/repo"})["id"]
+            self.freeze = app.releases.freeze({"name": "SECRET freeze", "starts": "2026-01-01", "ends": "2026-12-31"})["id"]
+            self.release = app.releases.ask({"environment": self.place, "version": "SECRET 1", "commit": "c" * 40})["id"]
+            self.proof = app.evidence.prove(app.cops.compare(self.scan, self.scan))["id"]
+            self.access_review = app.evidence.start_review(self.red)["id"]
 
     def test_new_records_belong_to_the_only_team(self):
         for table in ("applications", "projects", "models", "connections", "scans", "approvals"):
@@ -283,7 +294,7 @@ class SeparationTests(PeopleCase):
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_the_database_refuses_when_the_app_forgets_the_team(self):
         import psycopg
-        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
+        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
         for table in tables:
             with access.acting_as(self.asha):
                 self.assertTrue(self.app.db.rows(f"SELECT * FROM {table}"), table)

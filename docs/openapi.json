@@ -20,6 +20,54 @@
   }
  ],
  "paths": {
+  "/api/v1/access-reviews/{id}/finish": {
+   "post": {
+    "operationId": "post_api_v1_access_reviews_id_finish",
+    "tags": [
+     "access-reviews"
+    ],
+    "summary": "Finish access review",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/account": {
    "get": {
     "operationId": "get_api_v1_account",
@@ -315,6 +363,163 @@
     "description": "Permissions: application.manage",
     "x-permissions": [
      "application.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/changes": {
+   "get": {
+    "operationId": "get_api_v1_changes",
+    "tags": [
+     "changes"
+    ],
+    "summary": "List changes",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_changes",
+    "tags": [
+     "changes"
+    ],
+    "summary": "Ask change",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/changes/{id}": {
+   "get": {
+    "operationId": "get_api_v1_changes_id",
+    "tags": [
+     "changes"
+    ],
+    "summary": "Change",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/changes/{id}/decide": {
+   "post": {
+    "operationId": "post_api_v1_changes_id_decide",
+    "tags": [
+     "changes"
+    ],
+    "summary": "Decide change",
+    "description": "Permissions: change.review, work.read",
+    "x-permissions": [
+     "change.review",
+     "work.read"
     ],
     "responses": {
      "200": {
@@ -1539,6 +1744,434 @@
     ]
    }
   },
+  "/api/v1/environments": {
+   "post": {
+    "operationId": "post_api_v1_environments",
+    "tags": [
+     "environments"
+    ],
+    "summary": "Add environment",
+    "description": "Permissions: release.manage",
+    "x-permissions": [
+     "release.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/environments/{id}": {
+   "put": {
+    "operationId": "put_api_v1_environments_id",
+    "tags": [
+     "environments"
+    ],
+    "summary": "Change environment",
+    "description": "Permissions: release.manage",
+    "x-permissions": [
+     "release.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_api_v1_environments_id",
+    "tags": [
+     "environments"
+    ],
+    "summary": "Remove environment",
+    "description": "Permissions: release.manage",
+    "x-permissions": [
+     "release.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/environments/{id}/lock": {
+   "post": {
+    "operationId": "post_api_v1_environments_id_lock",
+    "tags": [
+     "environments"
+    ],
+    "summary": "Lock environment",
+    "description": "Permissions: release.manage",
+    "x-permissions": [
+     "release.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/evidence": {
+   "get": {
+    "operationId": "get_api_v1_evidence",
+    "tags": [
+     "evidence"
+    ],
+    "summary": "List evidence",
+    "description": "Permissions: history.read",
+    "x-permissions": [
+     "history.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/evidence/{id}": {
+   "get": {
+    "operationId": "get_api_v1_evidence_id",
+    "tags": [
+     "evidence"
+    ],
+    "summary": "Evidence of",
+    "description": "Permissions: history.read",
+    "x-permissions": [
+     "history.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/evidence/{id}/export": {
+   "post": {
+    "operationId": "post_api_v1_evidence_id_export",
+    "tags": [
+     "evidence"
+    ],
+    "summary": "Export evidence",
+    "description": "Permissions: history.read",
+    "x-permissions": [
+     "history.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/exceptions": {
+   "get": {
+    "operationId": "get_api_v1_exceptions",
+    "tags": [
+     "exceptions"
+    ],
+    "summary": "List exceptions",
+    "description": "Permissions: scan.read",
+    "x-permissions": [
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/exceptions/{id}/decide": {
+   "post": {
+    "operationId": "post_api_v1_exceptions_id_decide",
+    "tags": [
+     "exceptions"
+    ],
+    "summary": "Decide exception",
+    "description": "Permissions: risk.approve",
+    "x-permissions": [
+     "risk.approve"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/exceptions/{id}/end": {
+   "post": {
+    "operationId": "post_api_v1_exceptions_id_end",
+    "tags": [
+     "exceptions"
+    ],
+    "summary": "End exception",
+    "description": "Permissions: scan.read, work.edit",
+    "x-permissions": [
+     "scan.read",
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/files/{id}": {
    "get": {
     "operationId": "get_api_v1_files_id",
@@ -1586,6 +2219,94 @@
     "description": "Permissions: work.edit",
     "x-permissions": [
      "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/freezes": {
+   "post": {
+    "operationId": "post_api_v1_freezes",
+    "tags": [
+     "freezes"
+    ],
+    "summary": "Add freeze",
+    "description": "Permissions: release.manage",
+    "x-permissions": [
+     "release.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/freezes/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_freezes_id",
+    "tags": [
+     "freezes"
+    ],
+    "summary": "End freeze",
+    "description": "Permissions: release.manage",
+    "x-permissions": [
+     "release.manage"
     ],
     "responses": {
      "200": {
@@ -1726,6 +2447,37 @@
     ]
    }
   },
+  "/api/v1/home": {
+   "get": {
+    "operationId": "get_api_v1_home",
+    "tags": [
+     "home"
+    ],
+    "summary": "Home page",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/invitations/{id}": {
    "delete": {
     "operationId": "delete_api_v1_invitations_id",
@@ -1736,6 +2488,380 @@
     "description": "Permissions: team.manage",
     "x-permissions": [
      "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/issue-branch": {
+   "put": {
+    "operationId": "put_api_v1_issue_branch",
+    "tags": [
+     "issue-branch"
+    ],
+    "summary": "Issue branch",
+    "description": "Permissions: scan.run",
+    "x-permissions": [
+     "scan.run"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/issue-deadlines": {
+   "get": {
+    "operationId": "get_api_v1_issue_deadlines",
+    "tags": [
+     "issue-deadlines"
+    ],
+    "summary": "Issue deadlines",
+    "description": "Permissions: scan.read",
+    "x-permissions": [
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_issue_deadlines",
+    "tags": [
+     "issue-deadlines"
+    ],
+    "summary": "Save deadlines",
+    "description": "Permissions: application.manage",
+    "x-permissions": [
+     "application.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/issues": {
+   "get": {
+    "operationId": "get_api_v1_issues",
+    "tags": [
+     "issues"
+    ],
+    "summary": "List issues",
+    "description": "Permissions: scan.read",
+    "x-permissions": [
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/issues/{id}": {
+   "get": {
+    "operationId": "get_api_v1_issues_id",
+    "tags": [
+     "issues"
+    ],
+    "summary": "Issue",
+    "description": "Permissions: scan.read",
+    "x-permissions": [
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/issues/{id}/exceptions": {
+   "post": {
+    "operationId": "post_api_v1_issues_id_exceptions",
+    "tags": [
+     "issues"
+    ],
+    "summary": "Ask exception",
+    "description": "Permissions: work.edit, scan.read",
+    "x-permissions": [
+     "work.edit",
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/issues/{id}/mark": {
+   "post": {
+    "operationId": "post_api_v1_issues_id_mark",
+    "tags": [
+     "issues"
+    ],
+    "summary": "Mark issue",
+    "description": "Permissions: risk.approve, scan.read",
+    "x-permissions": [
+     "risk.approve",
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/issues/{id}/split": {
+   "post": {
+    "operationId": "post_api_v1_issues_id_split",
+    "tags": [
+     "issues"
+    ],
+    "summary": "Split issue",
+    "description": "Permissions: scan.run",
+    "x-permissions": [
+     "scan.run"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/issues/{id}/task": {
+   "post": {
+    "operationId": "post_api_v1_issues_id_task",
+    "tags": [
+     "issues"
+    ],
+    "summary": "Issue to task",
+    "description": "Permissions: work.edit, scan.read",
+    "x-permissions": [
+     "work.edit",
+     "scan.read"
     ],
     "responses": {
      "200": {
@@ -3083,6 +4209,45 @@
     }
    }
   },
+  "/api/v1/projects/{id}/tests": {
+   "get": {
+    "operationId": "get_api_v1_projects_id_tests",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Project tests",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/projects/{id}/views": {
    "post": {
     "operationId": "post_api_v1_projects_id_views",
@@ -3131,6 +4296,85 @@
     }
    }
   },
+  "/api/v1/proofs": {
+   "post": {
+    "operationId": "post_api_v1_proofs",
+    "tags": [
+     "proofs"
+    ],
+    "summary": "Keep proof",
+    "description": "Permissions: scan.read",
+    "x-permissions": [
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/proofs/{id}": {
+   "get": {
+    "operationId": "get_api_v1_proofs_id",
+    "tags": [
+     "proofs"
+    ],
+    "summary": "Proof",
+    "description": "Permissions: scan.read",
+    "x-permissions": [
+     "scan.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/providers": {
    "get": {
     "operationId": "get_api_v1_providers",
@@ -3160,6 +4404,268 @@
       "$ref": "#/components/parameters/Team"
      }
     ]
+   }
+  },
+  "/api/v1/releases": {
+   "get": {
+    "operationId": "get_api_v1_releases",
+    "tags": [
+     "releases"
+    ],
+    "summary": "List releases",
+    "description": "Permissions: pipeline.read",
+    "x-permissions": [
+     "pipeline.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_releases",
+    "tags": [
+     "releases"
+    ],
+    "summary": "Ask release",
+    "description": "Permissions: pipeline.read, work.edit",
+    "x-permissions": [
+     "pipeline.read",
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/releases/{id}/decide": {
+   "post": {
+    "operationId": "post_api_v1_releases_id_decide",
+    "tags": [
+     "releases"
+    ],
+    "summary": "Decide release",
+    "description": "Permissions: release.approve",
+    "x-permissions": [
+     "release.approve"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/releases/{id}/finish": {
+   "post": {
+    "operationId": "post_api_v1_releases_id_finish",
+    "tags": [
+     "releases"
+    ],
+    "summary": "Finish release",
+    "description": "Permissions: pipeline.run",
+    "x-permissions": [
+     "pipeline.run"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/releases/{id}/review": {
+   "post": {
+    "operationId": "post_api_v1_releases_id_review",
+    "tags": [
+     "releases"
+    ],
+    "summary": "Review release",
+    "description": "Permissions: release.approve",
+    "x-permissions": [
+     "release.approve"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/releases/{id}/start": {
+   "post": {
+    "operationId": "post_api_v1_releases_id_start",
+    "tags": [
+     "releases"
+    ],
+    "summary": "Start release",
+    "description": "Permissions: pipeline.run",
+    "x-permissions": [
+     "pipeline.run"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/roles": {
@@ -4234,6 +5740,54 @@
     }
    }
   },
+  "/api/v1/teams/{id}/access-reviews": {
+   "post": {
+    "operationId": "post_api_v1_teams_id_access_reviews",
+    "tags": [
+     "teams"
+    ],
+    "summary": "Start access review",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/teams/{id}/invitations": {
    "post": {
     "operationId": "post_api_v1_teams_id_invitations",
@@ -4478,6 +6032,126 @@
     "description": "Permissions: team.read",
     "x-permissions": [
      "team.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/tests": {
+   "post": {
+    "operationId": "post_api_v1_tests",
+    "tags": [
+     "tests"
+    ],
+    "summary": "Add tests",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tests/from-service": {
+   "post": {
+    "operationId": "post_api_v1_tests_from_service",
+    "tags": [
+     "tests"
+    ],
+    "summary": "Tests from service",
+    "description": "Permissions: work.edit, connection.use",
+    "x-permissions": [
+     "work.edit",
+     "connection.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/tests/{id}": {
+   "get": {
+    "operationId": "get_api_v1_tests_id",
+    "tags": [
+     "tests"
+    ],
+    "summary": "Test run",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
     ],
     "responses": {
      "200": {
