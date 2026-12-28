@@ -19,11 +19,13 @@ PRIVATE = ("Asha", "asha@example.com", "sk-planted-key", "planted words", "198.5
 
 
 class ReleaseTests(AppCase):
-    def work(self, name, seconds=0.6):
+    def work(self, name, seconds=0.6, until=None):
         release = Release(self.app.db, name)
         worker = Worker(self.app.jobs, 1, release.active, release.beat)
         worker.start()
-        time.sleep(seconds)
+        end = time.monotonic() + (30 if until else seconds)  # a slow computer may take longer, and a job that must run gets that time
+        while time.monotonic() < end and not (until and until()):
+            time.sleep(.05)
         worker.stop(5)
 
     def test_only_the_active_release_runs_jobs(self):
@@ -33,13 +35,13 @@ class ReleaseTests(AppCase):
         job = self.app.jobs.add("count", {})
         self.work("green")
         self.assertEqual(done, [])
-        self.work("blue")
+        self.work("blue", until=lambda: done)
         self.assertEqual(done, [job])
         activate(self.app.db, "green")
         self.app.jobs.add("count", {})
         self.work("blue")
         self.assertEqual(len(done), 1)
-        self.work("green")
+        self.work("green", until=lambda: len(done) > 1)
         self.assertEqual(len(done), 2)
 
     def test_without_a_choice_every_server_works(self):
