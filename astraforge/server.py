@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 
 from . import __version__, access, connector, deploy, github, projects, providers, vault, web
 from .approvals import Approvals
+from .catalog import Catalog
 from .chat import Chat, Models
 from .chatgpt import ChatGPTSignIn
 from .cops import Cops
@@ -51,8 +52,9 @@ class App:
         self.chat = Chat(self.db, self.models)
         self.projects = projects.Projects(self.db)
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
-        self.github = github.GitHub(self.db, self.connectors, self.approvals)
-        self.cops = Cops(self.db, self.github)
+        self.applications = Catalog(self.db)
+        self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications)
+        self.cops = Cops(self.db, self.github, self.applications)
         self.people = People(self.db)
         self.accounts = None  # the personal edition has no accounts
         self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
@@ -381,6 +383,38 @@ def room(app, q):
 @route("POST", "/api/conversations/<id>/send", "model.use")
 def send(app, q, id):
     return app.chat.send(id, q.get("model", ""), str(q.get("text", "")))
+
+
+# Applications
+@route("GET", "/api/applications", "application.read")
+def applications(app, q):
+    return app.applications.list()
+
+
+@route("GET", "/api/applications/<id>", "application.read")
+def application(app, q, id):
+    return app.applications.get(id)
+
+
+@route("POST", "/api/applications", "application.manage")
+def add_application(app, q):
+    return app.applications.save(q)
+
+
+@route("PUT", "/api/applications/<id>", "application.manage")
+def change_application(app, q, id):
+    return app.applications.save(q, id)
+
+
+@route("DELETE", "/api/applications/<id>", "application.manage")
+def remove_application(app, q, id):
+    app.applications.remove(id)
+    return {}
+
+
+@route("POST", "/api/applications/import", "application.manage")
+def import_applications(app, q):
+    return app.applications.import_backstage(str(q.get("text", "")), q.get("team"))
 
 
 # Orchestrator

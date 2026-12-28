@@ -20,6 +20,8 @@ PERMISSIONS = {
     "model.read": "See which AI models are available",
     "model.use": "Send text to an AI model",
     "model.manage": "Add, change and remove AI models and their keys",
+    "application.read": "See the application catalogue",
+    "application.manage": "Add, change and remove applications",
     "work.read": "See projects and tasks",
     "work.edit": "Add, change, move and delete tasks",
     "work.manage": "Create, change and delete projects",

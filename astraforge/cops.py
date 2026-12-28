@@ -245,17 +245,17 @@ def _pair(old: dict, new: dict) -> dict | None:
 
 # -- stored scans -------------------------------------------------------------------
 class Cops:
-    def __init__(self, db: Database, github):
-        self.db, self.github = db, github
+    def __init__(self, db: Database, github, applications):
+        self.db, self.github, self.applications = db, github, applications
 
     def _store(self, repo: str, branch: str, commit: str, result: dict, team: str, scan: str | None = None) -> str:
-        scan = scan or new_id()
+        scan, owner = scan or new_id(), self.applications.resolve(team, repo)
         with self.db.write() as db:
             if db.execute("SELECT 1 FROM scans WHERE id=?", (scan,)).fetchone():
                 return scan  # a repeated job
-            db.execute("INSERT INTO scans(id,repo,branch,commit_id,checks,status,problems,paths,created,team_id) VALUES(?,?,?,?,?,?,?,?,?,?)", (
+            db.execute("INSERT INTO scans(id,repo,branch,commit_id,checks,status,problems,paths,created,team_id,application_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
                 scan, repo, branch, commit, result["checks"], "incomplete" if result["problems"] else "complete",
-                json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time(), team))
+                json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time(), team, owner and owner["id"]))
             db.executemany("""INSERT INTO findings(scan_id,fingerprint,rule,type,severity,title,advice,path,line,context,suppressed)
                               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                            [(scan, f["fingerprint"], f["rule"], f["type"], f["severity"], f["title"], f["advice"], f["path"], f["line"],
@@ -279,7 +279,7 @@ class Cops:
 
     def scans(self) -> list[dict]:
         where, teams = access.only("scan.read", "s.team_id")
-        rows = self.db.rows(f"""SELECT s.id,s.team_id AS team,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,
+        rows = self.db.rows(f"""SELECT s.id,s.team_id AS team,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,s.application_id AS application,
             (SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND f.suppressed=0) AS findings
             FROM scans s WHERE {where} ORDER BY s.created DESC""", *teams)
         return rows

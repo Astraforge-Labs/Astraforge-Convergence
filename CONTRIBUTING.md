@@ -21,6 +21,7 @@ Thank you for helping.
 | File | Purpose |
 | --- | --- |
 | `accounts.py` | Sign-in, authenticator codes, sessions, setup and resets for the server edition |
+| `catalog.py`, `yamlish.py` | Applications, their owners and repositories, and the Backstage import |
 | `history.py` | Named events, before and after, sealing, search and export |
 | `people.py` | Divisions, teams, people, roles and invitations |
 | `access.py` | People, permissions and the check that every route needs |

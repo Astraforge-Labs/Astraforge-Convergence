@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T10 Application catalogue
+
+- **Built:** `catalog.py` with applications, repositories, owner, reviewers, environments, importance, sensitivity and links. Scans, projects and pull requests point to an application. A list shows what is missing. Backstage import with an own reader for plain YAML, because no YAML package is allowed.
+- **Tested:** 8 new tests on both databases, the separation tests cover applications, 20 new browser checks. Simulated services.
+- **Open:** A repository belongs to one application, so several applications in one repository cannot be told apart yet. The owner is text until people can be chosen from the directory.
+- **For the next run:** `app.applications.resolve(team, repo)` gives owner and reviewers. Pull requests made in Workbench are in `pull_requests`.
+
 ## 2026-12-28, T09 History
 
 - **Built:** `history.py` with 46 named events, before and after values, search, export to CSV and JSON lines, sealing with a keyed hash, a check command and an optional copy outside the database. A history screen in Settings.

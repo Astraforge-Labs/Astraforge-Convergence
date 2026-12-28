@@ -131,6 +131,21 @@ CREATE TRIGGER seals_no_update BEFORE UPDATE ON seals BEGIN SELECT RAISE(ABORT,'
 CREATE TRIGGER seals_no_delete BEFORE DELETE ON seals BEGIN SELECT RAISE(ABORT,'seals is append-only'); END;
 CREATE TABLE locks(id TEXT PRIMARY KEY);
 INSERT INTO locks VALUES('history');
+""", """
+CREATE TABLE applications(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, owner TEXT NOT NULL, importance INTEGER NOT NULL,
+  sensitivity TEXT NOT NULL, stage TEXT NOT NULL, environments TEXT NOT NULL, reviewers TEXT NOT NULL, links TEXT NOT NULL, created REAL NOT NULL);
+CREATE UNIQUE INDEX application_names ON applications(team_id, lower(name));
+CREATE TABLE application_repos(
+  application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE, team_id TEXT NOT NULL, repo TEXT NOT NULL, PRIMARY KEY(application_id, repo));
+CREATE UNIQUE INDEX application_repo_owner ON application_repos(team_id, lower(repo));
+CREATE TABLE pull_requests(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, application_id TEXT, person_id TEXT NOT NULL, repo TEXT NOT NULL, number INTEGER NOT NULL,
+  title TEXT NOT NULL, branch TEXT NOT NULL, base TEXT NOT NULL, url TEXT NOT NULL, created REAL NOT NULL);
+ALTER TABLE scans ADD COLUMN application_id TEXT;
+ALTER TABLE projects ADD COLUMN application_id TEXT;
+CREATE INDEX scans_by_application ON scans(application_id);
+CREATE INDEX pulls_by_application ON pull_requests(application_id);
 """]
 
 

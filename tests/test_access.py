@@ -12,6 +12,8 @@ from tests.support import AppCase
 
 # The reviewed list. A new or changed route must be changed here too, so that someone looks at it.
 EXPECTED = {
+    "GET /api/applications": "application.read", "GET /api/applications/<id>": "application.read", "POST /api/applications": "application.manage", "PUT /api/applications/<id>": "application.manage",
+    "DELETE /api/applications/<id>": "application.manage", "POST /api/applications/import": "application.manage",
     "GET /api/account": "app.use", "POST /api/account/password": "app.use", "POST /api/account/sign-out-everywhere": "app.use", "POST /api/people/<id>/reset": "org.manage",
     "GET /api/me": "app.use", "GET /api/organization": "team.read", "POST /api/divisions": "org.manage", "POST /api/teams": "org.manage",
     "GET /api/teams/<id>/members": "team.read", "POST /api/teams/<id>/members": "team.manage", "DELETE /api/teams/<id>/members/<person>/<role>": "team.manage",

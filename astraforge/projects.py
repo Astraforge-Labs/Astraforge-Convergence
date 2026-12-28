@@ -9,7 +9,7 @@ import time
 
 from . import access
 from .db import Database, new_id
-from .errors import AppError, Conflict
+from .errors import AppError, Conflict, NotFound
 from .history import changes, log
 
 STAGES = ("Backlog", "In progress", "Review", "Done")
@@ -87,12 +87,18 @@ class Projects:
         if starts and ends and ends < starts:
             raise AppError("The sprint must end after it starts.")
         return {"name": name, "sprint": _text(data.get("sprint"), 80), "starts": starts, "ends": ends,
-                "capacity": _number(data.get("capacity"), 0, 10000, "Capacity")}
+                "capacity": _number(data.get("capacity"), 0, 10000, "Capacity"), "application_id": data.get("application") or None}
+
+    @staticmethod
+    def _application(db, values: dict, team: str) -> None:
+        if values["application_id"] and not db.execute("SELECT 1 FROM applications WHERE id=? AND team_id=?", (values["application_id"], team)).fetchone():
+            raise NotFound("That application does not exist.")
 
     def create(self, data: dict) -> dict:
         values, project, team = self._fields(data), new_id(), access.team_for_new("work.manage", data.get("team"))
         with self.db.write() as db:
-            db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,created,team_id) VALUES(?,?,?,?,?,?,?,?)",
+            self._application(db, values, team)
+            db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,application_id,created,team_id) VALUES(?,?,?,?,?,?,?,?,?)",
                        (project, *values.values(), time.time(), team))
             log(db, "project.created", values["name"], team=team, item=project, after=values)
         return {"id": project}
@@ -101,9 +107,10 @@ class Projects:
         values = self._fields(data)
         with self.db.write() as db:
             team = self._project(db, project_id)
+            self._application(db, values, team)
             old = db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
             log(db, "project.changed", values["name"], team=team, item=project_id, **changes(old, values))
-            db.execute("UPDATE projects SET name=?,sprint=?,starts=?,ends=?,capacity=? WHERE id=?", (*values.values(), project_id))
+            db.execute("UPDATE projects SET name=?,sprint=?,starts=?,ends=?,capacity=?,application_id=? WHERE id=?", (*values.values(), project_id))
 
     def delete(self, project_id: str) -> None:
         project = self.get(project_id)

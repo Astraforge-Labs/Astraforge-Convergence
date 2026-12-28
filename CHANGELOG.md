@@ -12,6 +12,7 @@
 - Every record belongs to a team or a person. The app checks this, and PostgreSQL row rules check it again.
 - Sign-in for the server edition with a password and an authenticator code, recovery codes, one-time setup, invitations and reset links. The app shows only the sections a person may use.
 - The history names every change, with the person and the values before and after. It can be searched and exported. Events are sealed with a keyed hash, and `astraforge history check` finds changed or removed ones. `ASTRAFORGE_HISTORY_COPY` names a folder for a copy outside the database.
+- Applications: a catalogue with owner, reviewers, repositories, environments, importance and data sensitivity. Scans, projects and pull requests lead to their application, and gaps are listed. Backstage `catalog-info.yaml` files can be imported.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

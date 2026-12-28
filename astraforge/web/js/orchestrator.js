@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, panel, post, PRIORITY, put, recall, remember, say, scroll, select, setSide, table, tabs, toast} from "./ui.js";
+import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, may, panel, post, PRIORITY, put, recall, remember, say, scroll, select, setSide, table, tabs, toast} from "./ui.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 
@@ -18,9 +18,10 @@ function listView() {
       h("button", {type: "button", class: "item", "aria-current": p.id === project?.id ? "true" : null, onclick: () => go(p.id)}, h("span", {class: "truncate grow"}, p.name), h("span", {class: "num muted"}, p.open))),
       projects.length ? null : h("p", {class: "muted small"}, "No projects yet.")))];
 }
-function editProject(existing) {
-  const f = {name: input({value: existing?.name || "", maxlength: 80}), sprint: input({value: existing?.sprint || "", placeholder: "Sprint 1", maxlength: 80}), starts: input({type: "date", value: existing?.starts || ""}), ends: input({type: "date", value: existing?.ends || ""}), capacity: input({type: "number", min: 0, value: existing?.capacity || ""})};
-  const box = dialog(existing ? "Project details" : "New project", [field("Name", f.name), field("Sprint", f.sprint), h("div", {class: "form-row"}, field("Starts", f.starts), field("Ends", f.ends)), field("Capacity in points", f.capacity, "How much work fits in this sprint."),
+async function editProject(existing) {
+  const apps = may("application.read") ? (await get("/applications")).applications : [];
+  const f = {name: input({value: existing?.name || "", maxlength: 80}), sprint: input({value: existing?.sprint || "", placeholder: "Sprint 1", maxlength: 80}), starts: input({type: "date", value: existing?.starts || ""}), ends: input({type: "date", value: existing?.ends || ""}), capacity: input({type: "number", min: 0, value: existing?.capacity || ""}), application: select([["", "None"], ...apps.map(a => [a.id, a.name])], existing?.application_id || "")};
+  const box = dialog(existing ? "Project details" : "New project", [field("Name", f.name), field("Sprint", f.sprint), h("div", {class: "form-row"}, field("Starts", f.starts), field("Ends", f.ends)), field("Capacity in points", f.capacity, "How much work fits in this sprint."), apps.length ? field("Application", f.application) : null,
     existing && button("Delete project", () => { box.close(); confirmDialog("Delete this project?", `${existing.name} and its ${existing.tasks.length} tasks will be deleted. This cannot be undone.`, "Delete project", async () => { await del("/projects/" + existing.id); remember("project", null); location.hash = "orchestrator"; await open(); }); }, {kind: "danger"})],
     {label: existing ? "Save changes" : "Create project", submit: async () => {
       const data = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]));

@@ -97,6 +97,7 @@ async function publish() {
   const ticket = await post("/code/publish", {...where(), title});
   const changes = await post("/code/review", where());
   approve(ticket, [facts([["Repository", chosen.repo], ["New branch", h("span", {class: "mono"}, ticket.branch)], ["Into", ticket.base], ["Title", ticket.title]]),
+    ticket.application ? h("p", {class: "small"}, `${ticket.application.name}: owner ${ticket.application.owner || "not set"}, reviewers ${ticket.application.reviewers.join(", ") || "not set"}`) : null,
     ticket.workflows.length ? h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, "This changes automation that can run with access to your repository: " + ticket.workflows.join(", "))) : null,
     h("div", {class: "dialog-scroll", tabindex: "0"}, changes.map(c => h("section", {}, h("div", {class: "diff-title"}, h("span", {class: "mono"}, c.path)), diffView(c.lines))))], "Create draft pull request", async () => { title = ""; tabs = []; file = null; tree = null; await open(); });
 }

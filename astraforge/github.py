@@ -45,8 +45,9 @@ def check_branch(name: str) -> str:
 
 
 class GitHub:
-    def __init__(self, db: Database, connectors: Connectors, approvals: Approvals):
+    def __init__(self, db: Database, connectors: Connectors, approvals: Approvals, applications):
         self.db, self.connectors = db, connectors
+        self.applications = applications
         self.approvals = approvals
         approvals.handlers["pull_request"] = self._publish
         approvals.handlers["workflow"] = self._dispatch
@@ -156,7 +157,8 @@ class GitHub:
         new_branch = f"astraforge/{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')[:40] or 'change'}-{secrets.token_hex(3)}"
         ticket = self.approvals.ask("pull_request", f"Create a draft pull request in {repo}", {
             "connection": connection, "repo": repo, "base": branch, "head": head, "branch": new_branch, "title": title, "body": body[:20000], "files": files}, self.connectors.get(connection)["team_id"])
-        return {**ticket, "branch": new_branch, "base": branch, "title": title, "files": [f["path"] for f in files], "workflows": workflows}
+        return {**ticket, "branch": new_branch, "base": branch, "title": title, "files": [f["path"] for f in files], "workflows": workflows,
+                "application": self.applications.resolve(self.connectors.get(connection)["team_id"], repo)}
 
     def _publish(self, p: dict) -> dict:
         connection, repo = p["connection"], p["repo"]
@@ -171,7 +173,10 @@ class GitHub:
             pull = self._call(connection, f"/repos/{repo}/pulls", {"title": p["title"], "body": p["body"], "head": p["branch"], "base": p["base"], "draft": True})
         except ServiceError:
             raise ServiceError(f"The branch {p['branch']} was created, but the pull request was not. Open it on GitHub.") from None
+        team = self.connectors.get(connection)["team_id"]
+        owner = self.applications.resolve(team, repo)
         with self.db.write() as db:
+            db.execute("INSERT INTO pull_requests VALUES(?,?,?,?,?,?,?,?,?,?,?)", (new_id(), team, owner and owner["id"], access.current().id, repo, pull["number"], p["title"][:300], p["branch"], p["base"], pull["html_url"], time.time()))
             for f in p["files"]:
                 db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=? AND content=?",
                            (access.current().id, connection, repo, p["base"], f["path"], f["content"]))

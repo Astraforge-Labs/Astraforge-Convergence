@@ -67,3 +67,5 @@ a.btn{text-decoration:none}
 .filter-bar .input,.filter-bar input{min-width:0}
 .link-btn{padding:0;border:0;background:none;color:var(--accent-text,var(--accent));font:inherit;text-align:left;cursor:pointer}
 .link-btn:hover{text-decoration:underline}
+.side-list{display:grid;gap:var(--s1);overflow-wrap:anywhere}
+.side-list h3{margin:0 0 var(--s1);padding:0;border:0;font-size:var(--text-sm)}

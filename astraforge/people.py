@@ -15,23 +15,23 @@ from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import log
 
 INVITATION_LIFE = 7 * 86400
-_BASE = "app.use team.read model.read work.read connection.read scan.read"
+_BASE = "app.use application.read team.read model.read work.read connection.read scan.read"
 _CODE = f"{_BASE} model.use work.edit connection.use code.read code.edit code.publish scan.run pipeline.read"
-_READ = "app.use team.read history.read work.read connection.read scan.read"
+_READ = "app.use team.read application.read history.read work.read connection.read scan.read"
 BUILT_IN = {role: (name, frozenset(text.split())) for role, name, text in (
     ("developer", "Developer", _CODE),
     ("qa", "QA engineer", f"{_BASE} model.use work.edit connection.use code.read pipeline.read"),
     ("devops", "DevOps engineer", f"{_CODE} connection.change pipeline.run"),
-    ("tech_lead", "Tech lead", f"{_CODE} connection.change connection.manage model.manage pipeline.run work.manage team.manage history.read"),
-    ("app_lead", "App development lead", f"{_BASE} model.use work.edit work.manage connection.use code.read pipeline.read team.manage history.read report.read"),
+    ("tech_lead", "Tech lead", f"{_CODE} application.manage connection.change connection.manage model.manage pipeline.run work.manage team.manage history.read"),
+    ("app_lead", "App development lead", f"{_BASE} application.manage model.use work.edit work.manage connection.use code.read pipeline.read team.manage history.read report.read"),
     ("scrum_master", "Scrum master", f"{_BASE} model.use work.edit work.manage connection.use report.read"),
-    ("manager", "Manager", "app.use team.read report.read"),
+    ("manager", "Manager", "app.use application.read team.read report.read"),
     ("champion", "Security champion", f"{_BASE} model.use work.edit connection.use code.read scan.run"),
-    ("appsec_lead", "AppSec lead", f"{_BASE} model.use work.edit connection.use code.read scan.run pipeline.read history.read report.read"),
+    ("appsec_lead", "AppSec lead", f"{_BASE} application.manage model.use work.edit connection.use code.read scan.run pipeline.read history.read report.read"),
     ("cloud_reviewer", "Cloud security reviewer", f"{_BASE} model.use connection.use code.read pipeline.read"),
     ("auditor", "Auditor", _READ),
     ("compliance", "Compliance", f"{_READ} work.edit report.read"),
-    ("platform_admin", "Platform administrator", "app.use app.manage team.read team.manage org.manage history.read model.read model.manage connection.read connection.manage"),
+    ("platform_admin", "Platform administrator", "app.use app.manage team.read team.manage org.manage application.read application.manage history.read model.read model.manage connection.read connection.manage"),
 )}
 ADMIN = "platform_admin"
 

@@ -49,7 +49,7 @@ class RoleTests(PeopleCase):
         self.assertEqual(set(CAN), set(people.BUILT_IN))
         self.assertEqual(len(CAN), 13)
         for role, text in CAN.items():
-            allowed = set(text.split()) | {"app.use", "team.read"}
+            allowed = set(text.split()) | {"app.use", "team.read", "application.read"} | ({"application.manage"} if role in ("tech_lead", "app_lead", "appsec_lead", "platform_admin") else set())
             who = self.person(role.title().replace("_", ""), (role, self.red))
             for permission in PERMISSIONS:
                 with self.subTest(f"{role} {permission}"):
@@ -153,6 +153,7 @@ class SeparationTests(PeopleCase):
             self.project = app.projects.create({"name": "SECRET plan"})["id"]
             self.task = app.projects.add_task(self.project, {"title": "SECRET task"})["id"]
             app.projects.link(self.task, "branch", "SECRET link", "x")
+            self.shop = app.applications.save({"name": "SECRET shop", "repositories": "SECRET/shop"})["id"]
             self.model = self.add_model(name="SECRET model")
             self.connection = app.connectors.save("github", "SECRET connection", {"token": "t"})["id"]
             self.scan = app.cops.import_sarif("SECRET/repo", "main", json.dumps({"runs": [{"tool": {"driver": {"name": "T"}}, "results": [
@@ -165,7 +166,7 @@ class SeparationTests(PeopleCase):
             self.job = app.jobs.add("noop", {"name": "SECRET"})
 
     def test_new_records_belong_to_the_only_team(self):
-        for table in ("projects", "models", "connections", "scans", "approvals"):
+        for table in ("applications", "projects", "models", "connections", "scans", "approvals"):
             with access.acting_as(self.asha):
                 self.assertEqual(self.app.db.one(f"SELECT team_id FROM {table}")["team_id"], self.red, table)
 
@@ -179,13 +180,14 @@ class SeparationTests(PeopleCase):
             self.app.projects.create({"name": "P", "team": self.blue})
 
     def test_lists_of_the_other_team_are_empty(self):
-        for path in ("/api/projects", "/api/models", "/api/connections", "/api/scans", "/api/conversations", "/api/history"):
+        for path in ("/api/projects", "/api/models", "/api/connections", "/api/scans", "/api/conversations", "/api/history", "/api/applications"):
             self.assertTrue(self.call(self.asha, "GET", path), path)
             self.assertNotIn("SECRET", json.dumps(self.call(self.ben, "GET", path)), path)
 
     def test_every_route_with_the_other_teams_record_says_not_found(self):
         code = {"connection": self.connection, "repo": "o/r", "branch": "main", "path": "SECRET.py", "content": "y", "original": None, "commit": "a" * 40, "workflow": 1, "title": "T"}
         attempts = [
+            ("GET PUT DELETE", f"/api/applications/{self.shop}", {"name": "x"}), ("POST", "/api/projects", {"name": "x", "application": self.shop}),
             *(("PUT DELETE GET", f"/api/projects/{self.project}", {"name": "x"}),), ("POST", f"/api/projects/{self.project}/tasks", {"title": "x"}),
             ("POST", f"/api/projects/{self.project}/import", {"items": [{"title": "x"}]}), ("POST", f"/api/projects/{self.project}/assist", {"question": "x"}),
             ("PUT DELETE", f"/api/tasks/{self.task}", {"title": "x", "version": 1}), ("POST", f"/api/tasks/{self.task}/move", {"stage": 1}),
@@ -206,7 +208,7 @@ class SeparationTests(PeopleCase):
                 with self.subTest(f"{method} {path}"):
                     with self.assertRaises(NotFound) as other:
                         self.call(self.ben, method, path, body)
-                    missing = re.sub("|".join((self.project, self.task, self.model, self.chat, self.connection, self.scan, self.job, self.red)), "0" * 32, json.dumps([path, body]))
+                    missing = re.sub("|".join((self.shop, self.project, self.task, self.model, self.chat, self.connection, self.scan, self.job, self.red)), "0" * 32, json.dumps([path, body]))
                     with self.assertRaises(NotFound) as nothing:
                         self.call(self.ben, method, *json.loads(missing))
                     self.assertEqual(str(other.exception), str(nothing.exception))  # no hint that the record exists
@@ -237,7 +239,7 @@ class SeparationTests(PeopleCase):
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_the_database_refuses_when_the_app_forgets_the_team(self):
         import psycopg
-        tables = ("projects", "tasks", "task_links", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
+        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
         for table in tables:
             with access.acting_as(self.asha):
                 self.assertTrue(self.app.db.rows(f"SELECT * FROM {table}"), table)
