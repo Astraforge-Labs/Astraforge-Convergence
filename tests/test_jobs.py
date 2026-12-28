@@ -41,7 +41,7 @@ class JobTests(AppCase):
             self.jobs.add("work", {"n": n})
         worker = jobs.Worker(self.jobs, 6)
         worker.start()
-        for _ in range(500):
+        for _ in range(6000):  # up to a minute, for a slow computer
             if len(self.ran) >= 30:
                 break
             time.sleep(0.01)

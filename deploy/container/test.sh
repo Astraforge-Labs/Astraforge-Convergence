@@ -9,7 +9,7 @@ install -d -m 700 secrets
 openssl rand -hex 24 > secrets/postgres_password
 chmod 644 secrets/postgres_password
 sudo install -d -o 10001 -m 700 backups
-echo 'ASTRAFORGE_HOST=localhost' > .env
+printf 'ASTRAFORGE_HOST=localhost\nASTRAFORGE_ADDRESS=127.0.0.1\n' > .env   # GitHub's machines use port 443 on another local address
 docker compose build --quiet app
 docker compose run --rm setup
 docker compose up --detach --wait || { sudo ss -ltnp; sleep 20; docker compose up --detach --wait; }   # test machines sometimes hold port 443 for a moment
