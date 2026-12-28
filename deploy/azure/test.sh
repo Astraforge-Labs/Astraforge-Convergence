@@ -11,7 +11,7 @@ bicep build main.bicep --outfile "$out/main.json" 2>"$out/notes" || failed=1
 for stage in dev test production; do bicep build-params "$stage.bicepparam" --outfile "$out/$stage.json" 2>>"$out/notes" || failed=1; done
 sort -u "$out/notes"
 grep -Eq 'Warning|Error' "$out/notes" && failed=1
-grep -nEi '(password|secret|accountkey)[^a-z]*[:=] *.[A-Za-z0-9+/]{16,}' ./*.bicepparam && failed=1
+grep -nEi '(password|secret|accountkey)[^a-z]*[:=] *.[A-Za-z0-9+/]{16,}' ./*.bicepparam | grep -v readEnvironmentVariable && failed=1
 [ "$failed" = 0 ] || exit 1
 python3 - "$out/main.json" <<'PY'
 import json, sys

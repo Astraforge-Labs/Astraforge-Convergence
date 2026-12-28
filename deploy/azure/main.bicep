@@ -48,6 +48,8 @@ param release string
 @description('The revision that gets the traffic. Empty for the first deployment.')
 param activeRevision string = ''
 
+var keyAddress = 'azure:https://${vaultName}${environment().suffixes.keyvaultDns}/keys/astraforge'
+var vaultName = 'af${uniqueString(resourceGroup().id, name)}'
 var production = stage == 'production'
 var unique = uniqueString(resourceGroup().id, name)
 var tags = { application: 'astraforge', stage: stage }
@@ -121,7 +123,7 @@ resource mayPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!emp
 
 // -- master key --------------------------------------------------------------------
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
-  name: 'af${unique}'
+  name: vaultName
   location: location
   tags: tags
   properties: {
@@ -273,7 +275,7 @@ resource apps 'Microsoft.App/managedEnvironments@2024-10-02-preview' = {
   }
   resource shares 'storages' = [for share in shareNames: {
     name: share
-    properties: { azureFile: { accountName: storage.name, accountKey: storage.listKeys().keys[0].value, shareName: share, accessMode: share == 'config' ? 'ReadWrite' : 'ReadWrite' } }
+    properties: { azureFile: { accountName: storage.name, accountKey: storage.listKeys().keys[0].value, shareName: share, accessMode: 'ReadWrite' } }
     dependsOn: [endpointNames]
   }]
 }
@@ -281,7 +283,7 @@ resource apps 'Microsoft.App/managedEnvironments@2024-10-02-preview' = {
 var settings = [
   { name: 'ASTRAFORGE_CONFIG', value: '/config' }
   { name: 'ASTRAFORGE_DATA', value: '/tmp/astraforge' }
-  { name: 'ASTRAFORGE_KEY_SERVICE', value: 'azure:${vault.properties.vaultUri}keys/${masterKey.name}' }
+  { name: 'ASTRAFORGE_KEY_SERVICE', value: keyAddress }
   { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
 ]
 var identities = { type: 'UserAssigned', userAssignedIdentities: { '${identity.id}': {} } }
@@ -339,7 +341,7 @@ resource app 'Microsoft.App/containerApps@2024-03-01' = {
 
 // Commands that need the database owner. The app itself never gets that file.
 resource setup 'Microsoft.App/jobs@2024-03-01' = [for job in [
-  { name: 'setup', args: ['server', 'init', '--url', 'https://${host}', '--listen', '0.0.0.0:8080', '--proxies', '${addresses.apps},100.100.0.0/17', '--key-service', 'azure:${vault.properties.vaultUri}keys/${masterKey.name}'] }
+  { name: 'setup', args: ['server', 'init', '--url', 'https://${host}', '--listen', '0.0.0.0:8080', '--proxies', '${addresses.apps},100.100.0.0/17', '--key-service', keyAddress] }
   { name: 'update', args: ['server', 'update'] }
   { name: 'activate', args: ['server', 'activate', release] }
   { name: 'check', args: ['server', 'check'] }
@@ -453,5 +455,5 @@ resource firewall 'Microsoft.Network/frontDoorWebApplicationFirewallPolicies@202
 }
 
 output appAddress string = app.properties.configuration.ingress.fqdn
-output frontDoorAddress string = entrance == 'front-door' ? door::endpoint.properties.hostName : ''
-output domainCheck string = entrance == 'front-door' ? door::domain.properties.validationProperties.validationToken : ''
+output frontDoorAddress string = door::endpoint.?properties.?hostName ?? ''
+output domainCheck string = door::domain.?properties.?validationProperties.?validationToken ?? ''
