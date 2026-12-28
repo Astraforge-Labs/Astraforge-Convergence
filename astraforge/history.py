@@ -36,6 +36,7 @@ EVENTS = {
     "data.moved": "Moved work in",
     "device.allowed": "Allowed a device",
     "division.created": "Added division", "draft.discarded": "Discarded a draft", "draft.saved": "Saved a draft",
+    "board.designed": "Changed the board design", "view.removed": "Removed a board view", "view.saved": "Saved a board view",
     "job.retried": "Started a failed job again", "look.changed": "Changed the look for everyone",
     "membership.given": "Gave role", "membership.kept": "Kept the last administrator", "membership.removed": "Removed role",
     "model.added": "Added model", "model.asked": "Used a model", "model.changed": "Changed model", "model.removed": "Removed model",

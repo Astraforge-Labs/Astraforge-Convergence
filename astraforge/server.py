@@ -626,6 +626,22 @@ def delete_project(app, q, id):
     return {}
 
 
+@route("PUT", "/api/projects/<id>/design", "work.manage")
+def design_board(app, q, id):
+    return app.projects.set_design(id, q)
+
+
+@route("POST", "/api/projects/<id>/views", "work.read")
+def save_view(app, q, id):
+    return app.projects.save_view(id, q)
+
+
+@route("DELETE", "/api/views/<id>", "work.read")
+def remove_view(app, q, id):
+    app.projects.remove_view(id)
+    return {}
+
+
 @route("POST", "/api/projects/<id>/tasks", "work.edit")
 def add_task(app, q, id):
     return app.projects.add_task(id, q)
@@ -653,7 +669,7 @@ def update_task(app, q, id):
 
 @route("POST", "/api/tasks/<id>/move", "work.edit")
 def move_task(app, q, id):
-    return app.projects.move_task(id, q.get("stage"), q.get("before"))
+    return app.projects.move_task(id, q.get("stage"), q.get("before"), q.get("state"))
 
 
 @route("POST", "/api/tasks/<id>/links", "work.edit")

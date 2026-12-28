@@ -3,7 +3,6 @@ import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head,
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 
-export const STAGES = ["Backlog", "In progress", "Review", "Done"];
 const TABS = [["plan", "Plan"], ["board", "Board"], ["assistant", "Assistant"]];
 let projects = [], project = null, tab = "board", selected = null, filter = "", replies = {};
 
@@ -30,47 +29,75 @@ async function editProject(existing) {
 }
 async function reload() { projects = await get("/projects"); project = await get("/projects/" + project.id); selected = project.tasks.find(t => t.id === selected?.id) || null; render(); }
 
+const TYPE = {epic: "Epic", feature: "Feature", story: "Story", task: "Task", bug: "Bug", finding: "Finding"}, LEVEL = {epic: 0, feature: 1, story: 2, task: 3, bug: 3, finding: 3};
+const stateOf = t => project.design.states.find(s => s.id === t.state) || project.design.states[0];
+const own = (t, f) => { const v = t.fields?.[f.id]; return v === undefined ? "" : f.kind === "checkbox" ? (v ? "Yes" : "No") : String(v); };
 function card(task) {
-  const done = task.links.length;
+  const show = new Set(project.design.card), parent = show.has("parent") && project.tasks.find(t => t.id === task.parent_id), extra = project.design.fields.filter(f => show.has(f.id) && own(task, f));
   return h("button", {type: "button", class: "task", "data-id": task.id, "aria-current": task.id === selected?.id ? "true" : null, "aria-describedby": "dragHelp", onclick: () => pick(task)},
-    h("span", {class: "task-title"}, task.title),
-    h("footer", {}, h("span", {class: "level-label"}, level(task.priority), h("span", {class: "sr-only"}, PRIORITY[task.priority] + " priority"), h("span", {class: "task-key"}, `#${task.number}`), task.points ? h("span", {}, `${task.points} ${task.points === 1 ? "pt" : "pts"}`) : null, done ? icon("git-branch", true) : null, isLate(task) ? h("span", {class: "late"}, "Late") : null),
-      task.owner ? h("span", {class: "initials", title: task.owner}, h("span", {"aria-hidden": "true"}, initials(task.owner)), h("span", {class: "sr-only"}, task.owner)) : h("span", {}, "Unassigned")));
+    parent ? h("span", {class: "task-parent truncate"}, parent.title) : null, h("span", {class: "task-title"}, task.title), extra.map(f => h("span", {class: "task-extra truncate"}, `${f.name}: ${own(task, f)}`)),
+    h("footer", {}, h("span", {class: "level-label"}, show.has("priority") ? [level(task.priority), h("span", {class: "sr-only"}, PRIORITY[task.priority] + " priority")] : null, show.has("type") && project.design.types.length > 1 ? h("span", {class: "task-type", "data-type": task.type}, TYPE[task.type]) : null, h("span", {class: "task-key"}, `#${task.number}`), show.has("points") && task.points ? h("span", {}, `${task.points} ${task.points === 1 ? "pt" : "pts"}`) : null, show.has("links") && task.links.length ? icon("git-branch", true) : null, show.has("due") && isLate(task) ? h("span", {class: "late"}, "Late") : null),
+      !show.has("owner") ? null : task.owner ? h("span", {class: "initials", title: task.owner}, h("span", {"aria-hidden": "true"}, initials(task.owner)), h("span", {class: "sr-only"}, task.owner)) : h("span", {}, "Unassigned")));
 }
 function pick(task) {
   selected = task;
   document.querySelectorAll(".task").forEach(c => c.dataset.id === task.id ? c.setAttribute("aria-current", "true") : c.removeAttribute("aria-current"));
   setSide(taskPanel(), true);
 }
+const LANES = [["", "No swimlanes"], ["owner", "By owner"], ["priority", "By priority"], ["type", "By type"], ["parent", "By parent"]];
+let lanes = "", kinds = "";
+function matches(t) { const q = filter.toLowerCase(); return (!kinds || t.type === kinds) && (t.title + t.owner + "#" + t.number + project.design.fields.map(f => own(t, f)).join(" ")).toLowerCase().includes(q); }
+function group(t) {
+  if (lanes === "owner") return t.owner || "Unassigned";
+  if (lanes === "priority") return PRIORITY[t.priority];
+  if (lanes === "type") return TYPE[t.type];
+  const parent = project.tasks.find(p => p.id === t.parent_id);
+  return parent ? parent.title : "No parent";
+}
 function boardView() {
-  const search = input({placeholder: "Filter tasks", "aria-label": "Filter tasks", value: filter}), board = h("div", {class: "board", id: "board"});
+  const {states, types} = project.design, search = input({placeholder: "Filter tasks", "aria-label": "Filter tasks", value: filter}), board = h("div", {class: "board", id: "board", vars: {"--columns": states.length}});
+  const lane = (state, tasks, all, row, first) => { const count = all.filter(t => t.state === state.id).length, mine = tasks.filter(t => t.state === state.id).sort((a, b) => a.position - b.position); return h("section", {class: "lane" + (state.limit && count >= state.limit ? " full" : ""), "data-state": state.id, "data-row": row, "aria-label": state.name + (row ? ", " + row : "")}, first ? h("header", {}, h("span", {class: "truncate"}, state.name), h("span", {class: "num", title: state.limit ? `Limit ${state.limit}` : ""}, state.limit ? `${count} of ${state.limit}` : mine.length)) : null, h("div", {class: "lane-cards"}, mine.map(card)),
+    first && may("work.edit") && h("button", {type: "button", class: "lane-add", onclick: () => addTask(state.id)}, icon("plus", true), "Add task")); };
   const fill = () => {
     filter = search.value;
-    const q = filter.toLowerCase(), shown = project.tasks.filter(t => (t.title + t.owner + "#" + t.number).toLowerCase().includes(q));
-    board.replaceChildren(...STAGES.map((name, stage) => {
-      const mine = shown.filter(t => t.stage === stage).sort((a, b) => a.position - b.position);
-      return h("section", {class: "lane", "data-stage": stage, "aria-label": name}, h("header", {}, name, h("span", {class: "num"}, mine.length)), h("div", {class: "lane-cards"}, mine.map(card)),
-        may("work.edit") && h("button", {type: "button", class: "lane-add", onclick: () => addTask(stage)}, icon("plus", true), "Add task"));
-    }));
+    const shown = project.tasks.filter(matches);
+    if (!lanes) return board.replaceChildren(...states.map(s => lane(s, shown, project.tasks, "", true)));
+    const names = [...new Set(shown.map(group))].sort((a, b) => lanes === "priority" ? PRIORITY.indexOf(b) - PRIORITY.indexOf(a) : a.localeCompare(b));
+    board.replaceChildren(...states.map(s => h("div", {class: "lane-head"}, h("span", {class: "truncate"}, s.name), h("span", {class: "num"}, s.limit ? `${project.tasks.filter(t => t.state === s.id).length} of ${s.limit}` : shown.filter(t => t.state === s.id).length))), ...names.flatMap(n => { const mine = shown.filter(t => group(t) === n); return [h("h2", {class: "swim"}, n, h("span", {class: "num muted"}, mine.length)), ...states.map(s => lane(s, mine, project.tasks, n, false))]; }));
   };
   search.addEventListener("input", fill);
   fill();
   if (may("work.edit")) enableDrag(board, move);
-  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), h("span", {class: "grow"}), may("work.edit") && button("Import", importTasks, {symbol: "plug"}), may("work.edit") && button("Add task", () => addTask(0), {kind: "primary", symbol: "plus"})),
+  const again = () => redraw();
+  const saved = h("select", {class: "pick", "aria-label": "Saved view", onchange: async event => {
+    const v = project.views.find(x => x.id === event.target.value);
+    if (event.target.value === "save") { event.target.value = ""; return saveView(); }
+    if (event.target.value === "remove") { event.target.value = ""; return removeViews(); }
+    ({filter = "", lanes = "", kinds = ""} = v?.settings || {});
+    again();
+  }}, h("option", {value: ""}, "Views"), project.views.map(v => h("option", {value: v.id}, v.name + (v.own ? "" : " (team)"))), h("option", {value: "save"}, "Save this view"), project.views.length ? h("option", {value: "remove"}, "Remove a view") : null);
+  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), select(LANES, lanes, {class: "pick", "aria-label": "Swimlanes", onchange: e => { lanes = e.target.value; again(); }}), types.length > 1 ? select([["", "All types"], ...types.map(t => [t, TYPE[t]])], kinds, {class: "pick", "aria-label": "Type", onchange: e => { kinds = e.target.value; again(); }}) : null, saved, h("span", {class: "grow"}), may("work.manage") && iconButton("settings", "Board design", async () => (await import("./design.js")).designBoard(project, reload)), may("work.edit") && button("Import", importTasks, {symbol: "plug"}), may("work.edit") && button("Add task", () => addTask(states[0].id), {kind: "primary", symbol: "plus"})),
     h("p", {class: "sr-only", id: "dragHelp"}, "Hold Ctrl and press an arrow key to move this card."),
     scroll("Board", board));
 }
-async function move(id, stage, before, keyboard) {
-  const task = project.tasks.find(t => t.id === id), old = {stage: task.stage, position: task.position};
+function saveView() {
+  const name = input({maxlength: 60}), shared = h("input", {type: "checkbox"});
+  dialog("Save this view", [field("Name", name), may("work.manage") ? h("label", {class: "check-row"}, shared, h("span", {}, "Show it to the whole team")) : null], {submit: async () => { await post(`/projects/${project.id}/views`, {name: name.value, shared: shared.checked, settings: {filter, lanes, kinds}}); await reload(); }});
+}
+function removeViews() {
+  dialog("Remove a view", project.views.filter(v => v.own || may("work.manage")).map(v => h("div", {class: "row-line"}, h("span", {class: "grow"}, v.name), button("Remove", async () => { await del("/views/" + v.id); document.querySelector("dialog[open]")?.close(); await reload(); }))));
+}
+async function move(id, state, before, keyboard) {
+  const task = project.tasks.find(t => t.id === id), old = {state: task.state, stage: task.stage, position: task.position}, target = project.design.states.find(s => s.id === state);
   if (before === id) return;
   // Show the move at once, then save it. Put the card back if saving fails.
-  const others = project.tasks.filter(t => t.stage === stage && t.id !== id).sort((a, b) => a.position - b.position);
+  const others = project.tasks.filter(t => t.state === state && t.id !== id).sort((a, b) => a.position - b.position);
   const at = before ? others.findIndex(t => t.id === before) : others.length, low = others[at - 1]?.position ?? 0, high = others[at]?.position ?? low + 2048;
-  Object.assign(task, {stage, position: (low + high) / 2});
+  Object.assign(task, {state, stage: target.category, position: (low + high) / 2});
   redraw(keyboard && id);
   try {
-    Object.assign(task, await post(`/tasks/${id}/move`, {stage, before}));
-    say(`${task.title} moved to ${STAGES[stage]}, position ${at + 1} of ${others.length + 1}`);
+    Object.assign(task, await post(`/tasks/${id}/move`, {state, before}));
+    say(`${task.title} moved to ${target.name}, position ${at + 1} of ${others.length + 1}`);
     if (selected?.id === id) setSide(taskPanel());
   } catch (error) { Object.assign(task, old); redraw(); toast(`The card was not moved. ${error.message}`); }
 }
@@ -81,18 +108,24 @@ function redraw(focus) {
   if (focus) document.querySelector(`.task[data-id="${focus}"]`)?.focus();
 }
 function taskFields(task = {}) {
+  const {types, fields} = project.design, kindList = [...new Set([...types, ...(task.id ? [task.type] : [])])], kind = select(kindList.map(t => [t, TYPE[t]]), task.type || (types.includes("task") ? "task" : types.at(-1))), parent = select([], "");
+  const parents = () => { const now = parent.value || task.parent_id || ""; parent.replaceChildren(h("option", {value: ""}, "None"), ...project.tasks.filter(t => LEVEL[t.type] < LEVEL[kind.value] && t.id !== task.id).map(t => h("option", {value: t.id, selected: t.id === now}, `#${t.number} ${t.title}`.slice(0, 80)))); parent.closest("label")?.toggleAttribute("hidden", parent.options.length < 2); };
+  kind.addEventListener("change", parents);
+  const extra = fields.map(x => { const v = task.fields?.[x.id]; return [x, x.kind === "choice" ? select([["", "Not set"], ...x.choices.map(c => [c, c])], v ?? "") : x.kind === "checkbox" ? h("input", {type: "checkbox", checked: v === true}) : input({type: {number: "number", date: "date"}[x.kind] || "text", step: "any", value: v ?? "", maxlength: 2000})]; });
+  const top = kindList.length > 1 ? h("div", {class: "form-row"}, field("Type", kind), field("Parent", parent)) : null;
+  parents();
   const f = {title: area({rows: 2, value: task.title || "", maxlength: 240}), description: area({rows: 5, value: task.description || ""}), owner: input({value: task.owner || "", placeholder: "Unassigned", list: "owners"}),
     priority: select(PRIORITY.map((p, i) => [i, p]).slice(1), task.priority || 2), points: input({type: "number", min: 0, value: task.points || ""}), due: input({type: "date", value: task.due || ""})};
   const owners = h("datalist", {id: "owners"}, [...new Set(project.tasks.map(t => t.owner).filter(Boolean))].map(o => h("option", {value: o})));
-  return [f, [field("Title", f.title), field("Description", f.description), h("div", {class: "form-row"}, field("Owner", f.owner), field("Due", f.due)), h("div", {class: "form-row"}, field("Priority", f.priority), field("Points", f.points)), owners],
-    () => ({title: f.title.value, description: f.description.value, owner: f.owner.value, due: f.due.value, priority: f.priority.value, points: f.points.value})];
+  return [f, [field("Title", f.title), top, field("Description", f.description), h("div", {class: "form-row"}, field("Owner", f.owner), field("Due", f.due)), h("div", {class: "form-row"}, field("Priority", f.priority), field("Points", f.points)), extra.map(([x, box]) => x.kind === "checkbox" ? h("label", {class: "check-row"}, box, h("span", {}, x.name)) : field(x.name, box)), owners],
+    () => ({title: f.title.value, description: f.description.value, owner: f.owner.value, due: f.due.value, priority: f.priority.value, points: f.points.value, type: kind.value, parent_id: parent.value || null, fields: Object.fromEntries(extra.map(([x, box]) => [x.id, x.kind === "checkbox" ? box.checked : box.value]))})];
 }
-function addTask(stage, seed) {
+function addTask(state, seed) {
   const [, body, read] = taskFields(seed);
-  dialog("Add task", body, {label: "Add task", submit: async () => { await post(`/projects/${project.id}/tasks`, {...read(), stage}); await reload(); }});
+  dialog("Add task", body, {label: "Add task", submit: async () => { await post(`/projects/${project.id}/tasks`, {...read(), state}); await reload(); }});
 }
 function taskPanel() {
-  const task = selected, [, body, read] = taskFields(task), status = select(STAGES.map((s, i) => [i, s]), task.stage), error = h("p", {class: "error-text", role: "alert"});
+  const task = selected, [, body, read] = taskFields(task), status = select(project.design.states.map(x => [x.id, x.name]), task.state), error = h("p", {class: "error-text", role: "alert"});
   const saveBtn = h("button", {class: "btn btn-primary"}, "Save changes");
   const form = h("form", {class: "side-form stack", onsubmit: async event => {
     event.preventDefault();
@@ -100,12 +133,13 @@ function taskPanel() {
     saveBtn.disabled = true;
     try {
       await put("/tasks/" + task.id, {...read(), version: task.version});
-      if (Number(status.value) !== task.stage) await post(`/tasks/${task.id}/move`, {stage: Number(status.value), before: null});
+      if (status.value !== task.state) await post(`/tasks/${task.id}/move`, {state: status.value, before: null});
       await reload();
       toast("Task saved");
     } catch (failure) { error.textContent = failure.message; saveBtn.disabled = false; }
   }}, field("Status", status), body, error, may("work.edit") && saveBtn);
-  return panel(`Task #${task.number}`, form,
+  const below = project.tasks.filter(t => t.parent_id === task.id);
+  return panel(`${TYPE[task.type]} #${task.number}`, form, below.length ? h("div", {class: "side-list"}, h("h3", {}, `${below.filter(t => t.stage === 3).length} of ${below.length} items below are done`), below.map(t => h("button", {type: "button", class: "link truncate", onclick: () => pick(t)}, `#${t.number} ${t.title}`))) : null,
     task.source_url || task.links.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Linked work"), task.source_url ? link(task.source_url, "Open the original item") : null, task.links.map(l => /^https?:/.test(l.target) ? link(l.target, l.label) : h("a", {href: "#" + l.target}, l.label))) : null,
     may("work.edit") && button("Delete task", () => confirmDialog("Delete this task?", task.title, "Delete task", async () => { await del("/tasks/" + task.id); selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
 }
@@ -113,10 +147,10 @@ function planView() {
   const planned = project.tasks.reduce((sum, t) => sum + t.points, 0), done = project.tasks.filter(t => t.stage === 3).reduce((sum, t) => sum + t.points, 0);
   const dates = project.starts || project.ends ? `${project.starts || "No start"} to ${project.ends || "no end"}. ` : "";
   const summary = `${dates}${planned} ${project.capacity ? `of ${project.capacity} ` : ""}points planned, ${done} done.`;
-  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "muted small"}, summary), project.capacity && planned > project.capacity ? h("span", {class: "tag tag-warning"}, `${plural(planned - project.capacity, "point")} over capacity`) : null, h("span", {class: "grow"}), may("work.edit") && button("Add task", () => addTask(0), {kind: "primary", symbol: "plus"})),
-    scroll("Sprint plan", project.tasks.length ? table(["Task", "Status", "Owner", "Priority", "Points", "Due"], project.tasks.map(t => h("tr", {"aria-selected": t.id === selected?.id ? "true" : null},
-      h("td", {}, h("button", {type: "button", class: "link truncate", onclick: () => { selected = t; render(); toggleOpen(); }}, `#${t.number} ${t.title}`)), h("td", {}, STAGES[t.stage]), h("td", {}, t.owner || h("span", {class: "muted"}, "Unassigned")),
-      h("td", {}, h("span", {class: "level-label"}, level(t.priority), PRIORITY[t.priority])), h("td", {class: "num"}, t.points || ""), h("td", {}, t.due ? h("span", {class: isLate(t) ? "error-text" : ""}, t.due) : "")))) : empty("No tasks yet", "Add the first task, or import work from a connection.", may("work.edit") && button("Add task", () => addTask(0), {kind: "primary"}), may("work.edit") && button("Import", importTasks))));
+  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "muted small"}, summary), project.capacity && planned > project.capacity ? h("span", {class: "tag tag-warning"}, `${plural(planned - project.capacity, "point")} over capacity`) : null, h("span", {class: "grow"}), may("work.edit") && button("Add task", () => addTask(project.design.states[0].id), {kind: "primary", symbol: "plus"})),
+    scroll("Sprint plan", project.tasks.length ? table(["Task", "Type", "Status", "Owner", "Priority", "Points", "Due"], project.tasks.map(t => h("tr", {"aria-selected": t.id === selected?.id ? "true" : null},
+      h("td", {}, h("button", {type: "button", class: "link truncate", onclick: () => { selected = t; render(); toggleOpen(); }}, `#${t.number} ${t.title}`)), h("td", {class: "muted"}, TYPE[t.type]), h("td", {}, stateOf(t).name), h("td", {}, t.owner || h("span", {class: "muted"}, "Unassigned")),
+      h("td", {}, h("span", {class: "level-label"}, level(t.priority), PRIORITY[t.priority])), h("td", {class: "num"}, t.points || ""), h("td", {}, t.due ? h("span", {class: isLate(t) ? "error-text" : ""}, t.due) : "")))) : empty("No tasks yet", "Add the first task, or import work from a connection.", may("work.edit") && button("Add task", () => addTask(project.design.states[0].id), {kind: "primary"}), may("work.edit") && button("Import", importTasks))));
 }
 const toggleOpen = () => setSide(taskPanel(), true);
 function assistantView() {
@@ -125,7 +159,7 @@ function assistantView() {
   const model = recall("model");
   const intro = h("div", {}, empty("Ask about this project", "The assistant reads this board only. It can suggest tasks, and you decide what to add."));
   const show = () => { intro.hidden = past.length > 0; log.replaceChildren(...past.flatMap(entry => [h("div", {class: "msg-user"}, entry.question), h("article", {class: "msg-ai"}, entry.text === null ? h("p", {class: "thinking"}, "Reading the board") : [h("div", {class: "prose"}, markdown(entry.text)),
-    entry.tasks.map(t => h("div", {class: "suggestion"}, h("div", {class: "grow"}, h("strong", {}, t.title), h("p", {class: "muted small"}, t.description)), may("work.edit") && button("Review and add", () => addTask(0, t), {symbol: "plus"})))])])); };
+    entry.tasks.map(t => h("div", {class: "suggestion"}, h("div", {class: "grow"}, h("strong", {}, t.title), h("p", {class: "muted small"}, t.description)), may("work.edit") && button("Review and add", () => addTask(project.design.states[0].id, t), {symbol: "plus"})))])])); };
   const sendBtn = h("button", {class: "send", "aria-label": "Send"}, icon("arrow-up"));
   const ask = async question => {
     if (!question.trim() || sendBtn.disabled) return;
@@ -163,7 +197,7 @@ export async function open(id, view) {
   projects = await get("/projects");
   const wanted = projects.find(p => p.id === id) || projects.find(p => p.id === recall("project")) || projects[0];
   tab = TABS.some(t => t[0] === view) ? view : tab;
-  if (project?.id !== wanted?.id) { selected = null; filter = ""; }
+  if (project?.id !== wanted?.id) { selected = null; filter = lanes = kinds = ""; }
   project = wanted ? await get("/projects/" + wanted.id) : null;
   if (project) { remember("project", project.id); selected = project.tasks.find(t => t.id === selected?.id) || null; }
   render();

@@ -83,6 +83,8 @@ class EveryChangeTests(AppCase):
         task = do("POST /api/projects/<id>/tasks", {"title": "One", "description": WORDS}, id=project)["id"]
         do("PUT /api/tasks/<id>", {"title": "One", "description": WORDS + " again", "version": 1, "points": 3}, id=task)
         do("POST /api/tasks/<id>/move", {"stage": 1}, id=task)
+        do("PUT /api/projects/<id>/design", {"version": 0, "types": ["epic", "task"]}, id=project)
+        do("DELETE /api/views/<id>", id=do("POST /api/projects/<id>/views", {"name": "Mine", "settings": {}}, id=project)["id"])
         do("POST /api/tasks/<id>/links", {"kind": "branch", "label": "x", "target": "y"}, id=task)
         do("POST /api/projects/<id>/import", {"items": [{"title": "From outside"}]}, id=project)
         do("POST /api/projects/<id>/assist", {"model": model, "question": WORDS}, id=project)

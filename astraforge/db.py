@@ -193,6 +193,18 @@ CREATE INDEX ai_usage_by_team ON ai_usage(team_id, time);
 """, """
 CREATE TABLE servers(id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL, started REAL NOT NULL, seen REAL NOT NULL);
 ALTER TABLE jobs ADD COLUMN trace TEXT NOT NULL DEFAULT '';
+""", """
+ALTER TABLE projects ADD COLUMN design TEXT;
+ALTER TABLE tasks ADD COLUMN type TEXT NOT NULL DEFAULT 'task';
+ALTER TABLE tasks ADD COLUMN parent_id TEXT;
+ALTER TABLE tasks ADD COLUMN state TEXT NOT NULL DEFAULT '';
+ALTER TABLE tasks ADD COLUMN fields TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE task_moves(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, task_id TEXT NOT NULL, time REAL NOT NULL,
+  person_id TEXT NOT NULL, from_state TEXT, to_state TEXT NOT NULL, from_category INTEGER, to_category INTEGER NOT NULL, points INTEGER NOT NULL);
+CREATE INDEX task_moves_by_project ON task_moves(project_id, time);
+CREATE TABLE project_views(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, person_id TEXT, name TEXT NOT NULL, settings TEXT NOT NULL, created REAL NOT NULL);
 """]
 
 

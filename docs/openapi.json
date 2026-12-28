@@ -2227,6 +2227,54 @@
     }
    }
   },
+  "/api/v1/projects/{id}/design": {
+   "put": {
+    "operationId": "put_api_v1_projects_id_design",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Design board",
+    "description": "Permissions: work.manage",
+    "x-permissions": [
+     "work.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/projects/{id}/import": {
    "post": {
     "operationId": "post_api_v1_projects_id_import",
@@ -2285,6 +2333,54 @@
     "description": "Permissions: work.edit",
     "x-permissions": [
      "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{id}/views": {
+   "post": {
+    "operationId": "post_api_v1_projects_id_views",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Save view",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
     ],
     "responses": {
      "200": {
@@ -3105,6 +3201,54 @@
       "$ref": "#/components/parameters/Team"
      }
     ]
+   }
+  },
+  "/api/v1/views/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_views_id",
+    "tags": [
+     "views"
+    ],
+    "summary": "Remove view",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
    }
   }
  },

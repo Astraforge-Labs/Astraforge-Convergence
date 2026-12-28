@@ -4,7 +4,7 @@ import {h, say} from "./ui.js";
 
 const START = 6, HOLD = 280, EDGE = 60;
 
-/** drop(id, stage, beforeId) saves the move. */
+/** drop(id, stateId, beforeId) saves the move. Lanes carry their state in data-state, and data-row when the board has swimlanes. */
 export function enableDrag(board, drop) {
   let state = null;
   const line = h("div", {class: "drop-line", "aria-hidden": "true"});
@@ -59,7 +59,7 @@ export function enableDrag(board, drop) {
     if (!active) return;
     board.addEventListener("click", stop, {capture: true, once: true});  // a drag is not a click
     setTimeout(() => board.removeEventListener("click", stop, {capture: true}), 0);
-    if (save && lane) drop(card.dataset.id, Number(lane.dataset.stage), before);
+    if (save && lane) drop(card.dataset.id, lane.dataset.state, before);
   }
   const stop = event => { event.stopPropagation(); event.preventDefault(); };
 
@@ -90,10 +90,10 @@ export function enableDrag(board, drop) {
     const card = event.target.closest(".task");
     if (!card || !(event.ctrlKey || event.altKey || event.metaKey) || !event.key.startsWith("Arrow")) return;
     event.preventDefault();
-    const lane = card.closest(".lane"), stage = Number(lane.dataset.stage), cards = [...lane.querySelectorAll(".task")], at = cards.indexOf(card);
-    if (event.key === "ArrowLeft" && stage > 0) drop(card.dataset.id, stage - 1, null, true);
-    if (event.key === "ArrowRight" && stage < 3) drop(card.dataset.id, stage + 1, null, true);
-    if (event.key === "ArrowUp" && at > 0) drop(card.dataset.id, stage, cards[at - 1].dataset.id, true);
-    if (event.key === "ArrowDown" && at < cards.length - 1) drop(card.dataset.id, stage, cards[at + 2]?.dataset.id || null, true);
+    const lane = card.closest(".lane"), row = [...board.querySelectorAll(".lane")].filter(l => l.dataset.row === lane.dataset.row), column = row.indexOf(lane), cards = [...lane.querySelectorAll(".task")], at = cards.indexOf(card), state = lane.dataset.state;
+    if (event.key === "ArrowLeft" && column > 0) drop(card.dataset.id, row[column - 1].dataset.state, null, true);
+    if (event.key === "ArrowRight" && column < row.length - 1) drop(card.dataset.id, row[column + 1].dataset.state, null, true);
+    if (event.key === "ArrowUp" && at > 0) drop(card.dataset.id, state, cards[at - 1].dataset.id, true);
+    if (event.key === "ArrowDown" && at < cards.length - 1) drop(card.dataset.id, state, cards[at + 2]?.dataset.id || null, true);
   });
 }
