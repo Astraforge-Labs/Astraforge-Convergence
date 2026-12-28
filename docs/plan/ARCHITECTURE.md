@@ -1,0 +1,60 @@
+# Architecture of the team edition
+
+## Purpose
+
+AstraForge Convergence proves that a change was requested, tested, secured, approved and released correctly, even when planning, code, security and release live in different tools.
+
+It goes deep in four places: application catalogue, fix verification, change review and evidence. For everything else it offers a simple version and connects to the leading tools.
+
+## Decisions
+
+| Subject | Decision |
+| --- | --- |
+| Editions | One codebase. `personal`: one person, Windows, SQLite, no packages. `server`: many people, PostgreSQL, packages from the `server` extra |
+| Choosing the edition | `ASTRAFORGE_DATABASE` holds a PostgreSQL address: server. Not set: personal. Server code is imported only in the server edition |
+| Routes | One table of route functions for both editions. A route declares its permission. A route without one is an error at start |
+| Web server | Personal: the current local server. Server: a WSGI adapter for the same routes under waitress, behind a TLS proxy |
+| Database access | `Database` stays the only way to data. Plain SQL that runs on both. Differences live in one dialect class. Migrations are numbered and only go forward |
+| Database changes | Must work with the running version and the one before it. Remove a column one release after its last use |
+| Structure | organization, division, team, project. Every record that belongs to a team carries `team_id` |
+| Access | The app checks a named permission for the person and the team. PostgreSQL row rules check it again. The app's database account does not own the tables and cannot skip the rules |
+| Outside access to a record | Return "not found", never "forbidden", so that names do not leak |
+| Personal edition access | One built-in person with every permission, using the same code path |
+| Roles | Sets of named permissions. The 13 built-in roles are data, and an organization can copy and change them |
+| Own work | The author of a change cannot approve it, whatever roles they hold |
+| Sign-in | OIDC with code flow and PKCE. SAML through Keycloak. Local accounts with Argon2id and a time-based code, for setup and emergencies |
+| Sessions | Random token, only its SHA-256 stored. 8 hours, 30 minutes idle, new token after sign-in and after a change of rights |
+| Linking a person | A fixed company identifier (`external_id`). Never the email address alone |
+| Provisioning | SCIM 2.0. Each team and role pair is a group. Disabling ends sessions and tokens. Accounts are never fully deleted while history needs them |
+| Keys | One AES-256-GCM data key for each secret, wrapped by a master key from a file, Azure Key Vault or HashiCorp Vault |
+| Background work | A jobs table, claimed with `FOR UPDATE SKIP LOCKED`. Every job can run twice without harm. Only the active version runs jobs |
+| History | Add-only events with person, time, team, action, before and after, linked by hash. Copied to outside storage when set |
+| AI | A person sees only models that their team may use. Record model, person, team, size and purpose, and never the text unless the organization turns that on |
+| ChatGPT plan sign-in | Personal edition only |
+| Findings | Imported results are the main source. Own rules fill gaps |
+| Time | Stored in UTC, shown in the person's time zone |
+| Interface | The current modules, `h()`, theme variables and content security policy |
+
+## Allowed packages, server edition only
+
+| Package | For |
+| --- | --- |
+| waitress | Web server |
+| psycopg (with binary and pool extras) | PostgreSQL |
+| cryptography | Encryption and certificates |
+| PyJWT | Reading and checking tokens |
+| argon2-cffi | Local passwords |
+
+Versions are pinned with hashes in `requirements-server.txt`. For tests only: PyYAML, Playwright, and axe-core kept outside the package.
+
+## Built-in roles
+
+Developer, QA engineer, DevOps engineer, Tech lead, App development lead, Scrum master, Manager, Security champion, AppSec lead, Cloud security reviewer, Auditor, Compliance, Platform administrator.
+
+- New projects are private to their team. Managers see totals only, for teams with at least five people. The minimum can be raised but not lowered below three.
+- Auditors and compliance read. An auditor's access has an end date.
+- A platform administrator who opens team content must give a reason, which the team can see.
+
+## Fixed state categories
+
+Proposed, In progress, Resolved, Completed. Every state belongs to one. Each move stores the category at that moment.

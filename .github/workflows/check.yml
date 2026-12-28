@@ -1,7 +1,7 @@
 name: Check
 on:
   push:
-    branches: [main]
+    branches: [main, feature/team-edition]
   pull_request:
 permissions:
   contents: read
