@@ -23,8 +23,8 @@ SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 # Requests that change nothing that is kept, or only pass a question on. Reviewed by hand.
 NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
-            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/syncs/look", "POST /api/syncs/<id>/run"}
-SERVER_ONLY = {"POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/sync-items/<id>/settle", "POST /api/releases/<id>/outside", "POST /api/releases/<id>/outside/prepare", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py and test_sync.py
+            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/syncs/look", "POST /api/syncs/<id>/run", "POST /api/measures/count", "POST /api/feedback/link", "POST /api/feedback/<id>/vote", "POST /api/errors"}
+SERVER_ONLY = {"PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/sync-items/<id>/settle", "POST /api/releases/<id>/outside", "POST /api/releases/<id>/outside/prepare", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, test_sync.py and test_updates.py
 
 
 class EveryChangeTests(AppCase):
@@ -184,6 +184,13 @@ class EveryChangeTests(AppCase):
         with self.app.db.write() as db:
             db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,run_after,created,status) VALUES('dead','jobs.clean','{}','local','',0,0,'dead')")
         do("POST /api/jobs/<id>/retry", id="dead")
+        board = self.do("POST /api/dashboards", {"name": "Mine", "items": ["done"]})["id"]
+        self.do("PUT /api/dashboards/<id>", {"name": "Mine too", "items": ["open"]}, id=board)
+        self.do("DELETE /api/dashboards/<id>", id=board)
+        said = self.do("POST /api/feedback", {"kind": "idea", "title": "An idea", "text": WORDS})["id"]
+        self.do("PUT /api/feedback/<id>", {"state": "done", "answer": WORDS}, id=said)
+        self.do("DELETE /api/feedback/<id>", id=said)
+        self.do("PUT /api/updates/features/<name>", {"stage": "early"}, name="rules")
         self.assertEqual(self.changing() - self.used - NO_EVENT - SERVER_ONLY, set(), "new routes need a line in this test")
         everything = json.dumps(self.app.db.rows("SELECT * FROM activity"))
         for private in (SECRET, "private sentence"):

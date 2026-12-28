@@ -50,6 +50,10 @@
 - Workbench, Cops and Deploy also work with GitLab and Azure Repos.
 - Releases can wait for a change request in ServiceNow.
 - An extension for Visual Studio Code in `editors/vscode`.
+- Reports with a written definition for each number. Teams with fewer than four members are hidden.
+- Feedback inside the app. Nothing is sent to the project by itself.
+- A list of unexpected errors without any text or names.
+- Features for some teams first, and signed releases that are checked before installation.
 
 ## 0.1.0
 

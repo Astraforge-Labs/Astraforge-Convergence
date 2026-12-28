@@ -14,6 +14,7 @@ import socket
 import sys
 import threading
 import time
+import traceback
 import webbrowser
 import zipfile
 from http import cookies
@@ -31,14 +32,17 @@ from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
 from .evidence import Evidence
+from .feedback import Errors, Feedback
 from .grants import Grants
 from .history import History, log
 from .issues import Issues
+from .measures import Measures
 from .release import Release, system
 from .releases import Releases
 from .reviews import Reviews
 from .signing import Signer
 from .sync import Syncs
+from .updates import Updates
 from .automation import Rules
 from .jobs import Jobs, Worker
 from .people import People
@@ -82,6 +86,13 @@ class App:
         self.grants = Grants(self.db, self.vault, self.connectors, self.people, self.notices.url)
         self.port = 0  # known when the server starts
         self.syncs = Syncs(self.db, self.connectors, self.people, self.jobs, self.projects, self.tickets, self.vault)
+        self.errors = Errors(self.db, self.jobs)
+        self.jobs.failed = self.errors.add
+        self.updates = Updates(self.db, self.jobs, self.errors, self.people, self.notices)
+        self.measures = Measures(self.db, self.jobs)
+        self.measures.allowed = lambda: self.updates.allowed("dashboards")
+        self.syncs.switch = self.rules.switch = self.updates
+        self.feedback = Feedback(self.db)
         self.evidence = Evidence(self.db, self.people, Signer(self.db, self.vault), self.history)
         self.release = Release(self.db)
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
@@ -164,7 +175,14 @@ def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict,
         with access.acting_as(person, r.permissions):
             for permission in r.permissions:
                 access.require(permission)
-            result = r.function(app, body, **found)
+            try:
+                result = r.function(app, body, **found)
+            except (AppError, KeyError, TypeError, ValueError):
+                raise
+            except Exception as exc:
+                place = traceback.extract_tb(exc.__traceback__)[-1]
+                app.errors.add(type(exc).__name__, f"{Path(place.filename).name}:{place.lineno}", "server")
+                raise
         return _as_person(person, r.permissions, result) if hasattr(result, "__next__") else result
     raise NotFound("Not found.")
 
@@ -191,7 +209,7 @@ def status(app, q):
     there = person.within(q["looking_at"]) if q.get("looking_at") else person
     return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
             "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected(),
-            "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
+            "features": app.updates.features(), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
 
 
 @route("PUT", "/api/appearance", "app.manage")
@@ -1323,6 +1341,112 @@ def link_outside(app, q, id):
 @route("POST", "/api/releases/<id>/outside/prepare", "pipeline.read", "connection.change")
 def prepare_outside(app, q, id):
     return app.outside.prepare(id, str(q.get("connection") or ""))
+
+
+# Measures and dashboards
+@route("GET", "/api/measures", "app.use")
+def measures_page(app, q):
+    return app.measures.scopes()
+
+
+@route("GET", "/api/measures/read", "app.use")
+def read_measures(app, q):
+    return app.measures.read(q)
+
+
+@route("GET", "/api/measures/split", "app.use")
+def split_measure(app, q):
+    return app.measures.split(q)
+
+
+@route("POST", "/api/measures/count", "app.manage")
+def count_measures(app, q):
+    with access.acting_as(access.SYSTEM):
+        app.jobs.add("measures.count", {"again": True}, once=f"measures.again:{int(time.time() // 60)}")
+    return {}
+
+
+@route("POST", "/api/dashboards", "app.use")
+def add_dashboard(app, q):
+    return app.measures.save_dashboard(q)
+
+
+@route("PUT", "/api/dashboards/<id>", "app.use")
+def save_dashboard(app, q, id):
+    return app.measures.save_dashboard(q, id)
+
+
+@route("DELETE", "/api/dashboards/<id>", "app.use")
+def remove_dashboard(app, q, id):
+    app.measures.remove_dashboard(id)
+    return {}
+
+
+# Feedback, errors and updates
+@route("GET", "/api/feedback", "app.use")
+def list_feedback(app, q):
+    return app.feedback.list()
+
+
+@route("POST", "/api/feedback", "app.use")
+def add_feedback(app, q):
+    return app.feedback.add(q)
+
+
+@route("POST", "/api/feedback/link", "app.manage")
+def feedback_link(app, q):
+    return app.feedback.link(q)
+
+
+@route("PUT", "/api/feedback/<id>", "app.manage")
+def review_feedback(app, q, id):
+    app.feedback.review(id, q)
+    return {}
+
+
+@route("DELETE", "/api/feedback/<id>", "app.use")
+def remove_feedback(app, q, id):
+    app.feedback.remove(id)
+    return {}
+
+
+@route("POST", "/api/feedback/<id>/vote", "app.use")
+def vote_feedback(app, q, id):
+    app.feedback.vote(id, q.get("on") is not False)
+    return {}
+
+
+@route("GET", "/api/feedback/<id>/prepare", "app.manage")
+def prepare_feedback(app, q, id):
+    return app.feedback.prepare(id)
+
+
+@route("POST", "/api/errors", "app.use")
+def browser_error(app, q):
+    app.errors.from_browser(q)
+    return {}
+
+
+@route("GET", "/api/updates", "app.manage")
+def updates_page(app, q):
+    return app.updates.page()
+
+
+@route("PUT", "/api/updates/teams/<id>", "app.manage")
+def set_update_group(app, q, id):
+    app.updates.set_group(id, q.get("group"))
+    return {}
+
+
+@route("PUT", "/api/updates/features/<name>", "app.manage")
+def set_feature(app, q, name):
+    app.updates.set_feature(name, q.get("stage"))
+    return {}
+
+
+@route("POST", "/api/updates/release", "app.manage")
+def known_release(app, q):
+    return app.updates.tell(str(q.get("manifest") or ""), str(q.get("signature") or ""))
 
 
 # Deploy

@@ -2,6 +2,41 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T51 Update groups
+
+- **Built:** Three groups, feature switches, a stop when errors rise, signed releases with plain Python, deadline for security fixes.
+- **Tested:** Eight kinds of a changed package are refused. Signatures are compared with RFC 8032 and another library.
+- **Open:** Errors are not tied to one feature. There is no automatic installation.
+- **For the next run:** updates.FEATURES lists what can be switched.
+
+## 2026-12-28, T50 Exception monitor
+
+- **Built:** Groups of type, place, version, side and role with a count, for 30 days.
+- **Tested:** Planted keys and names never appear, also from the browser.
+- **Open:** Nothing.
+- **For the next run:** App.errors.add
+
+## 2026-12-28, T49 Feedback
+
+- **Built:** Form, votes, states, answers, hiding, and a prepared text for the project.
+- **Tested:** HTML stays text, nothing is sent, names are not in the prepared text.
+- **Open:** Nothing.
+- **For the next run:** Feedback is the input of T54.
+
+## 2026-12-28, T48 Dashboards
+
+- **Built:** Five standard dashboards, own ones, filters, sharing, charts with a table and arrow keys.
+- **Tested:** Rights by role, 100 teams in under two seconds, screen checks for all five.
+- **Open:** Nothing.
+- **For the next run:** A shared dashboard holds only the choice of measures.
+
+## 2026-12-28, T47 Measures
+
+- **Built:** 15 measures with written definitions, daily totals by project and team, sums by division and organization.
+- **Tested:** tests/test_measures.py compares every measure by day, week and month with a second calculation from the raw data. Small teams are hidden and left out of larger sums.
+- **Open:** Nothing.
+- **For the next run:** Add a measure in MEASURES and one query in Measures._day.
+
 ## 2026-12-28, T46 VS Code extension
 
 - **Built:** Issues in the code, your tickets, a fix check and device sign-in, in plain JavaScript.

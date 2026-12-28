@@ -70,7 +70,7 @@ class Notices:
         person = access.current()
         wanted = set(self.settings()["app"])
         rows = self.db.rows("SELECT id,team_id,kind,title,note,by_person,place,created,seen FROM notifications WHERE person_id=? ORDER BY created DESC LIMIT 100", person.id)
-        rows = [{**r, "team": r.pop("team_id"), "text": KINDS[r["kind"]]} for r in rows if r["kind"] in wanted and person.can("work.read", r["team_id"])]
+        rows = [{**r, "team": r.pop("team_id"), "text": KINDS[r["kind"]]} for r in rows if r["kind"] in wanted and person.can("app.manage" if r["team_id"] == access.EVERYWHERE else "work.read", r["team_id"])]
         return {"unread": sum(r["seen"] is None for r in rows), "items": rows}
 
     def seen(self, notice: str | None) -> None:

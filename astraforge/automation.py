@@ -75,6 +75,7 @@ class Rules:
     def save(self, project: str, data: dict, rule: str | None = None) -> dict:
         """Whoever saves a rule becomes its owner, because it acts with that person's rights."""
         found = self._project(project)
+        self.switch.need("rules", found["team_id"])
         values, person, new = check(data, board.read(found["design"])), access.current(), rule or new_id()
         kept = (values["name"], values["trigger"], json.dumps(values["conditions"]), json.dumps(values["actions"]), int(data.get("active", True) is not False), person.id, person.name)
         with self.db.write() as db:
@@ -119,7 +120,7 @@ class Rules:
     def run(self, task: str, event: str, more: dict, chain: list[str]) -> dict:
         """A job of the system. Each rule then runs with the rights of its owner."""
         row = self.db.one("SELECT t.*,p.team_id,p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", task)
-        if not row:
+        if not row or not self.switch.on("rules", row["team_id"]):
             return {}
         ran = 0
         for rule in self.db.rows("SELECT * FROM rules WHERE project_id=? AND start=? AND active=1 ORDER BY created", row["project_id"], event):

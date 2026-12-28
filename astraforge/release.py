@@ -73,6 +73,9 @@ def system(app) -> dict:
     for text, count in ((" jobs failed for good. See the list below.", len(found["dead"])), (" connections do not work. Their teams can test them.", found["failing_connections"]), (" provisioning tools are paused. See Teams, Company sign-in.", found["paused_provisioning"]), (" events of the history are not sealed.", found["unsealed"])):
         if count:
             problems.append(f"{count}{text}")
+    known = app.updates.known()
+    if known and known["late"]:
+        problems.append(f"Version {known['version']} fixes a security problem and should have been installed before {known['deadline']}.")
     problems += [f"The schedule {s['kind']} is late." for s in found["schedules"] if s["late"]]
     if found["waiting_since"] and found["waiting_since"] < now - 600:
         problems.append("Jobs wait for more than 10 minutes. Check that a server of the active release runs.")

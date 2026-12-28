@@ -30,6 +30,7 @@ class Jobs:
         self.db, self.person = db, person
         self.handlers: dict[str, Callable[[dict, str], dict | None]] = {}
         self.schedules: dict[str, int] = {}
+        self.failed = lambda kind, place, side: None  # set by the app: counts unexpected errors
         self.added = threading.Event()
         self.every("jobs.clean", DAY, lambda payload, job: self._clean())
 
@@ -117,7 +118,9 @@ class Jobs:
             return "dead"
         except Exception as exc:
             place = traceback.extract_tb(exc.__traceback__)[-1]
-            return self._again(job, f"{type(exc).__name__} at {Path(place.filename).name}:{place.lineno}")
+            where = f"{Path(place.filename).name}:{place.lineno}"
+            self.failed(type(exc).__name__, where, "job")
+            return self._again(job, f"{type(exc).__name__} at {where}")
 
     def _again(self, job: dict, error: str) -> str:
         if job["attempts"] >= ATTEMPTS:

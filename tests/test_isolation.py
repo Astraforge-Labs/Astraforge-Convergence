@@ -12,7 +12,7 @@ from astraforge import access, people, server, web
 from tests.test_people import SeparationTests as Records
 
 HOST = "a.example.com"
-KIND = {"applications": "shop", "projects": "project", "tasks": "task", "syncs": "sync", "sync-items": "sync_item", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "evidence": "release", "proofs": "proof", "access-reviews": "access_review", "sprints": "sprint", "needs": "need", "rules": "rule", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
+KIND = {"dashboards": "board", "feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "syncs": "sync", "sync-items": "sync_item", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "evidence": "release", "proofs": "proof", "access-reviews": "access_review", "sprints": "sprint", "needs": "need", "rules": "rule", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
         "jobs": "job", "tickets": "key", "approvals": "ticket", "teams": "red", "invitations": "invitation", "people": "who", "roles": "own_role"}
 OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history/check", "POST /api/chatgpt/start"}  # only about the person who asks or, for the last two, without any record
 
@@ -52,7 +52,7 @@ class IsolationTests(Records):
                 "model": of("model"), "conversation": of("chat"), "text": "hello", "question": "what", "request": "do", "before": of("scan"), "after": of("scan"), "same_key_as": of("model"), "provider": "openai",
                 "application": of("shop"), "stage": 1, "kind": "branch", "label": "l", "target": "t", "version": 1, "items": [{"title": "x"}], "operation": "repos", "params": {}, "person": of("who"), "role": "developer",
                 "permission": "app.use", "email": "x@example.com", "status": "disabled", "permissions": ["work.read"], "team": of("red"), "team_id": of("red"), "item": of("project"), "search": "SECRET", "connector": "github", "fields": {"token": "t"},
-                "context": 9000, "max_output": 1000, "points": 1, "division": None, "format": "jsonl", "brand": "#112233", "mode": "dark", "density": "compact", "data": "eA==", "url": "https://ci.example.com/1", "tickets": "SP-1", "q": "SECRET", "on": True, "settings": {}, "host": "mail.example.com", "number": "CHG0000001", "states": {"a": "s0"}, "types": {"a": "task"}, "choice": {"title": "here"}, "service": "slack", "client_id": "c", "until": "2027-02-02", "reason": "a good reason", "yes": True, "note": "x", "project": of("project"), "run": "1", "environment": of("place"), "starts": "2027-01-01", "ends": "2027-01-02", "result": "stopped", "decisions": [], "wrong": True, "emergency": False, "sprint": of("sprint"), "to": of("sprint"), "other": of("task"), "shares": "state", "trigger": "daily", "actions": [{"do": "priority", "value": "4"}], "sender": "a@example.com", "zone": ""}
+                "context": 9000, "max_output": 1000, "points": 1, "division": None, "format": "jsonl", "brand": "#112233", "mode": "dark", "density": "compact", "data": "eA==", "url": "https://ci.example.com/1", "tickets": "SP-1", "q": "SECRET", "on": True, "settings": {}, "host": "mail.example.com", "number": "CHG0000001", "states": {"a": "s0"}, "types": {"a": "task"}, "choice": {"title": "here"}, "service": "slack", "client_id": "c", "until": "2027-02-02", "reason": "a good reason", "yes": True, "note": "x", "project": of("project"), "run": "1", "environment": of("place"), "starts": "2027-01-01", "ends": "2027-01-02", "result": "stopped", "decisions": [], "wrong": True, "emergency": False, "sprint": of("sprint"), "to": of("sprint"), "other": of("task"), "shares": "state", "trigger": "daily", "actions": [{"do": "priority", "value": "4"}], "scope": f"team:{of('red')}", "share": of("red"), "measure": "done", "measures": "done", "group": "early", "state": "open", "sender": "a@example.com", "zone": ""}
 
     def red_data(self):
         with access.acting_as(self.asha):
@@ -69,7 +69,7 @@ class IsolationTests(Records):
                 kind = r.path.split("/")[2]
 
                 def fill(of, kind=kind, r=r, named=named):
-                    path = re.sub("<id>|<key>", of(KIND.get(kind, "project")), r.path).replace("<person>", of("who")).replace("<role>", "developer")
+                    path = re.sub("<id>|<key>", of(KIND.get(kind, "project")), r.path).replace("<person>", of("who")).replace("<role>", "developer").replace("<name>", "rules")
                     self.made += 1
                     return path, {k: v for k, v in self.body(of).items() if named or k not in ("team", "team_id")}
                 answers = []

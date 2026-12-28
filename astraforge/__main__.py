@@ -52,7 +52,19 @@ def main(argv: list[str] | None = None) -> int:
     api.add_argument("path")
     api.add_argument("body", nargs="?", help="JSON, or - to read it from the input")
     api.add_argument("--team", help="the id of the team that this is about")
+    signed = commands.add_parser("release", help="sign a release, or check one before you install it")
+    signed.add_argument("action", choices=["key", "sign", "check"])
+    signed.add_argument("folder", type=Path)
     args = parser.parse_args(argv)
+
+    if args.command == "release":
+        from .errors import AppError
+        from .updates import command
+        try:
+            return command(args.action, args.folder)
+        except AppError as exc:
+            print(exc, file=sys.stderr)
+            return 1
 
     if args.command in ("login", "logout", "api"):
         from . import client

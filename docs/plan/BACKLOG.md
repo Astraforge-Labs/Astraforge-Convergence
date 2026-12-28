@@ -68,14 +68,14 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 
 ## 0.8 Dashboards
 
-- [ ] **T47 Measures.** Written definitions, daily totals from history, by project, team, division and organization. *Accept:* totals equal the source for invented data; small teams are hidden. *Needs T31.*
-- [ ] **T48 Dashboards.** Five standard views and own dashboards with filters and sharing. *Accept:* a viewer never sees a number beyond their rights; charts have a table and work without colour; 100 teams load in under two seconds on the test machine. *Needs T47.*
+- [x] **T47 Measures.** Written definitions, daily totals from history, by project, team, division and organization. *Accept:* totals equal the source for invented data; small teams are hidden. *Needs T31.*
+- [x] **T48 Dashboards.** Five standard views and own dashboards with filters and sharing. *Accept:* a viewer never sees a number beyond their rights; charts have a table and work without colour; 100 teams load in under two seconds on the test machine. *Needs T47.*
 
 ## 0.9 Feedback and updates
 
-- [ ] **T49 Feedback.** In-app form, votes, status, administrator review, optional sending to the project after a preview. *Accept:* text is shown as text everywhere; nothing leaves by default. *Needs T29.*
-- [ ] **T50 Exception monitor.** Type, place, version, role and count, grouped, with a time limit on storage. *Accept:* planted keys and names never appear. *Needs T23.*
-- [ ] **T51 Update groups.** Early, standard and stable, feature switches by team, signed releases checked before install, deadline for security fixes. *Accept:* a changed package is refused; a rise in exceptions stops the rollout. *Needs T22.*
+- [x] **T49 Feedback.** In-app form, votes, status, administrator review, optional sending to the project after a preview. *Accept:* text is shown as text everywhere; nothing leaves by default. *Needs T29.*
+- [x] **T50 Exception monitor.** Type, place, version, role and count, grouped, with a time limit on storage. *Accept:* planted keys and names never appear. *Needs T23.*
+- [x] **T51 Update groups.** Early, standard and stable, feature switches by team, signed releases checked before install, deadline for security fixes. *Accept:* a changed package is refused; a rise in exceptions stops the rollout. *Needs T22.*
 
 ## 1.0 Ready to share
 

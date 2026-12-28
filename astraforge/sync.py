@@ -67,6 +67,7 @@ class Syncs:
         """Whoever saves it becomes the owner. The sync never does more than its owner may do in this project."""
         row = self.db.one("SELECT team_id,design FROM projects WHERE id=?", project)
         access.reach(row and row["team_id"], "work.read", ("work", "connection"), "That project no longer exists.")
+        self.switch.need("sync", row["team_id"])
         connection = self.connectors.get(data.get("connection"))
         if connection["connector"] not in self.trackers or connection["team_id"] != row["team_id"]:
             raise AppError("Choose a Jira or Azure DevOps connection of this team.")
@@ -155,6 +156,7 @@ class Syncs:
             row = self.db.one("SELECT s.*,p.team_id,p.design FROM syncs s JOIN projects p ON p.id=s.project_id WHERE s.id=?", sync)
         row["settings"], error, count = json.loads(row["settings"]), "", {}
         try:
+            self.switch.need("sync", row["team_id"])
             me = self._actor(row)
             with access.acting_as(me, ("work.edit", "connection.use")):
                 count = _Run(self, row).all()

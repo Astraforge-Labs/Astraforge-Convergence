@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, may, post, remember, scroll, select, setPlace, toast, when} from "./ui.js";
+import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, may, on, post, remember, scroll, select, setPlace, toast, turnOn, when} from "./ui.js";
 import * as home from "./home.js";
 import * as evidence from "./evidence.js";
 import * as chat from "./chat.js";
+import * as reports from "./reports.js";
 import * as orchestrator from "./orchestrator.js";
 import * as workbench from "./workbench.js";
 import * as cops from "./cops.js";
@@ -13,12 +14,12 @@ import * as models from "./models.js";
 import * as teams from "./teams.js";
 import * as settings from "./settings.js";
 
-const SECTIONS = [["home", "Home", "house", home, "app.use"], ["chat", "Chat", "message-square", chat, "model.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["evidence", "Evidence", "file-text", evidence, "history.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
-const PLACES = [["Home", "Go to", "home", "house"], ["Issues", "Astra Cops", "cops/issues", "shield-alert"], ["Exceptions", "Astra Cops", "cops/exceptions", "clock"], ["Changes to review", "Astra Deploy", "deploy/changes", "git-compare"], ["Releases", "Astra Deploy", "deploy/releases", "rocket"], ["Tests", "Astra Orchestrator", "orchestrator//tests", "list-checks"], ["Evidence", "Go to", "evidence", "file-text"], ["New conversation", "Chat", "chat", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
+const SECTIONS = [["home", "Home", "house", home, "app.use"], ["chat", "Chat", "message-square", chat, "model.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["reports", "Reports", "chart", reports, "app.use"], ["evidence", "Evidence", "file-text", evidence, "history.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
+const PLACES = [["Home", "Go to", "home", "house"], ["Reports", "Go to", "reports", "chart"], ["Feedback", "Settings", "settings/feedback", "message-square"], ["Issues", "Astra Cops", "cops/issues", "shield-alert"], ["Exceptions", "Astra Cops", "cops/exceptions", "clock"], ["Changes to review", "Astra Deploy", "deploy/changes", "git-compare"], ["Releases", "Astra Deploy", "deploy/releases", "rocket"], ["Tests", "Astra Orchestrator", "orchestrator//tests", "list-checks"], ["Evidence", "Go to", "evidence", "file-text"], ["New conversation", "Chat", "chat", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
 
 let open = [], shared = false, bell;
 function rail() {
-  open = SECTIONS.filter(s => may(s[4]) && (shared || s[0] !== "teams"));
+  open = SECTIONS.filter(s => may(s[4]) && (shared || s[0] !== "teams") && (s[0] !== "reports" || on("dashboards")));
   $("#rail").replaceChildren(...open.map(([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, onclick: () => { location.hash = id; }}, icon(symbol), label)));
 }
 let turn = 0;
@@ -86,6 +87,14 @@ $("#jump").addEventListener("click", jump);
 document.addEventListener("keydown", event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); jump(); } });
 document.addEventListener("look", () => { const isDark = document.documentElement.dataset.theme === "dark"; $("#themeBtn").replaceChildren(icon(isDark ? "sun" : "moon")); $("#themeBtn").setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} theme`); });
 $("#themeBtn").addEventListener("click", () => settings.change({mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark"}).catch(error => toast(error.message)));
+/** An unexpected error is counted by its type and place. Its text stays here. */
+function count(error) {
+  if (!(error instanceof Error) || error.name === "AbortError") return;
+  const place = (error.stack || "").match(/\/([\w-]+\.js)(?:\?[^:]*)?:(\d+)/);
+  post("/errors", {type: error.name, place: place ? `${place[1]}:${place[2]}` : ""}).catch(() => {});
+}
+addEventListener("error", event => count(event.error));
+addEventListener("unhandledrejection", event => count(event.reason));
 addEventListener("hashchange", route);
 document.addEventListener("changed", () => status().catch(() => {}));
 addEventListener("resize", () => { if (innerWidth > 1240) $("#app").classList.remove("side-open"); });
@@ -100,4 +109,4 @@ async function teamSwitch() {
   $(".bar-end").prepend(pick);
 }
 document.addEventListener("teams", () => teamSwitch().catch(() => {}));
-get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); rail(); if (shared) await teamSwitch(); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); }).catch(() => {}).then(route);
+get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); rail(); if (shared) await teamSwitch(); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); }).catch(() => {}).then(route);

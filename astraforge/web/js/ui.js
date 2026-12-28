@@ -38,6 +38,9 @@ const allowed = new Set();
 export function allow(list) { allowed.clear(); list.forEach(p => allowed.add(p)); }
 export const may = permission => allowed.has(permission);  // only hides what would be refused; the server decides
 let team = recall("team", "");  // the team that this person is looking at, in the server edition
+const features = new Set();
+export function turnOn(list) { features.clear(); (list || []).forEach(f => features.add(f)); }
+export const on = feature => features.has(feature);
 export const chosenTeam = () => team;
 export const teamHeader = () => team ? {"AstraForge-Team": team} : {};
 export function chooseTeam(id) { team = id; remember("team", id); }

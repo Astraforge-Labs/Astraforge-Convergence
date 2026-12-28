@@ -55,6 +55,8 @@ EVENTS = {
     "project.changed": "Changed project", "project.created": "Created project", "project.deleted": "Deleted project",
     "provisioning.added": "Added provisioning", "provisioning.paused": "Paused provisioning", "provisioning.removed": "Removed provisioning", "provisioning.resumed": "Resumed provisioning",
     "provider.removed": "Removed company sign-in", "provider.saved": "Saved company sign-in",
+    "dashboard.saved": "Saved a dashboard", "dashboard.removed": "Removed a dashboard", "feedback.added": "Sent feedback", "feedback.reviewed": "Answered feedback", "feedback.removed": "Removed feedback",
+    "feature.switched": "Switched a feature", "update.group": "Chose an update group", "update.known": "Read a signed release list",
     "release.activated": "Switched the release",
     "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
     "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.imported": "Imported tasks",

@@ -302,6 +302,19 @@ CREATE INDEX sync_comments_by_comment ON sync_comments(comment_id);
 CREATE TABLE outside_changes(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, release_id TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE, connection_id TEXT NOT NULL, number TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL,
   approval TEXT NOT NULL, checked REAL NOT NULL, UNIQUE(release_id, number));
+""", """
+CREATE TABLE daily_totals(day INTEGER NOT NULL, team_id TEXT NOT NULL, project_id TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(team_id, measure, day, project_id));
+CREATE INDEX daily_totals_by_day ON daily_totals(day);
+CREATE INDEX task_moves_by_task ON task_moves(task_id, time);
+CREATE TABLE dashboards(id TEXT PRIMARY KEY, person_id TEXT NOT NULL, team_id TEXT NOT NULL, name TEXT NOT NULL, items TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE feedback(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, version TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'new', answer TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
+CREATE TABLE feedback_votes(feedback_id TEXT NOT NULL REFERENCES feedback(id) ON DELETE CASCADE, person_id TEXT NOT NULL, PRIMARY KEY(feedback_id, person_id));
+CREATE TABLE app_errors(
+  type TEXT NOT NULL, place TEXT NOT NULL, version TEXT NOT NULL, side TEXT NOT NULL, role TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL, last REAL NOT NULL, PRIMARY KEY(type, place, version, side, role, hour));
+CREATE TABLE team_groups(team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, name TEXT NOT NULL);
+CREATE TABLE feature_rules(feature TEXT PRIMARY KEY, stage TEXT NOT NULL, before_stage TEXT NOT NULL, since REAL NOT NULL, stopped TEXT NOT NULL);
 """]
 
 
