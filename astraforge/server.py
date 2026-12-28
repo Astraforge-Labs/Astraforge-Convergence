@@ -15,9 +15,10 @@ import zipfile
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Callable, NamedTuple
 from urllib.parse import parse_qsl, urlsplit
 
-from . import __version__, connector, deploy, github, projects, providers, vault
+from . import __version__, access, connector, deploy, github, projects, providers, vault
 from .approvals import Approvals
 from .chat import Chat, Models
 from .chatgpt import ChatGPTSignIn
@@ -55,26 +56,71 @@ class App:
             db.execute("UPDATE approvals SET status='interrupted' WHERE status='running'")
 
 
-ROUTES: list[tuple[str, re.Pattern, object]] = []
+class Route(NamedTuple):
+    method: str
+    path: str
+    permissions: tuple[str, ...]
+    function: Callable
+
+    def match(self, method: str, path: str) -> dict | None:
+        found = re.fullmatch(re.sub(r"<(\w+)>", r"(?P<\1>[^/]+)", self.path), path) if method == self.method else None
+        return found.groupdict() if found else None
 
 
-def route(method: str, path: str):
-    pattern = re.compile("^" + re.sub(r"<(\w+)>", r"(?P<\1>[^/]+)", path) + "$")
+ROUTES: list[Route] = []
 
+
+def route(method: str, path: str, *permissions: str):
+    """Every permission named here is needed. Checks for one team belong in the service, which knows the record."""
     def add(function):
-        ROUTES.append((method, pattern, function))
+        ROUTES.append(Route(method, path, permissions, function))
         return function
     return add
 
 
+def check_routes() -> None:
+    for r in ROUTES:
+        if not r.permissions or not set(r.permissions) <= set(access.PERMISSIONS):
+            raise RuntimeError(f"{r.method} {r.path} does not declare a known permission.")
+
+
+def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict):
+    """Runs one API request. Both web servers use this, so the checks are the same."""
+    for r in ROUTES:
+        found = r.match(method, path)
+        if found is None:
+            continue
+        with access.acting_as(person):
+            for permission in r.permissions:
+                access.require(permission)
+            result = r.function(app, body, **found)
+        return _as_person(person, result) if hasattr(result, "__next__") else result
+    raise NotFound("Not found.")
+
+
+def _as_person(person: access.Actor, events):
+    """A stream runs after its request function has returned, so each step gets the person again."""
+    try:
+        while True:
+            with access.acting_as(person):
+                try:
+                    event = next(events)
+                except StopIteration:
+                    return
+            yield event
+    finally:
+        with access.acting_as(person):
+            events.close()
+
+
 # Each handler gets the app, the JSON body or query, and the parts of the path.
-@route("GET", "/api/status")
+@route("GET", "/api/status", "app.use")
 def status(app, q):
     return {"version": __version__, "folder": str(app.db.folder), "keys": vault.PROTECTION,
             "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected()}
 
 
-@route("PUT", "/api/appearance")
+@route("PUT", "/api/appearance", "app.manage")
 def appearance(app, q):
     name, brand = str(q.get("name") or "AstraForge Convergence").strip()[:40], str(q.get("brand", ""))
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", brand) or q.get("mode") not in ("system", "light", "dark") or q.get("density") not in ("comfortable", "compact"):
@@ -83,137 +129,137 @@ def appearance(app, q):
     return {}
 
 
-@route("GET", "/api/activity")
+@route("GET", "/api/activity", "history.read")
 def activity(app, q):
     return app.db.rows("SELECT time,action,target,result FROM activity ORDER BY id DESC LIMIT 300")
 
 
 # Models
-@route("GET", "/api/providers")
+@route("GET", "/api/providers", "model.read")
 def list_providers(app, q):
     return providers.PRESETS
 
 
-@route("GET", "/api/models")
+@route("GET", "/api/models", "model.read")
 def models(app, q):
     return app.models.list()
 
 
-@route("POST", "/api/models/discover")
+@route("POST", "/api/models/discover", "model.manage")
 def discover(app, q):
     return app.models.discover(q)
 
 
-@route("POST", "/api/models")
+@route("POST", "/api/models", "model.manage")
 def add_model(app, q):
     return app.models.add(q)
 
 
-@route("PUT", "/api/models/<id>")
+@route("PUT", "/api/models/<id>", "model.manage")
 def update_model(app, q, id):
     app.models.update(id, q)
     return {}
 
 
-@route("DELETE", "/api/models/<id>")
+@route("DELETE", "/api/models/<id>", "model.manage")
 def remove_model(app, q, id):
     app.models.remove(id)
     return {}
 
 
-@route("POST", "/api/models/<id>/test")
+@route("POST", "/api/models/<id>/test", "model.manage")
 def test_model(app, q, id):
     return app.models.test(id)
 
 
-@route("POST", "/api/chatgpt/start")
+@route("POST", "/api/chatgpt/start", "model.manage")
 def chatgpt_start(app, q):
     return {"url": app.chatgpt.start(app.port)}
 
 
-@route("POST", "/api/chatgpt/sign-out")
+@route("POST", "/api/chatgpt/sign-out", "model.manage")
 def chatgpt_out(app, q):
     app.chatgpt.sign_out()
     return {}
 
 
 # Chat
-@route("GET", "/api/conversations")
+@route("GET", "/api/conversations", "model.use")
 def conversations(app, q):
     return app.chat.list()
 
 
-@route("POST", "/api/conversations")
+@route("POST", "/api/conversations", "model.use")
 def new_conversation(app, q):
     return app.chat.create(q.get("model"))
 
 
-@route("GET", "/api/conversations/<id>")
+@route("GET", "/api/conversations/<id>", "model.use")
 def conversation(app, q, id):
     return app.chat.get(id)
 
 
-@route("PUT", "/api/conversations/<id>")
+@route("PUT", "/api/conversations/<id>", "model.use")
 def rename(app, q, id):
     app.chat.rename(id, str(q.get("title", "")))
     return {}
 
 
-@route("DELETE", "/api/conversations/<id>")
+@route("DELETE", "/api/conversations/<id>", "model.use")
 def delete_conversation(app, q, id):
     app.chat.delete(id)
     return {}
 
 
-@route("POST", "/api/room")
+@route("POST", "/api/room", "model.use")
 def room(app, q):
     return app.chat.room(q.get("conversation"), q.get("model", ""), str(q.get("text", "")))
 
 
-@route("POST", "/api/conversations/<id>/send")
+@route("POST", "/api/conversations/<id>/send", "model.use")
 def send(app, q, id):
     return app.chat.send(id, q.get("model", ""), str(q.get("text", "")))
 
 
 # Orchestrator
-@route("GET", "/api/projects")
+@route("GET", "/api/projects", "work.read")
 def list_projects(app, q):
     return app.projects.list()
 
 
-@route("POST", "/api/projects")
+@route("POST", "/api/projects", "work.manage")
 def create_project(app, q):
     return app.projects.create(q)
 
 
-@route("GET", "/api/projects/<id>")
+@route("GET", "/api/projects/<id>", "work.read")
 def get_project(app, q, id):
     return app.projects.get(id)
 
 
-@route("PUT", "/api/projects/<id>")
+@route("PUT", "/api/projects/<id>", "work.manage")
 def update_project(app, q, id):
     app.projects.update(id, q)
     return {}
 
 
-@route("DELETE", "/api/projects/<id>")
+@route("DELETE", "/api/projects/<id>", "work.manage")
 def delete_project(app, q, id):
     app.projects.delete(id)
     return {}
 
 
-@route("POST", "/api/projects/<id>/tasks")
+@route("POST", "/api/projects/<id>/tasks", "work.edit")
 def add_task(app, q, id):
     return app.projects.add_task(id, q)
 
 
-@route("POST", "/api/projects/<id>/import")
+@route("POST", "/api/projects/<id>/import", "work.edit")
 def import_tasks(app, q, id):
     return app.projects.import_tasks(id, q.get("items"))
 
 
-@route("POST", "/api/projects/<id>/assist")
+@route("POST", "/api/projects/<id>/assist", "work.read", "model.use")
 def assist(app, q, id):
     question = str(q.get("question", "")).strip()
     if not question:
@@ -222,93 +268,93 @@ def assist(app, q, id):
     return {"text": text, "tasks": tasks}
 
 
-@route("PUT", "/api/tasks/<id>")
+@route("PUT", "/api/tasks/<id>", "work.edit")
 def update_task(app, q, id):
     return app.projects.update_task(id, q)
 
 
-@route("POST", "/api/tasks/<id>/move")
+@route("POST", "/api/tasks/<id>/move", "work.edit")
 def move_task(app, q, id):
     return app.projects.move_task(id, q.get("stage"), q.get("before"))
 
 
-@route("POST", "/api/tasks/<id>/links")
+@route("POST", "/api/tasks/<id>/links", "work.edit")
 def link_task(app, q, id):
     app.projects.link(id, q.get("kind", ""), str(q.get("label", "")), str(q.get("target", "")))
     return {}
 
 
-@route("DELETE", "/api/tasks/<id>")
+@route("DELETE", "/api/tasks/<id>", "work.edit")
 def delete_task(app, q, id):
     app.projects.delete_task(id)
     return {}
 
 
 # Connections
-@route("GET", "/api/connectors")
+@route("GET", "/api/connectors", "connection.read")
 def connectors(app, q):
     return [{k: v for k, v in c.items() if k not in ("auth", "test", "headers", "base")} for c in connector.catalog().values()]
 
 
-@route("GET", "/api/connections")
+@route("GET", "/api/connections", "connection.read")
 def connections(app, q):
     return app.connectors.list()
 
 
-@route("POST", "/api/connections")
+@route("POST", "/api/connections", "connection.manage")
 def add_connection(app, q):
     return app.connectors.save(q.get("connector", ""), str(q.get("name", "")), q.get("fields") or {})
 
 
-@route("DELETE", "/api/connections/<id>")
+@route("DELETE", "/api/connections/<id>", "connection.manage")
 def remove_connection(app, q, id):
     app.connectors.remove(id)
     return {}
 
 
-@route("POST", "/api/connections/<id>/test")
+@route("POST", "/api/connections/<id>/test", "connection.manage")
 def test_connection(app, q, id):
     return app.connectors.test(id)
 
 
-@route("POST", "/api/connections/<id>/read")
+@route("POST", "/api/connections/<id>/read", "connection.use")
 def read_connection(app, q, id):
     return app.connectors.read(id, q.get("operation", ""), q.get("params") or {})
 
 
-@route("POST", "/api/connections/<id>/prepare")
+@route("POST", "/api/connections/<id>/prepare", "connection.change")
 def prepare_write(app, q, id):
     return app.connectors.prepare_write(app.approvals, id, q.get("operation", ""), q.get("params") or {})
 
 
-@route("POST", "/api/approvals/<id>/confirm")
+@route("POST", "/api/approvals/<id>/confirm", "app.use")
 def confirm(app, q, id):
     return app.approvals.confirm(id)
 
 
 # Workbench. Every call names the connection and repository.
-@route("POST", "/api/code/branches")
+@route("POST", "/api/code/branches", "code.read")
 def branches(app, q):
     return app.github.branches(q["connection"], q["repo"])
 
 
-@route("POST", "/api/code/tree")
+@route("POST", "/api/code/tree", "code.read")
 def tree(app, q):
     return {**app.github.tree(q["connection"], q["repo"], q["branch"]), "drafts": app.github.drafts(q["connection"], q["repo"], q["branch"])}
 
 
-@route("POST", "/api/code/open")
+@route("POST", "/api/code/open", "code.read")
 def open_file(app, q):
     return app.github.open_file(q["connection"], q["repo"], q["branch"], q["path"])
 
 
-@route("POST", "/api/code/save")
+@route("POST", "/api/code/save", "code.edit")
 def save_file(app, q):
     app.github.save_draft(q["connection"], q["repo"], q["branch"], q["path"], q["content"], q["original"], q["commit"])
     return {}
 
 
-@route("POST", "/api/code/add")
+@route("POST", "/api/code/add", "code.edit")
 def add_file(app, q):
     """Puts a generated file into the drafts for a branch, replacing the file if it exists."""
     found = app.github.open_file(q["connection"], q["repo"], q["branch"], q["path"])
@@ -316,18 +362,18 @@ def add_file(app, q):
     return {"replaces": found["original"] is not None}
 
 
-@route("POST", "/api/code/discard")
+@route("POST", "/api/code/discard", "code.edit")
 def discard(app, q):
     app.github.discard(q["connection"], q["repo"], q["branch"], q["path"])
     return {}
 
 
-@route("POST", "/api/code/review")
+@route("POST", "/api/code/review", "code.read")
 def review(app, q):
     return app.github.review(q["connection"], q["repo"], q["branch"])
 
 
-@route("POST", "/api/code/propose")
+@route("POST", "/api/code/propose", "code.edit", "model.use")
 def propose(app, q):
     request, content = str(q.get("request", "")).strip(), str(q.get("content", ""))
     if not request:
@@ -342,60 +388,60 @@ def propose(app, q):
     return {"content": changed, "lines": github.diff(content, changed)}
 
 
-@route("POST", "/api/code/publish")
+@route("POST", "/api/code/publish", "code.publish")
 def publish(app, q):
     return app.github.prepare(q["connection"], q["repo"], q["branch"], str(q.get("title", "")), str(q.get("body", "")))
 
 
-@route("POST", "/api/code/checks")
+@route("POST", "/api/code/checks", "code.read")
 def checks(app, q):
     return app.github.checks(q["connection"], q["repo"], q["branch"])
 
 
 # Cops
-@route("GET", "/api/scans")
+@route("GET", "/api/scans", "scan.read")
 def scans(app, q):
     return app.cops.scans()
 
 
-@route("GET", "/api/scans/<id>")
+@route("GET", "/api/scans/<id>", "scan.read")
 def scan(app, q, id):
     found = app.cops.load(id)
     return {**found, "paths": len(found["paths"])}
 
 
-@route("POST", "/api/scans")
+@route("POST", "/api/scans", "scan.run")
 def new_scan(app, q):
     return {"id": app.cops.scan(q["connection"], q["repo"], q["branch"])}
 
 
-@route("POST", "/api/scans/import")
+@route("POST", "/api/scans/import", "scan.run")
 def import_scan(app, q):
     return {"id": app.cops.import_sarif(str(q.get("repo", "")), str(q.get("branch", "")), str(q.get("text", "")))}
 
 
-@route("POST", "/api/scans/compare")
+@route("POST", "/api/scans/compare", "scan.read")
 def compare(app, q):
     return app.cops.compare(q.get("before", ""), q.get("after", ""))
 
 
 # Deploy
-@route("POST", "/api/deploy/build")
+@route("POST", "/api/deploy/build", "pipeline.read")
 def build_pipeline(app, q):
     return deploy.build(q.get("target", ""), q.get("stack", ""), q.get("stages") or [], str(q.get("branch", "")), str(q.get("command", "")))
 
 
-@route("GET", "/api/deploy/starters")
+@route("GET", "/api/deploy/starters", "pipeline.read")
 def starters(app, q):
     return deploy.starters()
 
 
-@route("POST", "/api/deploy/runs")
+@route("POST", "/api/deploy/runs", "pipeline.read")
 def runs(app, q):
     return {"runs": app.github.runs(q["connection"], q["repo"]), "workflows": app.github.workflows(q["connection"], q["repo"])}
 
 
-@route("POST", "/api/deploy/prepare")
+@route("POST", "/api/deploy/prepare", "pipeline.run")
 def prepare_run(app, q):
     return app.github.prepare_run(q["connection"], q["repo"], int(q["workflow"]), q["branch"])
 
@@ -469,12 +515,11 @@ class Handler(BaseHTTPRequestHandler):
             if origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}") or self.headers.get("Content-Type") != "application/json":
                 return self.json(403, {"error": "This request did not come from AstraForge."})
             body = self.body()
-        for method, pattern, function in ROUTES:
-            match = pattern.match(parts.path)
-            if match and method == self.command:
-                result = function(self.app, body, **match.groupdict())
-                return self.stream(result) if hasattr(result, "__next__") else self.json(200, result)
-        raise NotFound("Not found.")
+        result = dispatch(self.app, self.actor(), self.command, parts.path, body)
+        return self.stream(result) if hasattr(result, "__next__") else self.json(200, result)
+
+    def actor(self) -> access.Actor:
+        return access.LOCAL_PERSON
 
     def body(self) -> dict:
         try:
@@ -554,6 +599,7 @@ class LocalServer(ThreadingHTTPServer):
 
 
 def make_server(app: App, port: int) -> ThreadingHTTPServer:
+    check_routes()
     handler = type("AppHandler", (Handler,), {"app": app})
     server = LocalServer(("127.0.0.1", port), handler)
     app.port = server.server_port

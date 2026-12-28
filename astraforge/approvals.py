@@ -9,6 +9,7 @@ import json
 import time
 from typing import Callable
 
+from . import access
 from .db import Database, log, new_id
 from .errors import AppError, Conflict
 
@@ -35,6 +36,7 @@ class Approvals:
             row = db.execute("SELECT * FROM approvals WHERE id=?", (ticket_id,)).fetchone()
             if not row or row["status"] != "waiting":
                 raise Conflict("This request was already used. Review the change again.")
+            access.require(access.APPROVAL_RIGHTS[row["kind"]])
             if row["expires"] < time.time():
                 db.execute("UPDATE approvals SET status='expired' WHERE id=?", (ticket_id,))
                 expired = True

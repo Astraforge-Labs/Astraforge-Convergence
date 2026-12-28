@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from astraforge import net
+from astraforge import access, net
 from astraforge.server import App
 
 
@@ -63,6 +63,9 @@ class AppCase(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.app = App(Path(self.folder.name))
+        person = access.acting_as(access.LOCAL_PERSON)  # tests that call a service directly act as the built-in person
+        person.__enter__()
+        self.addCleanup(person.__exit__, None, None, None)
 
     def tearDown(self):
         self.folder.cleanup()

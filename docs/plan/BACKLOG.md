@@ -4,7 +4,7 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 
 ## 0.2 Teams
 
-- [ ] **T01 Route permissions.** Every route declares a named permission, and an `Actor` (person, team rights) reaches every service. The personal edition uses a built-in person. *Accept:* the app refuses to start with an undeclared route; current behaviour is unchanged; a test lists all routes and their permission.
+- [x] **T01 Route permissions.** Every route declares a named permission, and an `Actor` (person, team rights) reaches every service. The personal edition uses a built-in person. *Accept:* the app refuses to start with an undeclared route; current behaviour is unchanged; a test lists all routes and their permission.
 - [ ] **T02 PostgreSQL.** One dialect class, numbered migrations for both databases, connection pool, two database accounts (owner for migrations, limited for the app). *Accept:* all existing tests run on both; an upgrade from a 0.1 file keeps every record; two starts at once migrate once. *Needs T01.*
 - [ ] **T03 Server web edition.** WSGI adapter, waitress, size and time limits, secure headers, proxy settings with a trusted proxy list, health pages. *Accept:* the same route tests pass through both servers; streaming works; false proxy headers are ignored; clean stop finishes open requests. *Needs T02.*
 - [ ] **T04 Background worker.** Jobs table, retry with growing delay, dead jobs list, scheduled jobs. Move scans to it in the server edition. *Accept:* a killed worker's job continues elsewhere; two workers never run one job together; every handler is safe to repeat. *Needs T03.*
