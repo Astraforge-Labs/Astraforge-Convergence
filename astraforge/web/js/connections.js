@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, approve, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, logo, panel, post, scroll, select, table, toast, when} from "./ui.js";
+import {$, approve, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, logo, may, panel, place, post, scroll, select, table, toast, when} from "./ui.js";
 
 let catalog = [], connections = [], current = null, operation = null, rows = null, params = {}, filter = "";
 const byId = id => catalog.find(c => c.id === id);
@@ -7,7 +7,7 @@ const byId = id => catalog.find(c => c.id === id);
 export function connectDialog(info, done) {
   const boxes = info.fields.map(f => [f, input({type: f.type === "secret" ? "password" : "text", value: f.default || "", placeholder: f.optional && !f.default ? "Optional" : "", autocomplete: f.type === "secret" ? "new-password" : "off"})]), name = input({value: info.name, maxlength: 80});
   dialog("Connect " + info.name, [boxes.map(([f, box]) => field(f.label, box, f.help)), field("Name for this connection", name), info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
-    h("p", {class: "muted small"}, "Use an account or key with the fewest permissions you need. Keys stay on this PC. ", link(info.docs, "Where to find these values"))], {label: "Connect", busy: "Checking", submit: async () => {
+    h("p", {class: "muted small"}, `Use an account or key with the fewest permissions you need. Keys stay on ${place()}. `, link(info.docs, "Where to find these values"))], {label: "Connect", busy: "Checking", submit: async () => {
     const made = await post("/connections", {connector: info.id, name: name.value, fields: Object.fromEntries(boxes.map(([f, box]) => [f.id, box.value]))});
     try { await post(`/connections/${made.id}/test`); } catch (error) { await del("/connections/" + made.id); throw error; }
     toast(`${info.name} is connected`);
@@ -28,7 +28,7 @@ export async function pickData(title, label, use, tasksOnly) {
   const change = () => { boxes = paramInputs(op()[1]); extra.replaceChildren(...boxes.map(([p, b]) => field(p.label, b))); list.hidden = true; found = []; };
   source.addEventListener("change", change);
   change();
-  const load = button("Load items", async () => {
+  const load = may("connection.use") && button("Load items", async () => {
     const [c, o] = op();
     found = await post(`/connections/${c}/read`, {operation: o.id, params: readInputs(boxes)});
     list.hidden = false;
@@ -41,7 +41,7 @@ export async function pickData(title, label, use, tasksOnly) {
   }});
 }
 function listView() {
-  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Connections"), h("button", {type: "button", class: "icon-btn", "aria-label": "Add a connection", onclick: () => { location.hash = "connections"; }}, icon("plus"))),
+  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Connections"), may("connection.manage") && h("button", {type: "button", class: "icon-btn", "aria-label": "Add a connection", onclick: () => { location.hash = "connections"; }}, icon("plus"))),
     h("div", {class: "scroll"}, h("section", {class: "group"}, h("h3", {}, "Connected"), connections.length ? connections.map(c => h("button", {type: "button", class: "item", "aria-current": c.id === current?.id ? "true" : null, onclick: () => { location.hash = "connections/" + c.id; }}, logo(byId(c.connector).logo, byId(c.connector).name), h("span", {class: "truncate grow"}, c.name), h("span", {class: `dot ${c.status === "working" ? "dot-success" : c.status === "failing" ? "dot-danger" : ""}`, title: c.status}))) : h("p", {class: "muted small"}, "Nothing connected yet.")))];
 }
 function catalogView() {
@@ -63,7 +63,7 @@ function connectionView() {
   const load = async () => { params = readInputs(boxes); rows = await post(`/connections/${current.id}/read`, {operation: operation.id, params}); show(); };
   show();
   const loadButton = button("Load", load, {kind: "primary", busy: "Loading"});
-  return h("form", {class: "view", onsubmit: e => { e.preventDefault(); loadButton.click(); }}, h("div", {class: "toolbar"}, select(reads.map(o => [o.id, o.label]), operation.id, {class: "select select-auto", "aria-label": "Action", onchange: e => { operation = info.operations.find(o => o.id === e.target.value); rows = null; render(); }}), boxes.map(([p, b]) => { b.classList.add("select-auto"); b.setAttribute("aria-label", p.label); b.placeholder = p.label; return b; }), loadButton, h("span", {class: "grow"}), writes.map(o => button(o.label, () => write(o)))), result);
+  return h("form", {class: "view", onsubmit: e => { e.preventDefault(); loadButton.click(); }}, h("div", {class: "toolbar"}, select(reads.map(o => [o.id, o.label]), operation.id, {class: "select select-auto", "aria-label": "Action", onchange: e => { operation = info.operations.find(o => o.id === e.target.value); rows = null; render(); }}), boxes.map(([p, b]) => { b.classList.add("select-auto"); b.setAttribute("aria-label", p.label); b.placeholder = p.label; return b; }), loadButton, h("span", {class: "grow"}), may("connection.change") && writes.map(o => button(o.label, () => write(o)))), result);
 }
 function write(op) {
   const boxes = paramInputs(op), connection = current;
@@ -73,11 +73,11 @@ function write(op) {
   }});
 }
 function render() {
-  if (!current) return layout({list: listView(), main: [head("Add a connection", "", [], {list: true}), catalogView()]});
+  if (!current) return layout({list: listView(), main: may("connection.manage") ? [head("Add a connection", "", [], {list: true}), catalogView()] : [head("Connections", "", [], {list: true}), scroll("Connections", empty("Choose a connection", connections.length ? "Pick one on the left to load data from it." : "Your team has no connections yet. Ask a tech lead or an administrator to add one."))]});
   const info = byId(current.connector);
   layout({list: listView(), main: [head(current.name, "", [], {list: true, side: true}), connectionView()], side: panel("Connection", facts([["Service", info.name], ["Status", {working: "Working", failing: "Not working", untested: "Not tested"}[current.status]], ["Last checked", current.checked && when(current.checked)], ...Object.entries(current.config).map(([k, v]) => [info.fields.find(f => f.id === k)?.label, v])]),
-    h("div", {class: "stack stack-tight"}, button("Test connection", async () => { await post(`/connections/${current.id}/test`); toast("The connection works"); await open(current.id); }, {busy: "Testing"}), link(info.docs, "Service documentation")), info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
-    button("Remove connection", () => confirmDialog("Remove this connection?", `The saved key for ${current.name} will be deleted from this PC. Unpublished code drafts for it will be deleted too. Revoke the key in ${info.name} if you no longer need it.`, "Remove", async () => { await del("/connections/" + current.id); location.hash = "connections"; }), {kind: "danger", symbol: "trash-2"}))});
+    h("div", {class: "stack stack-tight"}, may("connection.manage") && button("Test connection", async () => { await post(`/connections/${current.id}/test`); toast("The connection works"); await open(current.id); }, {busy: "Testing"}), link(info.docs, "Service documentation")), info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
+    may("connection.manage") && button("Remove connection", () => confirmDialog("Remove this connection?", `The saved key for ${current.name} will be deleted from ${place()}. Unpublished code drafts for it will be deleted too. Revoke the key in ${info.name} if you no longer need it.`, "Remove", async () => { await del("/connections/" + current.id); location.hash = "connections"; }), {kind: "danger", symbol: "trash-2"}))});
 }
 export async function open(id) {
   [catalog, connections] = await Promise.all([get("/connectors"), get("/connections")]);

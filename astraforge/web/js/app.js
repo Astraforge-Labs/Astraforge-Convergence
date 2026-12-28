@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, allow, empty, failed, get, h, head, icon, layout, may, remember, scroll, toast} from "./ui.js";
+import {$, allow, chooseTeam, chosenTeam, empty, failed, get, h, head, icon, layout, may, remember, scroll, select, setPlace, toast} from "./ui.js";
 import * as chat from "./chat.js";
 import * as orchestrator from "./orchestrator.js";
 import * as workbench from "./workbench.js";
@@ -8,14 +8,15 @@ import * as deploy from "./deploy.js";
 import * as applications from "./applications.js";
 import * as connections from "./connections.js";
 import * as models from "./models.js";
+import * as teams from "./teams.js";
 import * as settings from "./settings.js";
 
-const SECTIONS = [["chat", "Chat", "message-square", chat, "model.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["settings", "Settings", "settings", settings, "app.use"]];
-const PLACES = [["New conversation", "Chat", "chat", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
+const SECTIONS = [["chat", "Chat", "message-square", chat, "model.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
+const PLACES = [["New conversation", "Chat", "chat", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
 
-let open = [];
+let open = [], shared = false;
 function rail() {
-  open = SECTIONS.filter(s => may(s[4]));
+  open = SECTIONS.filter(s => may(s[4]) && (shared || s[0] !== "teams"));
   $("#rail").replaceChildren(...open.map(([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, onclick: () => { location.hash = id; }}, icon(symbol), label)));
 }
 let turn = 0;
@@ -66,4 +67,14 @@ addEventListener("hashchange", route);
 document.addEventListener("changed", () => status().catch(() => {}));
 addEventListener("resize", () => { if (innerWidth > 1240) $("#app").classList.remove("side-open"); });
 settings.applyLook();
-get("/status").then(info => { allow(info.can); rail(); Object.assign(settings.look, info.settings); settings.applyLook(); }).catch(() => {}).then(route);
+/** Lets someone with several teams look at one of them. New work goes to the chosen team. */
+async function teamSwitch() {
+  const everywhere = (await get("/me")).everywhere.includes("team.read"), list = (await get("/organization")).teams;
+  if (chosenTeam() && !list.some(t => t.id === chosenTeam())) chooseTeam("");
+  if (list.length < 2 && !(everywhere && list.length)) return;
+  const pick = select([["", everywhere ? "All teams" : "My teams"], ...list.map(t => [t.id, t.name])], chosenTeam(), {class: "team-pick", "aria-label": "Team", onchange: () => { chooseTeam(pick.value); location.hash = location.hash.slice(1).split("/")[0]; location.reload(); }});
+  document.querySelector(".team-pick")?.remove();
+  $(".bar-end").prepend(pick);
+}
+document.addEventListener("teams", () => teamSwitch().catch(() => {}));
+get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); rail(); if (shared) await teamSwitch(); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); }).catch(() => {}).then(route);

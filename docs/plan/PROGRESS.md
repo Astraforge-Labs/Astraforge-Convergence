@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T11 Team screens
+
+- **Built:** Screens for teams, members, invitations, people, own roles and the access check. A team switcher sends the chosen team with each request, and the server limits the person to it. Theme and density belong to each person in the server edition. Sections and buttons follow the person's rights.
+- **Tested:** New separation test for the switcher on both databases. 71 browser checks of the server edition: an administrator, a developer and a QA engineer, light and dark, 390 pixels, axe.
+- **Open:** Keyboard use was checked through axe and native controls, not with a person using a screen reader.
+- **For the next run:** New records take the chosen team from the header `AstraForge-Team`. Use `may('…') &&` before a button and `place()` in text about where data is.
+
 ## 2026-12-28, T10 Application catalogue
 
 - **Built:** `catalog.py` with applications, repositories, owner, reviewers, environments, importance, sensitivity and links. Scans, projects and pull requests point to an application. A list shows what is missing. Backstage import with an own reader for plain YAML, because no YAML package is allowed.

@@ -150,6 +150,8 @@ class SeparationTests(PeopleCase):
         self.asha, self.ben = self.person("Asha", (role, self.red)), self.person("Ben", (role, self.blue))
         with access.acting_as(self.asha):
             app = self.app
+            app.people.invite("Eve", "eve@example.com", "developer", self.red)
+            self.invitation = app.people.invitations(self.red)[0]["id"]
             self.project = app.projects.create({"name": "SECRET plan"})["id"]
             self.task = app.projects.add_task(self.project, {"title": "SECRET task"})["id"]
             app.projects.link(self.task, "branch", "SECRET link", "x")
@@ -179,6 +181,26 @@ class SeparationTests(PeopleCase):
         with access.acting_as(self.asha), self.assertRaises(NotFound):
             self.app.projects.create({"name": "P", "team": self.blue})
 
+    def test_looking_at_one_team_limits_what_is_seen_and_where_new_records_go(self):
+        both = self.person("Cy", ("tech_lead", self.red), ("tech_lead", self.blue))
+        ask = lambda who, team, *rest: server.dispatch(self.app, who, *rest, team=team)  # noqa: E731
+        made = ask(both, self.blue, "POST", "/api/projects", {"name": "Blue plan"})["id"]
+        self.assertEqual([p["name"] for p in ask(both, self.blue, "GET", "/api/projects", {})], ["Blue plan"])
+        self.assertEqual(len(ask(both, None, "GET", "/api/projects", {})), 2)
+        with self.assertRaises(NotFound):
+            ask(both, self.red, "GET", f"/api/projects/{made}", {})
+        for team in (self.red, "missing", "*"):
+            with self.subTest(team), self.assertRaisesRegex(NotFound, "That team does not exist"):
+                ask(self.ben, team, "GET", "/api/projects", {})
+        everywhere = self.person("Ada", ("platform_admin", EVERYWHERE), ("tech_lead", EVERYWHERE))
+        with self.assertRaisesRegex(AppError, "Choose a team"):
+            ask(everywhere, None, "POST", "/api/projects", {"name": "x"})
+        with self.assertRaises(NotFound):
+            ask(everywhere, None, "POST", "/api/projects", {"name": "x", "team": "missing"})
+        ask(everywhere, self.blue, "POST", "/api/projects", {"name": "Ada plan"})
+        self.assertEqual(len(ask(self.ben, None, "GET", "/api/projects", {})), 2)
+        self.assertEqual(len(ask(everywhere, self.blue, "GET", "/api/people", {})), 4)  # organization screens are not limited
+
     def test_lists_of_the_other_team_are_empty(self):
         for path in ("/api/projects", "/api/models", "/api/connections", "/api/scans", "/api/conversations", "/api/history", "/api/applications"):
             self.assertTrue(self.call(self.asha, "GET", path), path)
@@ -199,6 +221,7 @@ class SeparationTests(PeopleCase):
             ("GET", f"/api/scans/{self.scan}", {}), ("POST", "/api/scans/compare", {"before": self.scan, "after": self.scan}), ("GET", f"/api/jobs/{self.job}", {}),
             ("GET", f"/api/teams/{self.red}/members", {}), ("POST", f"/api/teams/{self.red}/members", {"person": self.ben.id, "role": "developer"}),
             ("DELETE", f"/api/teams/{self.red}/members/{self.asha.id}/developer", {}), ("POST", f"/api/teams/{self.red}/invitations", {"name": "x", "email": "x@example.com", "role": "developer"}),
+            ("GET", f"/api/teams/{self.red}/invitations", {}), ("DELETE", f"/api/invitations/{self.invitation}", {}),
             ("GET", f"/api/teams/{self.red}/why", {"person": self.asha.id, "permission": "app.use"}),
             *(("POST", f"/api/code/{name}", code) for name in ("branches", "tree", "checks", "save", "add")),
             ("POST", "/api/deploy/runs", code), ("POST", "/api/deploy/prepare", code),
@@ -208,7 +231,7 @@ class SeparationTests(PeopleCase):
                 with self.subTest(f"{method} {path}"):
                     with self.assertRaises(NotFound) as other:
                         self.call(self.ben, method, path, body)
-                    missing = re.sub("|".join((self.shop, self.project, self.task, self.model, self.chat, self.connection, self.scan, self.job, self.red)), "0" * 32, json.dumps([path, body]))
+                    missing = re.sub("|".join((self.invitation, self.shop, self.project, self.task, self.model, self.chat, self.connection, self.scan, self.job, self.red)), "0" * 32, json.dumps([path, body]))
                     with self.assertRaises(NotFound) as nothing:
                         self.call(self.ben, method, *json.loads(missing))
                     self.assertEqual(str(other.exception), str(nothing.exception))  # no hint that the record exists

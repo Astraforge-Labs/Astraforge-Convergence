@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, area, button, confirmDialog, dialog, empty, facts, failed, field, get, h, head, icon, iconButton, input, layout, link, panel, post, recall, scroll, select, toast, approve} from "./ui.js";
+import {$, approve, area, button, confirmDialog, dialog, empty, facts, failed, field, get, h, head, icon, iconButton, input, layout, link, may, panel, place, post, recall, scroll, select, toast} from "./ui.js";
 import {branchSelect, choose, chosen, ready, repoForm, where} from "./repo.js";
 
 let tree = null, tabs = [], file = null, mode = "edit", checks = null, folders = new Set(), title = "", target = "";
 const key = () => `${chosen.connection}|${chosen.repo}|${chosen.branch}`;
 
 export function connectFirst(text) {
-  return layout({main: [head("Connect GitHub", ""), scroll("Connect GitHub", empty("Connect GitHub first", text, button("Add a connection", () => { location.hash = "connections/github"; }, {kind: "primary"})))]});
+  return layout({main: [head("Connect GitHub", ""), scroll("Connect GitHub", empty("Connect GitHub first", text, may("connection.manage") && button("Add a connection", () => { location.hash = "connections/github"; }, {kind: "primary"})))]});
 }
 export function diffView(rows) {
   if (!rows.length) return h("p", {class: "pad muted"}, "No changes.");
@@ -33,7 +33,7 @@ function drawTree() { $("#tree")?.replaceChildren(...treeView($("#treeFilter").v
 async function listView() {
   const form = await repoForm(() => { tree = file = checks = null; tabs = []; open(); });
   const search = input({id: "treeFilter", placeholder: "Find a file", "aria-label": "Find a file", oninput: drawTree});
-  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Astra Workbench"), tree && iconButton("plus", "New file", newFile)), form, tree && h("div", {class: "list-filter"}, h("span", {class: "input-icon"}, icon("search", true), search)), h("div", {class: "scroll"}, h("div", {class: "group", id: "tree"}, tree ? treeView("") : null))];
+  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Astra Workbench"), tree && may("code.edit") && iconButton("plus", "New file", newFile)), form, tree && h("div", {class: "list-filter"}, h("span", {class: "input-icon"}, icon("search", true), search)), h("div", {class: "scroll"}, h("div", {class: "group", id: "tree"}, tree ? treeView("") : null))];
 }
 function newFile() {
   const path = input({placeholder: "src/example.py"});
@@ -60,7 +60,7 @@ async function keep() {
   tree.drafts = await post("/code/tree", where()).then(t => t.drafts).catch(() => tree.drafts);
 }
 function editor() {
-  const lines = h("div", {class: "editor-lines", "aria-hidden": "true"}), box = h("textarea", {class: "editor", id: "code", spellcheck: "false", autocapitalize: "off", wrap: "off", "aria-label": "Editing " + file.path, value: file.content});
+  const lines = h("div", {class: "editor-lines", "aria-hidden": "true"}), box = h("textarea", {class: "editor", id: "code", spellcheck: "false", autocapitalize: "off", wrap: "off", readonly: !may("code.edit"), "aria-label": (may("code.edit") ? "Editing " : "Reading ") + file.path, value: file.content});
   const number = () => { lines.textContent = Array.from({length: box.value.split("\n").length}, (_, i) => i + 1).join("\n"); lines.scrollTop = box.scrollTop; };
   box.addEventListener("scroll", () => { lines.scrollTop = box.scrollTop; });
   box.addEventListener("input", () => { file.content = box.value; file.dirty = true; number(); $("#saveState").textContent = "Not saved"; });
@@ -72,7 +72,7 @@ function editor() {
   number();
   return h("div", {class: "editor-wrap"}, lines, box);
 }
-async function save() { await keep(); $("#saveState").textContent = "Saved on this PC"; drawTree(); }
+async function save() { await keep(); $("#saveState").textContent = `Saved on ${place()}`; drawTree(); }
 async function reviewView() {
   await keep();
   const changes = await post("/code/review", where());
@@ -83,14 +83,14 @@ function sidePanel() {
   const request = area({rows: 5, placeholder: "For example: validate the email address before saving"}), name = input({value: title, maxlength: 200, oninput: e => { title = e.target.value; }}), chooser = select([["", "Add a model first"]], "");
   get("/models").then(models => { if (models.length) chooser.replaceChildren(...models.map(m => h("option", {value: m.id, selected: m.id === recall("model")}, m.name))); });
   const changed = tree.drafts.length;
-  return panel("Change this code", file && h("div", {class: "stack stack-tight"}, field("Ask for a change", request, "The open file is sent to the model you choose."), field("Model", chooser), button("Propose change", async () => {
+  return panel("Change this code", file && h("div", {class: "stack stack-tight"}, field("Ask for a change", request, "The open file is sent to the model you choose."), field("Model", chooser), may("code.edit") && button("Propose change", async () => {
     const r = await post("/code/propose", {model: chooser.value, path: file.path, content: file.content, request: request.value}), before = file;
     dialog("Proposed change to " + file.path, h("div", {class: "dialog-scroll", tabindex: "0"}, diffView(r.lines)), {label: "Use this change", wide: true, submit: async () => {
       if (file !== before) throw new Error("You opened another file. Ask again from the right file.");
       file.content = r.content; file.dirty = true; await keep(); mode = "edit"; await draw(); toast("Change added to your draft. Review it before publishing.");
     }});
-  }, {busy: "Asking the model"})), h("div", {class: "stack stack-tight"}, field("Pull request title", name), button("Create draft pull request", publish, {kind: "primary", symbol: "git-pull-request"}), h("p", {class: "muted small"}, `${changed} changed ${changed === 1 ? "file" : "files"}. Publishing adds a new branch and a draft. Nothing is merged.`)),
-    button("Link branch to a task", async () => (await import("./orchestrator.js")).linkTask("branch", chosen.branch, `https://github.com/${chosen.repo}/tree/${chosen.branch}`)));
+  }, {busy: "Asking the model"})), h("div", {class: "stack stack-tight"}, field("Pull request title", name), may("code.publish") && button("Create draft pull request", publish, {kind: "primary", symbol: "git-pull-request"}), h("p", {class: "muted small"}, `${changed} changed ${changed === 1 ? "file" : "files"}. Publishing adds a new branch and a draft. Nothing is merged.`)),
+    may("work.edit") && button("Link branch to a task", async () => (await import("./orchestrator.js")).linkTask("branch", chosen.branch, `https://github.com/${chosen.repo}/tree/${chosen.branch}`)));
 }
 async function publish() {
   await keep();
@@ -122,7 +122,7 @@ async function draw() {
   layout({list, side: sidePanel(), main: [
     h("header", {class: "head"}, h("button", {type: "button", class: "icon-btn only-small", "aria-label": "Show files", onclick: () => $("#app").classList.toggle("list-open")}, icon("panel-left")), h("h1", {class: "sr-only"}, "Astra Workbench"), h("label", {class: "branch"}, icon("git-branch", true), branch.node), h("span", {class: "grow"}),
       h("a", {class: "btn", href: `https://vscode.dev/github/${chosen.repo}/tree/${chosen.branch}`, target: "_blank", rel: "noopener noreferrer"}, icon("external-link", true), "Open in VS Code"), head("", "", [], {side: true}).lastChild),
-    h("div", {class: "file-bar"}, h("div", {class: "file-tabs"}, tabs.map(p => h("button", {type: "button", title: p, "aria-current": p === file?.path && mode === "edit" ? "true" : null, onclick: () => openFile(p)}, p.split("/").at(-1)))), h("span", {class: "grow"}), h("span", {class: "muted small", id: "saveState"}, file?.draft ? "Saved on this PC" : ""),
+    h("div", {class: "file-bar"}, h("div", {class: "file-tabs"}, tabs.map(p => h("button", {type: "button", title: p, "aria-current": p === file?.path && mode === "edit" ? "true" : null, onclick: () => openFile(p)}, p.split("/").at(-1)))), h("span", {class: "grow"}), h("span", {class: "muted small", id: "saveState"}, file?.draft ? `Saved on ${place()}` : ""),
       h("div", {class: "segment", role: "group", "aria-label": "View"}, h("button", {type: "button", "aria-pressed": String(mode === "edit"), onclick: async () => { mode = "edit"; if (file) await openFile(file.path); else await draw(); }}, "Edit"), h("button", {type: "button", "aria-pressed": String(mode === "review"), onclick: async () => { mode = "review"; await draw(); }}, `Review (${tree.drafts.length})`))),
     tree.incomplete ? h("p", {class: "note note-warning"}, "This repository is very large, so some files are not listed.") : null, body, dock()]});
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, dialog, empty, facts, field, get, h, head, icon, input, layout, levelLabel, panel, post, scroll, select, setSide, settle, table, tabs, when} from "./ui.js";
+import {$, button, dialog, empty, facts, field, get, h, head, icon, input, layout, levelLabel, may, panel, place, post, scroll, select, setSide, settle, table, tabs, when} from "./ui.js";
 import {chosen, ready, repoForm, where, branchSelect, choose} from "./repo.js";
 import {linkTask, taskFromFinding} from "./orchestrator.js";
 
@@ -14,7 +14,7 @@ async function listView() {
 async function newScan() {
   if (!ready()) return dialog("Scan a repository", h("p", {}, "Connect GitHub and choose a repository on the left first. You can also import SARIF results from another scanner."));
   const {info} = await branchSelect(() => {}), branch = select(info.branches, chosen.branch);
-  dialog("Scan " + chosen.repo, [field("Branch", branch), h("p", {class: "note"}, icon("info", true), h("span", {}, "The code is read on this PC and never run. Package names and versions are sent to osv.dev to find known problems."))], {label: "Scan", busy: "Scanning", submit: async () => {
+  dialog("Scan " + chosen.repo, [field("Branch", branch), h("p", {class: "note"}, icon("info", true), h("span", {}, `The code is read on ${place()} and never run. Package names and versions are sent to osv.dev to find known problems.`))], {label: "Scan", busy: "Scanning", submit: async () => {
     const r = await settle(await post("/scans", {...where(), branch: branch.value}));
     repo = chosen.repo; scans = await get("/scans"); scan = await get("/scans/" + r.id); finding = null; tab = "findings"; await render();
   }});
@@ -29,7 +29,7 @@ function importScan() {
 }
 function findingsView() {
   const mine = scans.filter(s => s.repo === repo);
-  if (!scan) return scroll("Findings", empty("Find problems before they ship", "Scan a branch for risky code, stored secrets, open infrastructure, pipeline mistakes and vulnerable packages.", button("Scan a repository", newScan, {kind: "primary"}), button("Import SARIF", importScan)));
+  if (!scan) return scroll("Findings", empty("Find problems before they ship", "Scan a branch for risky code, stored secrets, open infrastructure, pipeline mistakes and vulnerable packages.", may("scan.run") && button("Scan a repository", newScan, {kind: "primary"}), may("scan.run") && button("Import SARIF", importScan)));
   const visible = scan.findings.filter(f => !f.suppressed), search = input({placeholder: "Filter findings", "aria-label": "Filter findings", value: filter}), rows = h("tbody"), count = h("span", {class: "muted small"});
   const levels = h("div", {class: "levels", role: "group", "aria-label": "Filter by severity"});
   const fill = () => {
@@ -49,13 +49,13 @@ function findingsView() {
 function findingPanel() {
   const f = finding, place = `${f.path}${f.line ? ":" + f.line : ""}`;
   return panel("Finding", h("strong", {}, f.title), facts([["Severity", levelLabel(f.severity)], ["Type", f.type], ["Location", h("span", {class: "mono"}, place)], ["Rule", h("span", {class: "mono"}, f.rule)], ["Branch", scan.branch]]), f.context && h("pre", {class: "small mono dialog-scroll pad", tabindex: "0"}, f.context), h("p", {class: "note"}, icon("info", true), h("span", {}, f.advice)),
-    h("div", {class: "stack stack-tight"}, scan.commit_id && chosen.repo === scan.repo ? button("Fix in Workbench", async () => { choose({branch: scan.branch}); (await import("./workbench.js")).openAt(f.path); }, {kind: "primary", symbol: "code-xml"}) : null, button("Add to board", () => taskFromFinding(`Fix: ${f.title}`, `${place}\n${f.advice}\nRule: ${f.rule}`), {symbol: "plus"})));
+    h("div", {class: "stack stack-tight"}, scan.commit_id && chosen.repo === scan.repo ? button("Fix in Workbench", async () => { choose({branch: scan.branch}); (await import("./workbench.js")).openAt(f.path); }, {kind: "primary", symbol: "code-xml"}) : null, may("work.edit") && button("Add to board", () => taskFromFinding(`Fix: ${f.title}`, `${place}\n${f.advice}\nRule: ${f.rule}`), {symbol: "plus"})));
 }
 const RESULTS = {fixed: ["Fixed", "success", "check"], removed: ["Code removed", "", "info"], suppressed: ["Ignored, not fixed", "warning", "info"], unknown: ["Not certain", "warning", "info"], open: ["Still open", "", "clock"], new: ["New", "danger", "plus"]};
 const cell = (f, missing) => f ? [levelLabel(f.severity), h("strong", {}, f.title), h("span", {class: "muted mono"}, `${f.path}${f.line ? ":" + f.line : ""}`)] : h("span", {class: "muted"}, missing);
 async function compareView() {
   const mine = scans.filter(s => s.repo === repo);
-  if (!mine.length) return scroll("Compare", empty("Check whether a fix worked", "Scan the main branch and the fix branch, then compare them side by side.", button("Scan a repository", newScan, {kind: "primary"})));
+  if (!mine.length) return scroll("Compare", empty("Check whether a fix worked", "Scan the main branch and the fix branch, then compare them side by side.", may("scan.run") && button("Scan a repository", newScan, {kind: "primary"})));
   if (!mine.some(s => s.id === picks.after)) picks.after = mine[0].id;
   if (!mine.some(s => s.id === picks.before)) picks.before = (mine.find(s => s.branch !== mine[0].branch) || mine.at(-1)).id;
   const set = side => event => { picks[side] = event.target.value; result = null; render(); }, options = mine.map(s => [s.id, label(s)]);
@@ -72,11 +72,11 @@ function resultPanel() {
   return panel("Result", !result.complete ? h("p", {class: "note note-danger"}, icon("info", true), h("span", {}, h("strong", {}, "Comparison incomplete. "), "Nothing is marked as fixed. ", result.reasons.slice(0, 4).join(" "))) : h("p", {class: `note ${good ? "note-success" : t.new || t.suppressed ? "note-warning" : ""}`}, icon(good ? "circle-check" : "info", true), h("span", {}, [t.fixed ? `${t.fixed} no longer found after the change.` : "No finding was fixed.", t.new ? ` ${t.new} new.` : "", t.suppressed ? ` ${t.suppressed} hidden by an ignore comment, which is not a fix.` : ""].join(""))),
     facts([["Checks used", h("span", {class: "small"}, result.checks)], ["Files before", result.before.files], ["Files after", result.after.files], ["Commit before", h("span", {class: "mono"}, result.before.commit?.slice(0, 7))], ["Commit after", h("span", {class: "mono"}, result.after.commit?.slice(0, 7))]]),
     h("p", {class: "muted small"}, "Fixed means the same checks no longer find the problem. Run your tests before you rely on it. A removed secret still exists in Git history, so replace it."),
-    result.complete ? button("Link result to a task", () => linkTask("comparison", `${t.fixed} fixed, ${t.open} still open, ${t.new} new`, "cops/compare"), {kind: "primary"}) : null);
+    result.complete ? may("work.edit") && button("Link result to a task", () => linkTask("comparison", `${t.fixed} fixed, ${t.open} still open, ${t.new} new`, "cops/compare"), {kind: "primary"}) : null);
 }
 async function render() {
   const body = tab === "findings" ? findingsView() : await compareView(), list = await listView(), side = tab === "findings" ? finding && findingPanel() : result?.checks && resultPanel();
-  layout({list, side, main: [head(repo || "Astra Cops", scan && tab === "findings" ? `Scanned ${when(scan.created)}` : "", [button("Import SARIF", importScan, {symbol: "upload"}), button("Scan", newScan, {symbol: "scan-search", kind: "primary"})], {plain: true, list: true, side: !!side}), tabs("Astra Cops", TABS, tab, id => { location.hash = "cops/" + id; }), body]});
+  layout({list, side, main: [head(repo || "Astra Cops", scan && tab === "findings" ? `Scanned ${when(scan.created)}` : "", [may("scan.run") && button("Import SARIF", importScan, {symbol: "upload"}), may("scan.run") && button("Scan", newScan, {symbol: "scan-search", kind: "primary"})], {plain: true, list: true, side: !!side}), tabs("Astra Cops", TABS, tab, id => { location.hash = "cops/" + id; }), body]});
 }
 async function load() {
   scans = await get("/scans");

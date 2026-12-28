@@ -102,12 +102,22 @@ def check_routes() -> None:
             raise RuntimeError(f"{r.method} {r.path} does not declare a known permission.")
 
 
-def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict):
-    """Runs one API request. Both web servers use this, so the checks are the same."""
+TEAM_AREAS = {"application", "work", "model", "connection", "code", "scan", "pipeline"}
+
+
+def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict, team: str | None = None):
+    """Runs one API request. Both web servers use this, so the checks are the same.
+
+    `team` is the team that the person is looking at. It limits what a request can see and gives new records their team.
+    """
     for r in ROUTES:
         found = r.match(method, path)
         if found is None:
             continue
+        for named in filter(None, (team, body.get("team") if method != "GET" else None)):
+            app.people.known(person, named)
+        if team and (r.permissions[0].split(".")[0] in TEAM_AREAS or r.function is status):
+            person = person.within(team)
         with access.acting_as(person, r.permissions):
             for permission in r.permissions:
                 access.require(permission)
@@ -235,6 +245,17 @@ def take_role(app, q, id, person, role):
 @route("POST", "/api/teams/<id>/invitations", "team.manage")
 def invite(app, q, id):
     return app.people.invite(q.get("name"), q.get("email"), q["role"], id)
+
+
+@route("GET", "/api/teams/<id>/invitations", "team.manage")
+def invitations(app, q, id):
+    return app.people.invitations(id)
+
+
+@route("DELETE", "/api/invitations/<id>", "team.manage")
+def withdraw(app, q, id):
+    app.people.withdraw(id)
+    return {}
 
 
 @route("GET", "/api/teams/<id>/why", "team.read")

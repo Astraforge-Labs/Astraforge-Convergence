@@ -30,13 +30,21 @@ export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
+let home = "this PC";
+/** Where data and work are: this PC, or the server of the organization. */
+export const place = () => home;
+export function setPlace(edition) { home = edition === "server" ? "the server" : "this PC"; }
 const allowed = new Set();
 export function allow(list) { allowed.clear(); list.forEach(p => allowed.add(p)); }
 export const may = permission => allowed.has(permission);  // only hides what would be refused; the server decides
+let team = recall("team", "");  // the team that this person is looking at, in the server edition
+export const chosenTeam = () => team;
+export function chooseTeam(id) { team = id; remember("team", id); }
 export async function api(method, path, body) {
+  const named = team ? {"AstraForge-Team": team} : {};
   let response;
   try {
-    response = await fetch("/api" + path, method === "GET" ? {} : {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body ?? {})});
+    response = await fetch("/api" + path, method === "GET" ? {headers: named} : {method, headers: {"Content-Type": "application/json", ...named}, body: JSON.stringify(body ?? {})});
   } catch {
     throw new ApiError("AstraForge cannot be reached. If it runs on this PC, start it again with Start-Astraforge.cmd.", 0);
   }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, api, button, confirmDialog, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, panel, post, put, del, recall, remember, say, scroll, select, toast} from "./ui.js";
+import {$, api, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, panel, post, put, recall, remember, say, scroll, select, toast} from "./ui.js";
 import {markdown} from "./markdown.js";
 
 const STARTERS = [["file-text", "Review a document", "Review the attached document and list its findings, method and limits."],
@@ -38,7 +38,7 @@ function render() {
   const items = current?.messages || [], thread = h("div", {class: "thread", id: "thread"}, items.map((m, i) => m.role === "user" ? h("div", {class: "msg-user"}, m.content) : answer(m, i === items.length - 1)));
   const start = h("div", {class: "start start-full"}, h("h1", {}, "What are you working on?"), h("div", {class: "start-list"}, STARTERS.map(([symbol, label, text]) =>
     h("button", {type: "button", onclick: () => { $("#message").value = text; $("#message").focus(); measure(); }}, icon(symbol), label))));
-  const noModel = empty("Add an AI model to start", "Use your own API key, your ChatGPT plan, or a free model on this PC.", button("Add a model", () => { location.hash = "models"; }, {kind: "primary"}));
+  const noModel = empty("Add an AI model to start", "Use your own API key, your ChatGPT plan, or a free model on this PC.", may("model.manage") && button("Add a model", () => { location.hash = "models"; }, {kind: "primary"}));
   const body = h("div", {class: "scroll", id: "chatScroll", tabindex: "0", role: "region", "aria-label": "Conversation"}, !models.length && !items.length ? noModel : items.length ? thread : start);
   const chosen = models.some(m => m.id === (current?.model_id || recall("model"))) ? current?.model_id || recall("model") : models[0]?.id;
   const box = h("textarea", {id: "message", rows: 2, placeholder: "Ask anything", "aria-label": "Message", value: draft});

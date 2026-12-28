@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {$, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, panel, post, put, say, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
+
+const EVERYWHERE = "*";
+let tab = "team", org = {divisions: [], teams: []}, team = null, members = [], waiting = [], roles = [], names = {}, me = null, person = null, people = [], role = null;
+
+const can = permission => me.everywhere.includes(permission) || me.teams.find(t => t.id === team?.id)?.permissions.includes(permission);
+const roleName = id => roles.find(r => r.id === id)?.name || id, teamName = id => id === EVERYWHERE ? "Everywhere" : org.teams.find(t => t.id === id)?.name || "Another team";
+const roleBox = (value = "developer") => select(roles.map(r => [r.id, r.name]), value);
+const until = e => e.value ? new Date(e.value + "T23:59:59").getTime() / 1000 : null;
+
+function secretLink(title, text, kind, secret) {
+  const address = `${location.origin}/#${kind}=${secret}`, box = input({value: address, readonly: true, "aria-label": "Link"});
+  dialog(title, [h("p", {}, text), box, h("div", {class: "btn-row"}, button("Copy link", async () => { await navigator.clipboard.writeText(address); say("Link copied"); toast("Link copied"); }, {symbol: "copy", kind: "primary"}))]);
+}
+function listView() {
+  const item = t => h("button", {type: "button", class: "item", "aria-current": t.id === team?.id && tab === "team" ? "true" : null, onclick: () => { location.hash = "teams/team/" + t.id; }}, h("span", {class: "truncate grow"}, t.name), h("span", {class: "num muted", title: "Members"}, t.people));
+  const loose = org.teams.filter(t => !org.divisions.some(d => d.id === t.division));
+  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Teams"), may("org.manage") ? iconButton("plus", "New team", newTeam) : null),
+    h("div", {class: "scroll"}, org.divisions.map(d => h("section", {class: "group"}, h("h3", {}, d.name), org.teams.filter(t => t.division === d.id).map(item))), loose.length ? h("section", {class: "group"}, h("h3", {}, org.divisions.length ? "No division" : "Teams"), loose.map(item)) : null, org.teams.length ? null : h("p", {class: "muted small pad"}, "No teams yet."))];
+}
+function newTeam() {
+  const name = input({maxlength: 80}), division = select([["", "None"], ...org.divisions.map(d => [d.id, d.name]), ["new", "New division"]], ""), fresh = input({maxlength: 80}), extra = h("div", {hidden: true}, field("Name of the new division", fresh));
+  division.addEventListener("change", () => { extra.hidden = division.value !== "new"; });
+  dialog("New team", [field("Team name", name), field("Division", division), extra], {label: "Create team", submit: async () => {
+    const into = division.value === "new" ? (await post("/divisions", {name: fresh.value})).id : division.value;
+    const made = await post("/teams", {name: name.value, division: into});
+    document.dispatchEvent(new Event("teams"));
+    location.hash = "teams/team/" + made.id;
+  }});
+}
+function invite() {
+  const name = input({maxlength: 80}), email = input({type: "email"}), pick = roleBox();
+  dialog(`Invite to ${team.name}`, [field("Name", name), field("Email address", email), field("Role", pick)], {label: "Make invitation", submit: async () => {
+    const made = await post(`/teams/${team.id}/invitations`, {name: name.value, email: email.value, role: pick.value});
+    await load();
+    secretLink("Invitation ready", `Send this link to ${name.value}. It works once, for 7 days, and is not shown again.`, "join", made.secret);
+  }});
+}
+async function addMember() {
+  const all = (await get("/people")).filter(p => p.status === "active"), who = select(all.map(p => [p.id, `${p.name} (${p.email})`]), ""), pick = roleBox(), ends = input({type: "date"});
+  dialog(`Add to ${team.name}`, [field("Person", who), field("Role", pick), field("Until", ends, "Leave empty for no end date.")], {label: "Add", submit: async () => { await post(`/teams/${team.id}/members`, {person: who.value, role: pick.value, ends: until(ends)}); await load(); }});
+}
+function remove(m) {
+  confirmDialog("Remove this role?", `${m.name} will no longer be ${m.role_name} in ${team.name}. This works from the next click.`, "Remove role", async () => { await del(`/teams/${team.id}/members/${m.id}/${m.role}`); await load(); });
+}
+function teamView() {
+  if (!team) return scroll("Team", empty("Start with a team", "Work, connections, models and scans belong to a team. Other teams cannot see them.", may("org.manage") && button("New team", newTeam, {kind: "primary"})));
+  const manage = can("team.manage");
+  return scroll("Members", h("div", {class: "stack"}, members.length ? table(["Name", "Role", "From", "Until", ...(manage ? ["Action"] : [])], members.map(m => h("tr", {}, h("td", {}, h("strong", {}, m.name), h("div", {class: "muted small"}, m.email), m.status === "disabled" ? h("span", {class: "tag tag-warning"}, "Disabled") : null), h("td", {}, m.role_name), h("td", {class: "muted"}, {manual: "Added by hand", invitation: "Invitation", setup: "Setup"}[m.source] || m.source), h("td", {class: "muted"}, m.ends ? when(m.ends) : "No end"), manage ? h("td", {}, button("Remove", () => remove(m))) : null))) : empty("Nobody is in this team yet", "Invite someone, or add a person who already has an account.", manage && button("Invite someone", invite, {kind: "primary"})),
+    waiting.length ? h("section", {}, h("h2", {class: "pad"}, "Waiting invitations"), table(["Name", "Role", "Ends", "Action"], waiting.map(i => h("tr", {}, h("td", {}, h("strong", {}, i.name), h("div", {class: "muted small"}, i.email)), h("td", {}, i.role), h("td", {class: "muted"}, when(i.expires)), h("td", {}, button("Withdraw", async () => { await del("/invitations/" + i.id); await load(); })))))) : null));
+}
+function peopleView() {
+  const search = input({placeholder: "Filter people", "aria-label": "Filter people"}), rows = h("tbody");
+  const fill = () => rows.replaceChildren(...people.filter(p => (p.name + p.email).toLowerCase().includes(search.value.toLowerCase())).slice(0, 500).map(p => h("tr", {"aria-selected": p.id === person?.id ? "true" : null}, h("td", {}, h("button", {type: "button", class: "link truncate", onclick: () => { person = p; setSide(personPanel(), true); fill(); }}, p.name)), h("td", {class: "muted"}, p.email), h("td", {}, p.roles.map(r => `${roleName(r.role)}, ${teamName(r.team)}`).join("; ") || h("span", {class: "tag tag-warning"}, "No role")), h("td", {}, p.status === "active" ? "Active" : h("span", {class: "tag tag-warning"}, "Disabled")))));
+  search.addEventListener("input", fill);
+  fill();
+  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), h("span", {class: "muted small"}, `${people.length} ${people.length === 1 ? "person" : "people"}`)), scroll("People", h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, ["Name", "Email", "Roles", "Status"].map(t => h("th", {scope: "col"}, t)))), rows)));
+}
+function personPanel() {
+  const p = person, active = p.status === "active";
+  const give = () => { const where = select([[EVERYWHERE, "Everywhere"], ...org.teams.map(t => [t.id, t.name])], org.teams[0]?.id || EVERYWHERE), pick = roleBox(), ends = input({type: "date"}); dialog(`Give ${p.name} a role`, [field("Role", pick), field("Team", where), field("Until", ends, "Leave empty for no end date.")], {label: "Give role", submit: async () => { await post(`/teams/${encodeURIComponent(where.value)}/members`, {person: p.id, role: pick.value, ends: until(ends)}); await load(); }}); };
+  return panel("Person", h("strong", {}, p.name), facts([["Email", p.email], ["Status", active ? "Active" : "Disabled"]]),
+    h("div", {class: "side-list"}, h("h3", {}, "Roles"), p.roles.map(r => h("div", {class: "row-line"}, h("span", {class: "grow"}, `${roleName(r.role)}, ${teamName(r.team)}`), iconButton("x", `Remove ${roleName(r.role)}, ${teamName(r.team)}`, async () => { await del(`/teams/${encodeURIComponent(r.team)}/members/${p.id}/${r.role}`); await load(); })))),
+    h("div", {class: "stack stack-tight"}, active && button("Give a role", give, {symbol: "plus"}), active && button("Reset sign-in", async () => { const made = await post(`/people/${p.id}/reset`); secretLink("Reset link ready", `Send this link to ${p.name} in a way you trust. It works once, for 24 hours.`, "reset", made.secret); }, {symbol: "key-round"}),
+      active ? button("Disable", () => confirmDialog(`Disable ${p.name}?`, "They are signed out at once and cannot sign in. Their work stays.", "Disable", async () => { await put("/people/" + p.id, {status: "disabled"}); await load(); }), {kind: "danger"}) : button("Enable", async () => { await put("/people/" + p.id, {status: "active"}); await load(); })));
+}
+function editRole(from, copy) {
+  const name = input({value: copy ? `${from.name} copy` : from?.name || "", maxlength: 80}), boxes = Object.entries(names).map(([id, text]) => [id, h("input", {type: "checkbox", checked: !!from?.permissions.includes(id)}), text]);
+  dialog(from && !copy ? "Edit role" : "New role", [field("Name", name), h("fieldset", {class: "check-list"}, h("legend", {}, "What this role may do"), boxes.map(([id, box, text]) => h("label", {class: "check-row"}, box, h("span", {}, text))))], {wide: true, label: "Save role", submit: async () => {
+    const body = {name: name.value, permissions: boxes.filter(b => b[1].checked).map(b => b[0])}, made = from && !copy ? await put("/roles/" + from.id, body) : await post("/roles", body);
+    await load(); role = roles.find(r => r.id === made.id); render();
+  }});
+}
+function rolePanel() {
+  return panel("Role", h("strong", {}, role.name), h("p", {class: "muted small"}, role.built_in ? "Built in. It cannot be changed, but you can copy it." : "Made by your organization."), h("div", {class: "side-list"}, h("h3", {}, "May do"), role.permissions.map(p => h("div", {}, names[p]))),
+    may("org.manage") ? h("div", {class: "btn-row"}, button("Copy", () => editRole(role, true), {symbol: "copy"}), role.built_in ? null : button("Edit", () => editRole(role), {symbol: "pencil"}), role.built_in ? null : button("Remove", () => confirmDialog("Remove this role?", `${role.name} disappears from the list. This works only when nobody has it.`, "Remove role", async () => { await del("/roles/" + role.id); role = null; await load(); }), {kind: "danger"})) : null);
+}
+function rolesView() {
+  return scroll("Roles", table(["Role", "Kind", "Permissions"], roles.map(r => h("tr", {"aria-selected": r.id === role?.id ? "true" : null}, h("td", {}, h("button", {type: "button", class: "link", onclick: () => { role = r; render(); setSide(rolePanel(), true); }}, r.name)), h("td", {class: "muted"}, r.built_in ? "Built in" : "Own"), h("td", {class: "num"}, r.permissions.length)))));
+}
+async function whyView() {
+  if (!team) return scroll("Access", empty("There is no team yet", "Create a team first."));
+  const known = may("org.manage") ? people.map(p => [p.id, p.name]) : [...new Map(members.map(m => [m.id, m.name]))];
+  if (!known.length) return scroll("Access", empty("Nobody is in this team yet", "Add members first."));
+  const who = select(known, known[0][0]), what = select(Object.entries(names), "work.read"), where = select(org.teams.map(t => [t.id, t.name]), team.id, {onchange: () => { location.hash = "teams/access/" + where.value; }}), answer = h("div", {role: "status"});
+  const ask = async () => {
+    const found = await get(`/teams/${team.id}/why?${new URLSearchParams({person: who.value, permission: what.value})}`), name = who.selectedOptions[0].textContent;
+    answer.replaceChildren(h("p", {class: found.length ? "note note-success" : "note"}, icon(found.length ? "circle-check" : "info", true), h("span", {}, found.length ? `Yes. ${name} has this right in ${team.name} through:` : `No. ${name} has no role that gives this right in ${team.name}.`)), found.length ? h("ul", {}, found.map(f => h("li", {}, `${f.role}${f.everywhere ? ", everywhere" : ""}${f.ends ? ", until " + when(f.ends) : ""}`))) : "");
+  };
+  return scroll("Access", h("div", {class: "page-narrow stack"}, h("h2", {}, "Why can someone do this?"), h("div", {class: "form-row"}, field("Person", who), field("Team", where)), field("Permission", what), h("div", {class: "btn-row"}, button("Check", ask, {kind: "primary"})), answer));
+}
+async function render() {
+  const shown = [["team", "Members"], ...(may("org.manage") ? [["people", "People"]] : []), ["roles", "Roles"], ...(can("team.manage") || may("org.manage") ? [["access", "Check access"]] : [])];
+  if (!shown.some(t => t[0] === tab)) tab = "team";
+  const body = tab === "people" ? peopleView() : tab === "roles" ? rolesView() : tab === "access" ? await whyView() : teamView(), side = tab === "people" && person ? personPanel() : tab === "roles" && role ? rolePanel() : null;
+  const actions = tab === "team" && team && can("team.manage") ? [may("org.manage") ? button("Add person", addMember, {symbol: "plus"}) : null, button("Invite", invite, {kind: "primary"})] : tab === "roles" && may("org.manage") ? [button("New role", () => editRole(null), {kind: "primary", symbol: "plus"})] : [];
+  layout({list: listView(), side, main: [head(tab === "team" ? team?.name || "Teams" : "Organization", "", actions, {plain: true, list: true, side: !!side}), tabs("Teams", shown, tab, id => { location.hash = `teams/${id}${team ? "/" + team.id : ""}`; }), body]});
+}
+async function load(id) {
+  let list;
+  [org, list, me] = await Promise.all([get("/organization"), get("/roles"), get("/me")]);
+  roles = list.roles; names = list.permissions;
+  team = org.teams.find(t => t.id === (id || team?.id)) || org.teams[0] || null;
+  [members, waiting, people] = await Promise.all([team ? get(`/teams/${team.id}/members`) : [], team && can("team.manage") ? get(`/teams/${team.id}/invitations`) : [], may("org.manage") ? get("/people") : []]);
+  person = people.find(p => p.id === person?.id) || null;
+  await render();
+}
+export async function open(view, id) { tab = view || "team"; await load(id); }

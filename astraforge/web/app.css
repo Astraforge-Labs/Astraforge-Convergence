@@ -69,3 +69,10 @@ a.btn{text-decoration:none}
 .link-btn:hover{text-decoration:underline}
 .side-list{display:grid;gap:var(--s1);overflow-wrap:anywhere}
 .side-list h3{margin:0 0 var(--s1);padding:0;border:0;font-size:var(--text-sm)}
+.team-pick{max-width:180px;height:var(--control-h);padding:0 var(--s2);border:0;border-radius:var(--r-control);background:var(--bar-field);color:var(--on-bar);font:inherit;font-size:var(--text-sm);text-overflow:ellipsis}
+.team-pick option{background:var(--surface);color:var(--text)}
+.row-line{display:flex;align-items:center;gap:var(--s2)}
+.check-list{max-height:320px;margin:0;padding:0;overflow-y:auto;border:1px solid var(--line);border-radius:var(--r-control)}
+.check-list legend{float:left;width:100%;padding:var(--s2) var(--s3);font-size:var(--text-sm);font-weight:600}
+.check-list legend+*{clear:both}
+@media(max-width:600px){.team-pick{max-width:120px}}

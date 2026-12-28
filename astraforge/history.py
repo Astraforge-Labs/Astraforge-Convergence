@@ -36,7 +36,7 @@ EVENTS = {
     "job.retried": "Started a failed job again", "look.changed": "Changed the look for everyone",
     "membership.given": "Gave role", "membership.removed": "Removed role",
     "model.added": "Added model", "model.asked": "Used a model", "model.changed": "Changed model", "model.removed": "Removed model",
-    "person.added": "Added person", "person.disabled": "Disabled person", "person.enabled": "Enabled person", "person.invited": "Invited",
+    "person.added": "Added person", "person.disabled": "Disabled person", "person.enabled": "Enabled person", "person.invited": "Invited", "person.uninvited": "Withdrew an invitation",
     "project.changed": "Changed project", "project.created": "Created project", "project.deleted": "Deleted project",
     "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
     "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.imported": "Imported tasks",

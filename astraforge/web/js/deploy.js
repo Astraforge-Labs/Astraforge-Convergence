@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, approve, area, button, dialog, empty, facts, failed, field, get, h, head, icon, input, layout, link, panel, post, recall, remember, scroll, select, table, tabs, toast} from "./ui.js";
+import {$, approve, area, button, dialog, empty, facts, failed, field, get, h, head, icon, input, layout, link, may, panel, post, recall, remember, scroll, select, table, tabs, toast} from "./ui.js";
 import {branchSelect, chosen, ready, repoForm, where} from "./repo.js";
 import {download} from "./chat.js";
 
@@ -27,7 +27,7 @@ async function pipelinesView() {
   remember("pipeline", plan);
   const set = key => event => { plan[key] = event.target.value; render(); };
   return h("div", {class: "view"}, h("div", {class: "toolbar"}, select([["github", "GitHub Actions"], ["azure", "Azure Pipelines"]], plan.target, {class: "select select-auto", "aria-label": "Pipeline type", onchange: set("target")}), select([["python", "Python"], ["node", "Node.js"], ["dotnet", ".NET"]], plan.stack, {class: "select select-auto", "aria-label": "Project type", onchange: set("stack")}),
-      h("span", {class: "mono small grow truncate"}, built?.path || ""), built && button("Use this file", () => useFile(built.path, built.text), {kind: "primary", symbol: "git-pull-request"})),
+      h("span", {class: "mono small grow truncate"}, built?.path || ""), built && may("code.edit") && button("Use this file", () => useFile(built.path, built.text), {kind: "primary", symbol: "git-pull-request"})),
     h("div", {class: "flow", role: "group", "aria-label": "Pipeline stages"}, Object.entries(STAGE).map(([id, [name, note]]) => h("button", {type: "button", class: plan.stages.includes(id) ? "" : "off", "aria-pressed": String(id === selected), onclick: () => { selected = id; render(true); }}, name, h("small", {}, plan.stages.includes(id) ? note : "Off")))),
     built ? [built.notes.map(n => h("div", {class: "pad"}, h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, n)))), code(built.lines, l => l.stage === selected)] : h("div", {class: "pad"}, h("p", {class: "note note-danger", role: "alert"}, icon("info", true), h("span", {}, error))));
 }
@@ -42,7 +42,7 @@ function starterView(group, folder, about) {
   const items = starters.filter(s => s.group === group);
   if (!items.includes(file)) file = items[0];
   const box = h("textarea", {class: "editor code-pane", spellcheck: "false", wrap: "off", "aria-label": "Editing " + file.name, value: texts[file.id] ?? file.text, oninput: e => { texts[file.id] = e.target.value; }});
-  return h("div", {class: "view"}, h("div", {class: "toolbar"}, select(items.map(s => [s.id, s.name]), file.id, {class: "select select-auto", "aria-label": "File", onchange: e => { file = items.find(s => s.id === e.target.value); render(); }}), h("span", {class: "muted small grow truncate"}, file.about), button("Change with AI", () => draft(), {symbol: "sparkles"}), button("Use this file", () => useFile(`${folder}/${file.name}`, box.value), {kind: "primary", symbol: "git-pull-request"})), h("p", {class: "pad muted small"}, about), box);
+  return h("div", {class: "view"}, h("div", {class: "toolbar"}, select(items.map(s => [s.id, s.name]), file.id, {class: "select select-auto", "aria-label": "File", onchange: e => { file = items.find(s => s.id === e.target.value); render(); }}), h("span", {class: "muted small grow truncate"}, file.about), may("code.edit") && button("Change with AI", () => draft(), {symbol: "sparkles"}), may("code.edit") && button("Use this file", () => useFile(`${folder}/${file.name}`, box.value), {kind: "primary", symbol: "git-pull-request"})), h("p", {class: "pad muted small"}, about), box);
 }
 async function draft() {
   const models = await get("/models"), request = area({placeholder: "For example: also allow the region Central India only"}), model = select(models.map(m => [m.id, m.name]), recall("model") || models[0]?.id);
@@ -66,7 +66,7 @@ async function runsView() {
       setTimeout(() => approve(ticket, [facts(ticket.details.map(d => [d.label, d.value])), h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, "This may release software."))], "Run pipeline", () => render()));
     }});
   };
-  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "muted small"}, "Latest GitHub Actions runs"), h("span", {class: "grow"}), button("Refresh", () => render(), {symbol: "refresh-cw"}), button("Run pipeline", start, {symbol: "play"})),
+  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "muted small"}, "Latest GitHub Actions runs"), h("span", {class: "grow"}), button("Refresh", () => render(), {symbol: "refresh-cw"}), may("pipeline.run") && button("Run pipeline", start, {symbol: "play"})),
     scroll("Runs", data.runs.length ? table(["Pipeline", "Branch", "Result", "Started"], data.runs.map(r => { const [word, tone, symbol] = RESULT[r.result] || ["Running", "", "clock"]; return h("tr", {}, h("td", {}, link(r.url, r.name)), h("td", {class: "mono"}, r.branch), h("td", {}, h("span", {class: tone ? "tag tag-" + tone : "tag"}, icon(symbol, true), word)), h("td", {class: "muted"}, new Date(r.time).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}))); })) : empty("No runs yet", "Create a pipeline to run your tests on every change.")));
 }
 let turn = 0;

@@ -58,6 +58,10 @@ class Actor:
         teams = self.rights if team is None else (team, EVERYWHERE)
         return any(permission in self.rights.get(t, ()) for t in teams)
 
+    def within(self, team: str) -> "Actor":
+        """The same person, limited to one team. Rights that count everywhere count there too."""
+        return Actor(self.id, self.name, {team: self.rights.get(team, frozenset()) | self.rights.get(EVERYWHERE, frozenset())})
+
     def teams(self, permission: str) -> set[str]:
         """The teams where they hold this permission. EVERYWHERE is included as such."""
         return {t for t in self.rights if permission in self.rights[t]}
@@ -132,11 +136,13 @@ def team_for_new(permission: str, wanted: str | None) -> str:
     """The team that will own a new record."""
     teams = current().teams(permission)
     if EVERYWHERE in teams:
+        if not wanted and current().id != LOCAL_PERSON.id:
+            raise AppError("Choose a team first, at the top of the window.")
         return wanted or PERSONAL_TEAM
     if wanted:
         if wanted not in teams:
             raise NotFound("That team does not exist, or you cannot do this there.")
         return wanted
     if len(teams) != 1:
-        raise AppError("Choose a team first.")
+        raise AppError("Choose a team first, at the top of the window.")
     return next(iter(teams))

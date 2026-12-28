@@ -8,11 +8,12 @@
 - The server edition runs scans in the background. A job continues on another worker if one stops, and failed jobs are listed.
 - The server edition encrypts every saved key with AES-256-GCM and a master key file kept outside the database. `astraforge keys create`, `rotate` and `prune` manage it.
 - ChatGPT plan sign-in is offered only in the personal edition.
-- Divisions, teams, people, 13 built-in roles, own roles, roles with an end date, and invitations. There are no screens for them yet.
+- Divisions, teams, people, 13 built-in roles, own roles, roles with an end date, and invitations.
 - Every record belongs to a team or a person. The app checks this, and PostgreSQL row rules check it again.
 - Sign-in for the server edition with a password and an authenticator code, recovery codes, one-time setup, invitations and reset links. The app shows only the sections a person may use.
 - The history names every change, with the person and the values before and after. It can be searched and exported. Events are sealed with a keyed hash, and `astraforge history check` finds changed or removed ones. `ASTRAFORGE_HISTORY_COPY` names a folder for a copy outside the database.
 - Applications: a catalogue with owner, reviewers, repositories, environments, importance and data sensitivity. Scans, projects and pull requests lead to their application, and gaps are listed. Backstage `catalog-info.yaml` files can be imported.
+- Team screens: divisions, teams, members, invitations, people, roles and a check that explains why someone has a right. A switcher limits the view to one team, and new work goes to that team. Buttons appear only for people who may use them.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

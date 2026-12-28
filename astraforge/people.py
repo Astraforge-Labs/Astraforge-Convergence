@@ -9,7 +9,7 @@ import secrets
 import time
 
 from . import access
-from .access import EVERYWHERE, PERMISSIONS, Actor
+from .access import EVERYWHERE, PERMISSIONS, PERSONAL_TEAM, Actor
 from .db import Database, new_id
 from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import log
@@ -114,6 +114,14 @@ class People:
                 raise Conflict("That name is already used.")
             log(db, action, name, item=row["id"])
         return {"id": row["id"]}
+
+    def known(self, person: Actor, team: str) -> None:
+        """Refuses a team that does not exist or that this person does not belong to, with the same answer."""
+        if team == PERSONAL_TEAM and person is access.LOCAL_PERSON:
+            return
+        with access.acting_as(person):
+            if not (team in person.rights or EVERYWHERE in person.rights) or not self.db.one("SELECT 1 AS ok FROM teams WHERE id=?", team):
+                raise NotFound("That team does not exist.")
 
     def _team(self, team: str, permission: str) -> None:
         """Checks that the team exists for this person, and that they hold the permission there."""
@@ -254,6 +262,19 @@ class People:
                        (new_id(), _hash(secret), name, email, team, role, access.current().id, time.time() + INVITATION_LIFE, time.time()))
             log(db, "person.invited", name, team="" if team == EVERYWHERE else team, after={"role": role, "everywhere": team == EVERYWHERE})
         return {"secret": secret}
+
+    def invitations(self, team: str) -> list[dict]:
+        self._team(team, "team.manage")
+        return self.db.rows("SELECT i.id,i.name,i.email,r.name AS role,i.expires FROM invitations i JOIN roles r ON r.id=i.role_id WHERE i.team_id=? AND i.used IS NULL AND i.expires>? ORDER BY i.created DESC", team, time.time())
+
+    def withdraw(self, invitation: str) -> None:
+        row = self.db.one("SELECT name,team_id FROM invitations WHERE id=? AND used IS NULL", invitation)
+        person = access.current()
+        if not row or not person.can("team.manage", row["team_id"]):
+            raise NotFound("That invitation does not exist any more.")
+        with self.db.write() as db:
+            db.execute("DELETE FROM invitations WHERE id=?", (invitation,))
+            log(db, "person.uninvited", row["name"], team="" if row["team_id"] == EVERYWHERE else row["team_id"])
 
     def accept(self, secret: str) -> str:
         """Makes the person and their membership. The inviter must still be allowed to give this role."""

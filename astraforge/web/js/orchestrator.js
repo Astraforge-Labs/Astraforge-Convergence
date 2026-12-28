@@ -13,7 +13,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const isLate = t => t.due && t.stage < 3 && t.due < new Date().toLocaleDateString("en-CA");
 
 function listView() {
-  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Astra Orchestrator"), iconButton("plus", "New project", () => editProject())),
+  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Astra Orchestrator"), may("work.manage") && iconButton("plus", "New project", () => editProject())),
     h("div", {class: "scroll"}, h("section", {class: "group"}, h("h3", {}, "Projects"), projects.map(p =>
       h("button", {type: "button", class: "item", "aria-current": p.id === project?.id ? "true" : null, onclick: () => go(p.id)}, h("span", {class: "truncate grow"}, p.name), h("span", {class: "num muted"}, p.open))),
       projects.length ? null : h("p", {class: "muted small"}, "No projects yet.")))];
@@ -50,13 +50,13 @@ function boardView() {
     board.replaceChildren(...STAGES.map((name, stage) => {
       const mine = shown.filter(t => t.stage === stage).sort((a, b) => a.position - b.position);
       return h("section", {class: "lane", "data-stage": stage, "aria-label": name}, h("header", {}, name, h("span", {class: "num"}, mine.length)), h("div", {class: "lane-cards"}, mine.map(card)),
-        h("button", {type: "button", class: "lane-add", onclick: () => addTask(stage)}, icon("plus", true), "Add task"));
+        may("work.edit") && h("button", {type: "button", class: "lane-add", onclick: () => addTask(stage)}, icon("plus", true), "Add task"));
     }));
   };
   search.addEventListener("input", fill);
   fill();
-  enableDrag(board, move);
-  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), h("span", {class: "grow"}), button("Import", importTasks, {symbol: "plug"}), button("Add task", () => addTask(0), {kind: "primary", symbol: "plus"})),
+  if (may("work.edit")) enableDrag(board, move);
+  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), h("span", {class: "grow"}), may("work.edit") && button("Import", importTasks, {symbol: "plug"}), may("work.edit") && button("Add task", () => addTask(0), {kind: "primary", symbol: "plus"})),
     h("p", {class: "sr-only", id: "dragHelp"}, "Hold Ctrl and press an arrow key to move this card."),
     scroll("Board", board));
 }
@@ -104,19 +104,19 @@ function taskPanel() {
       await reload();
       toast("Task saved");
     } catch (failure) { error.textContent = failure.message; saveBtn.disabled = false; }
-  }}, field("Status", status), body, error, saveBtn);
+  }}, field("Status", status), body, error, may("work.edit") && saveBtn);
   return panel(`Task #${task.number}`, form,
     task.source_url || task.links.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Linked work"), task.source_url ? link(task.source_url, "Open the original item") : null, task.links.map(l => /^https?:/.test(l.target) ? link(l.target, l.label) : h("a", {href: "#" + l.target}, l.label))) : null,
-    button("Delete task", () => confirmDialog("Delete this task?", task.title, "Delete task", async () => { await del("/tasks/" + task.id); selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
+    may("work.edit") && button("Delete task", () => confirmDialog("Delete this task?", task.title, "Delete task", async () => { await del("/tasks/" + task.id); selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
 }
 function planView() {
   const planned = project.tasks.reduce((sum, t) => sum + t.points, 0), done = project.tasks.filter(t => t.stage === 3).reduce((sum, t) => sum + t.points, 0);
   const dates = project.starts || project.ends ? `${project.starts || "No start"} to ${project.ends || "no end"}. ` : "";
   const summary = `${dates}${planned} ${project.capacity ? `of ${project.capacity} ` : ""}points planned, ${done} done.`;
-  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "muted small"}, summary), project.capacity && planned > project.capacity ? h("span", {class: "tag tag-warning"}, `${plural(planned - project.capacity, "point")} over capacity`) : null, h("span", {class: "grow"}), button("Add task", () => addTask(0), {kind: "primary", symbol: "plus"})),
+  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "muted small"}, summary), project.capacity && planned > project.capacity ? h("span", {class: "tag tag-warning"}, `${plural(planned - project.capacity, "point")} over capacity`) : null, h("span", {class: "grow"}), may("work.edit") && button("Add task", () => addTask(0), {kind: "primary", symbol: "plus"})),
     scroll("Sprint plan", project.tasks.length ? table(["Task", "Status", "Owner", "Priority", "Points", "Due"], project.tasks.map(t => h("tr", {"aria-selected": t.id === selected?.id ? "true" : null},
       h("td", {}, h("button", {type: "button", class: "link truncate", onclick: () => { selected = t; render(); toggleOpen(); }}, `#${t.number} ${t.title}`)), h("td", {}, STAGES[t.stage]), h("td", {}, t.owner || h("span", {class: "muted"}, "Unassigned")),
-      h("td", {}, h("span", {class: "level-label"}, level(t.priority), PRIORITY[t.priority])), h("td", {class: "num"}, t.points || ""), h("td", {}, t.due ? h("span", {class: isLate(t) ? "error-text" : ""}, t.due) : "")))) : empty("No tasks yet", "Add the first task, or import work from a connection.", button("Add task", () => addTask(0), {kind: "primary"}), button("Import", importTasks))));
+      h("td", {}, h("span", {class: "level-label"}, level(t.priority), PRIORITY[t.priority])), h("td", {class: "num"}, t.points || ""), h("td", {}, t.due ? h("span", {class: isLate(t) ? "error-text" : ""}, t.due) : "")))) : empty("No tasks yet", "Add the first task, or import work from a connection.", may("work.edit") && button("Add task", () => addTask(0), {kind: "primary"}), may("work.edit") && button("Import", importTasks))));
 }
 const toggleOpen = () => setSide(taskPanel(), true);
 function assistantView() {
@@ -125,7 +125,7 @@ function assistantView() {
   const model = recall("model");
   const intro = h("div", {}, empty("Ask about this project", "The assistant reads this board only. It can suggest tasks, and you decide what to add."));
   const show = () => { intro.hidden = past.length > 0; log.replaceChildren(...past.flatMap(entry => [h("div", {class: "msg-user"}, entry.question), h("article", {class: "msg-ai"}, entry.text === null ? h("p", {class: "thinking"}, "Reading the board") : [h("div", {class: "prose"}, markdown(entry.text)),
-    entry.tasks.map(t => h("div", {class: "suggestion"}, h("div", {class: "grow"}, h("strong", {}, t.title), h("p", {class: "muted small"}, t.description)), button("Review and add", () => addTask(0, t), {symbol: "plus"})))])])); };
+    entry.tasks.map(t => h("div", {class: "suggestion"}, h("div", {class: "grow"}, h("strong", {}, t.title), h("p", {class: "muted small"}, t.description)), may("work.edit") && button("Review and add", () => addTask(0, t), {symbol: "plus"})))])])); };
   const sendBtn = h("button", {class: "send", "aria-label": "Send"}, icon("arrow-up"));
   const ask = async question => {
     if (!question.trim() || sendBtn.disabled) return;
@@ -155,9 +155,9 @@ async function importTasks() {
   }, true);
 }
 function render() {
-  if (!project) return layout({list: listView(), main: [head("Astra Orchestrator", "", [], {list: true}), scroll("Projects", empty("Plan your work in one place", "Create a project to get a sprint plan, a board and an assistant that reads it.", button("Create a project", () => editProject(), {kind: "primary"})))]});
+  if (!project) return layout({list: listView(), main: [head("Astra Orchestrator", "", [], {list: true}), scroll("Projects", empty("Plan your work in one place", "Create a project to get a sprint plan, a board and an assistant that reads it.", may("work.manage") && button("Create a project", () => editProject(), {kind: "primary"})))]});
   const views = {plan: planView, board: boardView, assistant: assistantView};
-  layout({list: listView(), side: selected && tab !== "assistant" ? taskPanel() : null, main: [head(project.name, project.sprint, [iconButton("pencil", "Project details", () => editProject(project))], {plain: true, list: true, side: !!selected && tab !== "assistant"}), tabs("Astra Orchestrator", TABS, tab, id => go(project.id, id)), views[tab]()]});
+  layout({list: listView(), side: selected && tab !== "assistant" ? taskPanel() : null, main: [head(project.name, project.sprint, [may("work.manage") && iconButton("pencil", "Project details", () => editProject(project))], {plain: true, list: true, side: !!selected && tab !== "assistant"}), tabs("Astra Orchestrator", TABS, tab, id => go(project.id, id)), views[tab]()]});
 }
 export async function open(id, view) {
   projects = await get("/projects");

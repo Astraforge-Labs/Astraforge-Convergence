@@ -127,7 +127,7 @@ def _respond(app, gate: Gate, request: Request) -> Response:
         body = request.query
     else:
         body = own_body(gate, request)
-    result = dispatch(app, person, request.method, request.path, body)
+    result = dispatch(app, person, request.method, request.path, body, request.headers.get("astraforge-team") or None)
     if not hasattr(result, "__next__"):
         return json_response(200, result)
     first = next(result)  # errors before the first event become normal error replies

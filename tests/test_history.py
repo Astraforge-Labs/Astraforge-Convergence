@@ -108,6 +108,7 @@ class EveryChangeTests(AppCase):
         do("POST /api/teams/<id>/members", {"person": person, "role": "developer"}, id=team)
         do("DELETE /api/teams/<id>/members/<person>/<role>", id=team, person=person, role="developer")
         do("POST /api/teams/<id>/invitations", {"name": "Ben", "email": "ben@example.com", "role": "qa"}, id=team)
+        do("DELETE /api/invitations/<id>", id=self.app.people.invitations(team)[0]["id"])
         do("PUT /api/people/<id>", {"status": "disabled"}, id=person)
         role = do("POST /api/roles", {"name": "Reader", "permissions": ["work.read"]})["id"]
         do("PUT /api/roles/<id>", {"name": "Reader", "permissions": ["work.read", "scan.read"]}, id=role)
