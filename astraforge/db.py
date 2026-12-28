@@ -159,6 +159,20 @@ CREATE TABLE role_mappings(
 CREATE TABLE sso_attempts(
   state_hash TEXT PRIMARY KEY, provider_id TEXT NOT NULL REFERENCES identity_providers(id) ON DELETE CASCADE, browser_hash TEXT NOT NULL, expires REAL NOT NULL);
 ALTER TABLE sessions ADD COLUMN provider_id TEXT;
+""", """
+CREATE TABLE scim_clients(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, provider_id TEXT REFERENCES identity_providers(id) ON DELETE CASCADE, everyone INTEGER NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE, secret_hash TEXT NOT NULL, paused REAL, trusted REAL, used REAL, created REAL NOT NULL);
+CREATE TABLE scim_tokens(token_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES scim_clients(id) ON DELETE CASCADE, expires REAL NOT NULL);
+CREATE TABLE scim_users(
+  person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, client_id TEXT NOT NULL, user_name TEXT NOT NULL, data TEXT NOT NULL,
+  version INTEGER NOT NULL, updated REAL NOT NULL, deleted INTEGER NOT NULL DEFAULT 0);
+CREATE UNIQUE INDEX scim_user_names ON scim_users(lower(user_name));
+CREATE TABLE scim_groups(
+  id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES scim_clients(id) ON DELETE CASCADE, name TEXT NOT NULL, external_id TEXT, version INTEGER NOT NULL, created REAL NOT NULL);
+CREATE TABLE scim_members(
+  group_id TEXT NOT NULL REFERENCES scim_groups(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY(group_id, person_id));
+CREATE TABLE scim_removals(client_id TEXT NOT NULL, time REAL NOT NULL, count INTEGER NOT NULL);
 """]
 
 

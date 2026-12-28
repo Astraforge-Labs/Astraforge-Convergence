@@ -21,6 +21,7 @@ Thank you for helping.
 | File | Purpose |
 | --- | --- |
 | `sso.py` | Company sign-in with OpenID Connect, and roles from groups |
+| `scim.py` | Provisioning with SCIM 2.0 |
 | `accounts.py` | Sign-in, authenticator codes, sessions, setup and resets for the server edition |
 | `catalog.py`, `yamlish.py` | Applications, their owners and repositories, and the Backstage import |
 | `install.py`, `deploy/` | Server setup, checks, updates, backup, restore and moving in |

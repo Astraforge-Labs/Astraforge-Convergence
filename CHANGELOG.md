@@ -17,6 +17,8 @@
 - Installation on one server with containers, Linux and systemd, or Windows Server, with commands for setup, checks, updates, backup and restore. `astraforge move` copies the work of a personal edition into a team. See `docs/SERVER.md`.
 - Rights over the whole organization no longer come from an administrator role in a single team.
 - Company sign-in with OpenID Connect for Entra ID, Okta, Ping, Keycloak and others. Groups or app roles give roles in teams, and people without a match get no access.
+- Provisioning with SCIM 2.0. Entra ID and Okta can add and disable people and push groups. A governance tool such as SailPoint sees every account, and one group for each role in each team. A tool that takes access from unusually many people is paused.
+- A guide for Entra ID, Okta and SailPoint in `docs/PROVISIONING.md`.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

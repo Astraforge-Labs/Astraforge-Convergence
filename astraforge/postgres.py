@@ -53,7 +53,8 @@ ROW_RULES = {3: "".join([
     *(_rule(t, PERSON) for t in ("credentials", "recovery_codes", "sessions")),
     *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
 ]), 5: _rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(_rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
-    7: _rule("sso_attempts", "current_setting('app.person', true)='system'")}
+    7: _rule("sso_attempts", "current_setting('app.person', true)='system'"),
+    8: _rule("scim_tokens", "current_setting('app.person', true)='system'")}
 
 
 def translate(script: str) -> str:

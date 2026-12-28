@@ -230,7 +230,8 @@ class SignOn:
             found = self.claims(row, self._exchange(row, str(query["code"]), kept["verifier"]), kept["nonce"])
             values = self._values(row, found)
             person = self._person(row, found, values)
-            self.directory.apply(person, row["id"], values)
+            if not self.db.one("SELECT 1 AS ok FROM scim_groups g JOIN scim_clients c ON c.id=g.client_id WHERE c.provider_id=? LIMIT 1", row["id"]):  # otherwise the pushed groups decide
+                self.directory.apply(person, row["id"], values)
         who = self.people.actor(person)
         if not who or not who.rights:
             raise Refused(NO_ACCESS)

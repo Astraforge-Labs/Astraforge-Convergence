@@ -80,3 +80,4 @@ a.btn{text-decoration:none}
 .map-row .input,.map-row .select{width:100%;min-width:0}
 .signin-or{display:block;color:var(--muted);font-size:var(--text-sm);text-align:center}
 @media(max-width:600px){.map-row{grid-template-columns:minmax(0,1fr) auto}.map-row>:nth-child(2),.map-row>:nth-child(3){grid-column:1}.map-row>:last-child{grid-area:1/2}}
+.copy-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2);align-items:end}

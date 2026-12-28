@@ -2,7 +2,7 @@
 import {$, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, panel, post, put, say, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
 
 const EVERYWHERE = "*";
-let tab = "team", org = {divisions: [], teams: []}, team = null, members = [], waiting = [], roles = [], names = {}, me = null, person = null, people = [], role = null, signOn = {providers: [], redirect: ""};
+let tab = "team", org = {divisions: [], teams: []}, team = null, members = [], waiting = [], roles = [], names = {}, me = null, person = null, people = [], role = null, signOn = {providers: [], redirect: ""}, provisioning = {clients: []};
 
 const can = permission => me.everywhere.includes(permission) || me.teams.find(t => t.id === team?.id)?.permissions.includes(permission);
 const roleName = id => roles.find(r => r.id === id)?.name || id, teamName = id => id === EVERYWHERE ? "Everywhere" : org.teams.find(t => t.id === id)?.name || "Another team";
@@ -108,9 +108,26 @@ function editProvider(p) {
     await load();
   }});
 }
+function secretsDialog(made) {
+  const row = (label, value) => { const box = input({value, readonly: true}); return h("div", {class: "copy-row"}, field(label, box), iconButton("copy", "Copy " + label.toLowerCase(), async () => { await navigator.clipboard.writeText(value); toast("Copied"); })); };
+  dialog("Save these values now", [h("p", {}, "They are shown once. Use either the token, or the client ID and secret with the token address."), row("SCIM address", provisioning.address), row("Bearer token", made.token), row("Token address", provisioning.token_address), row("Client ID", made.client_id), row("Client secret", made.client_secret)], {wide: true});
+}
+function addProvisioning() {
+  const name = input({maxlength: 80, placeholder: "SailPoint"}), kind = select([["everyone", "Governs all accounts and roles, such as SailPoint"], ...signOn.providers.map(p => [p.id, `Adds people for ${p.name}`])], signOn.providers[0]?.id || "everyone");
+  dialog("Add provisioning", [field("Name", name), field("What it does", kind, "A governance tool sees every account, and one group for each role in each team. Other tools see only the people and groups they add, and the mappings of the company sign-in decide the roles.")], {label: "Add", submit: async () => {
+    const made = await post("/identity/provisioning", {name: name.value, everyone: kind.value === "everyone", provider: kind.value === "everyone" ? null : kind.value});
+    await load(); secretsDialog(made);
+  }});
+}
+function provisioningTable() {
+  const list = provisioning.clients;
+  return h("section", {}, h("div", {class: "pad row-line"}, h("h2", {class: "grow"}, "Provisioning with SCIM"), button("Add provisioning", addProvisioning, {symbol: "plus"})), list.length ? table(["Name", "Kind", "Last used", "Status", "Action"], list.map(c => h("tr", {}, h("td", {}, h("strong", {}, c.name)), h("td", {}, c.everyone ? "Governs all accounts" : signOn.providers.find(p => p.id === c.provider)?.name || ""), h("td", {class: "muted"}, c.used ? when(c.used) : "Never"),
+    h("td", {}, c.paused ? h("span", {class: "tag tag-warning"}, "Paused") : "On"), h("td", {}, h("div", {class: "btn-row"}, c.paused ? button("Resume", () => confirmDialog(`Resume ${c.name}?`, "It took access from unusually many people within a day, so AstraForge stopped it. Check the tool first. After you resume, it can go on for one hour without this limit.", "Resume", async () => { await post(`/identity/provisioning/${c.id}/resume`); await load(); })) : null, button("Remove", () => confirmDialog(`Remove ${c.name}?`, "Its token stops working at once. The people it added stay.", "Remove", async () => { await del("/identity/provisioning/" + c.id); await load(); })))))))
+    : h("p", {class: "pad muted"}, "A tool such as Entra ID, Okta or SailPoint can add people, change their access and disable them."));
+}
 function signOnView() {
-  if (!signOn.providers.length) return scroll("Company sign-in", empty("Let people use their company account", "Connect Entra ID, Okta, Ping, Keycloak or another OpenID Connect provider. Groups or app roles decide who gets which role.", button("Add company sign-in", () => editProvider(), {kind: "primary"})));
-  return scroll("Company sign-in", table(["Name", "Issuer", "Mappings", "Status", "Action"], signOn.providers.map(p => h("tr", {}, h("td", {}, h("button", {type: "button", class: "link", onclick: () => editProvider(p)}, p.name)), h("td", {class: "muted"}, h("span", {class: "truncate"}, p.issuer)), h("td", {class: "num"}, p.mappings.length), h("td", {}, p.enabled ? "On" : h("span", {class: "tag"}, "Off")), h("td", {}, button("Remove", () => confirmDialog(`Remove ${p.name}?`, "People lose the roles they got through it and are signed out. Their work stays.", "Remove", async () => { await del("/identity/providers/" + p.id); await load(); })))))));
+  if (!signOn.providers.length) return scroll("Company sign-in", empty("Let people use their company account", "Connect Entra ID, Okta, Ping, Keycloak or another OpenID Connect provider. Groups or app roles decide who gets which role.", button("Add company sign-in", () => editProvider(), {kind: "primary"})), provisioningTable());
+  return scroll("Company sign-in", h("div", {class: "stack"}, table(["Name", "Issuer", "Mappings", "Status", "Action"], signOn.providers.map(p => h("tr", {}, h("td", {}, h("button", {type: "button", class: "link", onclick: () => editProvider(p)}, p.name)), h("td", {class: "muted"}, h("span", {class: "truncate"}, p.issuer)), h("td", {class: "num"}, p.mappings.length), h("td", {}, p.enabled ? "On" : h("span", {class: "tag"}, "Off")), h("td", {}, button("Remove", () => confirmDialog(`Remove ${p.name}?`, "People lose the roles they got through it and are signed out. Their work stays.", "Remove", async () => { await del("/identity/providers/" + p.id); await load(); })))))), provisioningTable()));
 }
 async function render() {
   const shown = [["team", "Members"], ...(may("org.manage") ? [["people", "People"]] : []), ["roles", "Roles"], ...(can("team.manage") || may("org.manage") ? [["access", "Check access"]] : []), ...(may("org.manage") ? [["signin", "Company sign-in"]] : [])];
@@ -125,7 +142,7 @@ async function load(id) {
   roles = list.roles; names = list.permissions;
   team = org.teams.find(t => t.id === (id || team?.id)) || org.teams[0] || null;
   [members, waiting, people] = await Promise.all([team ? get(`/teams/${team.id}/members`) : [], team && can("team.manage") ? get(`/teams/${team.id}/invitations`) : [], may("org.manage") ? get("/people") : []]);
-  if (may("org.manage")) signOn = await get("/identity/providers");
+  if (may("org.manage")) [signOn, provisioning] = await Promise.all([get("/identity/providers"), get("/identity/provisioning")]);
   person = people.find(p => p.id === person?.id) || null;
   await render();
 }

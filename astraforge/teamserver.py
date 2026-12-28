@@ -2,8 +2,10 @@
 """The server edition: the same requests as the personal edition, under waitress and behind a TLS proxy."""
 from __future__ import annotations
 
+import base64
 import html
 import ipaddress
+import json
 import os
 import signal
 import threading
@@ -12,7 +14,7 @@ from dataclasses import dataclass
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 import waitress
 
@@ -93,6 +95,8 @@ class TeamGate:
     def before(self, request: web.Request) -> web.Response | None:
         if request.headers.get("host", "").lower() != self.host:
             return web.json_response(421, {"error": "This address is not allowed."})
+        if request.path == "/scim" or request.path.startswith("/scim/"):
+            return self.provision(request)
         if not request.path.startswith("/auth/"):
             return None
         if request.path == "/auth/look" and request.method == "GET":
@@ -110,6 +114,32 @@ class TeamGate:
         answer = web.json_response(200, reply)
         if cookie:
             answer.headers["Set-Cookie"] = cookie
+        return answer
+
+    def provision(self, request: web.Request) -> web.Response:
+        """SCIM requests bring their own token. The session cookie is never read here, so another website cannot use it."""
+        header = request.headers.get("authorization", "")
+        if request.path == "/scim/token" and request.method == "POST":
+            form, basic = dict(parse_qsl(request.read(min(int(request.headers.get("content-length") or 0), 10000)).decode("utf-8", "replace"))), None
+            if header[:6].lower() == "basic ":
+                try:
+                    name, _, secret = base64.b64decode(header[6:], validate=True).decode().partition(":")
+                    basic = unquote_plus(name), unquote_plus(secret)
+                except ValueError:
+                    basic = "", ""
+            try:
+                return web.json_response(200, self.app.scim.token(form, basic))
+            except AppError:
+                return web.json_response(401, {"error": "invalid_client"})
+        if not request.path.startswith("/scim/v2/"):
+            raise NotFound("Not found.")
+        body = request.json() if request.method in ("POST", "PUT", "PATCH") else {}
+        status, reply = self.app.scim.answer(request.method, request.path[len("/scim/v2/"):], request.query, body, header, request.headers.get("if-match", ""))
+        answer = web.Response(status, b"" if reply is None else json.dumps(reply, ensure_ascii=False).encode(), "application/scim+json; charset=utf-8")
+        if reply and "meta" in reply:
+            answer.headers |= {"ETag": reply["meta"].get("version", ""), "Location": reply["meta"]["location"]}
+        if status == 401:
+            answer.headers["WWW-Authenticate"] = "Bearer"
         return answer
 
     def back(self, request: web.Request) -> web.Response:

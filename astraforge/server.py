@@ -56,14 +56,16 @@ class App:
         self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications)
         self.cops = Cops(self.db, self.github, self.applications)
         self.people = People(self.db)
-        self.accounts = self.sso = None  # the personal edition has no accounts
+        self.accounts = self.sso = self.scim = None  # the personal edition has no accounts
         self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         if self.db.shared:
             from .accounts import Accounts
+            from .scim import Scim
             from .sso import SignOn
             self.accounts = Accounts(self.db, self.vault, self.people)
             self.sso = SignOn(self.db, self.vault, self.people, self.accounts, os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
+            self.scim = Scim(self.db, self.people, self.sso.directory, self.sso.url)
             self.jobs.every("sso.clean", 3600, lambda payload, job: self.sso.clean())
             self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
             self.jobs.every("accounts.clean", 86400, lambda payload, job: self.accounts.clean())
@@ -234,6 +236,32 @@ def change_provider(app, q, id):
 @route("DELETE", "/api/identity/providers/<id>", "org.manage")
 def remove_provider(app, q, id):
     sso(app).remove(id)
+    return {}
+
+
+@route("GET", "/api/identity/provisioning", "org.manage")
+def provisioning(app, q):
+    accounts(app)
+    return app.scim.clients()
+
+
+@route("POST", "/api/identity/provisioning", "org.manage")
+def add_provisioning(app, q):
+    accounts(app)
+    return app.scim.add_client(q)
+
+
+@route("DELETE", "/api/identity/provisioning/<id>", "org.manage")
+def remove_provisioning(app, q, id):
+    accounts(app)
+    app.scim.remove_client(id)
+    return {}
+
+
+@route("POST", "/api/identity/provisioning/<id>/resume", "org.manage")
+def resume_provisioning(app, q, id):
+    accounts(app)
+    app.scim.resume(id)
     return {}
 
 

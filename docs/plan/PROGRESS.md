@@ -2,6 +2,20 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T16 SailPoint guide
+
+- **Built:** `docs/PROVISIONING.md` for Entra ID, Okta and SailPoint: fields, correlation, entitlement names, access profiles, certification and leavers, with seven requests to try.
+- **Tested:** A test reads the requests out of the guide and runs them in order: token, accounts, entitlement, new account, access given, access removed, leaver disabled.
+- **Open:** The steps in SailPoint come from its public documentation. Someone with a SailPoint tenant must confirm them.
+- **For the next run:** Keep the requests in the guide runnable. The test expects seven.
+
+## 2026-12-28, T15 SCIM
+
+- **Built:** `scim.py`: users, groups, schemas, resource types, filters, paging, PATCH in three styles, versions, tokens and OAuth client credentials. Governance tools see everything, other tools only what they added. More than 10 people and more than a quarter of all within a day pauses the tool. Screen under Company sign-in.
+- **Tested:** 17 tests on both databases with the message styles that Entra ID, Okta and SailPoint document. Disabling ends a session at once. Checked over HTTP and in Chrome. No real tenant sent these messages.
+- **Open:** Lists are filtered in memory, which is fine for some thousand people. T24 measures it. Bulk requests and sorting are not offered, and the server says so.
+- **For the next run:** The pair groups have the id `team.role` or `everywhere.role`.
+
 ## 2026-12-28, T14 OIDC
 
 - **Built:** `sso.py`: code flow with PKCE, state tied to one browser, nonce, several providers, key rotation, groups and app roles mapped to roles in teams, sign-out at the provider, and a screen under Teams.
