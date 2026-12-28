@@ -1,0 +1,3 @@
+reverse_proxy app:8080 {
+	flush_interval -1 # answers from AI models arrive while they are written
+}

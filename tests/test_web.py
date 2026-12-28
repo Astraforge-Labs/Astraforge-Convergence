@@ -226,4 +226,4 @@ class ProcessTests(unittest.TestCase):
         link.close()
         process.send_signal(signal.SIGTERM)
         output, _ = process.communicate(timeout=20)
-        self.assertEqual((process.returncode, output), (0, "AstraForge stopped.\n"))
+        self.assertEqual((process.returncode, output.splitlines()[-1]), (0, "AstraForge stopped."))

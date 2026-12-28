@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Callable, NamedTuple
 from urllib.parse import urlsplit
 
-from . import __version__, access, connector, deploy, github, projects, providers, vault, web
+from . import __version__, access, connector, deploy, github, monitor, projects, providers, vault, web
 from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
@@ -30,6 +30,7 @@ from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
 from .history import History, log
+from .release import Release, system
 from .jobs import Jobs
 from .people import People
 
@@ -56,6 +57,7 @@ class App:
         self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications)
         self.cops = Cops(self.db, self.github, self.applications)
         self.people = People(self.db)
+        self.release = Release(self.db)
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
         self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
@@ -125,6 +127,7 @@ def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict,
         found = r.match(method, path)
         if found is None:
             continue
+        monitor.set_route(r.path)
         wanted = body.get("team") if method != "GET" else None
         if wanted == access.EVERYWHERE and access.EVERYWHERE in person.rights:
             team = wanted = None  # something for the whole organization, which the service checks
@@ -176,6 +179,12 @@ def appearance(app, q):
     with app.db.write() as db:
         log(db, "look.changed", name, before={k: old.get(k) for k in new if old.get(k) != new[k]}, after={k: v for k, v in new.items() if old.get(k) != v})
     return {}
+
+
+@route("GET", "/api/system", "app.manage")
+def system_page(app, q):
+    accounts(app)
+    return system(app)
 
 
 # History

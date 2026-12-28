@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import psycopg
@@ -54,12 +55,18 @@ def _private(path: Path, text: str) -> None:
         file.write(text)
 
 
-def init(folder: Path, url: str, admin: str, listen: str, proxies: str, database: str = "astraforge") -> int:
+def init(folder: Path, url: str, admin: str, listen: str, proxies: str, database: str = "astraforge", key_service: str = "") -> int:
     """Makes the two database accounts, the database with its tables, the master key and the settings files."""
     from .teamserver import Settings
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,40}", database):
         raise SystemExit("Use small letters, digits and _ for the database name.")
     Settings.from_environment({"ASTRAFORGE_URL": url, "ASTRAFORGE_LISTEN": listen, "ASTRAFORGE_TRUSTED_PROXIES": proxies})
+    if key_service:
+        from .keyservice import open_service
+        try:
+            open_service(key_service).active()  # a wrong address or a missing right is noticed before anything is made
+        except KeyProblem as exc:
+            raise SystemExit(str(exc)) from None
     names = {"env": folder / "astraforge.env", "owner": _owner_folder(folder) / "owner.env", "keys": folder / "keys.json"}
     present = [p for p in names.values() if p.exists()]
     if present:
@@ -86,11 +93,13 @@ def init(folder: Path, url: str, admin: str, listen: str, proxies: str, database
         raise SystemExit(f"PostgreSQL did not accept the connection: {str(exc).splitlines()[0]}") from None
     address = {name: make_conninfo(admin, dbname=database, user=name, password=password) for name, password in passwords.items()}
     migrate(address[owner], user)
-    FileKeys.create(names["keys"])
+    if not key_service:
+        FileKeys.create(names["keys"])
+    keys = f"ASTRAFORGE_KEY_SERVICE={key_service}" if key_service else f"ASTRAFORGE_KEY_FILE={names['keys']}"
     _private(names["owner"], f"# Only for updates, backup and restore. The running app never reads this file.\nASTRAFORGE_DATABASE_OWNER={address[owner]}\n")
     _private(names["env"], f"ASTRAFORGE_URL={url}\nASTRAFORGE_LISTEN={listen}\nASTRAFORGE_TRUSTED_PROXIES={proxies}\nASTRAFORGE_DATABASE={address[user]}\n"
-                           f"ASTRAFORGE_KEY_FILE={names['keys']}\n# A folder on another disk or share for a copy of the history:\n# ASTRAFORGE_HISTORY_COPY=\n")
-    print(f"The server is set up. Settings are in {folder}.\nBack up {names['keys']} now and keep it apart from the database backups. Without it, saved keys are lost.")
+                           f"{keys}\n# A folder on another disk or share for a copy of the history:\n# ASTRAFORGE_HISTORY_COPY=\n")
+    print(f"The server is set up. Settings are in {folder}." + ("" if key_service else f"\nBack up {names['keys']} now and keep it apart from the database backups. Without it, saved keys are lost."))
     return 0
 
 
@@ -145,6 +154,17 @@ def update_tables() -> int:
     return 0
 
 
+def switch(release: str) -> int:
+    from .release import activate
+    db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=1)
+    try:
+        activate(db, release)
+    finally:
+        db.close()
+    print(f"{release} runs the jobs from now on. The others stop taking new ones within seconds.")
+    return 0
+
+
 def _program(name: str) -> str:
     found = shutil.which(name)
     if not found:
@@ -190,6 +210,7 @@ def _load(file: Path) -> None:
 
 
 def backup(file: Path) -> int:
+    file = Path(str(file).replace("{date}", time.strftime("%Y-%m-%d-%H%M")))
     if file.exists():
         raise SystemExit(f"{file} exists already. Choose a new name.")
     unfinished = file.with_name(file.name + ".part")

@@ -32,11 +32,13 @@ def main(argv: list[str] | None = None) -> int:
     restore = commands.add_parser("restore", help="server edition: put a backup into an empty database")
     restore.add_argument("file", type=Path)
     server = commands.add_parser("server", help="server edition: set up, check or update")
-    server.add_argument("action", choices=["init", "check", "update"])
+    server.add_argument("action", choices=["init", "check", "update", "activate"])
+    server.add_argument("release", nargs="?", help="for activate: the release that runs the jobs from now on")
     server.add_argument("--url", default="", help="for init: the address people will open")
     server.add_argument("--listen", default="127.0.0.1:8080", help="for init: address and port for the proxy")
     server.add_argument("--proxies", default="127.0.0.1", help="for init: addresses of the TLS proxy")
     server.add_argument("--database", default="astraforge", help="for init: name of the new database")
+    server.add_argument("--key-service", default="", help="for init: a key vault instead of a key file, see docs/SERVER.md")
     move = commands.add_parser("move", help="server edition: copy the work of a personal edition into a team")
     move.add_argument("folder", type=Path)
     move.add_argument("--team", required=True)
@@ -66,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.config or not args.url or not admin:
             parser.error("server init needs --config FOLDER, --url ADDRESS and the setting ASTRAFORGE_POSTGRES_ADMIN with the address of a PostgreSQL administrator.")
         from .install import init
-        return init(Path(args.config), args.url, admin, args.listen, args.proxies, args.database)
+        return init(Path(args.config), args.url, admin, args.listen, args.proxies, args.database, args.key_service)
     if args.config:
         from .install import load
         load(Path(args.config), owner=args.command in ("backup", "restore") or args.command == "server" and args.action == "update")
@@ -76,6 +78,10 @@ def main(argv: list[str] | None = None) -> int:
             return install.restore(args.file)
         if args.command == "move":
             return install.move_in(args.folder, args.team, args.person)
+        if args.action == "activate":
+            if not args.release:
+                parser.error("server activate needs the name of a release.")
+            return install.switch(args.release)
         return install.check() if args.action == "check" else install.update_tables()
 
     if args.command == "scan":

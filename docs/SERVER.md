@@ -141,6 +141,28 @@ To move from the key file, add `ASTRAFORGE_KEY_SERVICE` to `astraforge.env`, kee
 
 Set `ASTRAFORGE_HISTORY_COPY` to a folder on another disk or share that administrators of the database cannot change. `astraforge --config FOLDER history check` then also finds removed events.
 
+## Update without a pause
+
+With containers, two versions can run side by side:
+
+```sh
+docker compose build app                          # after getting the new version
+docker tag astraforge:local astraforge:v2
+sh bluegreen.sh start v2                          # backup, tables, and the new version beside the old one
+sh bluegreen.sh check
+sh bluegreen.sh switch                            # people and background jobs go to v2
+sh bluegreen.sh return                            # only if something is wrong
+sh bluegreen.sh finish                            # stops the old version
+```
+
+Only the active version runs background jobs. The version before keeps working on the new tables, so going back needs no restore.
+
+## Watch it
+
+- **Settings, System** shows servers, failed jobs, late schedules and other problems.
+- The log has one JSON line for each request and job, without names, addresses or content. Lines with the same `trace_id` belong together, also when a job continues a request. A `traceparent` header from your proxy is used.
+- Set `ASTRAFORGE_METRICS_TOKEN` to a long random text to open `/metrics` for Prometheus or the OpenTelemetry Collector, with that text as bearer token. Alert on `astraforge_jobs_dead`, on `astraforge_errors_total`, and on slow `astraforge_request_seconds`.
+
 ## When something is wrong
 
 `astraforge --config FOLDER server check` looks at the settings, the keys and the database, and says what to do. `/health/live` answers when the process runs, `/health/ready` when it can also reach the database.

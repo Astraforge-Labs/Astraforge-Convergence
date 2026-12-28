@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, del, dialog, empty, field, get, h, head, iconButton, input, layout, may, post, put, recall, remember, scroll, select, table, tabs, toast, when} from "./ui.js";
+import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, post, put, recall, remember, scroll, select, table, tabs, toast, when} from "./ui.js";
 
 const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["history", "History"], ["about", "About"]];
+const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["history", "History"], ["system", "System"], ["about", "About"]];
 export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable"};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
@@ -97,13 +97,22 @@ async function tokens() {
   return h("div", {class: "stack"}, h("div", {class: "filter-bar"}, h("p", {class: "muted grow"}, "Tokens let scripts and tools work in your name through the API."), h("a", {class: "btn", href: "/api/openapi.json", target: "_blank"}, "API description"), button("Allow a device", device), button("New token", () => newToken(me.permissions), {kind: "primary", symbol: "plus"})),
     list.length ? table(["Name", "Kind", "Permissions", "Last used", "Ends", "Action"], list.map(t => h("tr", {}, h("td", {}, h("strong", {}, t.name)), h("td", {}, t.kind === "device" ? "Device" : "Token"), h("td", {class: "num", title: t.scopes.map(s => me.permissions[s]).join(", ")}, t.scopes.length), h("td", {class: "muted"}, t.used ? when(t.used) : "Never"), h("td", {class: "muted"}, when(t.expires)), h("td", {}, button("Revoke", async () => { await del("/tokens/" + t.id); await render(); }))))) : empty("No tokens", "Make one for a script, or sign in from the command line with: astraforge login"));
 }
+async function system() {
+  const s = await get("/system"), hours = n => n < 3600 ? `${Math.round(n / 60)} minutes` : n < 86400 ? `${n / 3600} hours` : `${n / 86400} days`;
+  return h("div", {class: "stack"}, h("div", {class: "pad"}, s.problems.length ? s.problems.map(p => h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, p))) : h("p", {class: "note note-success"}, icon("circle-check", true), h("span", {}, "Everything works."))),
+    h("div", {class: "pad"}, facts([["Version", s.version], ["Table version", s.tables], ["Active release", s.active || "Every server"], ["Jobs waiting", s.waiting], ["Jobs running", s.running]])),
+    h("section", {}, h("h2", {class: "pad"}, "Servers"), table(["Release", "Version", "Started", "Last seen"], s.servers.map(x => h("tr", {}, h("td", {}, x.release, s.active === x.release ? h("span", {class: "tag tag-success"}, "Active") : null), h("td", {}, x.version), h("td", {class: "muted"}, when(x.started)), h("td", {class: "muted"}, when(x.seen)))))),
+    s.dead.length ? h("section", {}, h("h2", {class: "pad"}, "Failed jobs"), table(["Job", "Why", "Tries", "When", "Action"], s.dead.map(j => h("tr", {}, h("td", {}, j.kind), h("td", {}, j.error), h("td", {class: "num"}, j.attempts), h("td", {class: "muted"}, when(j.finished)), h("td", {}, button("Try again", async () => { await post(`/jobs/${j.id}/retry`); await render(); })))))) : null,
+    h("section", {}, h("h2", {class: "pad"}, "Schedules"), table(["Job", "Runs every", "Last run"], s.schedules.map(x => h("tr", {}, h("td", {}, x.kind), h("td", {}, hours(x.every)), h("td", {class: "muted"}, x.last ? when(x.last) : "Not yet", x.late ? h("span", {class: "tag tag-warning"}, "Late") : null))))));
+}
 let save;
 async function render() {
   const status = await get("/status");
   let body;
-  const visible = TABS.filter(t => (!["account", "tokens"].includes(t[0]) || status.edition === "server") && (t[0] !== "history" || may("history.read")));
+  const visible = TABS.filter(t => (!["account", "tokens"].includes(t[0]) || status.edition === "server") && (t[0] !== "history" || may("history.read")) && (t[0] !== "system" || status.edition === "server" && may("app.manage")));
   if (tab === "account" && status.edition === "server") body = await account();
   else if (tab === "tokens" && status.edition === "server") body = await tokens();
+  else if (tab === "system" && status.edition === "server" && may("app.manage")) body = await system();
   else if (tab === "history" && may("history.read")) {
     body = await history();
   } else if (tab === "about") {

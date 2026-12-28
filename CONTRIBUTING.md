@@ -25,6 +25,7 @@ Thank you for helping.
 | `keys.py`, `keyservice.py` | Sealing of saved keys, with a key file, Azure Key Vault or HashiCorp Vault |
 | `tokens.py`, `client.py`, `openapi.py` | Tokens, service accounts, device sign-in, the command line client and the API description |
 | `ai.py` | Rules, limits and usage of AI models |
+| `monitor.py`, `release.py` | Log lines, measures, the System page and switching between versions |
 | `accounts.py` | Sign-in, authenticator codes, sessions, setup and resets for the server edition |
 | `catalog.py`, `yamlish.py` | Applications, their owners and repositories, and the Backstage import |
 | `install.py`, `deploy/` | Server setup, checks, updates, backup, restore and moving in |
@@ -42,3 +43,7 @@ Thank you for helping.
 | `web/` | Interface, one file for each section |
 
 Before a release, complete [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
+
+## Changing the tables
+
+Two versions run on the same tables during an update. Only add tables and columns with a default. Remove something one version after its last use. `deploy/compatibility.sh` runs the tests of the version before on the new tables.

@@ -44,6 +44,7 @@ EVENTS = {
     "project.changed": "Changed project", "project.created": "Created project", "project.deleted": "Deleted project",
     "provisioning.added": "Added provisioning", "provisioning.paused": "Paused provisioning", "provisioning.removed": "Removed provisioning", "provisioning.resumed": "Resumed provisioning",
     "provider.removed": "Removed company sign-in", "provider.saved": "Saved company sign-in",
+    "release.activated": "Switched the release",
     "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
     "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.imported": "Imported tasks",
     "task.linked": "Linked task", "task.moved": "Moved task", "team.created": "Added team", "token.created": "Made a token", "token.revoked": "Revoked a token",

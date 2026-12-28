@@ -32,7 +32,7 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 
 - [ ] **T21 Azure install.** Bicep for Container Apps, PostgreSQL, Key Vault, storage, network and monitoring, with one settings file each for dev, test and production. *Accept:* it builds without warnings; no key in files; public access is off except the front door. *Needs T19.*
 - [ ] **T22 Blue-green.** Scripts to start, check, switch and return. Version rule for the database. *Accept:* the previous version passes its tests on the new database; only the active version runs jobs. *Needs T21.*
-- [ ] **T23 Monitoring.** Structured logs without personal data, OpenTelemetry-compatible measures, health of syncs and jobs, administrator page. *Accept:* a request can be followed through the worker; no key or content in logs. *Needs T04.*
+- [x] **T23 Monitoring.** Structured logs without personal data, OpenTelemetry-compatible measures, health of syncs and jobs, administrator page. *Accept:* a request can be followed through the worker; no key or content in logs. *Needs T04.*
 - [ ] **T24 Sizing and support policy.** Load test with 100 teams, 2,000 people and 500,000 tickets, prerequisites page, supported versions, upgrade guide. *Accept:* measured numbers, with the machine named. *Needs T22.*
 
 ## 0.5 Boards

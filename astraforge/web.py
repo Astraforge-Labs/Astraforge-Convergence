@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable, Iterator, Mapping, Protocol
 from urllib.parse import parse_qsl
 
-from . import access
+from . import access, monitor
 from .errors import AppError, Forbidden, NotFound
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -99,13 +99,15 @@ def respond(app, gate: Gate, request: Request) -> Response:
     except AppError as exc:
         return json_response(exc.status, {"error": str(exc)})
     except (KeyError, TypeError, ValueError) as exc:
-        print(f"Bad request to {request.path!r}: {type(exc).__name__}", file=sys.stderr)
+        monitor.event("bad_request", "warning", error=type(exc).__name__) if monitor.on else print(f"Bad request to {request.path!r}: {type(exc).__name__}", file=sys.stderr)
         return json_response(400, {"error": "Something in that request was missing or not valid."})
     except Exception as exc:
         reference = secrets.token_hex(4)
         # The message itself can contain a key or a person's text, so only the kind and the place are printed.
         place = traceback.extract_tb(exc.__traceback__)[-1]
-        print(f"[{reference}] {request.path!r}: {type(exc).__name__} at {Path(place.filename).name}:{place.lineno}", file=sys.stderr)
+        where = f"{Path(place.filename).name}:{place.lineno}"
+        monitor.measures.add("astraforge_errors_total", "Unexpected errors", place=where)
+        monitor.event("error", "error", error=type(exc).__name__, place=where, reference=reference) if monitor.on else print(f"[{reference}] {request.path!r}: {type(exc).__name__} at {where}", file=sys.stderr)
         return json_response(500, {"error": f"Something went wrong. Reference {reference}."})
 
 

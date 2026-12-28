@@ -12,7 +12,7 @@ sudo install -d -o 10001 -m 700 backups
 echo 'ASTRAFORGE_HOST=localhost' > .env
 docker compose build --quiet app
 docker compose run --rm setup
-docker compose up --detach --wait
+docker compose up --detach --wait || { sudo ss -ltnp; sleep 20; docker compose up --detach --wait; }   # test machines sometimes hold port 443 for a moment
 ready() { curl --silent --show-error --insecure --fail --retry 20 --retry-delay 2 --retry-all-errors https://localhost/health/ready; }
 ready
 curl --silent --insecure https://localhost/ | grep signin.js
@@ -25,4 +25,22 @@ docker compose stop app
 docker compose exec -T postgres psql -U postgres -d astraforge -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public AUTHORIZATION pg_database_owner'
 docker compose run --rm admin restore /backups/one.dump
 docker compose up --detach --wait
+ready
+
+# An update without a pause: the same source as a second version.
+docker tag astraforge:local astraforge:v2
+answers() { docker compose exec -T postgres psql -U postgres -d astraforge -tAc "SELECT value FROM settings WHERE key='active_release'"; }
+sh bluegreen.sh start v2
+sh bluegreen.sh check
+(while [ ! -f stop ]; do curl --silent --insecure --output /dev/null --write-out '%{http_code}\n' https://localhost/health/ready; sleep 0.2; done) > seen & seen=$!
+sh bluegreen.sh switch
+test "$(answers)" = v2
+grep -q app-next upstream/active.caddy
+sh bluegreen.sh return
+test "$(answers)" = local
+sh bluegreen.sh switch
+sh bluegreen.sh finish
+test "$(answers)" = v2
+touch stop; wait $seen
+test "$(sort seen | uniq -c | wc -l)" = 1 && grep -q 200 seen   # nobody saw an error
 ready

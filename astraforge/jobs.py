@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable
 
-from . import access
+from . import access, monitor
 from .db import Database, new_id
 from .errors import AppError, NotFound, ServiceError
 from .history import log
@@ -42,8 +42,8 @@ class Jobs:
             raise ValueError(f"No handler for {kind}")
         job, now = new_id(), time.time()
         with self.db.write() as db:
-            added = db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,once,run_after,created) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(once) DO NOTHING",
-                               (job, kind, json.dumps(payload), access.current().id, " ".join(access.needed()), once, now + delay, now)).rowcount
+            added = db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,once,run_after,created,trace) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(once) DO NOTHING",
+                               (job, kind, json.dumps(payload), access.current().id, " ".join(access.needed()), once, now + delay, now, monitor.trace())).rowcount
         self.added.set()
         return job if added else None
 
@@ -87,6 +87,15 @@ class Jobs:
             return {**dict(row), "holder": holder, "attempts": row["attempts"] + 1}
 
     def run(self, job: dict) -> None:
+        """The log lines of a job carry the trace of the request that started it."""
+        with monitor.within(job["trace"]):
+            started = time.monotonic()
+            result = self._run(job)
+            seconds = time.monotonic() - started
+            monitor.measures.took("astraforge_job_seconds", "Time that jobs took", seconds, kind=job["kind"], result=result)
+            monitor.event("job", "info" if result == "done" else "warning", kind=job["kind"], result=result, attempts=job["attempts"], seconds=round(seconds, 3))
+
+    def _run(self, job: dict) -> str:
         person = access.SYSTEM if job["person_id"] == access.SYSTEM.id else self.person(job["person_id"])
         try:
             with self._held(job):
@@ -97,24 +106,27 @@ class Jobs:
                         access.require(permission)  # rights may have changed since the job was added
                     result = self.handlers[job["kind"]](json.loads(job["payload"]), job["id"])
             self._finish(job, "done", result=json.dumps(result) if result is not None else None)
+            return "done"
         except OSError:
-            self._again(job, "A connection failed.")
+            return self._again(job, "A connection failed.")
         except AppError as exc:
             upstream = getattr(exc, "upstream_status", None)
             if isinstance(exc, ServiceError) and (upstream is None or upstream >= 500 or upstream == 429):
-                self._again(job, str(exc))
-            else:
-                self._finish(job, "dead", error=str(exc))  # trying again cannot help
+                return self._again(job, str(exc))
+            self._finish(job, "dead", error=str(exc))  # trying again cannot help
+            return "dead"
         except Exception as exc:
             place = traceback.extract_tb(exc.__traceback__)[-1]
-            self._again(job, f"{type(exc).__name__} at {Path(place.filename).name}:{place.lineno}")
+            return self._again(job, f"{type(exc).__name__} at {Path(place.filename).name}:{place.lineno}")
 
-    def _again(self, job: dict, error: str) -> None:
+    def _again(self, job: dict, error: str) -> str:
         if job["attempts"] >= ATTEMPTS:
-            return self._finish(job, "dead", error=error)
+            self._finish(job, "dead", error=error)
+            return "dead"
         wait = min(10 * 4 ** (job["attempts"] - 1), 3600) * random.uniform(0.8, 1.2)
         with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("UPDATE jobs SET status='waiting',run_after=?,error=?,holder=NULL WHERE id=? AND holder=?", (time.time() + wait, error[:500], job["id"], job["holder"]))
+        return "again"
 
     def _finish(self, job: dict, status: str, result: str | None = None, error: str | None = None) -> None:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
@@ -148,8 +160,9 @@ class Jobs:
 
 
 class Worker:
-    def __init__(self, jobs: Jobs, count: int = 2):
-        self.jobs, self.stopping = jobs, threading.Event()
+    def __init__(self, jobs: Jobs, count: int = 2, allowed: Callable[[], bool] = lambda: True, beat: Callable[[], None] = lambda: None):
+        """`allowed` says whether this server may work now. `beat` tells the others that it runs."""
+        self.jobs, self.allowed, self.beat, self.stopping = jobs, allowed, beat, threading.Event()
         self.threads = [threading.Thread(target=self._loop, args=(n == 0,), daemon=True) for n in range(count)]
 
     def start(self) -> None:
@@ -168,9 +181,14 @@ class Worker:
         planned = 0.0
         while not self.stopping.is_set():
             try:
-                if planner and time.monotonic() - planned > 60:
-                    self.jobs.plan()
+                if planner and (not planned or time.monotonic() - planned > 60):
+                    self.beat()
+                    if self.allowed():
+                        self.jobs.plan()
                     planned = time.monotonic()
+                if not self.allowed():
+                    self.stopping.wait(2)
+                    continue
                 self.jobs.added.clear()
                 job = self.jobs.claim()
                 if job:
@@ -178,5 +196,5 @@ class Worker:
                 else:
                     self.jobs.added.wait(2)
             except Exception as exc:
-                print(f"Worker: {type(exc).__name__}. Trying again.", flush=True)
+                monitor.event("worker", "error", error=type(exc).__name__)
                 self.stopping.wait(5)

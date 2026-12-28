@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T23 Monitoring
+
+- **Built:** `monitor.py`: one JSON line for each request, job and error, with a trace that goes on into jobs, a fixed list of allowed fields, and measures at `/metrics` behind a token. A System page with servers, failed jobs, schedules and problems.
+- **Tested:** Tests follow a request into its job and plant names, keys and addresses that must not appear in log or measures.
+- **Open:** Traces are lines in the log. Spans are not sent to a collector directly.
+- **For the next run:** New log fields go into `monitor.ALLOWED` after a look at what they can hold.
+
 ## 2026-12-28, T20 AI control
 
 - **Built:** `ai.py` and `Models.talk`, the only way to a model: teams of a shared model, own models on or off, data sensitivity from the application catalogue, monthly limits, and usage without text. Screens for usage and rules, and a notice before code leaves.

@@ -190,6 +190,9 @@ CREATE TABLE ai_usage(
   id TEXT PRIMARY KEY, time REAL NOT NULL, team_id TEXT NOT NULL, person_id TEXT NOT NULL, model_id TEXT NOT NULL, model_name TEXT NOT NULL,
   purpose TEXT NOT NULL, tokens_in BIGINT NOT NULL, tokens_out BIGINT NOT NULL, cost REAL NOT NULL);
 CREATE INDEX ai_usage_by_team ON ai_usage(team_id, time);
+""", """
+CREATE TABLE servers(id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL, started REAL NOT NULL, seen REAL NOT NULL);
+ALTER TABLE jobs ADD COLUMN trace TEXT NOT NULL DEFAULT '';
 """]
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import html
 import ipaddress
 import json
@@ -18,7 +19,7 @@ from urllib.parse import parse_qsl, unquote_plus, urlsplit
 
 import waitress
 
-from . import __version__, access, web
+from . import __version__, access, monitor, web
 from .accounts import SignInPages, look
 from .db import Database
 from .errors import AppError, NotFound
@@ -36,6 +37,7 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8080
     proxies: tuple = ()
+    names: tuple = ()  # other names that a front door may use for this server
 
     @classmethod
     def from_environment(cls, env=os.environ) -> "Settings":
@@ -47,7 +49,7 @@ class Settings:
         host, _, port = env.get("ASTRAFORGE_LISTEN", "127.0.0.1:8080").rpartition(":")
         try:
             proxies = tuple(ipaddress.ip_network(p.strip(), strict=False) for p in env.get("ASTRAFORGE_TRUSTED_PROXIES", "").split(",") if p.strip())
-            return cls(url, host.strip("[]"), int(port), proxies)
+            return cls(url, host.strip("[]"), int(port), proxies, tuple(n.strip().lower() for n in env.get("ASTRAFORGE_OTHER_NAMES", "").split(",") if n.strip()))
         except ValueError:
             raise SystemExit("ASTRAFORGE_LISTEN needs an address and port, and ASTRAFORGE_TRUSTED_PROXIES a list of addresses or networks.") from None
 
@@ -94,7 +96,7 @@ class TeamGate:
         return jar[name].value if name in jar else None
 
     def before(self, request: web.Request) -> web.Response | None:
-        if request.headers.get("host", "").lower() != self.host:
+        if request.headers.get("host", "").lower() not in (self.host, *self.settings.names):
             return web.json_response(421, {"error": "This address is not allowed."})
         if request.path in ("/oauth/token", "/oauth/device") and request.method == "POST":
             return self.grant(request)
@@ -201,6 +203,9 @@ class Application:
             return self.send(start_response, web.json_response(200, {"status": "ok"}))
         if path == "/health/ready":
             return self.send(start_response, self.ready())
+        if path == "/metrics":
+            return self.send(start_response, self.metrics(environ.get("HTTP_AUTHORIZATION", "")))
+        state = monitor.begin(environ.get("HTTP_TRACEPARENT", ""))
         if not self.busy.enter():
             answer = web.json_response(503, {"error": "AstraForge is restarting. Try again in a moment."})
             answer.headers["Retry-After"] = "5"
@@ -214,12 +219,30 @@ class Application:
         except BaseException:
             self.busy.leave()
             raise
-        return Body(self.send(start_response, answer), self.busy)
+        return Body(self.send(start_response, answer), self.busy, lambda: self.note(state, request.method, path, answer.status))
 
     def send(self, start_response, answer: web.Response):
         headers = {**answer.all_headers(), **self.extra}
         start_response(f"{answer.status} {HTTPStatus(answer.status).phrase}", list(headers.items()))
         return [answer.body] if isinstance(answer.body, bytes) else answer.body
+
+    @staticmethod
+    def note(state: dict, method: str, path: str, status: int) -> None:
+        """One line for each request. Paths can hold identifiers, so other addresses are named by their first part."""
+        route = state["route"] or next((p for p in ("/auth/", "/scim/", "/oauth/", "/api/") if path.startswith(p)), "/")
+        seconds = time.monotonic() - state["started"]
+        monitor.measures.took("astraforge_request_seconds", "Time that requests took", seconds, route=route, method=method, status=status)
+        monitor.event("request", "info" if status < 500 else "error", route=route, method=method, status=status, seconds=round(seconds, 4))
+
+    def metrics(self, header: str) -> web.Response:
+        """Only for a collector that knows ASTRAFORGE_METRICS_TOKEN."""
+        token = os.environ.get("ASTRAFORGE_METRICS_TOKEN", "")
+        if len(token) < 16 or not hmac.compare_digest(header, "Bearer " + token):
+            return web.json_response(404, {"error": "Not found."})
+        with access.acting_as(access.SYSTEM):
+            jobs = {r["status"]: r["n"] for r in self.app.db.rows("SELECT status,count(*) AS n FROM jobs GROUP BY status")}
+        gauges = {f"astraforge_jobs_{s}": (f"Jobs that are {s}", jobs.get(s, 0)) for s in ("waiting", "running", "dead")} | {"astraforge_open_requests": ("Requests that are being answered", self.busy.count), "astraforge_active": ("1 when this server may run jobs", float(self.app.release.active()))}
+        return web.Response(200, monitor.measures.text(gauges).encode(), "text/plain; version=0.0.4; charset=utf-8")
 
     def ready(self) -> web.Response:
         try:
@@ -234,8 +257,8 @@ class Application:
 class Body:
     """Passes the reply on and reports when it was sent or the visitor left."""
 
-    def __init__(self, parts, busy: web.Busy):
-        self.parts, self.busy, self.open = parts, busy, True
+    def __init__(self, parts, busy: web.Busy, done=lambda: None):
+        self.parts, self.busy, self.done, self.open = parts, busy, done, True
 
     def __iter__(self):
         return iter(self.parts)
@@ -247,6 +270,7 @@ class Body:
                 getattr(self.parts, "close", lambda: None)()
             finally:
                 self.busy.leave()
+                self.done()
 
 
 def protector() -> Envelope:
@@ -302,7 +326,8 @@ def serve() -> int:
     application = Application(app, TeamGate(app, settings), settings)
     server = create(application)
 
-    worker = Worker(app.jobs)
+    monitor.on = True
+    worker = Worker(app.jobs, allowed=app.release.active, beat=app.release.beat)
     worker.start()
 
     def drain() -> None:
