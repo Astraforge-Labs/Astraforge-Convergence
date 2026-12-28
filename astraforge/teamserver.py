@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The server edition: the same requests as the personal edition, under waitress and behind a TLS proxy."""
+from __future__ import annotations
+
+import ipaddress
+import os
+import signal
+import threading
+import time
+from dataclasses import dataclass
+from http import HTTPStatus
+from urllib.parse import urlsplit
+
+import waitress
+
+from . import __version__, access, web
+
+DRAIN_SECONDS = 25
+
+
+@dataclass(frozen=True)
+class Settings:
+    url: str
+    host: str = "127.0.0.1"
+    port: int = 8080
+    proxies: tuple = ()
+
+    @classmethod
+    def from_environment(cls, env=os.environ) -> "Settings":
+        url = env.get("ASTRAFORGE_URL", "").rstrip("/")
+        parts = urlsplit(url)
+        local = parts.hostname in ("127.0.0.1", "localhost", "::1")
+        if not parts.hostname or parts.path or parts.query or parts.username or parts.scheme != "https" and not (local and parts.scheme == "http"):
+            raise SystemExit("Set ASTRAFORGE_URL to the address people will open, for example https://astraforge.example.com")
+        host, _, port = env.get("ASTRAFORGE_LISTEN", "127.0.0.1:8080").rpartition(":")
+        try:
+            proxies = tuple(ipaddress.ip_network(p.strip(), strict=False) for p in env.get("ASTRAFORGE_TRUSTED_PROXIES", "").split(",") if p.strip())
+            return cls(url, host.strip("[]"), int(port), proxies)
+        except ValueError:
+            raise SystemExit("ASTRAFORGE_LISTEN needs an address and port, and ASTRAFORGE_TRUSTED_PROXIES a list of addresses or networks.") from None
+
+
+def client_address(peer: str, forwarded: str, trusted: tuple) -> str:
+    """The nearest address that is not one of our own proxies. Anything a visitor added further left is ignored."""
+    def known(text: str) -> bool:
+        try:
+            return any(ipaddress.ip_address(text) in network for network in trusted)
+        except ValueError:
+            return False
+    address = peer
+    for candidate in reversed([p.strip() for p in forwarded.split(",") if p.strip()]):
+        if not known(address):
+            break
+        try:
+            address = str(ipaddress.ip_address(candidate))
+        except ValueError:
+            break
+    return address
+
+
+class TeamGate:
+    """Refuses wrong addresses. Signing in arrives with local accounts, so nobody gets further yet."""
+
+    def __init__(self, app, settings: Settings):
+        self.app, self.settings, self.origins = app, settings, (settings.url,)
+        self.host = urlsplit(settings.url).netloc.lower()
+
+    def before(self, request: web.Request) -> web.Response | None:
+        if request.headers.get("host", "").lower() != self.host:
+            return web.json_response(421, {"error": "This address is not allowed."})
+        return None
+
+    def person(self, request: web.Request) -> access.Actor | None:
+        return None
+
+    def closed(self, request: web.Request) -> web.Response:
+        return web.page(401, "Sign in", "Sign-in is not set up on this server yet.")
+
+
+class Application:
+    """The WSGI entry point."""
+
+    def __init__(self, app, gate, settings: Settings):
+        self.app, self.gate, self.settings, self.busy = app, gate, settings, web.Busy()
+        self.extra = {"Strict-Transport-Security": "max-age=31536000"} if settings.url.startswith("https:") else {}
+
+    def __call__(self, environ, start_response):
+        path = environ.get("PATH_INFO", "/").encode("latin-1").decode("utf-8", "replace")
+        if path == "/health/live":
+            return self.send(start_response, web.json_response(200, {"status": "ok"}))
+        if path == "/health/ready":
+            return self.send(start_response, self.ready())
+        if not self.busy.enter():
+            answer = web.json_response(503, {"error": "AstraForge is restarting. Try again in a moment."})
+            answer.headers["Retry-After"] = "5"
+            return self.send(start_response, answer)
+        headers = {k[5:].replace("_", "-").lower(): v for k, v in environ.items() if k.startswith("HTTP_")}
+        headers["content-type"], headers["content-length"] = environ.get("CONTENT_TYPE", ""), environ.get("CONTENT_LENGTH", "")
+        request = web.Request(environ["REQUEST_METHOD"], path, environ.get("QUERY_STRING", ""), headers, environ["wsgi.input"].read,
+                              client_address(environ.get("REMOTE_ADDR", ""), headers.get("x-forwarded-for", ""), self.settings.proxies))
+        try:
+            answer = web.respond(self.app, self.gate, request)
+        except BaseException:
+            self.busy.leave()
+            raise
+        return Body(self.send(start_response, answer), self.busy)
+
+    def send(self, start_response, answer: web.Response):
+        headers = {**answer.all_headers(), **self.extra}
+        start_response(f"{answer.status} {HTTPStatus(answer.status).phrase}", list(headers.items()))
+        return [answer.body] if isinstance(answer.body, bytes) else answer.body
+
+    def ready(self) -> web.Response:
+        try:
+            if not self.busy.stopping:
+                self.app.db.one("SELECT 1 AS ok")
+                return web.json_response(200, {"status": "ok"})
+        except Exception:
+            pass  # the reason is for the log of the database, not for a public page
+        return web.json_response(503, {"status": "not ready"})
+
+
+class Body:
+    """Passes the reply on and reports when it was sent or the visitor left."""
+
+    def __init__(self, parts, busy: web.Busy):
+        self.parts, self.busy, self.open = parts, busy, True
+
+    def __iter__(self):
+        return iter(self.parts)
+
+    def close(self) -> None:
+        if self.open:
+            self.open = False
+            try:
+                getattr(self.parts, "close", lambda: None)()
+            finally:
+                self.busy.leave()
+
+
+def create(application: Application):
+    s = application.settings
+    # clear_untrusted_proxy_headers stays off because the list above decides which header to believe.
+    return waitress.create_server(application, host=s.host, port=s.port, threads=16, connection_limit=500, channel_timeout=60, ident=None,
+                                  max_request_body_size=web.MAX_BODY, max_request_header_size=32768, clear_untrusted_proxy_headers=False)
+
+
+def serve() -> int:
+    from .server import App, check_routes
+    settings = Settings.from_environment()
+    check_routes()
+    app = App()
+    application = Application(app, TeamGate(app, settings), settings)
+    server = create(application)
+
+    def drain() -> None:
+        application.busy.stop(DRAIN_SECONDS)
+        time.sleep(0.3)  # let the last bytes leave
+        signal.raise_signal(signal.SIGINT)
+
+    def stop(number, frame) -> None:
+        if application.busy.stopping:
+            raise KeyboardInterrupt
+        application.busy.stopping = True
+        threading.Thread(target=drain, daemon=True).start()
+
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
+    print(f"AstraForge Convergence {__version__} for teams\nListening on {settings.host}:{settings.port} for {settings.url}", flush=True)
+    try:
+        server.run()
+    finally:
+        server.close()
+        app.db.close()
+        print("AstraForge stopped.", flush=True)
+    return 0

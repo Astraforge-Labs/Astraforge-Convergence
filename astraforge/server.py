@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import html
 import io
 import json
 import re
@@ -17,9 +18,9 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, NamedTuple
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import urlsplit
 
-from . import __version__, access, connector, deploy, github, projects, providers, vault
+from . import __version__, access, connector, deploy, github, projects, providers, vault, web
 from .approvals import Approvals
 from .chat import Chat, Models
 from .chatgpt import ChatGPTSignIn
@@ -28,12 +29,6 @@ from .db import Database
 from .errors import AppError, NotFound
 
 ROOT = Path(__file__).resolve().parent
-WEB = ROOT / "web"
-MAX_BODY = 30 * 1024 * 1024
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}
-POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; "
-          "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 LOCKED = """<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title>
 <h1>Open AstraForge from its launcher</h1><p>This browser has not been unlocked yet. Run Start-Astraforge.cmd, or use the full
 address shown in its window.</p>"""
@@ -463,6 +458,47 @@ def source_zip() -> bytes:
     return buffer.getvalue()
 
 
+class LocalGate:
+    """Only this PC, only with the key from the launcher, and always the one built-in person."""
+
+    def __init__(self, app: App, port: int):
+        self.app, self.port = app, port
+        self.hosts = (f"127.0.0.1:{port}", f"localhost:{port}")
+        self.origins = tuple("http://" + h for h in self.hosts)
+
+    def before(self, request: web.Request) -> web.Response | None:
+        if request.headers.get("host") not in self.hosts:
+            return web.json_response(403, {"error": "This address is not allowed."})
+        if request.method != "GET":
+            return None
+        if request.path == "/auth/callback":
+            return self.finish_chatgpt(request.query)
+        if request.path == "/" and "key" in request.query:
+            if not hmac.compare_digest(request.query["key"].encode(), self.app.key.encode()):
+                return web.Response(403, LOCKED.encode())
+            return web.Response(303, headers={"Location": "/", "Set-Cookie":
+                                              f"astraforge_{self.port}={self.app.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"})
+        return None
+
+    def person(self, request: web.Request) -> access.Actor | None:
+        try:
+            jar = cookies.SimpleCookie(request.headers.get("cookie", ""))
+        except cookies.CookieError:
+            return None
+        name = f"astraforge_{self.port}"
+        return access.LOCAL_PERSON if name in jar and hmac.compare_digest(jar[name].value.encode(), self.app.key.encode()) else None
+
+    def closed(self, request: web.Request) -> web.Response:
+        return web.Response(401, LOCKED.encode())
+
+    def finish_chatgpt(self, query: dict) -> web.Response:
+        try:
+            self.app.chatgpt.finish(query)
+            return web.page(200, "You are signed in", "Close this tab and go back to AstraForge.")
+        except AppError as exc:
+            return web.page(200, "Sign-in did not finish", html.escape(str(exc)))
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version, sys_version = "AstraForge", ""
     app: App
@@ -470,123 +506,28 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         """Request lines can contain sign-in codes, so they are not logged."""
 
-    def reply(self, status: int, data: bytes, kind: str, extra: dict | None = None) -> None:
-        self.send_response(status)
-        for name, value in {"Content-Type": kind, "Content-Length": str(len(data)), "Cache-Control": "no-store", "Content-Security-Policy": POLICY,
-                            "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Resource-Policy": "same-origin",
-                            "Cross-Origin-Opener-Policy": "same-origin", **(extra or {})}.items():
-            self.send_header(name, value)
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
-
-    def json(self, status: int, value) -> None:
-        self.reply(status, json.dumps(value, ensure_ascii=False).encode(), TYPES[".json"])
-
-    def unlocked(self) -> bool:
-        try:
-            jar = cookies.SimpleCookie(self.headers.get("Cookie", ""))
-        except cookies.CookieError:
-            return False
-        name = f"astraforge_{self.server.server_port}"
-        return name in jar and hmac.compare_digest(jar[name].value, self.app.key)
-
-    def handle_request(self) -> None:
-        port = self.server.server_port
-        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-            return self.json(403, {"error": "This address is not allowed."})
-        parts = urlsplit(self.path)
-        query = dict(parse_qsl(parts.query, keep_blank_values=True))
-        if self.command == "GET" and parts.path == "/auth/callback":
-            return self.sign_in(query)
-        if self.command == "GET" and parts.path == "/" and "key" in query:
-            if not hmac.compare_digest(query["key"].encode(), self.app.key.encode()):
-                return self.reply(403, LOCKED.encode(), TYPES[".html"])
-            return self.reply(303, b"", TYPES[".html"], {"Location": "/", "Set-Cookie":
-                              f"astraforge_{port}={self.app.key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000"})
-        if not self.unlocked():
-            if parts.path.startswith("/api/"):
-                return self.json(401, {"error": "Open AstraForge from its launcher again."})
-            return self.reply(401, LOCKED.encode(), TYPES[".html"])
-        if parts.path == "/source.zip":
-            return self.reply(200, source_zip(), "application/zip", {"Content-Disposition": "attachment; filename=astraforge-source.zip"})
-        if not parts.path.startswith("/api/"):
-            return self.static(parts.path)
-        body = query
-        if self.command != "GET":
-            origin = self.headers.get("Origin")
-            if origin not in (f"http://127.0.0.1:{port}", f"http://localhost:{port}") or self.headers.get("Content-Type") != "application/json":
-                return self.json(403, {"error": "This request did not come from AstraForge."})
-            body = self.body()
-        result = dispatch(self.app, self.actor(), self.command, parts.path, body)
-        return self.stream(result) if hasattr(result, "__next__") else self.json(200, result)
-
-    def actor(self) -> access.Actor:
-        return access.LOCAL_PERSON
-
-    def body(self) -> dict:
-        try:
-            size = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            size = -1
-        if not 0 <= size <= MAX_BODY:
-            raise AppError("That is too large.")
-        try:
-            value = json.loads(self.rfile.read(size) or b"{}")
-        except ValueError:
-            raise AppError("The request could not be read.") from None
-        if not isinstance(value, dict):
-            raise AppError("The request could not be read.")
-        return value
-
-    def static(self, path: str) -> None:
-        file = (WEB / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
-        if self.command != "GET" or not file.is_relative_to(WEB) or not file.is_file() or file.suffix not in TYPES:
-            raise NotFound("Not found.")
-        self.reply(200, file.read_bytes(), TYPES[file.suffix])
-
-    def sign_in(self, query: dict) -> None:
-        try:
-            self.app.chatgpt.finish(query)
-            title, text = "You are signed in", "Close this tab and go back to AstraForge."
-        except AppError as exc:
-            title, text = "Sign-in did not finish", str(exc)
-        page = f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><h1>{title}</h1><p>{text}</p>'
-        self.reply(200, page.encode(), TYPES[".html"])
-
-    def stream(self, events) -> None:
-        first = next(events)  # errors before the first event become normal error replies
-        self.send_response(200)
-        for name, value in {"Content-Type": "application/x-ndjson", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}.items():
-            self.send_header(name, value)
-        self.end_headers()
-        try:
-            self.event(first)
-            for event in events:
-                self.event(event)
-        except AppError as exc:
-            self.event({"type": "error", "error": str(exc)})
-        finally:
-            events.close()
-
-    def event(self, value: dict) -> None:
-        self.wfile.write(json.dumps(value, ensure_ascii=False).encode() + b"\n")
-        self.wfile.flush()
-
     def run(self) -> None:
+        parts = urlsplit(self.path)
+        request = web.Request(self.command, parts.path, parts.query, {k.lower(): v for k, v in self.headers.items()}, self.rfile.read, self.client_address[0])
         try:
-            self.handle_request()
-        except AppError as exc:
-            self.json(exc.status, {"error": str(exc)})
+            self.send(web.respond(self.app, self.server.gate, request))
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass  # the browser tab was closed or Stop was pressed
-        except (KeyError, TypeError, ValueError) as exc:
-            print(f"Bad request to {urlsplit(self.path).path}: {type(exc).__name__}", file=sys.stderr)
-            self.json(400, {"error": "Something in that request was missing or not valid."})
-        except Exception as exc:
-            reference = secrets.token_hex(4)
-            print(f"[{reference}] {urlsplit(self.path).path}: {type(exc).__name__}: {exc}", file=sys.stderr)
-            self.json(500, {"error": f"Something went wrong. Reference {reference}."})
+
+    def send(self, answer: web.Response) -> None:
+        self.send_response(answer.status)
+        for name, value in answer.all_headers().items():
+            self.send_header(name, value)
+        self.end_headers()
+        if isinstance(answer.body, bytes):
+            self.wfile.write(answer.body)
+            return
+        try:
+            for part in answer.body:
+                self.wfile.write(part)
+                self.wfile.flush()
+        finally:
+            answer.body.close()
 
     do_GET = do_POST = do_PUT = do_DELETE = run
 
@@ -606,6 +547,7 @@ def make_server(app: App, port: int) -> ThreadingHTTPServer:
     handler = type("AppHandler", (Handler,), {"app": app})
     server = LocalServer(("127.0.0.1", port), handler)
     app.port = server.server_port
+    server.gate = LocalGate(app, server.server_port)
     return server
 
 

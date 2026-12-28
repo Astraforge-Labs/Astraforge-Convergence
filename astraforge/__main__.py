@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -32,6 +33,9 @@ def main(argv: list[str] | None = None) -> int:
         Database.open_default().backup(args.file)
         print(f"Saved a copy to {args.file}. Saved keys are not readable on another Windows account.")
         return 0
+    if os.environ.get("ASTRAFORGE_DATABASE"):
+        from .teamserver import serve as team
+        return team()
     from .server import serve as run
     return run(getattr(args, "port", 7320), not getattr(args, "no_browser", False))
 

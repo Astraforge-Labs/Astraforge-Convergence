@@ -20,7 +20,9 @@ Thank you for helping.
 | File | Purpose |
 | --- | --- |
 | `access.py` | People, permissions and the check that every route needs |
-| `server.py` | Local web server, routes and request checks |
+| `web.py` | The one path for every request: limits, headers, errors, streams |
+| `server.py` | Routes and the personal web server |
+| `teamserver.py`, `postgres.py` | Web server and database of the server edition |
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |

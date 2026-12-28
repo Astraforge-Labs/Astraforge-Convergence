@@ -2,6 +2,20 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T03 Server web edition
+
+- **Built:** `web.py` handles every request for both editions, and a gate decides who is asking. `teamserver.py` runs it under waitress with size and time limits, a list of trusted proxies, health pages, and a stop that lets open requests finish.
+- **Tested:** The same 9 promises run against both servers, plus proxy, settings, drain and a real start and stop of the process with PostgreSQL. Simulated services.
+- **Open:** `TeamGate` lets nobody in until T08 adds sign-in.
+- **For the next run:** Put sign-in into `TeamGate.before` and `TeamGate.person`. Keep AI streams short enough for the 25 second stop, or raise DRAIN_SECONDS with the proxy.
+
+## 2026-12-28, T02 PostgreSQL
+
+- **Built:** `postgres.py` runs the same services and SQL on PostgreSQL, with an owner account for tables and a limited app account that cannot change tables or history. Numbered migrations run once, also when several servers start together. Approvals, moves and imports lock their record.
+- **Tested:** Every existing test and 14 new ones on SQLite and PostgreSQL 16, including eight requests at the same moment. The GitHub workflow has a PostgreSQL job.
+- **Open:** Server backups use pg_dump and get a command in T12.
+- **For the next run:** Services get their database from `App`. Use `db.lock` before reading rows that decide a write. SQL must run on both databases: no COLLATE NOCASE, no LIMIT -1, no NOT on a number.
+
 ## 2026-12-28, T01 Route permissions
 
 - **Built:** `access.py` with 20 named permissions, a person with rights for each team, and the built-in person for the personal edition. All 58 routes declare their permissions, and `dispatch` checks them for any web server. Approving a change needs the right for that kind of change.

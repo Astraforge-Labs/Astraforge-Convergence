@@ -125,7 +125,7 @@ class RouteTests(AppCase):
 
     def test_server_answers_403_and_changes_nothing(self):
         running = server.make_server(self.app, 0)
-        running.RequestHandlerClass.actor = lambda handler: actor("work.read")
+        running.gate.person = lambda request: actor("work.read")
         threading.Thread(target=running.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(running.server_close)
         self.addCleanup(running.shutdown)

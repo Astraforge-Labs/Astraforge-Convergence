@@ -9,7 +9,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from astraforge.server import WEB, make_server
+from astraforge.server import make_server
+from astraforge.web import WEB
 from tests.support import AppCase, openai_reply
 
 
