@@ -23,11 +23,19 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--offline", action="store_true", help="skip the online dependency check")
     backup = commands.add_parser("backup", help="copy your data to a new file")
     backup.add_argument("file", type=Path)
+    keys = commands.add_parser("keys", help="server edition: manage the master key file")
+    keys.add_argument("action", choices=["create", "rotate", "prune"])
+    keys.add_argument("file", type=Path, nargs="?", help="for create")
     args = parser.parse_args(argv)
 
     if args.command == "scan":
         from .cops import scan_folder_command
         return scan_folder_command(args.folder, args.fail_on, not args.offline)
+    if args.command == "keys":
+        if (args.action == "create") != bool(args.file):
+            parser.error("keys create needs a file name. The other actions use ASTRAFORGE_KEY_FILE.")
+        from .teamserver import key_command
+        return key_command(args.action, args.file)
     if args.command == "backup":
         from .db import Database
         Database.open_default().backup(args.file)

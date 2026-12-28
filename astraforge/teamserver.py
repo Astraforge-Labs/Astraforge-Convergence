@@ -9,12 +9,16 @@ import threading
 import time
 from dataclasses import dataclass
 from http import HTTPStatus
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import waitress
 
 from . import __version__, access, web
+from .db import Database
 from .jobs import Worker
+from .keys import Envelope, FileKeys, KeyProblem
+from .vault import Vault
 
 DRAIN_SECONDS = 25
 
@@ -139,6 +143,42 @@ class Body:
                 self.busy.leave()
 
 
+def protector() -> Envelope:
+    path = os.environ.get("ASTRAFORGE_KEY_FILE")
+    if not path:
+        raise SystemExit("Set ASTRAFORGE_KEY_FILE to the master key file. Make one with: astraforge keys create <file>")
+    try:
+        return Envelope(FileKeys(Path(path)))
+    except KeyProblem as exc:
+        raise SystemExit(str(exc)) from None
+
+
+def key_command(action: str, file: Path | None) -> int:
+    """astraforge keys create|rotate|prune"""
+    try:
+        if action == "create":
+            FileKeys.create(file)
+            print(f"Made {file}. Back it up now, apart from the database backup. Without it, saved keys are lost.")
+            return 0
+        envelope = protector()
+        db = Database.open_default()
+        try:
+            vault = Vault(db, envelope)
+            if action == "rotate":
+                envelope.master.add()
+                print("New master key added. Back up the key file again.")
+                print(f"{vault.rewrap()} saved keys now use it. Old master keys stay until: astraforge keys prune")
+            else:
+                gone = envelope.master.forget(vault.masters_in_use())
+                print(f"{len(gone)} unused master keys removed. Older database backups need an older copy of the key file.")
+        finally:
+            db.close()
+        return 0
+    except KeyProblem as exc:
+        print(exc)
+        return 1
+
+
 def create(application: Application):
     s = application.settings
     # clear_untrusted_proxy_headers stays off because the list above decides which header to believe.
@@ -150,7 +190,8 @@ def serve() -> int:
     from .server import App, check_routes
     settings = Settings.from_environment()
     check_routes()
-    app = App()
+    app = App(protector=protector())
+    app.vault.rewrap()  # also seals anything that was saved before encryption
     application = Application(app, TeamGate(app, settings), settings)
     server = create(application)
 

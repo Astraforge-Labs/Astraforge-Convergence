@@ -8,6 +8,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -202,6 +203,10 @@ class ProcessTests(unittest.TestCase):
             free.bind(("127.0.0.1", 0))
             port = free.getsockname()[1]
         env = {**os.environ, "ASTRAFORGE_DATABASE": address, "ASTRAFORGE_DATABASE_OWNER": owner, "ASTRAFORGE_URL": f"http://127.0.0.1:{port}", "ASTRAFORGE_LISTEN": f"127.0.0.1:{port}"}
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        env["ASTRAFORGE_KEY_FILE"] = os.path.join(folder.name, "keys.json")
+        subprocess.run([sys.executable, "-m", "astraforge", "keys", "create", env["ASTRAFORGE_KEY_FILE"]], check=True, stdout=subprocess.DEVNULL)
         process = subprocess.Popen([sys.executable, "-m", "astraforge"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(process.kill)
         self.assertIn("for teams", process.stdout.readline())

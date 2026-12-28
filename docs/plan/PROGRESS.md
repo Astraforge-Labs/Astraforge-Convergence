@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T05 Key encryption
+
+- **Built:** `keys.py` seals each secret with its own AES-256-GCM data key, bound to its place, under a master key from a protected file. Commands create, rotate and prune master keys. The running app notices a changed file. Old unencrypted values are sealed at start.
+- **Tested:** 11 tests on both databases: changed, moved and foreign data, rotation beside a running server, a value saved during rotation, file rights, and every GET route checked for a planted key.
+- **Open:** Servers on several machines need the same key file until T19 adds vaults.
+- **For the next run:** T19 needs a class with `active`, `wrap` and `unwrap` for `Envelope`. `App` refuses to run with a shared database and no protector.
+
 ## 2026-12-28, T04 Background worker
 
 - **Built:** `jobs.py` with a jobs table, workers that hold and renew a job, growing waits, a list of dead jobs, retry, and schedules that add one job for each time slot. Scans run there in the server edition.

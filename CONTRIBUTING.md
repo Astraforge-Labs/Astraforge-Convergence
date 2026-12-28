@@ -23,7 +23,7 @@ Thank you for helping.
 | `web.py` | The one path for every request: limits, headers, errors, streams |
 | `server.py` | Routes and the personal web server |
 | `jobs.py` | Background work. Every handler must be safe to repeat |
-| `teamserver.py`, `postgres.py` | Web server and database of the server edition |
+| `teamserver.py`, `postgres.py`, `keys.py` | Web server, database and key encryption of the server edition |
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |

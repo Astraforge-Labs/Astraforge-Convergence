@@ -71,10 +71,19 @@ def open_database(folder: Path) -> Database:
     return PostgresDatabase(app, owner, folder, size=4)
 
 
+def open_protector(folder: Path):
+    if not os.environ.get("ASTRAFORGE_TEST_PG"):
+        return None
+    from astraforge.keys import Envelope, FileKeys
+    FileKeys.create(folder / "master.json")
+    return Envelope(FileKeys(folder / "master.json"))
+
+
 class AppCase(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.app = App(db=open_database(Path(self.folder.name)))
+        folder = Path(self.folder.name)
+        self.app = App(db=open_database(folder), protector=open_protector(folder))
         self.addCleanup(self.app.db.close)
         person = access.acting_as(access.LOCAL_PERSON)  # tests that call a service directly act as the built-in person
         person.__enter__()

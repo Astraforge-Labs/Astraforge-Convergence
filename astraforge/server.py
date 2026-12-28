@@ -36,9 +36,11 @@ address shown in its window.</p>"""
 
 
 class App:
-    def __init__(self, folder: Path | None = None, db: Database | None = None):
+    def __init__(self, folder: Path | None = None, db: Database | None = None, protector=None):
         self.db = db or (Database(folder) if folder else Database.open_default())
-        self.vault = vault.Vault(self.db)
+        if self.db.shared and not protector:
+            raise SystemExit("The server edition needs a master key. Set ASTRAFORGE_KEY_FILE.")
+        self.vault = vault.Vault(self.db, protector)
         self.approvals = Approvals(self.db)
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
         self.models = Models(self.db, self.vault, self.chatgpt)
@@ -49,8 +51,10 @@ class App:
         self.cops = Cops(self.db, self.github)
         self.jobs = Jobs(self.db, lambda person: access.LOCAL_PERSON if person == access.LOCAL_PERSON.id else None)
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
-        self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
-        self.db.set_setting("browser_key", self.key)
+        self.key = ""  # only the personal edition is unlocked by a launcher key
+        if not self.db.shared:
+            self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
+            self.db.set_setting("browser_key", self.key)
         with self.db.write() as db:
             # Another server may still be working on a recent one, so only this app's own leftovers or old ones are closed.
             oldest = time.time() - 3600 if self.db.shared else float("inf")
@@ -117,7 +121,7 @@ def _as_person(person: access.Actor, events):
 # Each handler gets the app, the JSON body or query, and the parts of the path.
 @route("GET", "/api/status", "app.use")
 def status(app, q):
-    return {"version": __version__, "folder": str(app.db.folder), "keys": vault.PROTECTION,
+    return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
             "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected()}
 
 
@@ -155,7 +159,7 @@ def retry_job(app, q, id):
 # Models
 @route("GET", "/api/providers", "model.read")
 def list_providers(app, q):
-    return providers.PRESETS
+    return [p for p in providers.PRESETS if not (app.db.shared and p["kind"] == "chatgpt")]
 
 
 @route("GET", "/api/models", "model.read")
@@ -192,6 +196,8 @@ def test_model(app, q, id):
 
 @route("POST", "/api/chatgpt/start", "model.manage")
 def chatgpt_start(app, q):
+    if app.db.shared:  # OpenAI offers plan use for apps that a person hosts for themselves
+        raise AppError("ChatGPT plan sign-in works only in the personal edition. Add an OpenAI API key instead.")
     return {"url": app.chatgpt.start(app.port)}
 
 
