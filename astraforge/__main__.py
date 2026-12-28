@@ -12,6 +12,7 @@ from . import __version__
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="astraforge", description="AstraForge Convergence")
+    parser.add_argument("--config", type=Path, metavar="FOLDER", default=os.environ.get("ASTRAFORGE_CONFIG"), help="server edition: the folder with astraforge.env")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command")
     serve = commands.add_parser("serve", help="start the app (default)")
@@ -28,7 +29,36 @@ def main(argv: list[str] | None = None) -> int:
     keys.add_argument("file", type=Path, nargs="?", help="for create")
     history = commands.add_parser("history", help="look for changed or removed events in the history")
     history.add_argument("action", choices=["check"])
+    restore = commands.add_parser("restore", help="server edition: put a backup into an empty database")
+    restore.add_argument("file", type=Path)
+    server = commands.add_parser("server", help="server edition: set up, check or update")
+    server.add_argument("action", choices=["init", "check", "update"])
+    server.add_argument("--url", default="", help="for init: the address people will open")
+    server.add_argument("--listen", default="127.0.0.1:8080", help="for init: address and port for the proxy")
+    server.add_argument("--proxies", default="127.0.0.1", help="for init: addresses of the TLS proxy")
+    server.add_argument("--database", default="astraforge", help="for init: name of the new database")
+    move = commands.add_parser("move", help="server edition: copy the work of a personal edition into a team")
+    move.add_argument("folder", type=Path)
+    move.add_argument("--team", required=True)
+    move.add_argument("--person", required=True, help="email address of the person who gets the chats and drafts")
     args = parser.parse_args(argv)
+
+    if args.command == "server" and args.action == "init":
+        admin = os.environ.get("ASTRAFORGE_POSTGRES_ADMIN")
+        if not args.config or not args.url or not admin:
+            parser.error("server init needs --config FOLDER, --url ADDRESS and the setting ASTRAFORGE_POSTGRES_ADMIN with the address of a PostgreSQL administrator.")
+        from .install import init
+        return init(Path(args.config), args.url, admin, args.listen, args.proxies, args.database)
+    if args.config:
+        from .install import load
+        load(Path(args.config), owner=args.command in ("backup", "restore") or args.command == "server" and args.action == "update")
+    if args.command in ("server", "restore", "move"):
+        from . import install
+        if args.command == "restore":
+            return install.restore(args.file)
+        if args.command == "move":
+            return install.move_in(args.folder, args.team, args.person)
+        return install.check() if args.action == "check" else install.update_tables()
 
     if args.command == "scan":
         from .cops import scan_folder_command
@@ -51,6 +81,9 @@ def main(argv: list[str] | None = None) -> int:
             return check_command(db, Vault(db, protector))
         finally:
             db.close()
+    if args.command == "backup" and os.environ.get("ASTRAFORGE_DATABASE"):
+        from .install import backup as save
+        return save(args.file)
     if args.command == "backup":
         from .db import Database
         Database.open_default().backup(args.file)

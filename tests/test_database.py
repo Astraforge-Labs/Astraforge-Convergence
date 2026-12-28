@@ -114,7 +114,7 @@ class PostgresTests(unittest.TestCase):
         self.assertEqual([r["number"] for r in rows], list(range(1, len(db.MIGRATIONS) + 1)))
 
     def test_the_app_starts_without_the_owner_once_the_tables_exist(self):
-        with self.assertRaisesRegex(SystemExit, "ASTRAFORGE_DATABASE_OWNER"):
+        with self.assertRaisesRegex(SystemExit, "server update"):
             self.open(owner=False)
         self.open()
         self.open(owner=False)

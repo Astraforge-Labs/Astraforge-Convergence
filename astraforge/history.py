@@ -32,6 +32,7 @@ EVENTS = {
     "chatgpt.signed_in": "Signed in to ChatGPT", "chatgpt.signed_out": "Signed out of ChatGPT",
     "connection.added": "Added connection", "connection.removed": "Removed connection",
     "conversation.created": "Started a conversation", "conversation.deleted": "Deleted a conversation", "conversation.renamed": "Renamed a conversation",
+    "data.moved": "Moved work in",
     "division.created": "Added division", "draft.discarded": "Discarded a draft", "draft.saved": "Saved a draft",
     "job.retried": "Started a failed job again", "look.changed": "Changed the look for everyone",
     "membership.given": "Gave role", "membership.removed": "Removed role",

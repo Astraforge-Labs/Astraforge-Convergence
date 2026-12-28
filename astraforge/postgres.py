@@ -148,7 +148,7 @@ class PostgresDatabase(Database):
             exists = db.execute("SELECT to_regclass('public.schema_version') IS NOT NULL").fetchone()[0]
             version = db.execute("SELECT max(number) FROM schema_version").fetchone()[0] if exists else 0
         if version < len(MIGRATIONS):
-            raise SystemExit("The database is older than this version. Start once with ASTRAFORGE_DATABASE_OWNER set.")
+            raise SystemExit("The database is older than this version. Run: astraforge --config FOLDER server update")
 
     @contextmanager
     def _session(self) -> Iterator[Session]:
@@ -169,7 +169,7 @@ class PostgresDatabase(Database):
         db.connection.execute(sql.SQL("SELECT 1 FROM {} WHERE id=%s FOR UPDATE").format(sql.Identifier(table)), (record,))
 
     def backup(self, destination: Path) -> None:
-        raise SystemExit("Back up the server edition with pg_dump, using the owner account.")
+        raise SystemExit("Use: astraforge --config FOLDER backup FILE")
 
     def close(self) -> None:
         self.pool.close()

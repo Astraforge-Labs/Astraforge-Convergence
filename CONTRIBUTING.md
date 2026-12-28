@@ -22,6 +22,7 @@ Thank you for helping.
 | --- | --- |
 | `accounts.py` | Sign-in, authenticator codes, sessions, setup and resets for the server edition |
 | `catalog.py`, `yamlish.py` | Applications, their owners and repositories, and the Backstage import |
+| `install.py`, `deploy/` | Server setup, checks, updates, backup, restore and moving in |
 | `history.py` | Named events, before and after, sealing, search and export |
 | `people.py` | Divisions, teams, people, roles and invitations |
 | `access.py` | People, permissions and the check that every route needs |

@@ -1,0 +1,133 @@
+# Run AstraForge for your teams
+
+One server is enough for about 100 people who work at the same time. That number is a design goal, and a load test is still to come.
+
+The server edition is on the `feature/team-edition` branch and is not released yet. Use it for trials.
+
+## What you need
+
+| Item | Requirement |
+|---|---|
+| Server | 2 processor cores, 4 GB memory, 40 GB disk. Linux with containers or systemd, or Windows Server 2022 or newer |
+| Database | PostgreSQL 15 or newer. The container setup brings version 17 |
+| Python | 3.11 or newer. Not needed with containers |
+| PostgreSQL client tools | `pg_dump` and `pg_restore`, at least as new as the database. Not needed with containers |
+| Address | A name such as `astraforge.example.com` that points to the server |
+| Certificate | Caddy gets one by itself for a public name. For an internal name, use a certificate from your own authority |
+| Outgoing network | Your AI provider and the services you connect, on port 443. `api.osv.dev` for known vulnerabilities |
+| A second place | For backups, the master key and a copy of the history |
+
+Test and production need a server and a database each. Never point two environments at the same database.
+
+## Files that matter
+
+| File | Content | Who may read it |
+|---|---|---|
+| `astraforge.env` | Address, proxy, and the limited database account | The app |
+| `keys.json` | The master key that protects saved keys | The app |
+| `owner.env` | The database owner, for updates, backup and restore | Administrators only |
+
+Back up `keys.json` once after setup and after each `keys rotate`. Keep it apart from the database backups. A backup without this file cannot open saved keys, and nobody can make the file again.
+
+## Containers
+
+```sh
+cd deploy/container
+cp .env.example .env                      # set ASTRAFORGE_HOST
+install -d -m 700 secrets
+openssl rand -hex 24 > secrets/postgres_password
+chmod 644 secrets/postgres_password       # the folder protects it
+sudo install -d -o 10001 -m 700 backups
+docker compose build app
+docker compose run --rm setup
+docker compose up -d --wait
+docker compose logs app                   # shows the address and code for the first administrator
+```
+
+Save the master key now: `docker compose cp app:/config/keys.json .`, move that file to a safe place, and delete it here.
+
+| Task | Command |
+|---|---|
+| Check | `docker compose run --rm admin server check` |
+| Back up | `docker compose run --rm admin backup /backups/NAME.dump` |
+| Update | Back up, get the new version, `docker compose build app`, `docker compose run --rm admin server update`, `docker compose up -d --wait` |
+
+## Linux with systemd
+
+Install PostgreSQL first. Then, as root in the AstraForge folder:
+
+```sh
+export ASTRAFORGE_POSTGRES_ADMIN='host=127.0.0.1 user=postgres password=…'
+deploy/linux/install.sh https://astraforge.example.com
+journalctl -u astraforge
+```
+
+The app goes to `/opt/astraforge`, the settings to `/etc/astraforge`. Run the same script from a newer version to update. It makes a backup first and keeps the version before in `/opt/astraforge/app.old`.
+
+## Windows Server
+
+Install Python for all users and PostgreSQL. Add the `bin` folder of PostgreSQL to the path. Then, in an elevated PowerShell in the AstraForge folder:
+
+```powershell
+$env:ASTRAFORGE_POSTGRES_ADMIN = 'host=127.0.0.1 user=postgres password=...'
+.\deploy\windows\Install-AstraForge.ps1 -Url https://astraforge.example.com
+Get-Content "$env:ProgramData\AstraForge\logs\astraforge.log"
+```
+
+AstraForge runs as Local Service from a scheduled task that starts with Windows. The settings are in `C:\ProgramData\AstraForge`. Run the same script from a newer version to update. A stop ends open requests at once.
+
+## TLS proxy
+
+Outside the container setup, AstraForge listens only on this server, on port 8080. A proxy adds TLS. Caddy works on Linux and Windows with this file:
+
+```
+astraforge.example.com {
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval -1
+	}
+}
+```
+
+Other proxies need three things: pass the original `Host` header, set `X-Forwarded-For`, and do not hold back answers. For nginx that is `proxy_set_header Host $host`, `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for` and `proxy_buffering off`. Put the address of the proxy into `ASTRAFORGE_TRUSTED_PROXIES`. Without it, everyone seems to come from the proxy, and the limit on sign-in attempts counts them together.
+
+## First sign-in
+
+Open the address with `/#setup` and type the code from the log. It works once. You become the platform administrator. Then create teams and send invitations. Make a second administrator soon, because nobody else can reset your sign-in.
+
+## Back up and restore
+
+Run a backup every day, for example with cron or Task Scheduler, and copy it to another machine:
+
+```sh
+cd /opt/astraforge/app
+/opt/astraforge/venv/bin/python -m astraforge --config /etc/astraforge backup /var/backups/astraforge/$(date +%F).dump
+```
+
+A backup is useful only after a restore was tried. Restore works only into a database without tables:
+
+1. Stop AstraForge.
+2. Empty the database as its administrator. This deletes everything in it:
+   `psql -d astraforge -c 'DROP SCHEMA public CASCADE' -c 'CREATE SCHEMA public AUTHORIZATION pg_database_owner'`
+3. Put back `keys.json` from the time of the backup, if it has changed.
+4. Run `astraforge --config FOLDER restore FILE`. It checks the saved keys and the history, and signs everyone out.
+5. Start AstraForge.
+
+On a new server, run the setup first, then these steps with the old `keys.json`.
+
+## Move work from the personal edition
+
+Create the team and the person on the server first. Then run this once, on a machine that can reach the server's database, as the Windows user of the personal edition:
+
+```
+astraforge --config FOLDER move "%LOCALAPPDATA%\Astraforge" --team "Payments" --person asha@example.com
+```
+
+`FOLDER` holds copies of `astraforge.env` and `keys.json`. Delete these copies afterwards. Projects, applications, connections with their keys, models, scans, chats, drafts and the history are copied. A ChatGPT plan sign-in is not, because it works only in the personal edition.
+
+## History outside the database
+
+Set `ASTRAFORGE_HISTORY_COPY` to a folder on another disk or share that administrators of the database cannot change. `astraforge --config FOLDER history check` then also finds removed events.
+
+## When something is wrong
+
+`astraforge --config FOLDER server check` looks at the settings, the keys and the database, and says what to do. `/health/live` answers when the process runs, `/health/ready` when it can also reach the database.

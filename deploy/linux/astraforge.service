@@ -1,0 +1,30 @@
+[Unit]
+Description=AstraForge Convergence
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=astraforge
+ExecStart=/opt/astraforge/venv/bin/python -m astraforge --config /etc/astraforge
+WorkingDirectory=/opt/astraforge/app
+Environment=ASTRAFORGE_DATA=/var/lib/astraforge PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+StateDirectory=astraforge
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=40
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,70 @@
+# AstraForge for one server: the app, PostgreSQL and a TLS proxy. docs/SERVER.md explains each step.
+name: astraforge
+x-app: &app
+  image: astraforge:local
+  build: { context: ../.., dockerfile: deploy/container/Dockerfile }
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+x-owner: &owner   # for the commands that need the database owner
+  <<: *app
+  profiles: [admin]
+  environment: { ASTRAFORGE_OWNER_FOLDER: /owner }
+  depends_on: { postgres: { condition: service_healthy } }
+  networks: [inside]
+
+services:
+  app:
+    <<: *app
+    restart: unless-stopped
+    depends_on: { postgres: { condition: service_healthy } }
+    environment: { ASTRAFORGE_HISTORY_COPY: /history }
+    volumes: ["config:/config:ro", "history:/history"]
+    networks: [inside]
+    stop_grace_period: 40s
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health/ready', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+  postgres:
+    image: postgres:17-trixie
+    restart: unless-stopped
+    environment: { POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password }
+    secrets: [postgres_password]
+    volumes: ["database:/var/lib/postgresql/data"]
+    networks: [inside]
+    healthcheck: { test: [CMD, pg_isready, -U, postgres], interval: 5s, timeout: 4s, retries: 12 }
+
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: { app: { condition: service_healthy } }
+    environment: { ASTRAFORGE_HOST: "${ASTRAFORGE_HOST:?Copy .env.example to .env and set ASTRAFORGE_HOST}" }
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "certificates:/data"]
+    networks: [inside, outside]
+
+  setup:   # docker compose run --rm setup
+    <<: *owner
+    secrets: [postgres_password]
+    volumes: ["config:/config", "owner:/owner"]
+    entrypoint: [sh, -ec]
+    command:
+      - |
+        export ASTRAFORGE_POSTGRES_ADMIN="host=postgres user=postgres dbname=postgres password=$$(cat /run/secrets/postgres_password)"
+        exec python -m astraforge server init --url "https://${ASTRAFORGE_HOST}" --listen 0.0.0.0:8080 --proxies 172.30.7.0/24
+
+  admin:   # docker compose run --rm admin backup /backups/monday.dump
+    <<: *owner
+    volumes: ["config:/config", "owner:/owner:ro", "history:/history", "./backups:/backups"]
+
+networks:
+  inside: { ipam: { config: [{ subnet: 172.30.7.0/24 }] } }
+  outside: {}
+volumes: { database: {}, config: {}, owner: {}, history: {}, certificates: {} }
+secrets:
+  postgres_password: { file: ./secrets/postgres_password }

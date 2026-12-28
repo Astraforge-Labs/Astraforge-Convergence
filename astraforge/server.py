@@ -673,9 +673,10 @@ def source_zip() -> bytes:
         for path in sorted(ROOT.rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts:
                 archive.write(path, "astraforge-source/astraforge/" + path.relative_to(ROOT).as_posix())
-        for pattern in ("LICENSE", "*.md", "pyproject.toml", "Start-Astraforge.cmd", "tests/*.py", "docs/*.md", "docs/images/*.png", ".github/**/*.yml"):
+        for pattern in ("LICENSE", "*.md", "pyproject.toml", "Start-Astraforge.cmd", "tests/*.py", "docs/**/*.md", "docs/images/*.png", "requirements-server.*", "deploy/**/*", ".github/**/*.yml"):
             for path in sorted(project.glob(pattern)):
-                archive.write(path, "astraforge-source/" + path.relative_to(project).as_posix())
+                if path.is_file():
+                    archive.write(path, "astraforge-source/" + path.relative_to(project).as_posix())
     return buffer.getvalue()
 
 
