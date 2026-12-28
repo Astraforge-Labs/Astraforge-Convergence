@@ -12,6 +12,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import psycopg
@@ -144,17 +145,48 @@ def update_tables() -> int:
     return 0
 
 
-def _tool(name: str, *options: str) -> None:
-    """Runs a PostgreSQL client tool. The password goes through the environment, so it is not in the list of processes."""
-    program = shutil.which(name)
-    if not program:
-        raise SystemExit(f"{name} was not found. Install the PostgreSQL client tools, version 15 or newer.")
+def _program(name: str) -> str:
+    found = shutil.which(name)
+    if not found:
+        raise SystemExit(f"{name} was not found. Install the PostgreSQL client tools, at least as new as the database.")
+    return found
+
+
+def _connection() -> tuple[str, dict]:
+    """The password goes through the environment, so it is not in the list of processes."""
     parts = conninfo_to_dict(_owner())
     password = parts.pop("password", None)
-    env = {**os.environ, **({"PGPASSWORD": password} if password else {})}
-    done = subprocess.run([program, "--dbname", make_conninfo("", **parts), *options], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-    if done.returncode:
-        raise SystemExit(f"{name} failed: {done.stderr.strip()[:1000]}")
+    return make_conninfo("", **parts), {**os.environ, **({"PGPASSWORD": password} if password else {})}
+
+
+def _failed(name: str, text: bytes) -> SystemExit:
+    return SystemExit(f"{name} failed: {text.decode('utf-8', 'replace').strip()[:1000]}")
+
+
+def _load(file: Path) -> None:
+    """Runs the backup as one transaction, so that a problem leaves the database empty."""
+    address, env = _connection()
+    with tempfile.TemporaryFile() as notes:
+        reader = subprocess.Popen([_program("pg_restore"), "--no-owner", "--no-privileges", "--file", "-", str(file)], stdout=subprocess.PIPE, stderr=notes)
+        writer = subprocess.Popen([_program("psql"), "--no-psqlrc", "--quiet", "--set", "ON_ERROR_STOP=1", "--dbname", address], env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=notes)
+        settings = True
+        try:
+            writer.stdin.write(b"BEGIN;\n")
+            for line in reader.stdout:
+                settings = settings and not line.startswith(b"CREATE ")
+                if settings and line.startswith(b"SET transaction_timeout"):
+                    continue  # written by version 17 and unknown to an older server
+                writer.stdin.write(line)
+            if reader.wait() == 0:
+                writer.stdin.write(b"COMMIT;\n")  # without it, the end of the connection undoes everything
+            writer.stdin.close()
+        except OSError:
+            pass  # psql stopped early and has said why
+        reader.stdout.close()
+        codes = reader.wait(), writer.wait()
+        if any(codes):
+            notes.seek(0)
+            raise _failed("The restore", notes.read())
 
 
 def backup(file: Path) -> int:
@@ -163,7 +195,10 @@ def backup(file: Path) -> int:
     unfinished = file.with_name(file.name + ".part")
     os.close(os.open(unfinished, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
     try:
-        _tool("pg_dump", "--format=custom", "--no-owner", "--no-privileges", "--file", str(unfinished))
+        address, env = _connection()
+        done = subprocess.run([_program("pg_dump"), "--dbname", address, "--format=custom", "--no-owner", "--no-privileges", "--file", str(unfinished)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        if done.returncode:
+            raise _failed("pg_dump", done.stderr)
         os.replace(unfinished, file)
     finally:
         unfinished.unlink(missing_ok=True)
@@ -180,7 +215,7 @@ def restore(file: Path) -> int:
     with psycopg.connect(owner, connect_timeout=10) as db:
         if db.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r'").fetchone()[0]:
             raise SystemExit("This database already has tables. Restore only into an empty one. docs/SERVER.md explains how to make it.")
-    _tool("pg_restore", "--no-owner", "--no-privileges", "--exit-on-error", "--single-transaction", str(file))
+    _load(file)
     update_tables()
     db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=2)
     try:

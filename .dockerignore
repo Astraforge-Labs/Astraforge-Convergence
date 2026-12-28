@@ -3,3 +3,4 @@
 **/*.pyc
 .env
 deploy/container/secrets
+deploy/container/backups

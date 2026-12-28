@@ -90,7 +90,10 @@ class InstallTests(unittest.TestCase):
         self.assertIn("already has tables", self.run_it("restore", file, fails=True))
         with psycopg.connect(settings["ASTRAFORGE_DATABASE_OWNER"], autocommit=True) as db:
             db.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
-        self.assertIn("all in order", self.run_it("restore", file))
+        broken = self.folder / "broken.dump"
+        broken.write_bytes(file.read_bytes()[:-2000])
+        self.assertIn("The restore failed", self.run_it("restore", broken, fails=True))
+        self.assertIn("all in order", self.run_it("restore", file))  # the failed try left the database empty
         self.assertIn("Ready to start", self.run_it("server", "check"))
         app = self.open()
         with access.acting_as(app.people.actor(person)):
