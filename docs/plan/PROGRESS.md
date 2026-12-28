@@ -2,6 +2,27 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T24 Sizing and support policy
+
+- **Built:** `tools/load.py`, measured sizes in `docs/SERVER.md`, and `docs/SUPPORT.md` with supported versions and updates.
+- **Tested:** 100 teams, 2,000 people and 500,000 tickets on a machine with 2 processors: 400 active people with 95% of requests under 0.17 seconds. The test showed that more than 500 connections waited, which is fixed.
+- **Open:** Larger sizes are estimates. AI answers and scans were not part of the load.
+- **For the next run:** Run the tool again after changes to boards and dashboards.
+
+## 2026-12-28, T22 Blue-green
+
+- **Built:** `bluegreen.sh` for containers and `release.sh` for Azure: start, check, switch, return. `astraforge server activate` decides which release runs jobs. A written rule for table changes.
+- **Tested:** On GitHub, containers update from one version to another, back and forward again while a client asks five times a second, and it never sees an error. The tests of the version before pass on the new tables.
+- **Open:** The Azure script was not run against Azure.
+- **For the next run:** Set `deploy/previous-version` to the last released commit with each release.
+
+## 2026-12-28, T21 Azure install
+
+- **Built:** `deploy/azure`: Bicep for Container Apps, PostgreSQL, Key Vault, storage, private network, Front Door with a firewall, logs and alerts, one settings file each for dev, test and production, administration jobs, and `docs/AZURE.md`.
+- **Tested:** GitHub builds all files without a warning, looks for keys, and checks that database, vault and storage have no public address.
+- **Open:** Never deployed to a real subscription. The approval of the private link and the domain are manual steps. The owner must try it in a trial subscription.
+- **For the next run:** The job `azure-files` runs `deploy/azure/test.sh`.
+
 ## 2026-12-28, T23 Monitoring
 
 - **Built:** `monitor.py`: one JSON line for each request, job and error, with a trace that goes on into jobs, a fixed list of allowed fields, and measures at `/metrics` behind a token. A System page with servers, failed jobs, schedules and problems.

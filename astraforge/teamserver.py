@@ -313,7 +313,7 @@ def key_command(action: str, file: Path | None) -> int:
 def create(application: Application):
     s = application.settings
     # clear_untrusted_proxy_headers stays off because the list above decides which header to believe.
-    return waitress.create_server(application, host=s.host, port=s.port, threads=16, connection_limit=500, channel_timeout=60, ident=None,
+    return waitress.create_server(application, host=s.host, port=s.port, threads=16, connection_limit=2000, asyncore_use_poll=True, channel_timeout=60, ident=None,
                                   max_request_body_size=web.MAX_BODY, max_request_header_size=32768, clear_untrusted_proxy_headers=False)
 
 

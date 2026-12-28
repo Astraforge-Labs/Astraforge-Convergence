@@ -1,6 +1,6 @@
 # Run AstraForge for your teams
 
-One server is enough for about 100 people who work at the same time. That number is a design goal, and a load test is still to come.
+One server with 2 processors is enough for about 300 people who work at the same time. See [Size](#size) for the measurements.
 
 The server edition is on the `feature/team-edition` branch and is not released yet. Use it for trials.
 
@@ -156,6 +156,26 @@ sh bluegreen.sh finish                            # stops the old version
 ```
 
 Only the active version runs background jobs. The version before keeps working on the new tables, so going back needs no restore.
+
+## Size
+
+Measured with `tools/load.py` on 28 December 2026. The machine was a cloud workspace with 2 processors, Linux, Python 3.13 and PostgreSQL 16. The app, the database and the simulated people shared these 2 processors. The data was invented: 100 teams, 2,000 people, 500,000 tickets in 500 projects, and 250,000 history events, together 344 MB.
+
+| People clicking about every 5 seconds | Requests a second | Half under | 95% under | Failed |
+|---:|---:|---:|---:|---:|
+| 200 | 45 | 6 to 57 ms | 94 ms | 0 |
+| 400 | 89 | 25 to 74 ms | 163 ms | 0 |
+| 600 | 118 | 600 to 730 ms | 1.3 s | 0 |
+
+At 600 people the 2 processors were the limit. Real people click less often than every 5 seconds. Scans, AI answers and imports were not part of the load.
+
+| People signed in at the same time | App | PostgreSQL |
+|---:|---|---|
+| Up to 300 | 1 copy, 2 processors, 2 GB | 2 processors, 4 GB |
+| Up to 1,000 | 2 copies, 2 processors each | 4 processors, 16 GB |
+| More | Add a copy for each 400 people, then measure | 8 processors and more |
+
+The lower rows are estimates from the first. Run `tools/load.py` on your own machine before you rely on them. It makes its own database and removes it again.
 
 ## Watch it
 

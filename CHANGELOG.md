@@ -27,6 +27,7 @@
 - Updates without a pause: two versions side by side, a check, a switch and a way back. Only the active version runs background jobs.
 - Monitoring: JSON log lines that follow a request into its jobs, measures for Prometheus and OpenTelemetry, and a System page for administrators.
 - Azure files for Container Apps, PostgreSQL, Key Vault and Front Door, with settings for dev, test and production. See `docs/AZURE.md`.
+- Measured sizes, a load test tool and a support policy. More than 500 open connections no longer wait.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0
