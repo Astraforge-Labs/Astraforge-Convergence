@@ -137,15 +137,15 @@ class Watches:
         info = self.github.branches(connection, repo)
         for name in info["branches"]:
             if TICKET.search(name.upper()):
-                found += self.tickets.record(team, name, "branch", self.github.branch_url(connection, repo, name), name, "", 1.0)  # no time, because a branch does not say when it was made
+                found += self.tickets.record(team, name, "branch", self.github.branch_url(connection, repo, name), name, "", 1.0, fresh=True)  # no time, because a branch does not say when it was made
         for n, pull in enumerate(self.github.pulls(connection, repo, since)):
             text = f"{pull['branch']} {pull['text']}"
             if n < PULLS:
                 text += " " + " ".join(self.github.pull_commits(connection, repo, pull["number"]))
-            found += self.tickets.record(team, text, "pull", pull["url"], f"{repo} #{pull['number']} {pull['title']}", pull["state"], pull["at"])
+            found += self.tickets.record(team, text, "pull", pull["url"], f"{repo} #{pull['number']} {pull['title']}", pull["state"], pull["at"], fresh=True)
         for commit in self.github.commits_since(connection, repo, info["default"], since):
             if TICKET.search(commit["text"].upper()):
-                found += self.tickets.record(team, commit["text"], "commit", commit["url"], f"{commit['sha'][:8]} {commit['text'].splitlines()[0]}", "", commit["at"])
+                found += self.tickets.record(team, commit["text"], "commit", commit["url"], f"{commit['sha'][:8]} {commit['text'].splitlines()[0]}", "", commit["at"], fresh=True)
         try:
             self.github.runs(connection, repo)  # links each run by itself
         except ServiceError as exc:

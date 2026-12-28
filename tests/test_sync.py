@@ -843,14 +843,16 @@ class SignInTests(PeopleCase):
 
         def reply(r):
             if r["path"] == "/app/installations":
-                return 200, [{"id": 77, "account": {"login": "acme"}}]
+                return 200, [{"id": 76, "account": {"login": "other"}}, {"id": 77, "account": {"login": "acme"}}]
             if r["path"] == "/app/installations/77/access_tokens":
                 made.append(r)
                 return 201, {"token": "ghs_1"}
             return 200, {"default_branch": "main"} if r["path"] == "/repos/acme/shop" else [{"name": "main"}]
         self.reply = reply
         self.net = self.online(lambda r: reply(r))
-        connection = self.call(self.lead, "POST", "/api/connections/github-app", {"app_id": "5", "key": key})["id"]
+        with self.assertRaisesRegex(AppError, "other, acme"):  # it does not guess
+            self.call(self.lead, "POST", "/api/connections/github-app", {"app_id": "5", "key": key})
+        connection = self.call(self.lead, "POST", "/api/connections/github-app", {"app_id": "5", "key": key, "account": "Acme"})["id"]
         with access.acting_as(access.LOCAL_PERSON):
             self.people.set_status(self.lead.id, "disabled")
         for _ in range(3):

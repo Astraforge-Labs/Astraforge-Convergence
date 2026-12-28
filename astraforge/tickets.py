@@ -171,10 +171,11 @@ class Tickets:
             log(db, "file.removed", row["name"], team=row["team_id"], item=row["task_id"])
 
     # -- linked work ----------------------------------------------------------------
-    def record(self, team: str, text: str, kind: str, target: str, label: str, status: str = "", at: float | None = None) -> int:
+    def record(self, team: str, text: str, kind: str, target: str, label: str, status: str = "", at: float | None = None, fresh: bool = False) -> int:
         """Links a branch, run, scan or release to every ticket whose number stands in `text`, such as PAY-12.
 
         A message that arrives again changes the same link, and an older message does not replace a newer one.
+        The answer is the number of tickets, or with `fresh` only of those that did not have this link before.
         """
         if kind not in WORK:
             raise AppError("Unknown link.")
@@ -188,7 +189,7 @@ class Tickets:
                 changed = db.execute("""INSERT INTO linked_work(id,task_id,project_id,kind,label,target,status,time) VALUES(?,?,?,?,?,?,?,?)
                                         ON CONFLICT(task_id,kind,target) DO UPDATE SET label=excluded.label,status=excluded.status,time=excluded.time WHERE linked_work.time<=excluded.time""",
                                      (new_id(), task["id"], task["project_id"], kind, label[:200], target[:2000], status[:60], at)).rowcount
-                found += 1
+                found += before is None or not fresh
                 if changed and (before is None or before["status"] != status[:60]):
                     self.rules.happened(db, {"id": task["id"], "project_id": task["project_id"]}, "linked", {"label": label[:200], "status": status[:60]})
                     log(db, "work.linked", label[:200], status[:60] or "linked", team=team, item=task["id"])

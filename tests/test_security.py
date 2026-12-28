@@ -461,6 +461,8 @@ class ReleaseTests(Base):
         self.scan(sarif(), commit=A)
         self.ship(self.test)
         release = self.ship(self.live)
+        self.assertEqual({p["name"]: p["current"]["version"] for p in self.call(self.dev, "GET", "/api/releases")["environments"]}, {"Test": "1.0", "Production": "1.0"})
+        self.assertEqual([self.shown(release)["mine"], next(r for r in self.call(self.lead, "GET", "/api/releases")["releases"] if r["id"] == release)["mine"]], [False, True])
         self.app.history.seal()
         auditor = self.person("Ada", ("auditor", self.red))
         shown = self.call(auditor, "GET", f"/api/evidence/{release}")
@@ -514,7 +516,7 @@ class AccessReviewTests(Base):
         with self.assertRaises(Conflict):
             self.call(self.lead, "POST", f"/api/access-reviews/{review}/finish", {"decisions": said})
         kept = self.call(self.lead, "GET", "/api/evidence")["reviews"][0]
-        self.assertIn("Own access", json.dumps(kept))
+        self.assertEqual({d["name"] for d in kept["decisions"] if "Own access" in d["note"]}, {next(m["name"] for m in members if m["id"] == self.lead.id)})
 
     def test_an_auditor_has_an_end_date(self):
         ada = self.people.add_person("Ada", "ada@example.com")
@@ -525,6 +527,31 @@ class AccessReviewTests(Base):
 
 
 class HomeTests(Base):
+    def cards(self, who):
+        return {c["id"]: c for c in self.call(who, "GET", "/api/home")["cards"]}
+
+    def test_what_a_card_says(self):
+        yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+        project = self.call(self.lead, "POST", "/api/projects", {"name": "Payments"})["id"]
+        for title, due in (("Late one", yesterday), ("Later one", "2099-01-01"), ("No date", None)):
+            self.call(self.lead, "POST", f"/api/projects/{project}/tasks", {"title": title, "due": due, "owner": self.dev.name})
+        self.assertEqual({i["text"].split(" ", 1)[1]: i["late"] for i in self.cards(self.dev)["mine"]["items"]}, {"Late one": True, "Later one": False, "No date": False})
+        self.scan(TRIVY)
+        with self.app.db.write() as db:
+            db.execute("UPDATE issues SET due=? WHERE severity=4", (yesterday,))
+        with self.app.db.read() as db:
+            late = {r["id"] for r in db.execute("SELECT id FROM issues WHERE severity=4").fetchall()}
+        self.assertEqual({i["id"] for i in self.issues() if i["late"]}, late)
+        self.assertEqual({i["severity"]: i["late"] for i in self.cards(self.sec)["issues"]["items"]}.get(4), True)
+        place = self.call(self.ops, "POST", "/api/environments", {"name": "Test", "repo": "o/calm"})["id"]
+        release = self.call(self.dev, "POST", "/api/releases", {"environment": place, "version": "1.0", "commit": A})["id"]
+        self.assertNotIn("ready", self.cards(self.sec))
+        self.assertEqual(self.cards(self.ops)["ready"]["items"][0]["note"], "Approved, start it")
+        self.call(self.ops, "POST", f"/api/releases/{release}/start")
+        self.assertEqual(self.cards(self.ops)["ready"]["items"][0]["note"], "Running")
+        counts = [c["count"] == 0 for c in self.call(self.ops, "GET", "/api/home")["cards"]]
+        self.assertEqual(counts, sorted(counts))  # empty cards come last
+
     def test_each_role_has_a_first_page(self):
         self.scan(TRIVY)
         wanted = {"developer": "mine", "qa": "failing", "devops": "changes", "tech_lead": "releases", "app_lead": "sprints", "scrum_master": "sprints", "manager": "totals", "champion": "issues", "appsec_lead": "exceptions", "cloud_reviewer": "changes", "auditor": "evidence", "compliance": "evidence", "platform_admin": None}

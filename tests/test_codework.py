@@ -204,6 +204,9 @@ class HostTests(CodeCase):
         self.assertEqual([self.app.watches.rung(self.watch, b"{}", h) for h in (head(secret, b"{}"), head("wrong", b"{}"), {})], [True, False, False])
         if kind == "github":
             self.assertFalse(self.app.watches.rung(self.watch, b"changed", head(secret, b"{}")))
+        with access.acting_as(access.SYSTEM):
+            calls = [r for r in self.app.db.rows("SELECT once FROM jobs WHERE kind='code'") if ":hook:" in r["once"]]
+        self.assertEqual(len(calls), 1)  # only the right one starts anything
         self.assertNotIn(secret, json.dumps(self.watched()))
         self.assertTrue(self.watched()["hook"])
 
@@ -241,6 +244,11 @@ class RightsTests(CodeCase):
                 self.call(self.dev, "POST", f"/api/connections/{self.connection}/repositories", {"repo": bad})
         with self.assertRaises(Conflict):
             self.call(self.dev, "POST", f"/api/connections/{self.connection}/repositories", {"repo": "acme/shop"})
+        self.look()
+        found = self.app.db.one("SELECT found FROM code_watches")["found"]
+        self.assertGreater(found, 0)
+        self.look()
+        self.assertEqual(self.app.db.one("SELECT found FROM code_watches")["found"], found)
         with self.assertRaises(Forbidden):
             self.call(self.person("Q", ("auditor", self.red)), "POST", f"/api/connections/{self.connection}/repositories", {"repo": "acme/other"})
         self.call(self.dev, "POST", f"/api/repositories/{self.watch}/hook")
