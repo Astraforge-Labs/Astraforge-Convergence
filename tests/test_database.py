@@ -30,7 +30,7 @@ class BothDatabasesTests(AppCase):
     def test_an_approval_runs_once_when_confirmed_many_times_at_once(self):
         ran = []
         self.app.approvals.handlers["workflow"] = lambda p: time.sleep(0.05) or ran.append(p) or {}
-        ticket = self.app.approvals.ask("workflow", "Run it", {})["id"]
+        ticket = self.app.approvals.ask("workflow", "Run it", {}, "personal")["id"]
         results = self.together(lambda n: self.app.approvals.confirm(ticket))
         self.assertEqual(len(ran), 1)
         self.assertEqual(sum(isinstance(r, Conflict) for r in results), 7)

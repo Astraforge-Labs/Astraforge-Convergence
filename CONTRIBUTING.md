@@ -8,6 +8,7 @@ Thank you for helping.
 
 ## Rules for the code
 
+- A service that loads a record calls `access.reach` with the team of the record. A list uses `access.only`. A new record gets its team from `access.team_for_new`.
 - Use Python's standard library only. A new dependency needs a very good reason.
 - All outside requests go through `net.py`. Never open a connection another way.
 - Anything that changes an outside service goes through `approvals.py`.
@@ -19,6 +20,7 @@ Thank you for helping.
 
 | File | Purpose |
 | --- | --- |
+| `people.py` | Divisions, teams, people, roles and invitations |
 | `access.py` | People, permissions and the check that every route needs |
 | `web.py` | The one path for every request: limits, headers, errors, streams |
 | `server.py` | Routes and the personal web server |

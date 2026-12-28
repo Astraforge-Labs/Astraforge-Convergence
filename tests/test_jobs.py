@@ -16,7 +16,8 @@ class JobTests(AppCase):
         self.jobs.handlers["work"] = lambda payload, job: self.ran.append(payload) or {"ok": payload}
 
     def row(self, job):
-        return self.app.db.one("SELECT * FROM jobs WHERE id=?", job)
+        with access.acting_as(access.SYSTEM):
+            return self.app.db.one("SELECT * FROM jobs WHERE id=?", job)
 
     def next(self):
         job = self.jobs.claim()
@@ -25,7 +26,7 @@ class JobTests(AppCase):
         return job
 
     def due(self, job):
-        with self.app.db.write() as db:
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:
             db.execute("UPDATE jobs SET run_after=0,held_until=0 WHERE id=?", (job,))
 
     def test_a_job_runs_and_returns_its_result(self):
@@ -124,8 +125,8 @@ class JobTests(AppCase):
             self.jobs.plan(), self.jobs.plan()
         with patch.object(jobs.time, "time", return_value=1_800_003_600.0):
             self.jobs.plan()
-        self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM jobs WHERE kind='hourly'")["n"], 2)
-        with self.app.db.write() as db:
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM jobs WHERE kind='hourly'").fetchone()[0], 2)
             db.execute("UPDATE jobs SET run_after=0")
         while self.next():
             pass
@@ -149,8 +150,9 @@ class JobTests(AppCase):
 
     def test_a_repeated_scan_job_stores_one_scan(self):
         self.app.github.commit = lambda *args: {"sha": "a" * 40}
+        connection = self.app.connectors.save("github", "", {"token": "t"})["id"]
         with patch("astraforge.cops.zip_files", return_value=[("a.py", b"x = eval(y)\n")]), patch("astraforge.cops.check_dependencies", return_value=[]):
             self.app.github.archive = lambda *args: b""
             for _ in range(2):
-                self.app.jobs.handlers["scan"]({"connection": "c", "repo": "o/r", "branch": "main"}, "job-1")
+                self.app.jobs.handlers["scan"]({"connection": connection, "repo": "o/r", "branch": "main"}, "job-1")
         self.assertEqual([s["id"] for s in self.app.cops.scans()], ["job-1"])

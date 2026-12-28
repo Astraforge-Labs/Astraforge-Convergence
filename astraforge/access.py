@@ -7,11 +7,15 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Iterator, Mapping
 
-from .errors import Forbidden
+from .errors import AppError, Forbidden, NotFound
 
 PERMISSIONS = {
     "app.use": "Open the app",
     "app.manage": "Change the look and settings for everyone",
+    "org.manage": "Manage divisions, teams, people and roles",
+    "team.read": "See a team and its members",
+    "team.manage": "Add and remove members of a team",
+    "report.read": "See totals for a team",
     "history.read": "Read the activity history",
     "model.read": "See which AI models are available",
     "model.use": "Send text to an AI model",
@@ -33,6 +37,8 @@ PERMISSIONS = {
 }
 APPROVAL_RIGHTS = {"connector": "connection.change", "pull_request": "code.publish", "workflow": "pipeline.run"}
 EVERYWHERE = "*"
+PERSONAL_TEAM = "personal"
+REFUSED = "You do not have access to do this."
 
 
 @dataclass(frozen=True)
@@ -60,15 +66,27 @@ SYSTEM = Actor("system", "AstraForge", {})  # housekeeping only: it holds no per
 LOCAL_PERSON = Actor("local", "You", {EVERYWHERE: frozenset(PERMISSIONS)})
 
 _actor: ContextVar[Actor | None] = ContextVar("astraforge_actor", default=None)
+_needed: ContextVar[tuple[str, ...]] = ContextVar("astraforge_needed", default=())  # what the current request declared
 
 
 @contextmanager
-def acting_as(person: Actor) -> Iterator[Actor]:
-    token = _actor.set(person)
+def acting_as(person: Actor, needed: tuple[str, ...] = ()) -> Iterator[Actor]:
+    """`needed` holds the permissions of the request. `reach` checks them again for the team of each record."""
+    tokens = _actor.set(person), _needed.set(tuple(needed))
     try:
         yield person
     finally:
-        _actor.reset(token)
+        _actor.reset(tokens[0])
+        _needed.reset(tokens[1])
+
+
+def nobody_or_current() -> Actor:
+    """For the history and the database session, which also work before sign-in."""
+    return _actor.get() or Actor("", "", {})
+
+
+def needed() -> tuple[str, ...]:
+    return _needed.get()
 
 
 def current() -> Actor:
@@ -81,5 +99,41 @@ def current() -> Actor:
 def require(permission: str, team: str | None = None) -> Actor:
     person = current()
     if not person.can(permission, team):
-        raise Forbidden("You do not have access to do this.")
+        raise Forbidden(REFUSED)
     return person
+
+
+def reach(team: str | None, read: str, areas: tuple[str, ...], missing: str) -> None:
+    """The check for one record. Call it with the team of the record, or None when there is no such record.
+
+    Someone who may not see it gets the same answer as for a record that does not exist. Someone who may see it
+    also needs, in that team, every permission the request declared in these areas.
+    """
+    person = current()
+    if team is None or not person.can(read, team):
+        raise NotFound(missing)
+    for permission in needed():
+        if permission.split(".")[0] in areas and not person.can(permission, team):
+            raise Forbidden(REFUSED)
+
+
+def only(permission: str, column: str = "team_id") -> tuple[str, list[str]]:
+    """A condition for a list, so that it holds only records of teams where the person has this permission."""
+    teams = sorted(current().teams(permission))
+    if EVERYWHERE in teams:
+        return "1=1", []
+    return (f"{column} IN ({','.join('?' * len(teams))})", teams) if teams else ("1=0", [])
+
+
+def team_for_new(permission: str, wanted: str | None) -> str:
+    """The team that will own a new record."""
+    teams = current().teams(permission)
+    if EVERYWHERE in teams:
+        return wanted or PERSONAL_TEAM
+    if wanted:
+        if wanted not in teams:
+            raise NotFound("That team does not exist, or you cannot do this there.")
+        return wanted
+    if len(teams) != 1:
+        raise AppError("Choose a team first.")
+    return next(iter(teams))

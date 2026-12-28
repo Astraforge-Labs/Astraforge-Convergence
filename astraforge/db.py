@@ -14,6 +14,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Iterator
 
+from . import access
+
 MIGRATIONS = ["""
 CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE secrets(ref TEXT PRIMARY KEY, blob BLOB NOT NULL);
@@ -73,6 +75,40 @@ CREATE TABLE jobs(
   status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN('waiting','running','done','dead')), attempts INTEGER NOT NULL DEFAULT 0,
   run_after REAL NOT NULL, holder TEXT, held_until REAL, result TEXT, error TEXT, created REAL NOT NULL, finished REAL);
 CREATE INDEX jobs_to_run ON jobs(status, run_after);
+""", """
+CREATE TABLE divisions(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created REAL NOT NULL);
+CREATE TABLE teams(id TEXT PRIMARY KEY, division_id TEXT REFERENCES divisions(id), name TEXT NOT NULL UNIQUE, created REAL NOT NULL);
+CREATE TABLE people(
+  id TEXT PRIMARY KEY, external_id TEXT UNIQUE, name TEXT NOT NULL, email TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK(status IN('active','disabled')), created REAL NOT NULL);
+CREATE TABLE roles(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, permissions TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE memberships(
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, team_id TEXT NOT NULL, role_id TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'manual', ends REAL, created REAL NOT NULL, PRIMARY KEY(person_id, team_id, role_id));
+CREATE INDEX memberships_by_team ON memberships(team_id);
+CREATE TABLE invitations(
+  id TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, email TEXT NOT NULL, team_id TEXT NOT NULL, role_id TEXT NOT NULL,
+  invited_by TEXT NOT NULL, expires REAL NOT NULL, used REAL, created REAL NOT NULL);
+ALTER TABLE projects ADD COLUMN team_id TEXT NOT NULL DEFAULT 'personal';
+ALTER TABLE models ADD COLUMN team_id TEXT NOT NULL DEFAULT 'personal';
+ALTER TABLE connections ADD COLUMN team_id TEXT NOT NULL DEFAULT 'personal';
+ALTER TABLE scans ADD COLUMN team_id TEXT NOT NULL DEFAULT 'personal';
+ALTER TABLE approvals ADD COLUMN team_id TEXT NOT NULL DEFAULT 'personal';
+ALTER TABLE approvals ADD COLUMN person_id TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE conversations ADD COLUMN person_id TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE activity ADD COLUMN team_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE activity ADD COLUMN person_id TEXT NOT NULL DEFAULT 'local';
+ALTER TABLE jobs ADD COLUMN needed TEXT NOT NULL DEFAULT '';
+CREATE INDEX projects_by_team ON projects(team_id);
+CREATE INDEX scans_by_team ON scans(team_id, repo, branch, created);
+CREATE INDEX conversations_by_person ON conversations(person_id, updated);
+CREATE TABLE new_drafts(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  repo TEXT NOT NULL, branch TEXT NOT NULL, path TEXT NOT NULL, base_commit TEXT NOT NULL,
+  original TEXT, content TEXT NOT NULL, updated REAL NOT NULL, UNIQUE(person_id, connection_id, repo, branch, path));
+INSERT INTO new_drafts SELECT id,'local',connection_id,repo,branch,path,base_commit,original,content,updated FROM drafts;
+DROP TABLE drafts;
+ALTER TABLE new_drafts RENAME TO drafts;
 """]
 
 
@@ -171,6 +207,7 @@ class Database:
             source.backup(target)
 
 
-def log(db: sqlite3.Connection, action: str, target: str, result: str = "done") -> None:
+def log(db, action: str, target: str, result: str = "done", team: str = "") -> None:
     """Record what happened. Never pass keys, prompts or file contents here."""
-    db.execute("INSERT INTO activity(time,action,target,result) VALUES(?,?,?,?)", (time.time(), action, target[:300], result[:300]))
+    db.execute("INSERT INTO activity(time,action,target,result,team_id,person_id) VALUES(?,?,?,?,?,?)",
+               (time.time(), action, target[:300], result[:300], team, access.nobody_or_current().id))

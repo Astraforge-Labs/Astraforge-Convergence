@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
 
-from . import net
+from . import access, net
 from .approvals import Approvals
 from .db import Database, log, new_id
 from .errors import AppError, NotFound, ServiceError
@@ -92,33 +92,34 @@ class Connectors:
 
     # -- saved connections --------------------------------------------------
     def list(self) -> list[dict]:
-        rows = self.db.rows("SELECT id,connector,name,config,status,checked FROM connections ORDER BY name")
+        where, teams = access.only("connection.read")
+        rows = self.db.rows(f"SELECT id,team_id AS team,connector,name,config,status,checked FROM connections WHERE {where} ORDER BY name", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
         return [{**r, "config": json.loads(r["config"])} for r in rows if r["connector"] in catalog()]
 
     def get(self, connection_id: str) -> dict:
         row = self.db.one("SELECT * FROM connections WHERE id=?", connection_id)
-        if not row:
-            raise NotFound("That connection no longer exists.")
+        # Code, scans and pipelines are reached through a connection, so their permissions count in its team.
+        access.reach(row and row["team_id"], "connection.read", ("connection", "code", "scan", "pipeline"), "That connection no longer exists.")
         return {**row, "config": json.loads(row["config"])}
 
-    def save(self, connector: str, name: str, given: dict) -> dict:
-        info = manifest(connector)
+    def save(self, connector: str, name: str, given: dict, team: str | None = None) -> dict:
+        info, team = manifest(connector), access.team_for_new("connection.manage", team)
         values = check_fields(info["fields"], given)
         secret_ids = {f["id"] for f in info["fields"] if f.get("type") == "secret"}
         ref = self.vault.put({k: v for k, v in values.items() if k in secret_ids})
         config = {k: v for k, v in values.items() if k not in secret_ids}
         row = {"id": new_id(), "connector": connector, "name": (name.strip() or info["name"])[:80]}
         with self.db.write() as db:
-            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created) VALUES(?,?,?,?,?,?)",
-                       (row["id"], connector, row["name"], json.dumps(config), ref, time.time()))
-            log(db, "Added connection", row["name"])
+            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id) VALUES(?,?,?,?,?,?,?)",
+                       (row["id"], connector, row["name"], json.dumps(config), ref, time.time(), team))
+            log(db, "Added connection", row["name"], team=team)
         return row
 
     def remove(self, connection_id: str) -> None:
         row = self.get(connection_id)
         with self.db.write() as db:
             db.execute("DELETE FROM connections WHERE id=?", (connection_id,))
-            log(db, "Removed connection", row["name"])
+            log(db, "Removed connection", row["name"], team=row["team_id"])
         self.vault.drop(row["secret_ref"])
         self.tokens.pop(connection_id, None)
 
@@ -232,7 +233,7 @@ class Connectors:
             raise AppError("This action only reads data.")
         params = check_fields(operation.get("params", []), given)
         ticket = approvals.ask("connector", f"{operation['label']} in {row['name']}",
-                               {"connection": connection_id, "operation": operation_id, "params": params})
+                               {"connection": connection_id, "operation": operation_id, "params": params}, row["team_id"])
         shown = [{"label": f["label"], "value": params[f["id"]]} for f in operation.get("params", []) if params[f["id"]]]
         return {**ticket, "details": shown}
 

@@ -28,6 +28,7 @@ from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
 from .jobs import Jobs
+from .people import People
 
 ROOT = Path(__file__).resolve().parent
 LOCKED = """<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title>
@@ -49,13 +50,14 @@ class App:
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
         self.github = github.GitHub(self.db, self.connectors, self.approvals)
         self.cops = Cops(self.db, self.github)
-        self.jobs = Jobs(self.db, lambda person: access.LOCAL_PERSON if person == access.LOCAL_PERSON.id else None)
+        self.people = People(self.db)
+        self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         self.key = ""  # only the personal edition is unlocked by a launcher key
         if not self.db.shared:
             self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
             self.db.set_setting("browser_key", self.key)
-        with self.db.write() as db:
+        with access.acting_as(access.SYSTEM), self.db.write() as db:
             # Another server may still be working on a recent one, so only this app's own leftovers or old ones are closed.
             oldest = time.time() - 3600 if self.db.shared else float("inf")
             db.execute("UPDATE approvals SET status='interrupted' WHERE status='running' AND created<?", (oldest,))
@@ -95,19 +97,19 @@ def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict)
         found = r.match(method, path)
         if found is None:
             continue
-        with access.acting_as(person):
+        with access.acting_as(person, r.permissions):
             for permission in r.permissions:
                 access.require(permission)
             result = r.function(app, body, **found)
-        return _as_person(person, result) if hasattr(result, "__next__") else result
+        return _as_person(person, r.permissions, result) if hasattr(result, "__next__") else result
     raise NotFound("Not found.")
 
 
-def _as_person(person: access.Actor, events):
+def _as_person(person: access.Actor, needed: tuple, events):
     """A stream runs after its request function has returned, so each step gets the person again."""
     try:
         while True:
-            with access.acting_as(person):
+            with access.acting_as(person, needed):
                 try:
                     event = next(events)
                 except StopIteration:
@@ -136,7 +138,88 @@ def appearance(app, q):
 
 @route("GET", "/api/activity", "history.read")
 def activity(app, q):
-    return app.db.rows("SELECT time,action,target,result FROM activity ORDER BY id DESC LIMIT 300")
+    where, teams = access.only("history.read")
+    return app.db.rows(f"SELECT time,action,target,result FROM activity WHERE {where} OR person_id=? ORDER BY id DESC LIMIT 300", *teams, access.current().id)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+
+
+# People, teams and roles
+@route("GET", "/api/me", "app.use")
+def me(app, q):
+    return app.people.me()
+
+
+@route("GET", "/api/organization", "team.read")
+def structure(app, q):
+    return app.people.structure()
+
+
+@route("POST", "/api/divisions", "org.manage")
+def add_division(app, q):
+    return app.people.add_division(q.get("name"))
+
+
+@route("POST", "/api/teams", "org.manage")
+def add_team(app, q):
+    return app.people.add_team(q.get("name"), q.get("division"))
+
+
+@route("GET", "/api/teams/<id>/members", "team.read")
+def members(app, q, id):
+    return app.people.members(id)
+
+
+@route("POST", "/api/teams/<id>/members", "team.manage")
+def give_role(app, q, id):
+    app.people.give(q["person"], q["role"], id, float(q["ends"]) if q.get("ends") else None)
+    return {}
+
+
+@route("DELETE", "/api/teams/<id>/members/<person>/<role>", "team.manage")
+def take_role(app, q, id, person, role):
+    app.people.take(person, role, id)
+    return {}
+
+
+@route("POST", "/api/teams/<id>/invitations", "team.manage")
+def invite(app, q, id):
+    return app.people.invite(q.get("name"), q.get("email"), q["role"], id)
+
+
+@route("GET", "/api/teams/<id>/why", "team.read")
+def why(app, q, id):
+    return app.people.why(q["person"], q["permission"], id)
+
+
+@route("GET", "/api/people", "org.manage")
+def everyone(app, q):
+    return app.people.everyone()
+
+
+@route("PUT", "/api/people/<id>", "org.manage")
+def person_status(app, q, id):
+    app.people.set_status(id, q.get("status"))
+    return {}
+
+
+@route("GET", "/api/roles", "team.read")
+def roles(app, q):
+    return {"roles": app.people.roles(), "permissions": access.PERMISSIONS}
+
+
+@route("POST", "/api/roles", "org.manage")
+def add_role(app, q):
+    return app.people.save_role(q.get("name"), q.get("permissions"))
+
+
+@route("PUT", "/api/roles/<id>", "org.manage")
+def change_role(app, q, id):
+    return app.people.save_role(q.get("name"), q.get("permissions"), id)
+
+
+@route("DELETE", "/api/roles/<id>", "org.manage")
+def remove_role(app, q, id):
+    app.people.remove_role(id)
+    return {}
 
 
 # Background jobs
@@ -327,7 +410,7 @@ def connections(app, q):
 
 @route("POST", "/api/connections", "connection.manage")
 def add_connection(app, q):
-    return app.connectors.save(q.get("connector", ""), str(q.get("name", "")), q.get("fields") or {})
+    return app.connectors.save(q.get("connector", ""), str(q.get("name", "")), q.get("fields") or {}, q.get("team"))
 
 
 @route("DELETE", "/api/connections/<id>", "connection.manage")
@@ -443,7 +526,7 @@ def new_scan(app, q):
 
 @route("POST", "/api/scans/import", "scan.run")
 def import_scan(app, q):
-    return {"id": app.cops.import_sarif(str(q.get("repo", "")), str(q.get("branch", "")), str(q.get("text", "")))}
+    return {"id": app.cops.import_sarif(str(q.get("repo", "")), str(q.get("branch", "")), str(q.get("text", "")), q.get("team"))}
 
 
 @route("POST", "/api/scans/compare", "scan.read")

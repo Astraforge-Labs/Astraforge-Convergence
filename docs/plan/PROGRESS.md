@@ -2,6 +2,20 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T07 Roles
+
+- **Built:** The 13 roles as data, own roles, roles with an end date, and a list that explains why a person has a permission. Rights are read for each request. The last platform administrator cannot be removed.
+- **Tested:** Each of the 13 roles against all 24 permissions, rights removed during a session, giving more rights than one has, both databases.
+- **Open:** report.read is defined but unused until T47.
+- **For the next run:** `People.actor` returns today's rights or None. T08 calls it from `TeamGate.person`.
+
+## 2026-12-28, T06 Organization structure
+
+- **Built:** Divisions, teams, people, memberships and invitations in `people.py`. Every record belongs to a team or a person. `access.reach` checks the declared permissions of a route again for the team of each record, and PostgreSQL row rules repeat the check.
+- **Tested:** Two teams with every right in their own team tried each other's records on every route that takes one, and got the same answer as for a missing record. On PostgreSQL, reads, deletes and inserts without a team filter found nothing. All on both databases.
+- **Open:** Names of teams, people and roles have no row rules, because the app needs them to work out rights. T13 looks at this again. No screens until T11.
+- **For the next run:** Use `reach`, `only` and `team_for_new`. A new table with a team or person needs a row rule in `postgres.ROW_RULES` under its migration number.
+
 ## 2026-12-28, T05 Key encryption
 
 - **Built:** `keys.py` seals each secret with its own AES-256-GCM data key, bound to its place, under a master key from a protected file. Commands create, rotate and prune master keys. The running app notices a changed file. Old unencrypted values are sealed at start.

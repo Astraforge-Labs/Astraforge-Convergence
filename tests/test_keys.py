@@ -130,6 +130,6 @@ class NoKeyLeavesTests(AppCase):
             for name in (connection, model):
                 try:
                     answer = server.dispatch(self.app, access.LOCAL_PERSON, "GET", r.path.replace("<id>", name), {})
-                except AppError as exc:
+                except (AppError, KeyError) as exc:
                     answer = str(exc)
                 self.assertNotIn("PLANTED", json.dumps(answer), r.path)

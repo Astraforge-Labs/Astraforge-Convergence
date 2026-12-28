@@ -16,11 +16,11 @@ It goes deep in four places: application catalogue, fix verification, change rev
 | Web server | Personal: the current local server. Server: a WSGI adapter for the same routes under waitress, behind a TLS proxy |
 | Database access | `Database` stays the only way to data. Plain SQL that runs on both. Differences live in one dialect class. Migrations are numbered and only go forward |
 | Database changes | Must work with the running version and the one before it. Remove a column one release after its last use |
-| Structure | organization, division, team, project. Every record that belongs to a team carries `team_id` |
+| Structure | organization, division, team, project. Projects, models, connections, scans and approvals carry `team_id`. Their parts, such as tasks and findings, follow their parent. Conversations, drafts, approvals and jobs belong to one person |
 | Access | The app checks a named permission for the person and the team. PostgreSQL row rules check it again. The app's database account does not own the tables and cannot skip the rules |
 | Outside access to a record | Return "not found", never "forbidden", so that names do not leak |
 | Personal edition access | One built-in person with every permission, using the same code path |
-| Roles | Sets of named permissions. The 13 built-in roles are data, and an organization can copy and change them |
+| Roles | Sets of named permissions. The 13 built-in roles are data, and an organization can copy and change them. Nobody can give a right that they do not hold, except organization administrators |
 | Own work | The author of a change cannot approve it, whatever roles they hold |
 | Sign-in | OIDC with code flow and PKCE. SAML through Keycloak. Local accounts with Argon2id and a time-based code, for setup and emergencies |
 | Sessions | Random token, only its SHA-256 stored. 8 hours, 30 minutes idle, new token after sign-in and after a change of rights |

@@ -10,7 +10,7 @@ import secrets
 import time
 from urllib.parse import quote
 
-from . import net
+from . import access, net
 from .approvals import Approvals
 from .connector import Connectors
 from .db import Database, new_id
@@ -97,11 +97,11 @@ class GitHub:
     # -- drafts ---------------------------------------------------------------
     def drafts(self, connection: str, repo: str, branch: str) -> list[dict]:
         return self.db.rows("SELECT path,updated,original IS NULL AS is_new,content=original AS same FROM drafts "
-                            "WHERE connection_id=? AND repo=? AND branch=? ORDER BY path", connection, repo, branch)
+                            "WHERE person_id=? AND connection_id=? AND repo=? AND branch=? ORDER BY path", access.current().id, connection, repo, branch)
 
     def open_file(self, connection: str, repo: str, branch: str, path: str) -> dict:
         repo, branch, path = check_repo(repo), check_branch(branch), check_path(path)
-        draft = self.db.one("SELECT * FROM drafts WHERE connection_id=? AND repo=? AND branch=? AND path=?", connection, repo, branch, path)
+        draft = self.db.one("SELECT * FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=?", access.current().id, connection, repo, branch, path)
         if draft:
             return {"path": path, "content": draft["content"], "original": draft["original"], "commit": draft["base_commit"], "draft": True}
         commit = self.commit(connection, repo, branch)["sha"]
@@ -114,20 +114,22 @@ class GitHub:
             raise AppError(f"Files can be up to {MAX_FILE // 1000} KB.")
         if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
             raise AppError("Open the file from the repository first.")
+        self.connectors.get(connection)
         with self.db.write() as db:
             if content == original:
-                db.execute("DELETE FROM drafts WHERE connection_id=? AND repo=? AND branch=? AND path=?", (connection, repo, branch, path))
+                db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=?", (access.current().id, connection, repo, branch, path))
                 return
-            db.execute("""INSERT INTO drafts VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(connection_id,repo,branch,path)
+            db.execute("""INSERT INTO drafts(id,person_id,connection_id,repo,branch,path,base_commit,original,content,updated) VALUES(?,?,?,?,?,?,?,?,?,?)
+                          ON CONFLICT(person_id,connection_id,repo,branch,path)
                           DO UPDATE SET content=excluded.content, updated=excluded.updated""",
-                       (new_id(), connection, repo, branch, path, commit, original, content, time.time()))
+                       (new_id(), access.current().id, connection, repo, branch, path, commit, original, content, time.time()))
 
     def discard(self, connection: str, repo: str, branch: str, path: str) -> None:
         with self.db.write() as db:
-            db.execute("DELETE FROM drafts WHERE connection_id=? AND repo=? AND branch=? AND path=?", (connection, repo, branch, path))
+            db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=?", (access.current().id, connection, repo, branch, path))
 
     def review(self, connection: str, repo: str, branch: str) -> list[dict]:
-        rows = self.db.rows("SELECT * FROM drafts WHERE connection_id=? AND repo=? AND branch=? ORDER BY path", connection, repo, branch)
+        rows = self.db.rows("SELECT * FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? ORDER BY path", access.current().id, connection, repo, branch)
         return [{"path": r["path"], "new": r["original"] is None, "lines": diff(r["original"] or "", r["content"])} for r in rows]
 
     # -- publishing -----------------------------------------------------------
@@ -136,7 +138,7 @@ class GitHub:
         title = " ".join((title or "").split())[:200]
         if not title:
             raise AppError("Enter a title for the pull request.")
-        rows = self.db.rows("SELECT * FROM drafts WHERE connection_id=? AND repo=? AND branch=? ORDER BY path", connection, repo, branch)
+        rows = self.db.rows("SELECT * FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? ORDER BY path", access.current().id, connection, repo, branch)
         if not rows:
             raise AppError("There are no changes to publish. Edit a file first.")
         head = self.commit(connection, repo, branch)["sha"]
@@ -149,7 +151,7 @@ class GitHub:
         workflows = [f["path"] for f in files if f["path"].startswith(".github/workflows/")]
         new_branch = f"astraforge/{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')[:40] or 'change'}-{secrets.token_hex(3)}"
         ticket = self.approvals.ask("pull_request", f"Create a draft pull request in {repo}", {
-            "connection": connection, "repo": repo, "base": branch, "head": head, "branch": new_branch, "title": title, "body": body[:20000], "files": files})
+            "connection": connection, "repo": repo, "base": branch, "head": head, "branch": new_branch, "title": title, "body": body[:20000], "files": files}, self.connectors.get(connection)["team_id"])
         return {**ticket, "branch": new_branch, "base": branch, "title": title, "files": [f["path"] for f in files], "workflows": workflows}
 
     def _publish(self, p: dict) -> dict:
@@ -167,8 +169,8 @@ class GitHub:
             raise ServiceError(f"The branch {p['branch']} was created, but the pull request was not. Open it on GitHub.") from None
         with self.db.write() as db:
             for f in p["files"]:
-                db.execute("DELETE FROM drafts WHERE connection_id=? AND repo=? AND branch=? AND path=? AND content=?",
-                           (connection, repo, p["base"], f["path"], f["content"]))
+                db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=? AND content=?",
+                           (access.current().id, connection, repo, p["base"], f["path"], f["content"]))
         return {"message": f"Draft pull request #{pull['number']} created", "url": pull["html_url"], "branch": p["branch"]}
 
     # -- checks, runs, code -------------------------------------------------------
@@ -213,7 +215,7 @@ class GitHub:
         if not found:
             raise NotFound("That workflow is not available.")
         ticket = self.approvals.ask("workflow", f"Run {found['name']} on {branch} in {repo}",
-                                    {"connection": connection, "repo": repo, "workflow": workflow, "branch": branch})
+                                    {"connection": connection, "repo": repo, "workflow": workflow, "branch": branch}, self.connectors.get(connection)["team_id"])
         return {**ticket, "details": [{"label": "Workflow", "value": found["path"]}, {"label": "Branch", "value": branch}]}
 
     def _dispatch(self, p: dict) -> dict:

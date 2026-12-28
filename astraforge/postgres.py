@@ -18,6 +18,7 @@ from psycopg import errors, sql
 from psycopg.conninfo import conninfo_to_dict
 from psycopg_pool import ConnectionPool, PoolTimeout
 
+from . import access
 from .db import MIGRATIONS, Database, default_folder
 from .errors import AppError, ServiceError
 
@@ -29,6 +30,26 @@ CREATE FUNCTION {name}_is_add_only() RETURNS trigger LANGUAGE plpgsql AS
 $$ BEGIN RAISE EXCEPTION '{name} is append-only' USING ERRCODE='integrity_constraint_violation'; END $$;
 CREATE TRIGGER {name}_no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON {name} FOR EACH STATEMENT EXECUTE FUNCTION {name}_is_add_only();
 """
+
+# Row rules, added after the migration with that number. Each transaction names its person and teams (see `_session`).
+TEAM = "(current_setting('app.teams', true)='*' OR team_id = ANY(string_to_array(current_setting('app.teams', true), ',')))"
+PERSON = "(current_setting('app.person', true)='system' OR person_id = current_setting('app.person', true))"
+
+
+def _rule(table: str, condition: str) -> str:
+    return f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON {table} USING ({condition}) WITH CHECK ({condition});"
+
+
+ROW_RULES = {3: "".join([
+    *(_rule(t, TEAM) for t in ("projects", "models", "connections", "scans")),
+    *(_rule(t, PERSON) for t in ("conversations", "drafts", "approvals", "jobs")),
+    _rule("tasks", "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)"),  # the parent's own rule applies inside
+    _rule("task_links", "EXISTS(SELECT 1 FROM tasks t WHERE t.id=task_id)"),
+    _rule("findings", "EXISTS(SELECT 1 FROM scans s WHERE s.id=scan_id)"),
+    _rule("messages", "EXISTS(SELECT 1 FROM conversations c WHERE c.id=conversation_id)"),
+    f"ALTER TABLE activity ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON activity FOR SELECT USING ({TEAM} OR {PERSON}); "
+    "CREATE POLICY add ON activity FOR INSERT WITH CHECK (true);",
+])}
 
 
 def translate(script: str) -> str:
@@ -130,6 +151,9 @@ class PostgresDatabase(Database):
     def _session(self) -> Iterator[Session]:
         try:
             with self.pool.connection() as connection:
+                person = access.nobody_or_current()
+                teams = "*" if access.EVERYWHERE in person.rights or person is access.SYSTEM else ",".join(person.rights)
+                connection.execute("SELECT set_config('app.person',%s,true), set_config('app.teams',%s,true)", (person.id, teams))
                 yield Session(connection)
         except PoolTimeout:
             raise ServiceError("The database is busy. Try again in a moment.") from None
@@ -160,6 +184,7 @@ def migrate(owner: str, app_user: str) -> None:
                 for name in ADD_ONLY:
                     if re.search(rf"CREATE TABLE {name}\(", script):
                         db.execute(HISTORY_RULE.format(name=name))
+                db.execute(ROW_RULES.get(number, "SELECT 1"))
                 db.execute("INSERT INTO schema_version VALUES(%s,%s)", (number, time.time()))
         if app_user:
             user = sql.Identifier(app_user)

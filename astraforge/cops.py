@@ -11,9 +11,9 @@ import zipfile
 from pathlib import Path
 from typing import Iterable
 
-from . import net
+from . import access, net
 from .db import Database, log, new_id
-from .errors import AppError, NotFound
+from .errors import AppError
 from .rules import CRITICAL, HIGH, IGNORE, LOW, MEDIUM, RULES, RULES_VERSION
 
 MAX_FILES, MAX_FILE, MAX_TOTAL = 20000, 1_000_000, 300_000_000
@@ -247,43 +247,45 @@ class Cops:
     def __init__(self, db: Database, github):
         self.db, self.github = db, github
 
-    def _store(self, repo: str, branch: str, commit: str, result: dict, scan: str | None = None) -> str:
+    def _store(self, repo: str, branch: str, commit: str, result: dict, team: str, scan: str | None = None) -> str:
         scan = scan or new_id()
         with self.db.write() as db:
             if db.execute("SELECT 1 FROM scans WHERE id=?", (scan,)).fetchone():
                 return scan  # a repeated job
-            db.execute("INSERT INTO scans VALUES(?,?,?,?,?,?,?,?,?)", (
+            db.execute("INSERT INTO scans(id,repo,branch,commit_id,checks,status,problems,paths,created,team_id) VALUES(?,?,?,?,?,?,?,?,?,?)", (
                 scan, repo, branch, commit, result["checks"], "incomplete" if result["problems"] else "complete",
-                json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time()))
+                json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time(), team))
             db.executemany("""INSERT INTO findings(scan_id,fingerprint,rule,type,severity,title,advice,path,line,context,suppressed)
                               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                            [(scan, f["fingerprint"], f["rule"], f["type"], f["severity"], f["title"], f["advice"], f["path"], f["line"],
                              f["context"], int(f["suppressed"])) for f in result["findings"]])
-            old = db.execute("SELECT id FROM scans WHERE repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (repo, branch)).fetchall()
+            old = db.execute("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (team, repo, branch)).fetchall()
             db.executemany("DELETE FROM scans WHERE id=?", [(r["id"],) for r in old])
-            log(db, "Scanned", f"{repo} {branch}", f"{len(result['findings'])} findings")
+            log(db, "Scanned", f"{repo} {branch}", f"{len(result['findings'])} findings", team)
         return scan
 
     def scan(self, connection: str, repo: str, branch: str, scan: str | None = None) -> str:
         """With `scan` the result gets that id, so that a repeated job stores it once."""
+        team = self.github.connectors.get(connection)["team_id"]
         commit = self.github.commit(connection, repo, branch)["sha"]
-        return self._store(repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True), scan)
+        return self._store(repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True), team, scan)
 
-    def import_sarif(self, repo: str, branch: str, text: str) -> str:
+    def import_sarif(self, repo: str, branch: str, text: str, team: str | None = None) -> str:
         repo, branch = repo.strip()[:200], branch.strip()[:200]
         if not repo or not branch:
             raise AppError("Enter a repository and a branch name for these results.")
-        return self._store(repo, branch, "", read_sarif(text))
+        return self._store(repo, branch, "", read_sarif(text), access.team_for_new("scan.run", team))
 
     def scans(self) -> list[dict]:
-        rows = self.db.rows("""SELECT s.id,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,
-            (SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND f.suppressed=0) AS findings FROM scans s ORDER BY s.created DESC""")
+        where, teams = access.only("scan.read", "s.team_id")
+        rows = self.db.rows(f"""SELECT s.id,s.team_id AS team,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,
+            (SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND f.suppressed=0) AS findings
+            FROM scans s WHERE {where} ORDER BY s.created DESC""", *teams)
         return rows
 
     def load(self, scan_id: str) -> dict:
         row = self.db.one("SELECT * FROM scans WHERE id=?", scan_id)
-        if not row:
-            raise NotFound("That scan no longer exists. Scan again.")
+        access.reach(row and row["team_id"], "scan.read", ("scan",), "That scan no longer exists. Scan again.")
         findings = self.db.rows("SELECT * FROM findings WHERE scan_id=? ORDER BY severity DESC, path, line", scan_id)
         for f in findings:
             f["suppressed"] = bool(f["suppressed"])
@@ -291,7 +293,7 @@ class Cops:
 
     def compare(self, before: str, after: str) -> dict:
         old, new = self.load(before), self.load(after)
-        if old["repo"] != new["repo"]:
+        if (old["team_id"], old["repo"]) != (new["team_id"], new["repo"]):
             raise AppError("Choose two scans of the same repository.")
         result = compare(old, new)
         head = lambda s: {"id": s["id"], "branch": s["branch"], "commit": s["commit_id"], "files": len(s["paths"]), "created": s["created"]}

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import http.client
 import json
+import re
 import threading
 import unittest
 
@@ -11,6 +12,10 @@ from tests.support import AppCase
 
 # The reviewed list. A new or changed route must be changed here too, so that someone looks at it.
 EXPECTED = {
+    "GET /api/me": "app.use", "GET /api/organization": "team.read", "POST /api/divisions": "org.manage", "POST /api/teams": "org.manage",
+    "GET /api/teams/<id>/members": "team.read", "POST /api/teams/<id>/members": "team.manage", "DELETE /api/teams/<id>/members/<person>/<role>": "team.manage",
+    "POST /api/teams/<id>/invitations": "team.manage", "GET /api/teams/<id>/why": "team.read", "GET /api/people": "org.manage", "PUT /api/people/<id>": "org.manage",
+    "GET /api/roles": "team.read", "POST /api/roles": "org.manage", "PUT /api/roles/<id>": "org.manage", "DELETE /api/roles/<id>": "org.manage",
     "GET /api/jobs": "app.manage", "GET /api/jobs/<id>": "app.use", "POST /api/jobs/<id>/retry": "app.manage",
     "GET /api/status": "app.use", "PUT /api/appearance": "app.manage", "GET /api/activity": "history.read",
     "GET /api/providers": "model.read", "GET /api/models": "model.read", "POST /api/models/discover": "model.manage", "POST /api/models": "model.manage",
@@ -34,7 +39,7 @@ EXPECTED = {
 
 
 def actor(*permissions, team="team-1"):
-    return Actor("p1", "Test person", {team: frozenset(permissions)})
+    return Actor("local", "Test person", {team: frozenset(permissions)})
 
 
 class ActorTests(unittest.TestCase):
@@ -98,14 +103,14 @@ class RouteTests(AppCase):
     def test_person_without_rights_is_refused_everywhere_before_any_work(self):
         for r in server.ROUTES:
             with self.subTest(r.path), self.assertRaises(Forbidden):
-                server.dispatch(None, actor(), r.method, r.path.replace("<id>", "x"), {})  # app is None: any use of it would fail
+                server.dispatch(None, actor(), r.method, re.sub(r"<\w+>", "x", r.path), {})  # app is None: any use of it would fail
 
     def test_each_route_needs_all_of_its_permissions(self):
         everything = set(access.PERMISSIONS)
         for r in server.ROUTES:
             for missing in r.permissions:
                 with self.subTest(f"{r.path} without {missing}"), self.assertRaises(Forbidden):
-                    server.dispatch(None, actor(*everything - {missing}), r.method, r.path.replace("<id>", "x"), {})
+                    server.dispatch(None, actor(*everything - {missing}), r.method, re.sub(r"<\w+>", "x", r.path), {})
 
     def test_permission_reaches_the_service_as_the_same_person(self):
         seen = []
@@ -145,7 +150,7 @@ class ApprovalTests(AppCase):
         done = []
         for kind, right in access.APPROVAL_RIGHTS.items():
             self.app.approvals.handlers[kind] = lambda payload: done.append(payload) or {}
-            ticket = self.app.approvals.ask(kind, "Change", {})
+            ticket = self.app.approvals.ask(kind, "Change", {}, "team-1")
             with self.subTest(kind):
                 with access.acting_as(actor(*set(access.PERMISSIONS) - {right})), self.assertRaises(Forbidden):
                     self.app.approvals.confirm(ticket["id"])

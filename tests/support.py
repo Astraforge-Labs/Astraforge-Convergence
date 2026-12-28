@@ -85,6 +85,7 @@ class AppCase(unittest.TestCase):
         folder = Path(self.folder.name)
         self.app = App(db=open_database(folder), protector=open_protector(folder))
         self.addCleanup(self.app.db.close)
+        self.app.jobs.person = lambda person: access.LOCAL_PERSON if person == "local" else self.app.people.actor(person)
         person = access.acting_as(access.LOCAL_PERSON)  # tests that call a service directly act as the built-in person
         person.__enter__()
         self.addCleanup(person.__exit__, None, None, None)

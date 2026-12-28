@@ -6,7 +6,7 @@ import threading
 import time
 from typing import Iterator
 
-from . import context, providers
+from . import access, context, providers
 from .chatgpt import ChatGPTSignIn
 from .db import Database, log, new_id
 from .errors import AppError, Conflict, NotFound
@@ -18,12 +18,12 @@ class Models:
         self.db, self.vault, self.chatgpt = db, vault, chatgpt
 
     def list(self) -> list[dict]:
-        return self.db.rows("SELECT id,name,provider,base_url,model,context,max_output,temperature FROM models ORDER BY created")
+        where, teams = access.only("model.read")
+        return self.db.rows(f"SELECT id,team_id AS team,name,provider,base_url,model,context,max_output,temperature FROM models WHERE {where} ORDER BY created", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
 
     def get(self, model_id: str | None) -> dict:
         row = self.db.one("SELECT * FROM models WHERE id=?", model_id or "")
-        if not row:
-            raise NotFound("Choose a model first. You can add one in Models.")
+        access.reach(row and row["team_id"], "model.read", ("model",), "Choose a model first. You can add one in Models.")
         return row
 
     def key(self, model: dict) -> str:
@@ -75,13 +75,14 @@ class Models:
         if not name:
             raise AppError("Choose or type a model name.")
         size, longest, temperature = self._limits(data)
+        team = access.team_for_new("model.manage", data.get("team"))
         key = self._given_key(provider, data)
         ref = self.vault.put({"key": key}) if key and info["key"] != "sign-in" else None
         model = {"id": new_id(), "name": str(data.get("name") or name).strip()[:80]}
         with self.db.write() as db:
-            db.execute("INSERT INTO models(id,name,provider,base_url,model,context,max_output,temperature,secret_ref,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                       (model["id"], model["name"], provider, base, name, size, longest, temperature, ref, time.time()))
-            log(db, "Added model", f"{model['name']} ({info['name']})")
+            db.execute("INSERT INTO models(id,name,provider,base_url,model,context,max_output,temperature,secret_ref,created,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                       (model["id"], model["name"], provider, base, name, size, longest, temperature, ref, time.time(), team))
+            log(db, "Added model", f"{model['name']} ({info['name']})", team=team)
         return model
 
     def update(self, model_id: str, data: dict) -> None:
@@ -98,7 +99,7 @@ class Models:
         row = self.get(model_id)
         with self.db.write() as db:
             db.execute("DELETE FROM models WHERE id=?", (model_id,))
-            log(db, "Removed model", row["name"])
+            log(db, "Removed model", row["name"], team=row["team_id"])
         self.vault.drop(row["secret_ref"])
 
     def test(self, model_id: str) -> dict:
@@ -127,10 +128,10 @@ class Chat:
         self.lock = threading.Lock()
 
     def list(self) -> list[dict]:
-        return self.db.rows("SELECT id,title,model_id,updated FROM conversations ORDER BY updated DESC LIMIT 1000")
+        return self.db.rows("SELECT id,title,model_id,updated FROM conversations WHERE person_id=? ORDER BY updated DESC LIMIT 1000", access.current().id)
 
     def get(self, conversation: str) -> dict:
-        row = self.db.one("SELECT * FROM conversations WHERE id=?", conversation)
+        row = self.db.one("SELECT id,title,model_id,created,updated FROM conversations WHERE id=? AND person_id=?", conversation, access.current().id)
         if not row:
             raise NotFound("That conversation no longer exists.")
         row["messages"] = self.db.rows("SELECT id,role,content,finish,model,created FROM messages WHERE conversation_id=? ORDER BY id", conversation)
@@ -139,7 +140,7 @@ class Chat:
     def create(self, model_id: str | None) -> dict:
         row, now = {"id": new_id(), "title": "New conversation"}, time.time()
         with self.db.write() as db:
-            db.execute("INSERT INTO conversations VALUES(?,?,?,?,?)", (row["id"], row["title"], model_id, now, now))
+            db.execute("INSERT INTO conversations(id,title,model_id,created,updated,person_id) VALUES(?,?,?,?,?,?)", (row["id"], row["title"], model_id, now, now, access.current().id))
         return row
 
     def rename(self, conversation: str, title: str) -> None:
@@ -147,10 +148,11 @@ class Chat:
         if not title:
             raise AppError("Enter a name.")
         with self.db.write() as db:
-            if not db.execute("UPDATE conversations SET title=? WHERE id=?", (title, conversation)).rowcount:
+            if not db.execute("UPDATE conversations SET title=? WHERE id=? AND person_id=?", (title, conversation, access.current().id)).rowcount:
                 raise NotFound("That conversation no longer exists.")
 
     def delete(self, conversation: str) -> None:
+        self.get(conversation)
         if conversation in self.busy:
             raise Conflict("Stop the answer first.")
         with self.db.write() as db:

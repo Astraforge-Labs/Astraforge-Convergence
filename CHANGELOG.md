@@ -8,6 +8,8 @@
 - The server edition runs scans in the background. A job continues on another worker if one stops, and failed jobs are listed.
 - The server edition encrypts every saved key with AES-256-GCM and a master key file kept outside the database. `astraforge keys create`, `rotate` and `prune` manage it.
 - ChatGPT plan sign-in is offered only in the personal edition.
+- Divisions, teams, people, 13 built-in roles, own roles, roles with an end date, and invitations. There are no screens for them yet.
+- Every record belongs to a team or a person. The app checks this, and PostgreSQL row rules check it again.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

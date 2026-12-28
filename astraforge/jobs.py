@@ -41,8 +41,8 @@ class Jobs:
             raise ValueError(f"No handler for {kind}")
         job, now = new_id(), time.time()
         with self.db.write() as db:
-            added = db.execute("INSERT INTO jobs(id,kind,payload,person_id,once,run_after,created) VALUES(?,?,?,?,?,?,?) ON CONFLICT(once) DO NOTHING",
-                               (job, kind, json.dumps(payload), access.current().id, once, now + delay, now)).rowcount
+            added = db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,once,run_after,created) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(once) DO NOTHING",
+                               (job, kind, json.dumps(payload), access.current().id, " ".join(access.needed()), once, now + delay, now)).rowcount
         self.added.set()
         return job if added else None
 
@@ -54,10 +54,11 @@ class Jobs:
         return {"status": row["status"], "result": json.loads(row["result"]) if row["result"] else None, "error": row["error"]}
 
     def dead(self) -> list[dict]:
-        return self.db.rows("SELECT id,kind,error,attempts,created,finished FROM jobs WHERE status='dead' ORDER BY finished DESC LIMIT 200")
+        with access.acting_as(access.SYSTEM):  # the route needs app.manage; the list shows no content
+            return self.db.rows("SELECT id,kind,error,attempts,created,finished FROM jobs WHERE status='dead' ORDER BY finished DESC LIMIT 200")
 
     def retry(self, job: str) -> None:
-        with self.db.write() as db:
+        with access.acting_as(access.SYSTEM), self.db.write() as db:
             if not db.execute("UPDATE jobs SET status='waiting',attempts=0,run_after=?,error=NULL WHERE id=? AND status='dead'", (time.time(), job)).rowcount:
                 raise NotFound("That job is not on the list any more.")
         self.added.set()
@@ -70,7 +71,7 @@ class Jobs:
 
     def claim(self) -> dict | None:
         now, holder = time.time(), new_id()
-        with self.db.write() as db:
+        with access.acting_as(access.SYSTEM), self.db.write() as db:
             row = db.execute(f"""SELECT * FROM jobs WHERE (status='waiting' AND run_after<=?) OR (status='running' AND held_until<?)
                                  ORDER BY run_after, created LIMIT 1{self.db.skip_locked}""", (now, now)).fetchone()
             if not row:
@@ -87,7 +88,9 @@ class Jobs:
             with self._held(job):
                 if person is None:
                     raise AppError("The person who started this no longer has access.")
-                with access.acting_as(person):
+                with access.acting_as(person, tuple(job["needed"].split())):
+                    for permission in access.needed():
+                        access.require(permission)  # rights may have changed since the job was added
                     result = self.handlers[job["kind"]](json.loads(job["payload"]), job["id"])
             self._finish(job, "done", result=json.dumps(result) if result is not None else None)
         except OSError:
@@ -106,11 +109,11 @@ class Jobs:
         if job["attempts"] >= ATTEMPTS:
             return self._finish(job, "dead", error=error)
         wait = min(10 * 4 ** (job["attempts"] - 1), 3600) * random.uniform(0.8, 1.2)
-        with self.db.write() as db:
+        with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("UPDATE jobs SET status='waiting',run_after=?,error=?,holder=NULL WHERE id=? AND holder=?", (time.time() + wait, error[:500], job["id"], job["holder"]))
 
     def _finish(self, job: dict, status: str, result: str | None = None, error: str | None = None) -> None:
-        with self.db.write() as db:
+        with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("UPDATE jobs SET status=?,result=?,error=?,finished=?,holder=NULL WHERE id=? AND holder=?",
                        (status, result, error and error[:500], time.time(), job["id"], job["holder"]))
 
@@ -122,7 +125,7 @@ class Jobs:
         def renew() -> None:
             while not stop.wait(HOLD / 4):
                 try:
-                    with self.db.write() as db:
+                    with access.acting_as(access.SYSTEM), self.db.write() as db:
                         if not db.execute("UPDATE jobs SET held_until=? WHERE id=? AND holder=?", (time.time() + HOLD, job["id"], job["holder"])).rowcount:
                             return
                 except Exception:

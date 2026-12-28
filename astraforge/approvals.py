@@ -21,23 +21,24 @@ class Approvals:
         self.db = db
         self.handlers: dict[str, Callable[[dict], dict]] = {}
 
-    def ask(self, kind: str, summary: str, payload: dict) -> dict:
+    def ask(self, kind: str, summary: str, payload: dict, team: str) -> dict:
         if kind not in self.handlers:
             raise AppError("Unknown action.")
         ticket = {"id": new_id(), "summary": summary, "expires": time.time() + LIFETIME}
         with self.db.write() as db:
-            db.execute("INSERT INTO approvals(id,kind,payload,summary,expires,created) VALUES(?,?,?,?,?,?)",
-                       (ticket["id"], kind, json.dumps(payload), summary, ticket["expires"], time.time()))
-            log(db, "Asked for approval", summary, "waiting")
+            db.execute("INSERT INTO approvals(id,kind,payload,summary,expires,created,person_id,team_id) VALUES(?,?,?,?,?,?,?,?)",
+                       (ticket["id"], kind, json.dumps(payload), summary, ticket["expires"], time.time(), access.current().id, team))
+            log(db, "Asked for approval", summary, "waiting", team)
         return ticket
 
     def confirm(self, ticket_id: str) -> dict:
         with self.db.write() as db:
             self.db.lock(db, "approvals", ticket_id)  # so that it runs once, also with several servers
-            row = db.execute("SELECT * FROM approvals WHERE id=?", (ticket_id,)).fetchone()
+            row = db.execute("SELECT * FROM approvals WHERE id=? AND person_id=?", (ticket_id, access.current().id)).fetchone()
             if not row or row["status"] != "waiting":
                 raise Conflict("This request was already used. Review the change again.")
-            access.require(access.APPROVAL_RIGHTS[row["kind"]])
+            right = access.APPROVAL_RIGHTS[row["kind"]]
+            access.require(right, row["team_id"])
             if row["expires"] < time.time():
                 db.execute("UPDATE approvals SET status='expired' WHERE id=?", (ticket_id,))
                 expired = True
@@ -47,14 +48,15 @@ class Approvals:
         if expired:
             raise Conflict("This request expired. Review the change again.")
         try:
-            result = self.handlers[row["kind"]](json.loads(row["payload"]))
+            with access.acting_as(access.current(), (right,)):
+                result = self.handlers[row["kind"]](json.loads(row["payload"]))
         except Exception as exc:
-            self._close(ticket_id, "failed", row["summary"], str(exc) if isinstance(exc, AppError) else "failed")
+            self._close(row, "failed", str(exc) if isinstance(exc, AppError) else "failed")
             raise
-        self._close(ticket_id, "done", row["summary"], "done")
+        self._close(row, "done", "done")
         return result
 
-    def _close(self, ticket_id: str, status: str, summary: str, result: str) -> None:
+    def _close(self, row, status: str, result: str) -> None:
         with self.db.write() as db:
-            db.execute("UPDATE approvals SET status=? WHERE id=?", (status, ticket_id))
-            log(db, "Approved change", summary, result)
+            db.execute("UPDATE approvals SET status=? WHERE id=?", (status, row["id"]))
+            log(db, "Approved change", row["summary"], result, row["team_id"])

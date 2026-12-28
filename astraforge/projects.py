@@ -7,8 +7,9 @@ import json
 import re
 import time
 
+from . import access
 from .db import Database, log, new_id
-from .errors import AppError, Conflict, NotFound
+from .errors import AppError, Conflict
 
 STAGES = ("Backlog", "In progress", "Review", "Done")
 PRIORITIES = ("", "Low", "Normal", "High", "Urgent")
@@ -48,18 +49,34 @@ class Projects:
         self.db = db
 
     def list(self) -> list[dict]:
-        return self.db.rows("""SELECT p.id,p.name,p.sprint,(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.stage<3) AS open
-                               FROM projects p ORDER BY lower(p.name), p.id""")
+        where, teams = access.only("work.read", "p.team_id")
+        return self.db.rows(f"""SELECT p.id,p.team_id AS team,p.name,p.sprint,(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.stage<3) AS open
+                               FROM projects p WHERE {where} ORDER BY lower(p.name), p.id""", *teams)
 
     def get(self, project_id: str) -> dict:
         project = self.db.one("SELECT * FROM projects WHERE id=?", project_id)
-        if not project:
-            raise NotFound("That project no longer exists.")
+        self._reach(project)
         project["tasks"] = self.db.rows("SELECT * FROM tasks WHERE project_id=? ORDER BY stage, position", project_id)
         links = self.db.rows("SELECT l.* FROM task_links l JOIN tasks t ON t.id=l.task_id WHERE t.project_id=?", project_id)
         for task in project["tasks"]:
             task["links"] = [link for link in links if link["task_id"] == task["id"]]
         return project
+
+    @staticmethod
+    def _reach(row, missing: str = "That project no longer exists.") -> None:
+        access.reach(row and row["team_id"], "work.read", ("work",), missing)
+
+    def _project(self, db, project_id: str) -> str:
+        """Checks access and holds the project until the end of the write."""
+        row = db.execute("SELECT team_id FROM projects WHERE id=?", (project_id,)).fetchone()
+        self._reach(row)
+        self.db.lock(db, "projects", project_id)
+        return row["team_id"]
+
+    def _task(self, db, task_id: str):
+        row = db.execute("SELECT t.project_id,p.team_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (task_id,)).fetchone()
+        self._reach(row, "That task no longer exists.")
+        return row
 
     def _fields(self, data: dict) -> dict:
         name = _text(data.get("name"), 80)
@@ -72,24 +89,24 @@ class Projects:
                 "capacity": _number(data.get("capacity"), 0, 10000, "Capacity")}
 
     def create(self, data: dict) -> dict:
-        values, project = self._fields(data), new_id()
+        values, project, team = self._fields(data), new_id(), access.team_for_new("work.manage", data.get("team"))
         with self.db.write() as db:
-            db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,created) VALUES(?,?,?,?,?,?,?)",
-                       (project, *values.values(), time.time()))
-            log(db, "Created project", values["name"])
+            db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,created,team_id) VALUES(?,?,?,?,?,?,?,?)",
+                       (project, *values.values(), time.time(), team))
+            log(db, "Created project", values["name"], team=team)
         return {"id": project}
 
     def update(self, project_id: str, data: dict) -> None:
         values = self._fields(data)
         with self.db.write() as db:
-            if not db.execute("UPDATE projects SET name=?,sprint=?,starts=?,ends=?,capacity=? WHERE id=?", (*values.values(), project_id)).rowcount:
-                raise NotFound("That project no longer exists.")
+            self._project(db, project_id)
+            db.execute("UPDATE projects SET name=?,sprint=?,starts=?,ends=?,capacity=? WHERE id=?", (*values.values(), project_id))
 
     def delete(self, project_id: str) -> None:
         project = self.get(project_id)
         with self.db.write() as db:
             db.execute("DELETE FROM projects WHERE id=?", (project_id,))
-            log(db, "Deleted project", project["name"])
+            log(db, "Deleted project", project["name"], team=project["team_id"])
 
     # -- tasks ----------------------------------------------------------------------
     def _task_fields(self, data: dict) -> dict:
@@ -101,9 +118,8 @@ class Projects:
                 "due": _date(data.get("due"))}
 
     def _insert(self, db, project_id: str, values: dict, stage: int, source: str | None) -> str:
+        """The caller has checked access and holds the project."""
         row = db.execute("UPDATE projects SET next_number=next_number+1 WHERE id=? RETURNING next_number-1 AS number", (project_id,)).fetchone()
-        if not row:
-            raise NotFound("That project no longer exists.")
         last = db.execute("SELECT max(position) FROM tasks WHERE project_id=? AND stage=?", (project_id, stage)).fetchone()[0]
         task, now = new_id(), time.time()
         db.execute("""INSERT INTO tasks(id,project_id,number,title,description,owner,priority,points,due,stage,position,source_url,created,updated)
@@ -114,6 +130,7 @@ class Projects:
     def add_task(self, project_id: str, data: dict) -> dict:
         values, stage = self._task_fields(data), _number(data.get("stage"), 0, 3, "Status")
         with self.db.write() as db:
+            self._project(db, project_id)
             return {"id": self._insert(db, project_id, values, stage, _link(data.get("source_url")))}
 
     def import_tasks(self, project_id: str, items: list[dict]) -> dict:
@@ -122,7 +139,7 @@ class Projects:
             raise AppError("Choose between 1 and 200 items.")
         added = skipped = 0
         with self.db.write() as db:
-            self.db.lock(db, "projects", project_id)  # so that two imports cannot add the same item
+            team = self._project(db, project_id)
             for item in items:
                 source = _link(item.get("url"))
                 if source and db.execute("SELECT 1 FROM tasks WHERE project_id=? AND source_url=?", (project_id, source)).fetchone():
@@ -131,17 +148,16 @@ class Projects:
                 key = _text(item.get("key"), 60)
                 self._insert(db, project_id, self._task_fields({"title": f"{key} {item.get('title', '')}".strip()}), 0, source)
                 added += 1
-            log(db, "Imported tasks", f"{added} added, {skipped} already there")
+            log(db, "Imported tasks", f"{added} added, {skipped} already there", team=team)
         return {"added": added, "skipped": skipped}
 
     def update_task(self, task_id: str, data: dict) -> dict:
         values = self._task_fields(data)
         with self.db.write() as db:
+            self._task(db, task_id)
             changed = db.execute("""UPDATE tasks SET title=?,description=?,owner=?,priority=?,points=?,due=?,version=version+1,updated=?
                                     WHERE id=? AND version=?""", (*values.values(), time.time(), task_id, data.get("version"))).rowcount
             if not changed:
-                if not db.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone():
-                    raise NotFound("That task no longer exists.")
                 raise Conflict("This task changed somewhere else. Reload to see the latest version.")
         return {"version": data["version"] + 1}
 
@@ -149,9 +165,7 @@ class Projects:
         """Places a task in a column, above the task `before`, or at the end."""
         stage = _number(stage, 0, 3, "Status")
         with self.db.write() as db:
-            task = db.execute("SELECT project_id FROM tasks WHERE id=?", (task_id,)).fetchone()
-            if not task:
-                raise NotFound("That task no longer exists.")
+            task = self._task(db, task_id)
             self.db.lock(db, "projects", task["project_id"])  # so that two moves cannot use the same place
             order = [r["id"] for r in db.execute("SELECT id FROM tasks WHERE project_id=? AND stage=? AND id<>? ORDER BY position, id",
                                                  (task["project_id"], stage, task_id))]
@@ -169,15 +183,14 @@ class Projects:
 
     def delete_task(self, task_id: str) -> None:
         with self.db.write() as db:
-            if not db.execute("DELETE FROM tasks WHERE id=?", (task_id,)).rowcount:
-                raise NotFound("That task no longer exists.")
+            self._task(db, task_id)
+            db.execute("DELETE FROM tasks WHERE id=?", (task_id,))
 
     def link(self, task_id: str, kind: str, label: str, target: str) -> None:
         if kind not in ("branch", "comparison", "pull"):
             raise AppError("Unknown link.")
         with self.db.write() as db:
-            if not db.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone():
-                raise NotFound("That task no longer exists.")
+            self._task(db, task_id)
             self.db.lock(db, "tasks", task_id)
             db.execute("DELETE FROM task_links WHERE task_id=? AND kind=? AND target=?", (task_id, kind, target))
             db.execute("INSERT INTO task_links VALUES(?,?,?,?,?)", (new_id(), task_id, kind, label[:200], target[:2000]))
