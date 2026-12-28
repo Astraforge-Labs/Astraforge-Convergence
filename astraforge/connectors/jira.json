@@ -1,0 +1,111 @@
+{
+  "id": "jira",
+  "name": "Jira Cloud",
+  "category": "Planning and code",
+  "docs": "https://developer.atlassian.com/cloud/jira/platform/rest/v3/",
+  "fields": [
+    {
+      "id": "site",
+      "label": "Site name",
+      "type": "site",
+      "help": "The first part of NAME.atlassian.net"
+    },
+    {
+      "id": "email",
+      "label": "Email",
+      "type": "text"
+    },
+    {
+      "id": "token",
+      "label": "API token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{site}.atlassian.net",
+  "auth": {
+    "type": "basic",
+    "user": "{email}",
+    "password": "{token}"
+  },
+  "test": {
+    "path": "/rest/api/3/myself"
+  },
+  "operations": [
+    {
+      "id": "issues",
+      "label": "Search issues",
+      "path": "/rest/api/3/search/jql",
+      "items": "issues",
+      "map": {
+        "title": "fields.summary",
+        "key": "key",
+        "status": "fields.status.name",
+        "detail": "fields.assignee.displayName",
+        "url": "https://{$site}.atlassian.net/browse/{key}"
+      },
+      "query": {
+        "jql": "{jql}",
+        "maxResults": "100",
+        "fields": "summary,status,assignee"
+      },
+      "params": [
+        {
+          "id": "jql",
+          "label": "Filter (JQL)",
+          "default": "assignee = currentUser() AND statusCategory != Done ORDER BY updated DESC",
+          "optional": true,
+          "type": "text"
+        }
+      ],
+      "tasks": true
+    },
+    {
+      "id": "create_issue",
+      "label": "Create an issue",
+      "path": "/rest/api/3/issue",
+      "items": "",
+      "map": {},
+      "method": "POST",
+      "writes": true,
+      "body": {
+        "fields": {
+          "project": {
+            "key": "{project}"
+          },
+          "issuetype": {
+            "name": "{type}"
+          },
+          "summary": "{title}"
+        }
+      },
+      "params": [
+        {
+          "id": "project",
+          "label": "Project key",
+          "type": "text"
+        },
+        {
+          "id": "type",
+          "label": "Issue type",
+          "default": "Task",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "id": "title",
+          "label": "Summary",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "pycontribs/jira",
+    "checked": "2026-12-28",
+    "not_found_in_source": [
+      "create_issue"
+    ]
+  },
+  "logo": "jira"
+}

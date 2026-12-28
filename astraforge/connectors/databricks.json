@@ -1,0 +1,64 @@
+{
+  "id": "databricks",
+  "name": "Databricks",
+  "category": "Data",
+  "docs": "https://docs.databricks.com/api/",
+  "fields": [
+    {
+      "id": "host",
+      "label": "Workspace host",
+      "type": "host",
+      "help": "For example adb-123.4.azuredatabricks.net"
+    },
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{host}",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/api/2.0/preview/scim/v2/Me"
+  },
+  "operations": [
+    {
+      "id": "clusters",
+      "label": "List clusters",
+      "path": "/api/2.1/clusters/list",
+      "items": "clusters",
+      "map": {
+        "title": "cluster_name",
+        "key": "cluster_id",
+        "status": "state",
+        "detail": "spark_version"
+      }
+    },
+    {
+      "id": "jobs",
+      "label": "List jobs",
+      "path": "/api/2.2/jobs/list",
+      "items": "jobs",
+      "map": {
+        "title": "settings.name",
+        "key": "{job_id}",
+        "detail": "creator_user_name",
+        "url": "https://{$host}/jobs/{job_id}"
+      },
+      "query": {
+        "limit": "100"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "databricks/databricks-sdk-py",
+    "checked": "2026-12-28"
+  },
+  "logo": "databricks"
+}

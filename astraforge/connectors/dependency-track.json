@@ -1,0 +1,51 @@
+{
+  "id": "dependency-track",
+  "name": "OWASP Dependency-Track",
+  "category": "Application security",
+  "docs": "https://docs.dependencytrack.org/integrations/rest-api/",
+  "fields": [
+    {
+      "id": "url",
+      "label": "API server address",
+      "type": "url"
+    },
+    {
+      "id": "token",
+      "label": "API key",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}/api/v1",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "X-Api-Key": "{token}"
+    }
+  },
+  "test": {
+    "path": "/project?pageSize=1"
+  },
+  "operations": [
+    {
+      "id": "projects",
+      "label": "List projects",
+      "path": "/project",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "version",
+        "status": "metrics.critical",
+        "detail": "{metrics.vulnerabilities} vulnerabilities"
+      },
+      "query": {
+        "pageSize": "100"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "OWASP Dependency-Track documentation",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true
+}

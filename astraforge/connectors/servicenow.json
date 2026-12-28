@@ -1,0 +1,107 @@
+{
+  "id": "servicenow",
+  "name": "ServiceNow",
+  "category": "IT service",
+  "docs": "https://www.servicenow.com/docs/",
+  "fields": [
+    {
+      "id": "instance",
+      "label": "Instance name",
+      "type": "site"
+    },
+    {
+      "id": "user",
+      "label": "Username",
+      "type": "text"
+    },
+    {
+      "id": "password",
+      "label": "Password",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{instance}.service-now.com",
+  "auth": {
+    "type": "basic",
+    "user": "{user}",
+    "password": "{password}"
+  },
+  "test": {
+    "path": "/api/now/table/incident?sysparm_limit=1&sysparm_fields=sys_id"
+  },
+  "operations": [
+    {
+      "id": "incidents",
+      "label": "List open incidents",
+      "path": "/api/now/table/incident",
+      "items": "result",
+      "map": {
+        "title": "short_description",
+        "key": "number",
+        "status": "state",
+        "detail": "assignment_group",
+        "url": "https://{$instance}.service-now.com/nav_to.do?uri=incident.do?sys_id={sys_id}"
+      },
+      "query": {
+        "sysparm_query": "active=true^ORDERBYDESCsys_updated_on",
+        "sysparm_limit": "100",
+        "sysparm_display_value": "true",
+        "sysparm_exclude_reference_link": "true",
+        "sysparm_fields": "number,short_description,state,assignment_group,sys_id"
+      },
+      "tasks": true
+    },
+    {
+      "id": "changes",
+      "label": "List open changes",
+      "path": "/api/now/table/change_request",
+      "items": "result",
+      "map": {
+        "title": "short_description",
+        "key": "number",
+        "status": "state",
+        "detail": "risk",
+        "url": "https://{$instance}.service-now.com/nav_to.do?uri=change_request.do?sys_id={sys_id}"
+      },
+      "query": {
+        "sysparm_query": "active=true^ORDERBYDESCsys_updated_on",
+        "sysparm_limit": "100",
+        "sysparm_display_value": "true",
+        "sysparm_fields": "number,short_description,state,risk,sys_id"
+      },
+      "tasks": true
+    },
+    {
+      "id": "create_incident",
+      "label": "Create an incident",
+      "path": "/api/now/table/incident",
+      "items": "",
+      "map": {},
+      "method": "POST",
+      "writes": true,
+      "body": {
+        "short_description": "{title}",
+        "description": "{body}"
+      },
+      "params": [
+        {
+          "id": "title",
+          "label": "Short description",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "label": "Description",
+          "optional": true,
+          "multiline": true,
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "ServiceNow/PySNC",
+    "checked": "2026-12-28"
+  }
+}

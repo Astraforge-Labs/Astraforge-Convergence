@@ -1,0 +1,69 @@
+{
+  "id": "jira-service-management",
+  "name": "Jira Service Management",
+  "category": "IT service",
+  "docs": "https://developer.atlassian.com/cloud/jira/service-desk/rest/",
+  "fields": [
+    {
+      "id": "site",
+      "label": "Site name",
+      "type": "site",
+      "help": "The first part of NAME.atlassian.net"
+    },
+    {
+      "id": "email",
+      "label": "Email",
+      "type": "text"
+    },
+    {
+      "id": "token",
+      "label": "API token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{site}.atlassian.net/rest/servicedeskapi",
+  "auth": {
+    "type": "basic",
+    "user": "{email}",
+    "password": "{token}"
+  },
+  "test": {
+    "path": "/servicedesk?limit=1"
+  },
+  "operations": [
+    {
+      "id": "desks",
+      "label": "List service desks",
+      "path": "/servicedesk",
+      "items": "values",
+      "map": {
+        "title": "projectName",
+        "key": "projectKey",
+        "detail": "id"
+      }
+    },
+    {
+      "id": "requests",
+      "label": "List your requests",
+      "path": "/request",
+      "items": "values",
+      "map": {
+        "title": "summary",
+        "key": "issueKey",
+        "status": "currentStatus.status",
+        "detail": "reporter.displayName",
+        "url": "_links.web"
+      },
+      "query": {
+        "limit": "100"
+      },
+      "tasks": true
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "atlassian-python-api",
+    "checked": "2026-12-28"
+  },
+  "logo": "jira"
+}

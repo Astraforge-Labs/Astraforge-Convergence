@@ -1,0 +1,83 @@
+{
+  "id": "okta",
+  "name": "Okta",
+  "category": "Identity",
+  "docs": "https://developer.okta.com/docs/api/",
+  "fields": [
+    {
+      "id": "domain",
+      "label": "Okta domain",
+      "type": "host",
+      "help": "For example company.okta.com"
+    },
+    {
+      "id": "token",
+      "label": "API token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{domain}",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "SSWS {token}"
+    }
+  },
+  "test": {
+    "path": "/api/v1/users?limit=1"
+  },
+  "operations": [
+    {
+      "id": "users",
+      "label": "List users",
+      "path": "/api/v1/users",
+      "items": "",
+      "map": {
+        "title": "{profile.firstName} {profile.lastName}",
+        "key": "profile.login",
+        "status": "status",
+        "detail": "lastLogin"
+      },
+      "query": {
+        "limit": "200"
+      }
+    },
+    {
+      "id": "apps",
+      "label": "List applications",
+      "path": "/api/v1/apps",
+      "items": "",
+      "map": {
+        "title": "label",
+        "key": "name",
+        "status": "status",
+        "detail": "signOnMode"
+      },
+      "query": {
+        "limit": "200"
+      }
+    },
+    {
+      "id": "log",
+      "label": "List recent events",
+      "path": "/api/v1/logs",
+      "items": "",
+      "map": {
+        "title": "displayMessage",
+        "key": "eventType",
+        "status": "outcome.result",
+        "detail": "actor.alternateId"
+      },
+      "query": {
+        "limit": "100",
+        "sortOrder": "DESCENDING"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "okta/okta-management-openapi-spec",
+    "checked": "2026-12-28"
+  },
+  "logo": "okta"
+}

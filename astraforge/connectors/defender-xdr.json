@@ -1,0 +1,77 @@
+{
+  "id": "defender-xdr",
+  "name": "Microsoft Defender XDR",
+  "category": "Security operations",
+  "docs": "https://learn.microsoft.com/en-us/graph/api/resources/security-api-overview",
+  "fields": [
+    {
+      "id": "tenant",
+      "label": "Directory (tenant) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_id",
+      "label": "Application (client) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_secret",
+      "label": "Client secret",
+      "type": "secret"
+    }
+  ],
+  "base": "https://graph.microsoft.com/v1.0",
+  "auth": {
+    "type": "oauth",
+    "url": "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+    "form": {
+      "grant_type": "client_credentials",
+      "client_id": "{client_id}",
+      "client_secret": "{client_secret}",
+      "scope": "https://graph.microsoft.com/.default"
+    }
+  },
+  "test": {
+    "path": "/security/incidents?$top=1"
+  },
+  "operations": [
+    {
+      "id": "incidents",
+      "label": "List incidents",
+      "path": "/security/incidents",
+      "items": "value",
+      "map": {
+        "title": "displayName",
+        "key": "id",
+        "status": "severity",
+        "detail": "status",
+        "url": "incidentWebUrl"
+      },
+      "query": {
+        "$top": "50"
+      },
+      "tasks": true
+    },
+    {
+      "id": "alerts",
+      "label": "List alerts",
+      "path": "/security/alerts_v2",
+      "items": "value",
+      "map": {
+        "title": "title",
+        "key": "serviceSource",
+        "status": "severity",
+        "detail": "status",
+        "url": "alertWebUrl"
+      },
+      "query": {
+        "$top": "100"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "microsoftgraph/msgraph-metadata openapi v1.0",
+    "checked": "2026-12-28"
+  }
+}

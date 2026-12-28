@@ -1,0 +1,50 @@
+{
+  "id": "argo-cd",
+  "name": "Argo CD",
+  "category": "Build and release",
+  "docs": "https://argo-cd.readthedocs.io/en/stable/developer-guide/api-docs/",
+  "fields": [
+    {
+      "id": "url",
+      "label": "Argo CD address",
+      "type": "url"
+    },
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/api/v1/applications?fields=metadata.resourceVersion"
+  },
+  "operations": [
+    {
+      "id": "applications",
+      "label": "List applications",
+      "path": "/api/v1/applications",
+      "items": "items",
+      "map": {
+        "title": "metadata.name",
+        "key": "status.sync.status",
+        "status": "status.health.status",
+        "detail": "spec.destination.namespace",
+        "url": "{$url}/applications/{metadata.name}"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "argoproj/argo-cd swagger.json",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true,
+  "logo": "argo"
+}

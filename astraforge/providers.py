@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Talks to AI providers. Each one becomes the same simple stream of events."""
+from __future__ import annotations
+
+import json
+from typing import Iterator
+from urllib.parse import quote, urlsplit
+
+from . import net
+from .errors import AppError, ServiceError
+
+# kind: which request format the provider uses. local: may run on your own network over plain HTTP.
+PRESETS = [
+    dict(id="openai", name="OpenAI", kind="openai", base="https://api.openai.com/v1", key="required",
+         logo="", help="Create a key at platform.openai.com. API use is billed separately from ChatGPT."),
+    dict(id="chatgpt", name="ChatGPT plan", kind="chatgpt", base="https://api.openai.com/v1", key="sign-in",
+         logo="", help="Uses your eligible ChatGPT plan. You sign in on OpenAI's own page."),
+    dict(id="anthropic", name="Claude (Anthropic)", kind="anthropic", base="https://api.anthropic.com", key="required",
+         logo="anthropic", help="Create a key at platform.claude.com. Claude app plans cannot be used here."),
+    dict(id="gemini", name="Google Gemini", kind="gemini", base="https://generativelanguage.googleapis.com", key="required",
+         logo="googlegemini", help="Create a key at aistudio.google.com."),
+    dict(id="mistral", name="Mistral", kind="openai", base="https://api.mistral.ai/v1", key="required",
+         logo="mistralai", help="Create a key at console.mistral.ai."),
+    dict(id="deepseek", name="DeepSeek", kind="openai", base="https://api.deepseek.com", key="required",
+         logo="deepseek", help="Create a key at platform.deepseek.com."),
+    dict(id="openrouter", name="OpenRouter", kind="openai", base="https://openrouter.ai/api/v1", key="required",
+         logo="openrouter", help="One key for many models. Create it at openrouter.ai."),
+    dict(id="azure-openai", name="Azure OpenAI", kind="openai", base="", key="required", logo="",
+         help="Address looks like https://NAME.openai.azure.com/openai/v1. The model is your deployment name."),
+    dict(id="ollama", name="Ollama", kind="ollama", base="http://127.0.0.1:11434", key="none", local=True,
+         logo="ollama", help="Free models on your own PC. Install Ollama and download a model first."),
+    dict(id="lmstudio", name="LM Studio", kind="openai", base="http://127.0.0.1:1234/v1", key="optional", local=True,
+         logo="", help="Start the local server in LM Studio first."),
+    dict(id="custom", name="Other compatible service", kind="openai", base="", key="optional", local=True, logo="",
+         help="Any service that offers an OpenAI-compatible chat API, such as vLLM or llama.cpp."),
+]
+BY_ID = {p["id"]: p for p in PRESETS}
+
+
+def preset(provider: str) -> dict:
+    if provider not in BY_ID:
+        raise AppError("Choose a provider from the list.")
+    return BY_ID[provider]
+
+
+def check_base(provider: str, base: str) -> str:
+    info = preset(provider)
+    base = (base or info["base"]).strip().rstrip("/")
+    parts = urlsplit(base)
+    if parts.scheme not in ("https", "http") or not parts.hostname or parts.query or parts.fragment or parts.username:
+        raise AppError("Enter the provider's full address, starting with https://")
+    if info["base"] and not info.get("local") and base != info["base"]:
+        raise AppError("This provider has a fixed address. Use Other compatible service for a different one.")
+    if provider == "azure-openai" and not parts.hostname.endswith((".openai.azure.com", ".services.ai.azure.com")):
+        raise AppError("An Azure OpenAI address ends in .openai.azure.com")
+    return base
+
+
+def _headers(kind: str, provider: str, key: str) -> dict:
+    if not key:
+        return {}
+    if kind == "anthropic":
+        return {"x-api-key": key, "anthropic-version": "2023-06-01"}
+    if kind == "gemini":
+        return {"x-goog-api-key": key}
+    if provider == "azure-openai":
+        return {"api-key": key}
+    return {"Authorization": f"Bearer {key}"}
+
+
+def list_models(provider: str, base: str, key: str) -> list[dict]:
+    info = preset(provider)
+    kind, options = info["kind"], {"allow_private": bool(info.get("local")), "timeout": 20, "headers": _headers(info["kind"], provider, key)}
+    if kind == "ollama":
+        found = net.request_json(base + "/api/tags", **options).get("models", [])
+        result = []
+        for item in found[:60]:
+            context = 0
+            try:
+                details = net.request_json(base + "/api/show", data={"model": item["name"]}, **options).get("model_info", {})
+                context = next((int(v) for k, v in details.items() if k.endswith(".context_length")), 0)
+            except (AppError, ValueError, TypeError):
+                pass
+            result.append({"id": item["name"], "name": item["name"], "context": min(context or 8192, 8192)})
+        return result
+    if kind == "anthropic":
+        items = net.request_json(base + "/v1/models?limit=100", **options).get("data", [])
+        return [{"id": m["id"], "name": m.get("display_name", m["id"]), "context": m.get("max_input_tokens") or 200000} for m in items]
+    if kind == "gemini":
+        items = net.request_json(base + "/v1beta/models?pageSize=200", **options).get("models", [])
+        return [{"id": m["name"].removeprefix("models/"), "name": m.get("displayName", m["name"]), "context": m.get("inputTokenLimit") or 0}
+                for m in items if "generateContent" in m.get("supportedGenerationMethods", [])]
+    data = net.request_json(base + "/models", **options)
+    if kind == "chatgpt":
+        return [{"id": m["slug"], "name": m.get("display_name", m["slug"]), "context": 0}
+                for m in data.get("models", []) if m.get("visibility") == "list"]
+    items = data.get("data", []) if isinstance(data, dict) else data
+    return [{"id": m["id"], "name": m.get("name") or m["id"], "context": m.get("context_length") or 0} for m in items if m.get("id")]
+
+
+def _build(model: dict, key: str, system: str, messages: list[dict]) -> tuple[str, dict, dict]:
+    kind, base, name = preset(model["provider"])["kind"], model["base_url"], model["model"]
+    limit, temperature = model["max_output"], model.get("temperature")
+    headers = _headers(kind, model["provider"], key)
+    if kind == "ollama":
+        options = {"num_ctx": model["context"], "num_predict": limit}
+        if temperature is not None:
+            options["temperature"] = temperature
+        return base + "/api/chat", headers, {"model": name, "stream": True, "options": options,
+                                             "messages": [{"role": "system", "content": system}, *messages]}
+    if kind == "anthropic":
+        body = {"model": name, "max_tokens": limit, "system": system, "messages": messages, "stream": True}
+        path = "/v1/messages"
+    elif kind == "gemini":
+        config = {"maxOutputTokens": limit}
+        if temperature is not None:
+            config["temperature"] = temperature
+        return (f"{base}/v1beta/models/{quote(name, safe='')}:streamGenerateContent?alt=sse", headers,
+                {"systemInstruction": {"parts": [{"text": system}]}, "generationConfig": config,
+                 "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]} for m in messages]})
+    elif kind == "chatgpt":
+        return base + "/responses", headers, {"model": name, "instructions": system, "input": messages, "store": False, "stream": True}
+    else:
+        native = model["provider"] in ("openai", "azure-openai")
+        body = {"model": name, "stream": True, "messages": [{"role": "system", "content": system}, *messages],
+                ("max_completion_tokens" if native else "max_tokens"): limit}
+        if native:
+            body["stream_options"] = {"include_usage": True}
+        path = "/chat/completions"
+    if temperature is not None:
+        body["temperature"] = temperature
+    return base + path, headers, body
+
+
+def _lines(response) -> Iterator[dict]:
+    """Reads both server-sent events and newline-delimited JSON."""
+    total = 0
+    while True:
+        try:
+            raw = response.readline(1024 * 1024)
+        except OSError:
+            raise ServiceError("The connection to the model was lost.") from None
+        if not raw:
+            return
+        total += len(raw)
+        if total > net.MAX_BYTES:
+            raise ServiceError("The model's reply was too large.")
+        line = raw.strip()
+        if line.startswith(b"data:"):
+            line = line[5:].strip()
+        if not line.startswith(b"{"):
+            continue
+        try:
+            yield json.loads(line)
+        except ValueError:
+            raise ServiceError("The model sent a reply that could not be read.") from None
+
+
+def _failure(status: int, raw: bytes, host: str) -> ServiceError:
+    text = raw.lower()
+    if b"insufficient_quota" in text or b"credit balance" in text or b"billing" in text and status in (400, 402, 429):
+        return ServiceError(f"{host} says the account has no credit left. Check billing with the provider.", status)
+    if b"context" in text and (b"length" in text or b"window" in text) or b"too long" in text:
+        return ServiceError("The model says this is too long. Lower the context size in Models or shorten the message.", status)
+    if b"temperature" in text and status == 400:
+        return ServiceError("This model does not accept a temperature. Clear that field in Models.", status)
+    if b"out of memory" in text or b"requires more system memory" in text:
+        return ServiceError("There is not enough memory for this model. Close other apps or choose a smaller model.", status)
+    if status == 404:
+        return ServiceError("The provider does not have that model. Choose it again in Models.", status)
+    return ServiceError(net.explain(status, host), status)
+
+
+STOPS = {"length": "length", "max_tokens": "length", "MAX_TOKENS": "length", "max_output_tokens": "length",
+         "content_filter": "filtered", "SAFETY": "filtered", "refusal": "filtered", "RECITATION": "filtered"}
+
+
+def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator[dict]:
+    """Yields {"text"} pieces and one final {"done": reason, "input": tokens}."""
+    info = preset(model["provider"])
+    kind = info["kind"]
+    url, headers, body = _build(model, key, system, messages)
+    finish, tokens, ended = "", None, False
+    with net.open_url(url, method="POST", headers={"Content-Type": "application/json", "Accept": "*/*", **headers},
+                      body=json.dumps(body).encode(), timeout=300, allow_private=bool(info.get("local"))) as response:
+        if response.status != 200:
+            raise _failure(response.status, response.read(8192), urlsplit(url).hostname)
+        for event in _lines(response):
+            if event.get("error"):
+                raise _failure(500, json.dumps(event["error"]).encode(), urlsplit(url).hostname)
+            text = ""
+            if kind == "ollama":
+                text = event.get("message", {}).get("content", "")
+                if event.get("done"):
+                    finish, tokens, ended = event.get("done_reason", "stop"), event.get("prompt_eval_count"), True
+            elif kind == "anthropic":
+                if event["type"] == "message_start":
+                    tokens = event["message"].get("usage", {}).get("input_tokens")
+                elif event["type"] == "content_block_delta":
+                    text = event["delta"].get("text", "")
+                elif event["type"] == "message_delta":
+                    finish = event["delta"].get("stop_reason") or finish
+                elif event["type"] == "message_stop":
+                    ended = True
+            elif kind == "gemini":
+                tokens = event.get("usageMetadata", {}).get("promptTokenCount", tokens)
+                for candidate in event.get("candidates", [])[:1]:
+                    text = "".join(p.get("text", "") for p in candidate.get("content", {}).get("parts", []) if not p.get("thought"))
+                    if candidate.get("finishReason"):
+                        finish, ended = candidate["finishReason"], True
+                if event.get("promptFeedback", {}).get("blockReason"):
+                    finish, ended = "SAFETY", True
+            elif kind == "chatgpt":
+                step = event.get("type")
+                if step == "response.output_text.delta":
+                    text = event.get("delta", "")
+                elif step in ("response.completed", "response.incomplete"):
+                    result = event.get("response", {})
+                    tokens = (result.get("usage") or {}).get("input_tokens")
+                    finish = (result.get("incomplete_details") or {}).get("reason", "stop") if step.endswith("incomplete") else "stop"
+                    ended = True
+                elif step == "response.failed":
+                    code = str(((event.get("response") or {}).get("error") or event.get("error") or {}).get("code", ""))
+                    if "usage_limit" in code:
+                        raise ServiceError("Your ChatGPT plan limit for this app has been reached. Check it in ChatGPT settings.")
+                    raise ServiceError("ChatGPT could not complete the request. Try again later.")
+            else:
+                tokens = (event.get("usage") or {}).get("prompt_tokens", tokens)
+                for choice in event.get("choices", [])[:1]:
+                    text = (choice.get("delta") or {}).get("content") or ""
+                    if choice.get("finish_reason"):
+                        finish, ended = choice["finish_reason"], True
+            if text:
+                yield {"text": text}
+    if not ended:
+        raise ServiceError("The model stopped before finishing its answer.")
+    yield {"done": STOPS.get(finish, "complete"), "input": tokens}
+
+
+def complete(model: dict, key: str, system: str, prompt: str) -> str:
+    """One full answer. A cut-off answer is an error, never a result."""
+    text, reason = [], ""
+    for event in stream(model, key, system, [{"role": "user", "content": prompt}]):
+        if "text" in event:
+            text.append(event["text"])
+        else:
+            reason = event["done"]
+    if reason != "complete":
+        raise ServiceError("The answer was cut off or blocked, so it was not used. Ask for something smaller.")
+    return "".join(text)

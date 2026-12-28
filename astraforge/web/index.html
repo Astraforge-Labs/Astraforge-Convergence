@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-density="comfortable">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AstraForge Convergence</title>
+<link rel="icon" href="/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/astraforge.css">
+<link rel="stylesheet" href="/app.css">
+<script src="/theme.js"></script>
+<script type="module" src="/js/app.js"></script>
+</head>
+<body>
+<div class="app no-list no-side" id="app">
+  <header class="topbar">
+    <div class="brand"><img class="brand-mark" src="/mark.svg" alt="" width="24" height="24"><span class="brand-name truncate" id="brandName">AstraForge Convergence</span></div>
+    <button class="jump" id="jump"><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#i-search"/></svg><span>Search or jump to</span><kbd>Ctrl K</kbd></button>
+    <div class="bar-end"><button class="icon-btn" id="themeBtn" aria-label="Switch theme"></button></div>
+  </header>
+  <nav class="rail" id="rail" aria-label="Main"></nav>
+  <aside class="list" id="list" aria-label="Items"></aside>
+  <main class="main" id="main" tabindex="-1"></main>
+  <aside class="side" id="side" aria-label="Details"></aside>
+  <footer class="status"><span id="statusModel"></span><span id="statusData"></span><span class="end" id="statusVersion"></span></footer>
+</div>
+<div class="sr-only" id="live" role="status"></div>
+<div class="toast" id="toast" hidden></div>
+<noscript>AstraForge needs JavaScript.</noscript>
+</body>
+</html>

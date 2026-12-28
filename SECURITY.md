@@ -1,0 +1,22 @@
+# Security
+
+## Report a problem
+
+Please do not open a public issue. On GitHub, open this repository's **Security** tab and choose **Report a vulnerability**. Include the version, the steps and the effect. Leave out real keys and private data.
+
+Only the latest version receives fixes.
+
+## What AstraForge protects against
+
+- Other websites and other people on your network using the app: it listens on this PC only, checks where each request came from, and needs the key from its own launch.
+- Changes you did not approve: each one is shown first, works once and expires after 10 minutes.
+- Keys leaking into lists, logs, errors or backups in readable form (Windows).
+- Connections being sent to private or cloud-internal addresses.
+- Text from AI, code or services running as part of the page.
+
+## What it does not protect against
+
+- Other programs running under your own Windows account.
+- Mistakes in AI answers. Review each change before you publish it.
+- Vulnerabilities its rules do not know. An empty scan is not proof of safety.
+- Use by several people or over a network. Version 0.1 is not built for that.

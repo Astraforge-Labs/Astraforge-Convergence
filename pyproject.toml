@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "astraforge"
+version = "0.1.0"
+description = "Open-source workspace for planning, building, checking and releasing software with your own AI model"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Astraforge Labs" }]
+dependencies = []
+
+[project.scripts]
+astraforge = "astraforge.__main__:main"
+
+[tool.setuptools]
+packages = ["astraforge"]
+
+[tool.setuptools.package-data]
+astraforge = ["connectors/*.json", "starters/**/*", "web/**/*"]

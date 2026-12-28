@@ -1,0 +1,56 @@
+{
+  "id": "hugging-face",
+  "name": "Hugging Face",
+  "category": "AI tools",
+  "docs": "https://huggingface.co/docs/hub/api",
+  "fields": [
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://huggingface.co/api",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/whoami-v2"
+  },
+  "operations": [
+    {
+      "id": "models",
+      "label": "Search models",
+      "path": "/models",
+      "items": "",
+      "map": {
+        "title": "id",
+        "key": "pipeline_tag",
+        "detail": "{downloads} downloads",
+        "url": "https://huggingface.co/{id}"
+      },
+      "query": {
+        "search": "{text}",
+        "limit": "50",
+        "sort": "downloads"
+      },
+      "params": [
+        {
+          "id": "text",
+          "label": "Text to find",
+          "optional": true,
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "huggingface/huggingface_hub",
+    "checked": "2026-12-28"
+  },
+  "logo": "huggingface"
+}

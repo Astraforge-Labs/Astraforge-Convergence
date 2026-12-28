@@ -1,0 +1,47 @@
+{
+  "id": "hubspot",
+  "name": "HubSpot",
+  "category": "Collaboration",
+  "docs": "https://developers.hubspot.com/docs/api/overview",
+  "fields": [
+    {
+      "id": "token",
+      "label": "Private app token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.hubapi.com",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/crm/v3/objects/deals?limit=1"
+  },
+  "operations": [
+    {
+      "id": "deals",
+      "label": "List deals",
+      "path": "/crm/v3/objects/deals",
+      "items": "results",
+      "map": {
+        "title": "properties.dealname",
+        "key": "id",
+        "status": "properties.dealstage",
+        "detail": "properties.closedate"
+      },
+      "query": {
+        "limit": "100",
+        "properties": "dealname,dealstage,closedate"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "HubSpot/hubspot-api-python",
+    "checked": "2026-12-28"
+  },
+  "logo": "hubspot"
+}

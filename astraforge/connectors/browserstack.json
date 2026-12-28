@@ -1,0 +1,50 @@
+{
+  "id": "browserstack",
+  "name": "BrowserStack",
+  "category": "Testing",
+  "docs": "https://www.browserstack.com/docs/automate/api-reference/selenium/build",
+  "fields": [
+    {
+      "id": "user",
+      "label": "Username",
+      "type": "text"
+    },
+    {
+      "id": "token",
+      "label": "Access key",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.browserstack.com",
+  "auth": {
+    "type": "basic",
+    "user": "{user}",
+    "password": "{token}"
+  },
+  "test": {
+    "path": "/automate/builds.json?limit=1"
+  },
+  "operations": [
+    {
+      "id": "builds",
+      "label": "List builds",
+      "path": "/automate/builds.json",
+      "items": "",
+      "map": {
+        "title": "automation_build.name",
+        "key": "automation_build.hashed_id",
+        "status": "automation_build.status",
+        "detail": "automation_build.build_tag",
+        "url": "automation_build.public_url"
+      },
+      "query": {
+        "limit": "100"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "BrowserStack: Build API",
+    "checked": "2026-12-28"
+  }
+}

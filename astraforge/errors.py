@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Errors that are safe to show to the person using the app."""
+
+
+class AppError(Exception):
+    status = 400
+
+
+class NotFound(AppError):
+    status = 404
+
+
+class Conflict(AppError):
+    status = 409
+
+
+class ServiceError(AppError):
+    """An outside service failed or refused the request."""
+
+    status = 502
+
+    def __init__(self, message: str, upstream_status: int | None = None):
+        super().__init__(message)
+        self.upstream_status = upstream_status

@@ -1,0 +1,73 @@
+{
+  "id": "confluence",
+  "name": "Confluence Cloud",
+  "category": "Planning and code",
+  "docs": "https://developer.atlassian.com/cloud/confluence/rest/v2/",
+  "fields": [
+    {
+      "id": "site",
+      "label": "Site name",
+      "type": "site",
+      "help": "The first part of NAME.atlassian.net"
+    },
+    {
+      "id": "email",
+      "label": "Email",
+      "type": "text"
+    },
+    {
+      "id": "token",
+      "label": "API token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{site}.atlassian.net/wiki",
+  "auth": {
+    "type": "basic",
+    "user": "{email}",
+    "password": "{token}"
+  },
+  "test": {
+    "path": "/api/v2/spaces?limit=1"
+  },
+  "operations": [
+    {
+      "id": "spaces",
+      "label": "List spaces",
+      "path": "/api/v2/spaces",
+      "items": "results",
+      "map": {
+        "title": "name",
+        "key": "key",
+        "status": "status",
+        "detail": "type",
+        "url": "https://{$site}.atlassian.net/wiki{_links.webui}"
+      },
+      "query": {
+        "limit": "100"
+      }
+    },
+    {
+      "id": "pages",
+      "label": "List recent pages",
+      "path": "/api/v2/pages",
+      "items": "results",
+      "map": {
+        "title": "title",
+        "key": "id",
+        "status": "status",
+        "url": "https://{$site}.atlassian.net/wiki{_links.webui}"
+      },
+      "query": {
+        "limit": "100",
+        "sort": "-modified-date"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "atlassian-python-api",
+    "checked": "2026-12-28"
+  },
+  "logo": "confluence"
+}

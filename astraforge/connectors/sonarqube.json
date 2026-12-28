@@ -1,0 +1,75 @@
+{
+  "id": "sonarqube",
+  "name": "SonarQube",
+  "category": "Application security",
+  "docs": "https://docs.sonarsource.com/sonarqube-server/",
+  "fields": [
+    {
+      "id": "url",
+      "label": "SonarQube address",
+      "type": "url",
+      "default": "https://sonarcloud.io",
+      "optional": true
+    },
+    {
+      "id": "organization",
+      "label": "Organization (cloud only)",
+      "type": "text",
+      "optional": true
+    },
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/api/authentication/validate",
+    "ok": "valid"
+  },
+  "operations": [
+    {
+      "id": "issues",
+      "label": "List open issues",
+      "path": "/api/issues/search",
+      "items": "issues",
+      "map": {
+        "title": "message",
+        "key": "rule",
+        "status": "severity",
+        "detail": "component"
+      },
+      "query": {
+        "componentKeys": "{project}",
+        "resolved": "false",
+        "ps": "100",
+        "organization": "{organization}"
+      },
+      "params": [
+        {
+          "id": "project",
+          "label": "Project key",
+          "type": "text"
+        }
+      ],
+      "tasks": true
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "SonarSource/sonarqube-mcp-server",
+    "checked": "2026-12-28",
+    "not_found_in_source": [
+      "test"
+    ]
+  },
+  "self_hosted": true,
+  "logo": "sonarqubeserver"
+}

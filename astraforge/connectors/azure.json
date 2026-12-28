@@ -1,0 +1,83 @@
+{
+  "id": "azure",
+  "name": "Microsoft Azure",
+  "category": "Cloud",
+  "docs": "https://learn.microsoft.com/en-us/rest/api/resources/",
+  "fields": [
+    {
+      "id": "tenant",
+      "label": "Directory (tenant) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_id",
+      "label": "Application (client) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_secret",
+      "label": "Client secret",
+      "type": "secret"
+    }
+  ],
+  "base": "https://management.azure.com",
+  "auth": {
+    "type": "oauth",
+    "url": "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+    "form": {
+      "grant_type": "client_credentials",
+      "client_id": "{client_id}",
+      "client_secret": "{client_secret}",
+      "scope": "https://management.azure.com/.default"
+    }
+  },
+  "test": {
+    "path": "/subscriptions?api-version=2022-12-01"
+  },
+  "operations": [
+    {
+      "id": "subscriptions",
+      "label": "List subscriptions",
+      "path": "/subscriptions",
+      "items": "value",
+      "map": {
+        "title": "displayName",
+        "key": "subscriptionId",
+        "status": "state",
+        "detail": "tenantId",
+        "url": "https://portal.azure.com/#resource{id}"
+      },
+      "query": {
+        "api-version": "2022-12-01"
+      }
+    },
+    {
+      "id": "resources",
+      "label": "List resources",
+      "path": "/subscriptions/{subscription}/resources",
+      "items": "value",
+      "map": {
+        "title": "name",
+        "key": "type",
+        "status": "location",
+        "detail": "kind",
+        "url": "https://portal.azure.com/#resource{id}"
+      },
+      "query": {
+        "api-version": "2021-04-01"
+      },
+      "params": [
+        {
+          "id": "subscription",
+          "label": "Subscription ID",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "Microsoft Learn: Subscriptions - List",
+    "checked": "2026-12-28"
+  }
+}

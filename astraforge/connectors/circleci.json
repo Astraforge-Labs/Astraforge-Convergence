@@ -1,0 +1,62 @@
+{
+  "id": "circleci",
+  "name": "CircleCI",
+  "category": "Build and release",
+  "docs": "https://circleci.com/docs/guides/toolkit/api-developers-guide/",
+  "fields": [
+    {
+      "id": "token",
+      "label": "Personal API token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://circleci.com/api/v2",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Circle-Token": "{token}"
+    }
+  },
+  "test": {
+    "path": "/me"
+  },
+  "operations": [
+    {
+      "id": "pipelines",
+      "label": "List pipelines",
+      "path": "/project/{vcs}/{org}/{repo}/pipeline",
+      "items": "items",
+      "map": {
+        "title": "vcs.branch",
+        "key": "{number}",
+        "status": "state",
+        "detail": "trigger.actor.login"
+      },
+      "params": [
+        {
+          "id": "vcs",
+          "label": "Provider",
+          "default": "gh",
+          "optional": true,
+          "type": "text"
+        },
+        {
+          "id": "org",
+          "label": "Organization",
+          "type": "text"
+        },
+        {
+          "id": "repo",
+          "label": "Repository",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "CircleCI: API developer guide",
+    "checked": "2026-12-28"
+  },
+  "logo": "circleci"
+}

@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.sqlite3*
+*.egg-info/
+build/
+dist/
+.venv/
+.env
+.vscode/
+.idea/

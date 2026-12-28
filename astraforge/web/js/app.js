@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {$, failed, get, h, head, icon, layout, remember, scroll, toast} from "./ui.js";
+import * as chat from "./chat.js";
+import * as orchestrator from "./orchestrator.js";
+import * as workbench from "./workbench.js";
+import * as cops from "./cops.js";
+import * as deploy from "./deploy.js";
+import * as connections from "./connections.js";
+import * as models from "./models.js";
+import * as settings from "./settings.js";
+
+const SECTIONS = [["chat", "Chat", "message-square", chat], ["orchestrator", "Orchestrator", "kanban", orchestrator], ["workbench", "Workbench", "code-xml", workbench], ["cops", "Cops", "shield-check", cops], ["deploy", "Deploy", "rocket", deploy], ["connections", "Connections", "plug", connections], ["models", "Models", "box", models], ["settings", "Settings", "settings", settings]];
+const PLACES = [["New conversation", "Chat", "chat", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Settings", "Go to", "settings", "settings"], ["Activity", "Settings", "settings/activity", "list-checks"]];
+
+$("#rail").replaceChildren(...SECTIONS.map(([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, onclick: () => { location.hash = id; }}, icon(symbol), label)));
+let turn = 0;
+async function route() {
+  const [name, ...rest] = location.hash.slice(1).split("/").map(decodeURIComponent), section = SECTIONS.find(s => s[0] === name) || SECTIONS[0], mine = ++turn;
+  document.querySelectorAll("#rail button").forEach(b => b.dataset.id === section[0] ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  document.querySelectorAll("dialog:not(.palette)").forEach(d => d.close());
+  if (section[0] === "chat" && rest[0]) remember("conversation", rest[0]);
+  try { await section[3].open(...rest); await status(); }
+  catch (error) { if (mine === turn) layout({main: [head(section[1], ""), scroll(section[1], failed(error, route))]}); }
+}
+async function status() {
+  const [info, list, linked] = await Promise.all([get("/status"), get("/models"), get("/connections")]);
+  $("#statusModel").textContent = list.length ? `${list.length} ${list.length === 1 ? "model" : "models"}` : "No AI model yet";
+  $("#statusData").textContent = `${linked.length} ${linked.length === 1 ? "connection" : "connections"}`;
+  $("#statusVersion").textContent = `Version ${info.version}`;
+  return info;
+}
+async function jump() {
+  if (document.querySelector("dialog[open]")) return;
+  const [talks, projects] = await Promise.all([get("/conversations"), get("/projects")]).catch(() => [[], []]);
+  const all = [...PLACES, ...projects.map(p => [p.name, "Project", "orchestrator/" + p.id, "kanban"]), ...talks.map(c => [c.title, "Conversation", "chat/" + c.id, "message-square"])];
+  let at = 0, shown = [];
+  const box = h("input", {placeholder: "Search conversations, projects and screens", role: "combobox", "aria-expanded": "true", "aria-controls": "jumpList", "aria-label": "Search", autocomplete: "off"}), list = h("div", {role: "listbox", id: "jumpList", "aria-label": "Results"}), dialog = h("dialog", {class: "palette", "aria-label": "Search or jump to"}, box, list);
+  const pick = i => { if (!shown[i]) return; dialog.close(); const next = shown[i][2]; if (location.hash.slice(1) === next) route(); else location.hash = next; };
+  const fill = () => {
+    const q = box.value.toLowerCase();
+    shown = all.filter(a => (a[0] + " " + a[1]).toLowerCase().includes(q)).slice(0, 14);
+    at = Math.min(at, Math.max(0, shown.length - 1));
+    list.replaceChildren(...(shown.length ? shown.map((a, i) => h("div", {role: "option", id: "jump" + i, "aria-selected": String(i === at), onclick: () => pick(i)}, icon(a[3]), h("span", {class: "truncate"}, a[0]), h("small", {}, a[1]))) : [h("div", {role: "option", "aria-disabled": "true", "aria-selected": "false"}, "Nothing matches. Try a shorter word.")]));
+    box.setAttribute("aria-activedescendant", shown.length ? "jump" + at : "");
+    $("#jump" + at)?.scrollIntoView({block: "nearest"});
+  };
+  box.addEventListener("input", () => { at = 0; fill(); });
+  box.addEventListener("keydown", event => { const step = {ArrowDown: 1, ArrowUp: -1}[event.key]; if (step && shown.length) { event.preventDefault(); at = (at + step + shown.length) % shown.length; fill(); } if (event.key === "Enter") { event.preventDefault(); pick(at); } });
+  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  fill();
+  dialog.showModal();
+}
+$("#jump").addEventListener("click", jump);
+document.addEventListener("keydown", event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); jump(); } });
+document.addEventListener("look", () => { const isDark = document.documentElement.dataset.theme === "dark"; $("#themeBtn").replaceChildren(icon(isDark ? "sun" : "moon")); $("#themeBtn").setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} theme`); });
+$("#themeBtn").addEventListener("click", () => settings.change({mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark"}).catch(error => toast(error.message)));
+addEventListener("hashchange", route);
+document.addEventListener("changed", () => status().catch(() => {}));
+addEventListener("resize", () => { if (innerWidth > 1240) $("#app").classList.remove("side-open"); });
+settings.applyLook();
+get("/status").then(info => { Object.assign(settings.look, info.settings); settings.applyLook(); }).catch(() => {}).then(route);

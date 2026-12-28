@@ -1,0 +1,59 @@
+{
+  "id": "notion",
+  "name": "Notion",
+  "category": "Planning and code",
+  "docs": "https://developers.notion.com/reference",
+  "fields": [
+    {
+      "id": "token",
+      "label": "Integration secret",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.notion.com/v1",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/users/me"
+  },
+  "operations": [
+    {
+      "id": "search",
+      "label": "Search pages",
+      "path": "/search",
+      "items": "results",
+      "map": {
+        "title": "{properties.title.title.0.plain_text}{properties.Name.title.0.plain_text}",
+        "key": "object",
+        "detail": "last_edited_time",
+        "url": "url"
+      },
+      "method": "POST",
+      "body": {
+        "query": "{text}",
+        "page_size": 100
+      },
+      "params": [
+        {
+          "id": "text",
+          "label": "Text to find",
+          "optional": true,
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "makenotion/notion-sdk-js",
+    "checked": "2026-12-28"
+  },
+  "headers": {
+    "Notion-Version": "2025-09-03"
+  },
+  "logo": "notion"
+}

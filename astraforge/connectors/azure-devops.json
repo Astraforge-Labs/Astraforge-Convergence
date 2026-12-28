@@ -1,0 +1,95 @@
+{
+  "id": "azure-devops",
+  "name": "Azure DevOps",
+  "category": "Planning and code",
+  "docs": "https://learn.microsoft.com/en-us/rest/api/azure/devops/",
+  "fields": [
+    {
+      "id": "organization",
+      "label": "Organization",
+      "type": "site"
+    },
+    {
+      "id": "token",
+      "label": "Personal access token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://dev.azure.com/{organization}",
+  "auth": {
+    "type": "basic",
+    "user": "",
+    "password": "{token}"
+  },
+  "test": {
+    "path": "/_apis/projects?api-version=7.1"
+  },
+  "operations": [
+    {
+      "id": "projects",
+      "label": "List projects",
+      "path": "/_apis/projects",
+      "items": "value",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "state",
+        "detail": "description",
+        "url": "https://dev.azure.com/{$organization}/{name}"
+      },
+      "query": {
+        "api-version": "7.1"
+      }
+    },
+    {
+      "id": "builds",
+      "label": "List recent builds",
+      "path": "/{project}/_apis/build/builds",
+      "items": "value",
+      "map": {
+        "title": "definition.name",
+        "key": "buildNumber",
+        "status": "result",
+        "detail": "sourceBranch",
+        "url": "_links.web.href"
+      },
+      "query": {
+        "api-version": "7.1",
+        "$top": "50"
+      },
+      "params": [
+        {
+          "id": "project",
+          "label": "Project",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "repos",
+      "label": "List repositories",
+      "path": "/{project}/_apis/git/repositories",
+      "items": "value",
+      "map": {
+        "title": "name",
+        "key": "defaultBranch",
+        "url": "webUrl"
+      },
+      "query": {
+        "api-version": "7.1"
+      },
+      "params": [
+        {
+          "id": "project",
+          "label": "Project",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "Microsoft Learn: Projects - List",
+    "checked": "2026-12-28"
+  }
+}

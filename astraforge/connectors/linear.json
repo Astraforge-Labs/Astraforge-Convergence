@@ -1,0 +1,54 @@
+{
+  "id": "linear",
+  "name": "Linear",
+  "category": "Planning and code",
+  "docs": "https://linear.app/developers/graphql",
+  "fields": [
+    {
+      "id": "token",
+      "label": "API key",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.linear.app",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "{token}"
+    }
+  },
+  "test": {
+    "path": "/graphql",
+    "method": "POST",
+    "body": {
+      "query": "query { viewer { id } }"
+    }
+  },
+  "operations": [
+    {
+      "id": "issues",
+      "label": "List open issues",
+      "path": "/graphql",
+      "items": "data.issues.nodes",
+      "map": {
+        "title": "title",
+        "key": "identifier",
+        "status": "state.name",
+        "detail": "assignee.name",
+        "url": "url"
+      },
+      "method": "POST",
+      "body": {
+        "query": "query { issues(first: 100, filter: {state: {type: {nin: [\"completed\", \"canceled\"]}}}) { nodes { identifier title url state { name } assignee { name } } } }"
+      },
+      "tasks": true
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "linear/linear schema.graphql",
+    "checked": "2026-12-28"
+  },
+  "errors": "errors",
+  "logo": "linear"
+}

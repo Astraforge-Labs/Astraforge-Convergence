@@ -1,0 +1,119 @@
+{
+  "id": "sailpoint-isc",
+  "name": "SailPoint Identity Security Cloud",
+  "category": "Identity",
+  "docs": "https://developer.sailpoint.com/docs/api/v2025/",
+  "fields": [
+    {
+      "id": "tenant",
+      "label": "Tenant name",
+      "type": "site"
+    },
+    {
+      "id": "client_id",
+      "label": "Client ID",
+      "type": "text"
+    },
+    {
+      "id": "client_secret",
+      "label": "Client secret",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{tenant}.api.identitynow.com",
+  "auth": {
+    "type": "oauth",
+    "url": "https://{tenant}.api.identitynow.com/oauth/token",
+    "form": {
+      "grant_type": "client_credentials",
+      "client_id": "{client_id}",
+      "client_secret": "{client_secret}"
+    }
+  },
+  "test": {
+    "path": "/v2025/public-identities?limit=1"
+  },
+  "operations": [
+    {
+      "id": "identities",
+      "label": "List identities",
+      "path": "/v2025/public-identities",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "alias",
+        "status": "status",
+        "detail": "email"
+      },
+      "query": {
+        "limit": "200"
+      }
+    },
+    {
+      "id": "access_profiles",
+      "label": "List access profiles",
+      "path": "/v2025/access-profiles",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "enabled",
+        "detail": "source.name"
+      },
+      "query": {
+        "limit": "50"
+      }
+    },
+    {
+      "id": "roles",
+      "label": "List roles",
+      "path": "/v2025/roles",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "enabled",
+        "detail": "description"
+      },
+      "query": {
+        "limit": "50"
+      }
+    },
+    {
+      "id": "sources",
+      "label": "List sources",
+      "path": "/v2025/sources",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "status",
+        "detail": "type"
+      },
+      "query": {
+        "limit": "200"
+      }
+    },
+    {
+      "id": "campaigns",
+      "label": "List certification campaigns",
+      "path": "/v2025/campaigns",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "type",
+        "status": "status",
+        "detail": "deadline"
+      },
+      "query": {
+        "limit": "200"
+      },
+      "tasks": true
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "sailpoint-oss/api-specs v2025",
+    "checked": "2026-12-28"
+  }
+}

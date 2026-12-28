@@ -1,0 +1,12 @@
+name: Connection result
+description: Tell us that a connection works or fails with a real account.
+labels: [connection]
+body:
+  - type: input
+    attributes: { label: Service and action }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: Result, options: [Works, Fails] }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Details, description: Leave out keys and private data. }

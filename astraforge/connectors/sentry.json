@@ -1,0 +1,79 @@
+{
+  "id": "sentry",
+  "name": "Sentry",
+  "category": "Monitoring",
+  "docs": "https://docs.sentry.io/api/",
+  "fields": [
+    {
+      "id": "host",
+      "label": "Sentry host",
+      "type": "host",
+      "default": "sentry.io",
+      "optional": true
+    },
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{host}/api/0",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/organizations/"
+  },
+  "operations": [
+    {
+      "id": "organizations",
+      "label": "List organizations",
+      "path": "/organizations/",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "slug",
+        "status": "status.id",
+        "detail": "dateCreated",
+        "url": "links.organizationUrl"
+      }
+    },
+    {
+      "id": "issues",
+      "label": "List unresolved issues",
+      "path": "/organizations/{organization}/issues/",
+      "items": "",
+      "map": {
+        "title": "title",
+        "key": "shortId",
+        "status": "level",
+        "detail": "culprit",
+        "url": "permalink"
+      },
+      "query": {
+        "query": "is:unresolved",
+        "limit": "100"
+      },
+      "params": [
+        {
+          "id": "organization",
+          "label": "Organization slug",
+          "type": "text"
+        }
+      ],
+      "tasks": true
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "getsentry/sentry-api-schema",
+    "checked": "2026-12-28",
+    "not_found_in_source": [
+      "issues"
+    ]
+  },
+  "logo": "sentry"
+}

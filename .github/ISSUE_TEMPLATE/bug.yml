@@ -1,0 +1,19 @@
+name: Something is not working
+description: Report a problem. Use the Security tab for vulnerabilities.
+labels: [bug]
+body:
+  - type: textarea
+    attributes: { label: What happened, and what did you expect? }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Steps to see it }
+    validations: { required: true }
+  - type: input
+    attributes: { label: AstraForge, Windows and Python versions }
+    validations: { required: true }
+  - type: checkboxes
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed keys and private data.
+          required: true

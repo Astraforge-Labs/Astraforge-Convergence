@@ -1,0 +1,63 @@
+{
+  "id": "octopus-deploy",
+  "name": "Octopus Deploy",
+  "category": "Build and release",
+  "docs": "https://octopus.com/docs/octopus-rest-api",
+  "fields": [
+    {
+      "id": "url",
+      "label": "Octopus address",
+      "type": "url"
+    },
+    {
+      "id": "token",
+      "label": "API key",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}/api",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "X-Octopus-ApiKey": "{token}"
+    }
+  },
+  "test": {
+    "path": "/users/me"
+  },
+  "operations": [
+    {
+      "id": "projects",
+      "label": "List projects",
+      "path": "/{space}/projects",
+      "items": "Items",
+      "map": {
+        "title": "Name",
+        "key": "Id",
+        "status": "IsDisabled",
+        "detail": "Description",
+        "url": "{$url}{Links.Web}"
+      },
+      "params": [
+        {
+          "id": "space",
+          "label": "Space ID",
+          "default": "Spaces-1",
+          "optional": true,
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "OctopusDeploy/go-octopusdeploy",
+    "checked": "2026-12-28",
+    "not_found_in_source": [
+      "test",
+      "projects"
+    ]
+  },
+  "self_hosted": true,
+  "logo": "octopusdeploy"
+}

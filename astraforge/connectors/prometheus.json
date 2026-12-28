@@ -1,0 +1,79 @@
+{
+  "id": "prometheus",
+  "name": "Prometheus",
+  "category": "Monitoring",
+  "docs": "https://prometheus.io/docs/prometheus/latest/querying/api/",
+  "fields": [
+    {
+      "id": "url",
+      "label": "Prometheus address",
+      "type": "url"
+    },
+    {
+      "id": "user",
+      "label": "Username",
+      "type": "text",
+      "optional": true
+    },
+    {
+      "id": "password",
+      "label": "Password",
+      "type": "secret",
+      "optional": true
+    }
+  ],
+  "base": "{url}/api/v1",
+  "auth": {
+    "type": "basic",
+    "user": "{user}",
+    "password": "{password}"
+  },
+  "test": {
+    "path": "/query?query=up"
+  },
+  "operations": [
+    {
+      "id": "alerts",
+      "label": "List active alerts",
+      "path": "/alerts",
+      "items": "data.alerts",
+      "map": {
+        "title": "labels.alertname",
+        "key": "labels.instance",
+        "status": "state",
+        "detail": "annotations.summary"
+      }
+    },
+    {
+      "id": "query",
+      "label": "Run a query",
+      "path": "/query",
+      "items": "data.result",
+      "map": {
+        "title": "metric.__name__",
+        "key": "metric.instance",
+        "status": "value.1",
+        "detail": "metric.job"
+      },
+      "query": {
+        "query": "{query}"
+      },
+      "params": [
+        {
+          "id": "query",
+          "label": "PromQL query",
+          "default": "up",
+          "optional": true,
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "prometheus/prometheus web/api/v1",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true,
+  "logo": "prometheus"
+}

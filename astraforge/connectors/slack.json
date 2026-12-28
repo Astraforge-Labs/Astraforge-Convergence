@@ -1,0 +1,75 @@
+{
+  "id": "slack",
+  "name": "Slack",
+  "category": "Collaboration",
+  "docs": "https://docs.slack.dev/apis/web-api/",
+  "fields": [
+    {
+      "id": "token",
+      "label": "Bot token",
+      "type": "secret",
+      "help": "Starts with xoxb-"
+    }
+  ],
+  "base": "https://slack.com/api",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/auth.test",
+    "method": "POST"
+  },
+  "operations": [
+    {
+      "id": "channels",
+      "label": "List channels",
+      "path": "/conversations.list",
+      "items": "channels",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "is_archived",
+        "detail": "purpose.value"
+      },
+      "query": {
+        "exclude_archived": "true",
+        "limit": "200"
+      }
+    },
+    {
+      "id": "post",
+      "label": "Send a message",
+      "path": "/chat.postMessage",
+      "items": "",
+      "map": {},
+      "method": "POST",
+      "writes": true,
+      "body": {
+        "channel": "{channel}",
+        "text": "{text}"
+      },
+      "params": [
+        {
+          "id": "channel",
+          "label": "Channel ID",
+          "type": "text"
+        },
+        {
+          "id": "text",
+          "label": "Message",
+          "multiline": true,
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "slackapi/slack-api-specs",
+    "checked": "2026-12-28"
+  },
+  "ok": "ok"
+}

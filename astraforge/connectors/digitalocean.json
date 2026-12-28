@@ -1,0 +1,47 @@
+{
+  "id": "digitalocean",
+  "name": "DigitalOcean",
+  "category": "Cloud",
+  "docs": "https://docs.digitalocean.com/reference/api/",
+  "fields": [
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.digitalocean.com/v2",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/account"
+  },
+  "operations": [
+    {
+      "id": "droplets",
+      "label": "List droplets",
+      "path": "/droplets",
+      "items": "droplets",
+      "map": {
+        "title": "name",
+        "key": "{id}",
+        "status": "status",
+        "detail": "region.name",
+        "url": "https://cloud.digitalocean.com/droplets/{id}"
+      },
+      "query": {
+        "per_page": "200"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "digitalocean/openapi",
+    "checked": "2026-12-28"
+  },
+  "logo": "digitalocean"
+}

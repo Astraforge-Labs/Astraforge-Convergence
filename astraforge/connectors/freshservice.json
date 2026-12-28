@@ -1,0 +1,52 @@
+{
+  "id": "freshservice",
+  "name": "Freshservice",
+  "category": "IT service",
+  "docs": "https://api.freshservice.com/",
+  "fields": [
+    {
+      "id": "domain",
+      "label": "Domain name",
+      "type": "site",
+      "help": "The first part of NAME.freshservice.com"
+    },
+    {
+      "id": "token",
+      "label": "API key",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{domain}.freshservice.com/api/v2",
+  "auth": {
+    "type": "basic",
+    "user": "{token}",
+    "password": "X"
+  },
+  "test": {
+    "path": "/tickets?per_page=1"
+  },
+  "operations": [
+    {
+      "id": "tickets",
+      "label": "List tickets",
+      "path": "/tickets",
+      "items": "tickets",
+      "map": {
+        "title": "subject",
+        "key": "#{id}",
+        "status": "status",
+        "detail": "type",
+        "url": "https://{$domain}.freshservice.com/helpdesk/tickets/{id}"
+      },
+      "query": {
+        "per_page": "100"
+      },
+      "tasks": true
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "Freshservice API reference",
+    "checked": "2026-12-28"
+  }
+}

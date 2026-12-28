@@ -1,0 +1,102 @@
+{
+  "id": "entra-id",
+  "name": "Microsoft Entra ID",
+  "category": "Identity",
+  "docs": "https://learn.microsoft.com/en-us/graph/api/overview",
+  "fields": [
+    {
+      "id": "tenant",
+      "label": "Directory (tenant) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_id",
+      "label": "Application (client) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_secret",
+      "label": "Client secret",
+      "type": "secret"
+    }
+  ],
+  "base": "https://graph.microsoft.com/v1.0",
+  "auth": {
+    "type": "oauth",
+    "url": "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+    "form": {
+      "grant_type": "client_credentials",
+      "client_id": "{client_id}",
+      "client_secret": "{client_secret}",
+      "scope": "https://graph.microsoft.com/.default"
+    }
+  },
+  "test": {
+    "path": "/organization"
+  },
+  "operations": [
+    {
+      "id": "users",
+      "label": "List users",
+      "path": "/users",
+      "items": "value",
+      "map": {
+        "title": "displayName",
+        "key": "userPrincipalName",
+        "status": "accountEnabled",
+        "detail": "jobTitle"
+      },
+      "query": {
+        "$top": "200",
+        "$select": "displayName,userPrincipalName,accountEnabled,jobTitle"
+      }
+    },
+    {
+      "id": "applications",
+      "label": "List app registrations",
+      "path": "/applications",
+      "items": "value",
+      "map": {
+        "title": "displayName",
+        "key": "appId",
+        "status": "signInAudience",
+        "detail": "createdDateTime"
+      },
+      "query": {
+        "$top": "200"
+      }
+    },
+    {
+      "id": "conditional_access",
+      "label": "List conditional access policies",
+      "path": "/identity/conditionalAccess/policies",
+      "items": "value",
+      "map": {
+        "title": "displayName",
+        "key": "id",
+        "status": "state",
+        "detail": "modifiedDateTime"
+      }
+    },
+    {
+      "id": "service_principals",
+      "label": "List service principals",
+      "path": "/servicePrincipals",
+      "items": "value",
+      "map": {
+        "title": "displayName",
+        "key": "appId",
+        "status": "accountEnabled",
+        "detail": "servicePrincipalType"
+      },
+      "query": {
+        "$top": "200"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "microsoftgraph/msgraph-metadata openapi v1.0",
+    "checked": "2026-12-28"
+  }
+}

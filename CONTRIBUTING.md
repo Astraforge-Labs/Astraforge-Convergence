@@ -1,0 +1,29 @@
+# Contributing
+
+Thank you for helping.
+
+1. For anything larger than a small fix, open an issue first so we can agree on it.
+2. Run the tests: `python -m unittest`. They need nothing installed and do not use the internet. One test also checks YAML if PyYAML is present.
+3. Open a pull request and write "I agree to the contributor agreement". Read [CLA.md](CLA.md) first.
+
+## Rules for the code
+
+- Use Python's standard library only. A new dependency needs a very good reason.
+- All outside requests go through `net.py`. Never open a connection another way.
+- Anything that changes an outside service goes through `approvals.py`.
+- Never log, return or display a key. Never put one in a test.
+- The interface builds elements with `h()` and never from HTML text. Colours come from the variables in `astraforge.css`.
+- Every feature must work with a keyboard, in light and dark, and on a narrow window.
+- Errors say what happened and what to do next.
+- Add a test for each fix that fails without it.
+
+| File | Purpose |
+| --- | --- |
+| `server.py` | Local web server, routes and request checks |
+| `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
+| `connector.py`, `connectors/` | Connections |
+| `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |
+| `db.py`, `vault.py`, `approvals.py`, `net.py` | Storage, keys, approvals and network safety |
+| `web/` | Interface, one file for each section |
+
+Before a release, complete [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).

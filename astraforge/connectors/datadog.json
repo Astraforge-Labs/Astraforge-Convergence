@@ -1,0 +1,62 @@
+{
+  "id": "datadog",
+  "name": "Datadog",
+  "category": "Monitoring",
+  "docs": "https://docs.datadoghq.com/api/latest/",
+  "fields": [
+    {
+      "id": "site",
+      "label": "Datadog site",
+      "type": "host",
+      "default": "datadoghq.com",
+      "optional": true,
+      "help": "For example datadoghq.eu"
+    },
+    {
+      "id": "api_key",
+      "label": "API key",
+      "type": "secret"
+    },
+    {
+      "id": "app_key",
+      "label": "Application key",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.{site}",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "DD-API-KEY": "{api_key}",
+      "DD-APPLICATION-KEY": "{app_key}"
+    }
+  },
+  "test": {
+    "path": "/api/v1/validate"
+  },
+  "operations": [
+    {
+      "id": "monitors",
+      "label": "List monitors",
+      "path": "/api/v1/monitor",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "{id}",
+        "status": "overall_state",
+        "detail": "type",
+        "url": "https://app.{$site}/monitors/{id}"
+      },
+      "query": {
+        "page_size": "200",
+        "page": "0"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "DataDog/datadog-api-client-python",
+    "checked": "2026-12-28"
+  },
+  "logo": "datadog"
+}

@@ -1,0 +1,47 @@
+{
+  "id": "miro",
+  "name": "Miro",
+  "category": "Collaboration",
+  "docs": "https://developers.miro.com/reference/api-reference",
+  "fields": [
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.miro.com/v2",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/boards?limit=1"
+  },
+  "operations": [
+    {
+      "id": "boards",
+      "label": "List boards",
+      "path": "/boards",
+      "items": "data",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "policy.sharingPolicy.access",
+        "detail": "description",
+        "url": "viewLink"
+      },
+      "query": {
+        "limit": "50"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "miroapp/api-clients",
+    "checked": "2026-12-28"
+  },
+  "logo": "miro"
+}

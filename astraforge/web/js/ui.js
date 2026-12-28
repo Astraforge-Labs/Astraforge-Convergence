@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Small helpers. Everything is built with DOM methods, never with HTML text.
+export const $ = selector => document.querySelector(selector);
+
+export function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "value") node.value = value;
+    else if (key === "vars") for (const [name, text] of Object.entries(value)) node.style.setProperty(name, text);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.flat(3).filter(c => c !== null && c !== undefined && c !== false));
+  if (tag === "select" && props?.value !== undefined) node.value = props.value;
+  return node;
+}
+
+export function icon(name, small) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), use = document.createElementNS(ns, "use");
+  svg.setAttribute("class", small ? "icon icon-sm" : "icon");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "/icons.svg#i-" + name);
+  svg.append(use);
+  return svg;
+}
+
+export class ApiError extends Error {
+  constructor(message, status) { super(message); this.status = status; }
+}
+
+export async function api(method, path, body) {
+  let response;
+  try {
+    response = await fetch("/api" + path, method === "GET" ? {} : {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(body ?? {})});
+  } catch {
+    throw new ApiError("AstraForge is not running. Start it again with Start-Astraforge.cmd.", 0);
+  }
+  const data = await response.json().catch(() => ({error: "The reply could not be read."}));
+  if (!response.ok) throw new ApiError(data.error, response.status);
+  if (method !== "GET" && /^\/(models|connections)(\/[^/]+)?$/.test(path)) document.dispatchEvent(new Event("changed"));
+  return data;
+}
+export const get = path => api("GET", path);
+export const post = (path, body) => api("POST", path, body);
+export const put = (path, body) => api("PUT", path, body);
+export const del = path => api("DELETE", path);
+
+let toastTimer;
+export function toast(text) {
+  const box = $("#toast");
+  box.textContent = text;
+  box.hidden = false;
+  say(text);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.hidden = true; }, 4500);
+}
+export function say(text) { $("#live").textContent = ""; requestAnimationFrame(() => { $("#live").textContent = text; }); }
+
+/** Runs an action from a button: disables it, shows failures, and never fires twice. */
+export function act(button, work, busyText) {
+  return async event => {
+    event?.preventDefault();
+    if (button.disabled) return;
+    const kept = [...button.childNodes];
+    button.disabled = true;
+    if (busyText) button.replaceChildren(busyText);
+    try { await work(event); } catch (error) { toast(error.message); if (!(error instanceof ApiError)) console.error(error); }
+    finally { button.disabled = false; if (busyText) button.replaceChildren(...kept); }
+  };
+}
+
+export function button(label, work, {kind = "", symbol, busy, ...props} = {}) {
+  const node = h("button", {type: "button", class: `btn ${kind ? "btn-" + kind : ""}`, ...props}, symbol && icon(symbol, true), label);
+  node.addEventListener("click", act(node, work, busy));
+  return node;
+}
+export function iconButton(symbol, label, work, props = {}) {
+  const node = h("button", {type: "button", class: "icon-btn", "aria-label": label, title: label, ...props}, icon(symbol));
+  node.addEventListener("click", act(node, work));
+  return node;
+}
+
+export function field(label, control, help) { return h("label", {class: "field"}, label, control, help && h("small", {}, help)); }
+export function input(props = {}) { return h("input", {class: "input", autocomplete: "off", ...props}); }
+export function area(props = {}) { return h("textarea", {class: "input", rows: 4, ...props}); }
+export function select(options, value, props = {}) {
+  return h("select", {class: "select", ...props, value}, options.map(o => {
+    const [id, label] = Array.isArray(o) ? o : [o, o];
+    return h("option", {value: id, selected: String(id) === String(value)}, label);
+  }));
+}
+
+/** A dialog with a form. `submit` may throw: the message is shown and the dialog stays open. */
+export function dialog(title, body, {submit, label = "Save", kind = "primary", wide, busy = "Working"} = {}) {
+  const error = h("p", {class: "error-text", role: "alert"}), opener = document.activeElement;
+  const box = h("dialog", {class: wide ? "wide-dialog" : "", "aria-label": title});
+  const close = h("button", {type: "button", class: "btn", onclick: () => box.close()}, submit ? "Cancel" : "Close");
+  const go = submit && h("button", {class: `btn btn-${kind}`}, label);
+  const form = h("form", {class: "dialog-body", novalidate: true}, h("h2", {}, title), body, error, h("div", {class: "dialog-actions"}, close, go));
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!submit || go.disabled) return;
+    error.textContent = "";
+    go.disabled = true;
+    go.textContent = busy;
+    try { if (await submit(box) !== false) box.close(); } catch (failure) { error.textContent = failure.message; error.scrollIntoView({block: "nearest"}); }
+    finally { go.disabled = false; go.textContent = label; }
+  });
+  box.append(form);
+  box.addEventListener("close", () => { box.remove(); if (opener?.isConnected) opener.focus(); });
+  document.body.append(box);
+  box.showModal();
+  box.querySelector("input:not([type=hidden]),select,textarea")?.focus();
+  return box;
+}
+export function confirmDialog(title, text, label, work) { return dialog(title, h("p", {}, text), {submit: work, label, kind: "danger"}); }
+
+/** Shows the exact change and runs it once, only after the person agrees. */
+export function approve(ticket, body, label, done) {
+  return dialog(ticket.summary, [body, h("p", {class: "note"}, icon("info", true), h("span", {}, "This works once and expires in 10 minutes."))],
+    {label, wide: true, submit: async () => {
+      const result = await post(`/approvals/${ticket.id}/confirm`);
+      if (result.url) dialog("Done", h("p", {}, result.message + ". ", link(result.url, "Open it")));
+      else toast(result.message);
+      await done?.(result);
+    }});
+}
+
+export function facts(pairs) {
+  return h("dl", {class: "facts"}, pairs.filter(p => p[1] !== "" && p[1] !== null && p[1] !== undefined).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
+}
+export function link(url, text) { return /^https?:\/\//.test(url || "") ? h("a", {href: url, target: "_blank", rel: "noopener noreferrer"}, text) : h("span", {}, text); }
+export function empty(title, text, ...actions) { return h("div", {class: "empty"}, h("h2", {}, title), h("p", {}, text), actions.length ? h("div", {class: "btn-row"}, actions) : null); }
+export function level(value) { return h("span", {class: "level", "data-level": value, "aria-hidden": "true"}, h("i"), h("i"), h("i"), h("i")); }
+export const SEVERITY = ["", "Low", "Medium", "High", "Critical"], PRIORITY = ["", "Low", "Normal", "High", "Urgent"];
+export function levelLabel(value, names = SEVERITY) { return h("span", {class: "level-label"}, level(value), names[value]); }
+export function when(seconds) { return new Date(seconds * 1000).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}); }
+export function table(heads, rows, props = {}) {
+  return h("table", {class: "grid-table", ...props}, h("thead", {}, h("tr", {}, heads.map(t => h("th", {scope: "col"}, t)))), h("tbody", {}, rows));
+}
+export function logo(name, title) {
+  return name ? h("span", {class: "logo", "aria-hidden": "true", vars: {"--logo": `url("/logos/${name}.svg")`}}) : h("span", {class: "logo-letter", "aria-hidden": "true"}, title[0]);
+}
+export function remember(key, value) { try { localStorage.setItem("astraforge." + key, JSON.stringify(value)); } catch { /* private mode */ } }
+export function recall(key, fallback) { try { return JSON.parse(localStorage.getItem("astraforge." + key)) ?? fallback; } catch { return fallback; } }
+
+/** Fills the three regions of the shell. */
+export function layout({list, main, side}) {
+  const app = $("#app");
+  app.classList.toggle("no-list", !list);
+  app.dataset.side = side ? "yes" : "";
+  $("#list").replaceChildren(...[list].flat().filter(Boolean));
+  $("#main").replaceChildren(...[main].flat().filter(Boolean));
+  setSide(side);
+  app.classList.remove("list-open");
+}
+export function setSide(side, open) {
+  const app = $("#app");
+  $("#side").replaceChildren(...[side].flat().filter(Boolean));
+  app.dataset.side = side ? "yes" : "";
+  if (open) { remember("side", true); app.classList.add("side-open"); }
+  if (!side) app.classList.remove("side-open");
+  app.classList.toggle("no-side", !side || !recall("side", true));
+  syncToggles();
+}
+function syncToggles() {
+  const app = $("#app"), small = matchMedia("(max-width:1240px)").matches;
+  document.querySelectorAll("[data-side-toggle]").forEach(b => b.setAttribute("aria-pressed", String(!!app.dataset.side && (small ? app.classList.contains("side-open") : !app.classList.contains("no-side")))));
+}
+export function toggleSide() {
+  const app = $("#app");
+  if (matchMedia("(max-width:1240px)").matches) app.classList.toggle("side-open");
+  else { remember("side", app.classList.contains("no-side")); app.classList.toggle("no-side"); }
+  syncToggles();
+}
+export function head(title, note, actions = [], {plain, side, list} = {}) {
+  return h("header", {class: plain ? "head head-plain" : "head"},
+    list && h("button", {type: "button", class: "icon-btn only-small", "aria-label": "Show list", onclick: () => $("#app").classList.toggle("list-open")}, icon("panel-left")),
+    h("h1", {class: "truncate"}, title), h("span", {class: "muted small truncate grow"}, note || ""), actions,
+    side && h("button", {type: "button", class: "icon-btn", "data-side-toggle": true, "aria-pressed": "false", "aria-label": "Details panel", onclick: toggleSide}, icon("panel-right")));
+}
+export function panel(title, ...body) {
+  return [h("div", {class: "head"}, h("h2", {class: "grow truncate"}, title), h("button", {type: "button", class: "icon-btn", "aria-label": "Close panel", onclick: toggleSide}, icon("x"))),
+    h("div", {class: "scroll", tabindex: "0", "aria-label": title}, h("div", {class: "side-body"}, body))];
+}
+export function tabs(label, items, current, choose) {
+  const row = h("div", {class: "tabs", role: "tablist", "aria-label": label}, items.map(([id, text]) =>
+    h("button", {type: "button", role: "tab", "aria-selected": String(id === current), tabindex: id === current ? "0" : "-1", onclick: () => choose(id)}, text)));
+  row.addEventListener("keydown", event => {
+    const step = {ArrowRight: 1, ArrowLeft: -1}[event.key], all = [...row.children];
+    if (!step) return;
+    const next = all[(all.indexOf(document.activeElement) + step + all.length) % all.length];
+    next.click();
+    requestAnimationFrame(() => document.querySelector('[role="tab"][aria-selected="true"]')?.focus());
+  });
+  return row;
+}
+export function scroll(label, ...body) { return h("div", {class: "scroll", tabindex: "0", role: "region", "aria-label": label}, body); }
+export function failed(error, retry) { return empty("This could not be loaded", error.message, button("Try again", retry)); }

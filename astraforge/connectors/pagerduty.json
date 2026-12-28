@@ -1,0 +1,71 @@
+{
+  "id": "pagerduty",
+  "name": "PagerDuty",
+  "category": "IT service",
+  "docs": "https://developer.pagerduty.com/api-reference/",
+  "fields": [
+    {
+      "id": "token",
+      "label": "API key",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.pagerduty.com",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Token token={token}"
+    }
+  },
+  "test": {
+    "path": "/abilities"
+  },
+  "operations": [
+    {
+      "id": "incidents",
+      "label": "List open incidents",
+      "path": "/incidents",
+      "items": "incidents",
+      "map": {
+        "title": "title",
+        "key": "#{incident_number}",
+        "status": "status",
+        "detail": "service.summary",
+        "url": "html_url"
+      },
+      "query": {
+        "statuses[]": [
+          "triggered",
+          "acknowledged"
+        ],
+        "limit": "100"
+      },
+      "tasks": true
+    },
+    {
+      "id": "services",
+      "label": "List services",
+      "path": "/services",
+      "items": "services",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "status",
+        "detail": "description",
+        "url": "html_url"
+      },
+      "query": {
+        "limit": "100"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "PagerDuty/api-schema",
+    "checked": "2026-12-28"
+  },
+  "headers": {
+    "Accept": "application/vnd.pagerduty+json;version=2"
+  },
+  "logo": "pagerduty"
+}

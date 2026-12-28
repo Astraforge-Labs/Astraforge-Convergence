@@ -1,0 +1,57 @@
+{
+  "id": "langfuse",
+  "name": "Langfuse",
+  "category": "AI tools",
+  "docs": "https://api.reference.langfuse.com/",
+  "fields": [
+    {
+      "id": "url",
+      "label": "Langfuse address",
+      "type": "url",
+      "default": "https://cloud.langfuse.com",
+      "optional": true
+    },
+    {
+      "id": "public",
+      "label": "Public key",
+      "type": "text"
+    },
+    {
+      "id": "secret",
+      "label": "Secret key",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}/api/public",
+  "auth": {
+    "type": "basic",
+    "user": "{public}",
+    "password": "{secret}"
+  },
+  "test": {
+    "path": "/projects"
+  },
+  "operations": [
+    {
+      "id": "traces",
+      "label": "List recent traces",
+      "path": "/traces",
+      "items": "data",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "latency",
+        "detail": "timestamp"
+      },
+      "query": {
+        "limit": "50"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "langfuse/langfuse-python",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true
+}

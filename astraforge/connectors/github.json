@@ -1,0 +1,120 @@
+{
+  "id": "github",
+  "name": "GitHub",
+  "category": "Planning and code",
+  "docs": "https://docs.github.com/en/rest",
+  "fields": [
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret",
+      "help": "A fine-grained token limited to the repositories you need."
+    }
+  ],
+  "base": "https://api.github.com",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/user"
+  },
+  "operations": [
+    {
+      "id": "repos",
+      "label": "List repositories",
+      "path": "/user/repos",
+      "items": "",
+      "map": {
+        "title": "full_name",
+        "key": "default_branch",
+        "status": "visibility",
+        "detail": "description",
+        "url": "html_url"
+      },
+      "query": {
+        "per_page": "100",
+        "sort": "pushed"
+      }
+    },
+    {
+      "id": "issues",
+      "label": "List open issues",
+      "path": "/repos/{owner}/{repo}/issues",
+      "items": "",
+      "map": {
+        "title": "title",
+        "key": "#{number}",
+        "status": "state",
+        "detail": "user.login",
+        "url": "html_url"
+      },
+      "query": {
+        "per_page": "100"
+      },
+      "params": [
+        {
+          "id": "owner",
+          "label": "Owner",
+          "type": "text"
+        },
+        {
+          "id": "repo",
+          "label": "Repository",
+          "type": "text"
+        }
+      ],
+      "tasks": true
+    },
+    {
+      "id": "create_issue",
+      "label": "Create an issue",
+      "path": "/repos/{owner}/{repo}/issues",
+      "items": "",
+      "map": {},
+      "method": "POST",
+      "writes": true,
+      "body": {
+        "title": "{title}",
+        "body": "{body}"
+      },
+      "result_url": "html_url",
+      "params": [
+        {
+          "id": "owner",
+          "label": "Owner",
+          "type": "text"
+        },
+        {
+          "id": "repo",
+          "label": "Repository",
+          "type": "text"
+        },
+        {
+          "id": "title",
+          "label": "Title",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "label": "Description",
+          "optional": true,
+          "multiline": true,
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "PyGithub",
+    "checked": "2026-12-28"
+  },
+  "headers": {
+    "X-GitHub-Api-Version": "2022-11-28",
+    "Accept": "application/vnd.github+json"
+  },
+  "logo": "github"
+}

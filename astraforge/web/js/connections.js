@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {$, approve, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, logo, panel, post, scroll, select, table, toast, when} from "./ui.js";
+
+let catalog = [], connections = [], current = null, operation = null, rows = null, params = {}, filter = "";
+const byId = id => catalog.find(c => c.id === id);
+
+export function connectDialog(info, done) {
+  const boxes = info.fields.map(f => [f, input({type: f.type === "secret" ? "password" : "text", value: f.default || "", placeholder: f.optional && !f.default ? "Optional" : "", autocomplete: f.type === "secret" ? "new-password" : "off"})]), name = input({value: info.name, maxlength: 80});
+  dialog("Connect " + info.name, [boxes.map(([f, box]) => field(f.label, box, f.help)), field("Name for this connection", name), info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
+    h("p", {class: "muted small"}, "Use an account or key with the fewest permissions you need. Keys stay on this PC. ", link(info.docs, "Where to find these values"))], {label: "Connect", busy: "Checking", submit: async () => {
+    const made = await post("/connections", {connector: info.id, name: name.value, fields: Object.fromEntries(boxes.map(([f, box]) => [f.id, box.value]))});
+    try { await post(`/connections/${made.id}/test`); } catch (error) { await del("/connections/" + made.id); throw error; }
+    toast(`${info.name} is connected`);
+    await done(made);
+  }});
+}
+function paramInputs(op, values = {}) { return (op.params || []).map(p => [p, (p.multiline ? area : input)({value: values[p.id] ?? p.default ?? "", placeholder: p.optional ? "Optional" : ""})]); }
+const readInputs = boxes => Object.fromEntries(boxes.map(([p, box]) => [p.id, box.value]));
+
+/** Lets the person choose rows from any connection. Used by Chat and by the board. */
+export async function pickData(title, label, use, tasksOnly) {
+  [catalog, connections] = await Promise.all([get("/connectors"), get("/connections")]);
+  const options = connections.flatMap(c => byId(c.connector).operations.filter(o => !o.writes && (!tasksOnly || o.tasks)).map(o => [`${c.id}|${o.id}`, `${c.name}: ${o.label}`]));
+  if (!options.length) return dialog(title, [h("p", {}, tasksOnly ? "Connect a service with tasks or issues first, such as Jira, GitHub or ServiceNow." : "Add a connection first."), button("Go to Connections", () => { document.querySelector("dialog")?.close(); location.hash = "connections"; }, {kind: "primary"})]);
+  const source = select(options, options[0][0]), extra = h("div", {class: "stack stack-tight"}), list = h("div", {class: "dialog-scroll", hidden: true, tabindex: "0"});
+  let boxes = [], found = [];
+  const op = () => { const [c, o] = source.value.split("|"); return [c, byId(connections.find(x => x.id === c).connector).operations.find(x => x.id === o)]; };
+  const change = () => { boxes = paramInputs(op()[1]); extra.replaceChildren(...boxes.map(([p, b]) => field(p.label, b))); list.hidden = true; found = []; };
+  source.addEventListener("change", change);
+  change();
+  const load = button("Load items", async () => {
+    const [c, o] = op();
+    found = await post(`/connections/${c}/read`, {operation: o.id, params: readInputs(boxes)});
+    list.hidden = false;
+    list.replaceChildren(...(found.length ? [h("label", {class: "check-row"}, h("input", {type: "checkbox", checked: true, onchange: e => list.querySelectorAll("[data-row]").forEach(b => { b.checked = e.target.checked; })}), h("strong", {}, found.length === 1 ? "Select the item" : `Select all ${found.length} items`)), ...found.map((r, i) => h("label", {class: "check-row"}, h("input", {type: "checkbox", checked: true, "data-row": i}), h("span", {class: "truncate"}, [r.key, r.title].filter(Boolean).join(" "))))] : [h("p", {class: "pad muted"}, "Nothing was found.")]));
+  }, {busy: "Loading"});
+  dialog(title, [field("From", source), extra, load, list], {label, submit: async () => {
+    const picked = [...list.querySelectorAll("[data-row]:checked")].map(b => found[b.dataset.row]);
+    if (!picked.length) throw new Error("Load items and choose at least one.");
+    await use(picked, source.selectedOptions[0].textContent);
+  }});
+}
+function listView() {
+  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Connections"), h("button", {type: "button", class: "icon-btn", "aria-label": "Add a connection", onclick: () => { location.hash = "connections"; }}, icon("plus"))),
+    h("div", {class: "scroll"}, h("section", {class: "group"}, h("h3", {}, "Connected"), connections.length ? connections.map(c => h("button", {type: "button", class: "item", "aria-current": c.id === current?.id ? "true" : null, onclick: () => { location.hash = "connections/" + c.id; }}, logo(byId(c.connector).logo, byId(c.connector).name), h("span", {class: "truncate grow"}, c.name), h("span", {class: `dot ${c.status === "working" ? "dot-success" : c.status === "failing" ? "dot-danger" : ""}`, title: c.status}))) : h("p", {class: "muted small"}, "Nothing connected yet.")))];
+}
+function catalogView() {
+  const box = h("div"), search = input({placeholder: "Find a service", "aria-label": "Find a service", value: filter});
+  const fill = () => {
+    filter = search.value;
+    const shown = catalog.filter(c => (c.name + c.category).toLowerCase().includes(filter.toLowerCase())), groups = [...new Set(shown.map(c => c.category))];
+    box.replaceChildren(...groups.map(g => h("section", {class: "catalog-group"}, h("h2", {}, g), h("div", {class: "catalog"}, shown.filter(c => c.category === g).map(c => h("button", {type: "button", onclick: () => connectDialog(c, async made => { location.hash = "connections/" + made.id; })}, logo(c.logo, c.name), h("span", {}, c.name, h("small", {}, `${c.operations.length} ${c.operations.length === 1 ? "action" : "actions"}`))))))), ...(shown.length ? [] : [empty("No match", "This service is not available yet. docs/CONNECTORS.md explains how to add one.")]));
+  };
+  search.addEventListener("input", fill);
+  fill();
+  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), h("span", {class: "muted small"}, `${catalog.length} services. Built from each service's documentation, not yet tested with live accounts.`)), scroll("Services", box));
+}
+function connectionView() {
+  const info = byId(current.connector), reads = info.operations.filter(o => !o.writes), writes = info.operations.filter(o => o.writes);
+  operation = info.operations.includes(operation) ? operation : reads[0];
+  const boxes = paramInputs(operation, params), result = h("div", {class: "view"});
+  const show = () => result.replaceChildren(scroll("Results", rows === null ? empty("Load data", "Choose an action and press Load.") : rows.length ? table(["Name", "Key", "Status", "Details"], rows.map(r => h("tr", {}, h("td", {}, h("span", {class: "truncate"}, r.url ? link(r.url, r.title || r.key || "Open") : r.title)), h("td", {class: "mono"}, h("span", {class: "truncate"}, r.key)), h("td", {}, r.status), h("td", {class: "muted"}, h("span", {class: "truncate"}, r.detail))))) : empty("Nothing was found", "The service returned no items for this request.")));
+  const load = async () => { params = readInputs(boxes); rows = await post(`/connections/${current.id}/read`, {operation: operation.id, params}); show(); };
+  show();
+  const loadButton = button("Load", load, {kind: "primary", busy: "Loading"});
+  return h("form", {class: "view", onsubmit: e => { e.preventDefault(); loadButton.click(); }}, h("div", {class: "toolbar"}, select(reads.map(o => [o.id, o.label]), operation.id, {class: "select select-auto", "aria-label": "Action", onchange: e => { operation = info.operations.find(o => o.id === e.target.value); rows = null; render(); }}), boxes.map(([p, b]) => { b.classList.add("select-auto"); b.setAttribute("aria-label", p.label); b.placeholder = p.label; return b; }), loadButton, h("span", {class: "grow"}), writes.map(o => button(o.label, () => write(o)))), result);
+}
+function write(op) {
+  const boxes = paramInputs(op), connection = current;
+  dialog(op.label, boxes.map(([p, b]) => field(p.label, b)), {label: "Review", submit: async () => {
+    const ticket = await post(`/connections/${connection.id}/prepare`, {operation: op.id, params: readInputs(boxes)});
+    setTimeout(() => approve(ticket, facts(ticket.details.map(d => [d.label, d.value])), op.label));
+  }});
+}
+function render() {
+  if (!current) return layout({list: listView(), main: [head("Add a connection", "", [], {list: true}), catalogView()]});
+  const info = byId(current.connector);
+  layout({list: listView(), main: [head(current.name, "", [], {list: true, side: true}), connectionView()], side: panel("Connection", facts([["Service", info.name], ["Status", {working: "Working", failing: "Not working", untested: "Not tested"}[current.status]], ["Last checked", current.checked && when(current.checked)], ...Object.entries(current.config).map(([k, v]) => [info.fields.find(f => f.id === k)?.label, v])]),
+    h("div", {class: "stack stack-tight"}, button("Test connection", async () => { await post(`/connections/${current.id}/test`); toast("The connection works"); await open(current.id); }, {busy: "Testing"}), link(info.docs, "Service documentation")), info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
+    button("Remove connection", () => confirmDialog("Remove this connection?", `The saved key for ${current.name} will be deleted from this PC. Unpublished code drafts for it will be deleted too. Revoke the key in ${info.name} if you no longer need it.`, "Remove", async () => { await del("/connections/" + current.id); location.hash = "connections"; }), {kind: "danger", symbol: "trash-2"}))});
+}
+export async function open(id) {
+  [catalog, connections] = await Promise.all([get("/connectors"), get("/connections")]);
+  const next = connections.find(c => c.id === id) || null;
+  if (next?.id !== current?.id) { rows = null; operation = null; params = {}; }
+  current = next;
+  render();
+  if (!next && byId(id)) connectDialog(byId(id), async made => { location.hash = "connections/" + made.id; });
+}

@@ -1,0 +1,75 @@
+{
+  "id": "snyk",
+  "name": "Snyk",
+  "category": "Application security",
+  "docs": "https://docs.snyk.io/snyk-api",
+  "fields": [
+    {
+      "id": "token",
+      "label": "API token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.snyk.io/rest",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "token {token}"
+    }
+  },
+  "test": {
+    "path": "/self?version=2024-06-10"
+  },
+  "operations": [
+    {
+      "id": "orgs",
+      "label": "List organizations",
+      "path": "/orgs",
+      "items": "data",
+      "map": {
+        "title": "attributes.name",
+        "key": "id",
+        "detail": "attributes.slug",
+        "url": "https://app.snyk.io/org/{attributes.slug}"
+      },
+      "query": {
+        "version": "2024-06-10",
+        "limit": "100"
+      }
+    },
+    {
+      "id": "issues",
+      "label": "List open issues",
+      "path": "/orgs/{org}/issues",
+      "items": "data",
+      "map": {
+        "title": "attributes.title",
+        "key": "attributes.key",
+        "status": "attributes.effective_severity_level",
+        "detail": "attributes.type"
+      },
+      "query": {
+        "version": "2024-06-10",
+        "limit": "100",
+        "status": "open"
+      },
+      "params": [
+        {
+          "id": "org",
+          "label": "Organization ID",
+          "type": "text"
+        }
+      ],
+      "tasks": true
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "Snyk: REST API authentication",
+    "checked": "2026-12-28"
+  },
+  "headers": {
+    "Content-Type": "application/vnd.api+json"
+  },
+  "logo": "snyk"
+}

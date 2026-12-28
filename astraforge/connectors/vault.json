@@ -1,0 +1,57 @@
+{
+  "id": "vault",
+  "name": "HashiCorp Vault",
+  "category": "Secrets",
+  "docs": "https://developer.hashicorp.com/vault/api-docs",
+  "fields": [
+    {
+      "id": "url",
+      "label": "Vault address",
+      "type": "url"
+    },
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    },
+    {
+      "id": "namespace",
+      "label": "Namespace",
+      "type": "text",
+      "optional": true
+    }
+  ],
+  "base": "{url}",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "X-Vault-Token": "{token}",
+      "X-Vault-Namespace": "{namespace}"
+    }
+  },
+  "test": {
+    "path": "/v1/auth/token/lookup-self"
+  },
+  "operations": [
+    {
+      "id": "mounts",
+      "label": "List secret engines",
+      "path": "/v1/sys/mounts",
+      "items": "data",
+      "map": {
+        "title": "accessor",
+        "key": "type",
+        "detail": "description"
+      },
+      "values": true
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "hashicorp/vault-client-go",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true,
+  "note": "Shows engine names only. Secret values are never read.",
+  "logo": "vault"
+}

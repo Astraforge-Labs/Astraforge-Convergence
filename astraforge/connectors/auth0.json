@@ -1,0 +1,75 @@
+{
+  "id": "auth0",
+  "name": "Auth0",
+  "category": "Identity",
+  "docs": "https://auth0.com/docs/api/management/v2",
+  "fields": [
+    {
+      "id": "domain",
+      "label": "Auth0 domain",
+      "type": "host",
+      "help": "For example company.eu.auth0.com"
+    },
+    {
+      "id": "client_id",
+      "label": "Client ID",
+      "type": "text"
+    },
+    {
+      "id": "client_secret",
+      "label": "Client secret",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{domain}/api/v2",
+  "auth": {
+    "type": "oauth",
+    "url": "https://{domain}/oauth/token",
+    "form": {
+      "grant_type": "client_credentials",
+      "client_id": "{client_id}",
+      "client_secret": "{client_secret}",
+      "audience": "https://{domain}/api/v2/"
+    }
+  },
+  "test": {
+    "path": "/clients?per_page=1&fields=client_id"
+  },
+  "operations": [
+    {
+      "id": "users",
+      "label": "List users",
+      "path": "/users",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "email",
+        "status": "email_verified",
+        "detail": "last_login"
+      },
+      "query": {
+        "per_page": "100"
+      }
+    },
+    {
+      "id": "clients",
+      "label": "List applications",
+      "path": "/clients",
+      "items": "",
+      "map": {
+        "title": "name",
+        "key": "client_id",
+        "status": "app_type"
+      },
+      "query": {
+        "per_page": "100"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "auth0/auth0-python",
+    "checked": "2026-12-28"
+  },
+  "logo": "auth0"
+}

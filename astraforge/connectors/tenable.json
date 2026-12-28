@@ -1,0 +1,59 @@
+{
+  "id": "tenable",
+  "name": "Tenable Vulnerability Management",
+  "category": "Security operations",
+  "docs": "https://developer.tenable.com/reference/navigate",
+  "fields": [
+    {
+      "id": "access",
+      "label": "Access key",
+      "type": "secret"
+    },
+    {
+      "id": "secret",
+      "label": "Secret key",
+      "type": "secret"
+    }
+  ],
+  "base": "https://cloud.tenable.com",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "X-ApiKeys": "accessKey={access}; secretKey={secret}"
+    }
+  },
+  "test": {
+    "path": "/scans"
+  },
+  "operations": [
+    {
+      "id": "scans",
+      "label": "List scans",
+      "path": "/scans",
+      "items": "scans",
+      "map": {
+        "title": "name",
+        "key": "{id}",
+        "status": "status",
+        "detail": "owner"
+      }
+    },
+    {
+      "id": "vulnerabilities",
+      "label": "List vulnerabilities",
+      "path": "/workbenches/vulnerabilities",
+      "items": "vulnerabilities",
+      "map": {
+        "title": "plugin_name",
+        "key": "{plugin_id}",
+        "status": "severity",
+        "detail": "{count} found"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "tenable/pyTenable",
+    "checked": "2026-12-28"
+  }
+}

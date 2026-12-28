@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""SQLite storage. One file, forward-only migrations, short transactions."""
+from __future__ import annotations
+
+import os
+import sqlite3
+import sys
+import time
+import uuid
+from contextlib import closing, contextmanager
+from pathlib import Path
+from typing import Iterator
+
+MIGRATIONS = ["""
+CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE secrets(ref TEXT PRIMARY KEY, blob BLOB NOT NULL);
+CREATE TABLE models(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, base_url TEXT NOT NULL,
+  model TEXT NOT NULL, context INTEGER NOT NULL, max_output INTEGER NOT NULL,
+  temperature REAL, secret_ref TEXT, token_factor REAL NOT NULL DEFAULT 1.0, created REAL NOT NULL);
+CREATE TABLE conversations(
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, model_id TEXT, created REAL NOT NULL, updated REAL NOT NULL);
+CREATE TABLE messages(
+  id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK(role IN('user','assistant')), content TEXT NOT NULL,
+  finish TEXT NOT NULL DEFAULT 'complete', model TEXT, created REAL NOT NULL);
+CREATE INDEX messages_by_conversation ON messages(conversation_id, id);
+CREATE TABLE projects(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, sprint TEXT NOT NULL DEFAULT '', starts TEXT, ends TEXT,
+  capacity INTEGER NOT NULL DEFAULT 0, next_number INTEGER NOT NULL DEFAULT 1, created REAL NOT NULL);
+CREATE TABLE tasks(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+  owner TEXT NOT NULL DEFAULT '', priority INTEGER NOT NULL DEFAULT 2 CHECK(priority BETWEEN 1 AND 4),
+  points INTEGER NOT NULL DEFAULT 0, due TEXT, stage INTEGER NOT NULL DEFAULT 0 CHECK(stage BETWEEN 0 AND 3),
+  position REAL NOT NULL, source_url TEXT, version INTEGER NOT NULL DEFAULT 1,
+  created REAL NOT NULL, updated REAL NOT NULL);
+CREATE INDEX tasks_by_project ON tasks(project_id, stage, position);
+CREATE UNIQUE INDEX tasks_by_source ON tasks(project_id, source_url) WHERE source_url IS NOT NULL;
+CREATE TABLE task_links(
+  id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL, label TEXT NOT NULL, target TEXT NOT NULL);
+CREATE TABLE connections(
+  id TEXT PRIMARY KEY, connector TEXT NOT NULL, name TEXT NOT NULL, config TEXT NOT NULL,
+  secret_ref TEXT, status TEXT NOT NULL DEFAULT 'untested', checked REAL, created REAL NOT NULL);
+CREATE TABLE drafts(
+  id TEXT PRIMARY KEY, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE,
+  repo TEXT NOT NULL, branch TEXT NOT NULL, path TEXT NOT NULL, base_commit TEXT NOT NULL,
+  original TEXT, content TEXT NOT NULL, updated REAL NOT NULL, UNIQUE(connection_id, repo, branch, path));
+CREATE TABLE scans(
+  id TEXT PRIMARY KEY, repo TEXT NOT NULL, branch TEXT NOT NULL, commit_id TEXT NOT NULL,
+  checks TEXT NOT NULL, status TEXT NOT NULL, problems TEXT NOT NULL DEFAULT '[]',
+  paths TEXT NOT NULL DEFAULT '[]', created REAL NOT NULL);
+CREATE TABLE findings(
+  id INTEGER PRIMARY KEY, scan_id TEXT NOT NULL REFERENCES scans(id) ON DELETE CASCADE,
+  fingerprint TEXT NOT NULL, rule TEXT NOT NULL, type TEXT NOT NULL, severity INTEGER NOT NULL,
+  title TEXT NOT NULL, advice TEXT NOT NULL, path TEXT NOT NULL, line INTEGER NOT NULL,
+  context TEXT NOT NULL, suppressed INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX findings_by_scan ON findings(scan_id);
+CREATE TABLE approvals(
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL, summary TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'waiting', expires REAL NOT NULL, created REAL NOT NULL);
+CREATE TABLE activity(
+  id INTEGER PRIMARY KEY, time REAL NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, result TEXT NOT NULL);
+CREATE TRIGGER activity_no_update BEFORE UPDATE ON activity BEGIN SELECT RAISE(ABORT,'activity is append-only'); END;
+CREATE TRIGGER activity_no_delete BEFORE DELETE ON activity BEGIN SELECT RAISE(ABORT,'activity is append-only'); END;
+"""]
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def default_folder() -> Path:
+    override = os.environ.get("ASTRAFORGE_DATA")
+    if override:
+        return Path(override).expanduser().resolve()
+    if sys.platform == "win32":
+        return Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local")) / "Astraforge"
+    return Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share")) / "astraforge"
+
+
+class Database:
+    def __init__(self, folder: Path):
+        self.folder = folder
+        folder.mkdir(parents=True, exist_ok=True)
+        if sys.platform != "win32":
+            folder.chmod(0o700)
+        self.path = folder / "astraforge.sqlite3"
+        self._migrate()
+
+    @classmethod
+    def open_default(cls) -> "Database":
+        return cls(default_folder())
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path, timeout=15, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
+
+    def _migrate(self) -> None:
+        with closing(self._connect()) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version > len(MIGRATIONS):
+                raise SystemExit("This data was made by a newer version of AstraForge. Update the app first.")
+            for number, script in enumerate(MIGRATIONS[version:], version + 1):
+                db.executescript(f"BEGIN IMMEDIATE;{script};PRAGMA user_version={number};COMMIT;")
+        if sys.platform != "win32":
+            self.path.chmod(0o600)
+
+    @contextmanager
+    def read(self) -> Iterator[sqlite3.Connection]:
+        with closing(self._connect()) as db:
+            yield db
+
+    @contextmanager
+    def write(self) -> Iterator[sqlite3.Connection]:
+        with closing(self._connect()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                yield db
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+            db.execute("COMMIT")
+
+    def rows(self, sql: str, *args) -> list[dict]:
+        with self.read() as db:
+            return [dict(r) for r in db.execute(sql, args)]
+
+    def one(self, sql: str, *args) -> dict | None:
+        rows = self.rows(sql, *args)
+        return rows[0] if rows else None
+
+    def setting(self, key: str, default: str = "") -> str:
+        row = self.one("SELECT value FROM settings WHERE key=?", key)
+        return row["value"] if row else default
+
+    def set_setting(self, key: str, value: str) -> None:
+        with self.write() as db:
+            db.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+
+    def backup(self, destination: Path) -> None:
+        if destination.exists():
+            raise SystemExit(f"{destination} already exists. Choose a new file name.")
+        with self.read() as source, closing(sqlite3.connect(destination)) as target:
+            source.backup(target)
+
+
+def log(db: sqlite3.Connection, action: str, target: str, result: str = "done") -> None:
+    """Record what happened. Never pass keys, prompts or file contents here."""
+    db.execute("INSERT INTO activity(time,action,target,result) VALUES(?,?,?,?)", (time.time(), action, target[:300], result[:300]))

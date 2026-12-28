@@ -1,0 +1,69 @@
+{
+  "id": "hcp-terraform",
+  "name": "HCP Terraform",
+  "category": "Build and release",
+  "docs": "https://developer.hashicorp.com/terraform/cloud-docs/api-docs",
+  "fields": [
+    {
+      "id": "token",
+      "label": "API token",
+      "type": "secret"
+    }
+  ],
+  "base": "https://app.terraform.io/api/v2",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/account/details"
+  },
+  "operations": [
+    {
+      "id": "organizations",
+      "label": "List organizations",
+      "path": "/organizations",
+      "items": "data",
+      "map": {
+        "title": "attributes.name",
+        "key": "id",
+        "detail": "attributes.email",
+        "url": "https://app.terraform.io/app/{attributes.name}"
+      }
+    },
+    {
+      "id": "workspaces",
+      "label": "List workspaces",
+      "path": "/organizations/{organization}/workspaces",
+      "items": "data",
+      "map": {
+        "title": "attributes.name",
+        "key": "id",
+        "status": "attributes.locked",
+        "detail": "attributes.terraform-version",
+        "url": "https://app.terraform.io{links.self-html}"
+      },
+      "params": [
+        {
+          "id": "organization",
+          "label": "Organization",
+          "type": "text"
+        }
+      ],
+      "query": {
+        "page[size]": "100"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "hashicorp/go-tfe",
+    "checked": "2026-12-28"
+  },
+  "headers": {
+    "Content-Type": "application/vnd.api+json"
+  },
+  "logo": "terraform"
+}

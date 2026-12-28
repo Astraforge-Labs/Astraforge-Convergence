@@ -1,0 +1,271 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Repository work through the GitHub API: files, branches, checks and draft pull requests."""
+from __future__ import annotations
+
+import base64
+import difflib
+import json
+import re
+import secrets
+import time
+from urllib.parse import quote
+
+from . import net
+from .approvals import Approvals
+from .connector import Connectors
+from .db import Database, new_id
+from .errors import AppError, Conflict, NotFound, ServiceError
+
+API = "https://api.github.com"
+MAX_FILE = 400_000
+SENSITIVE = re.compile(r"(^|/)(\.env[^/]*|.*\.(pem|key|pfx|p12)|id_rsa[^/]*|credentials(\.json)?)$", re.I)
+
+
+def check_repo(repo: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", repo or "") or repo.endswith(("/.", "/..")):
+        raise AppError("Choose a repository as owner/name.")
+    return repo
+
+
+def check_path(path: str) -> str:
+    parts = (path or "").split("/")
+    if not path or len(path) > 400 or "\\" in path or any(p in ("", ".", "..", ".git") for p in parts) or any(ord(c) < 32 for c in path):
+        raise AppError("That file path is not valid.")
+    if SENSITIVE.search(path):
+        raise AppError("Files that usually hold passwords or keys cannot be opened here.")
+    return path
+
+
+def check_branch(name: str) -> str:
+    if (not re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", name or "") or ".." in name or "//" in name
+            or name.startswith(("/", "-", ".")) or name.endswith(("/", ".", ".lock"))):
+        raise AppError("Branch names can use letters, numbers, dots, dashes and slashes.")
+    return name
+
+
+class GitHub:
+    def __init__(self, db: Database, connectors: Connectors, approvals: Approvals):
+        self.db, self.connectors = db, connectors
+        self.approvals = approvals
+        approvals.handlers["pull_request"] = self._publish
+        approvals.handlers["workflow"] = self._dispatch
+
+    def _call(self, connection_id: str, path: str, data=None, method: str | None = None):
+        row = self.connectors.get(connection_id)
+        if row["connector"] != "github":
+            raise AppError("Choose a GitHub connection.")
+        token = self.connectors.vault.get(row["secret_ref"]).get("token", "")
+        return net.request_json(API + path, data=data, method=method or ("GET" if data is None else "POST"), headers=self._headers(token))
+
+    @staticmethod
+    def _headers(token: str) -> dict:
+        return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+
+    def branches(self, connection: str, repo: str) -> dict:
+        repo = check_repo(repo)
+        info = self._call(connection, f"/repos/{repo}")
+        names = [b["name"] for b in self._call(connection, f"/repos/{repo}/branches?per_page=100")]
+        return {"default": info["default_branch"], "branches": names, "can_write": bool(info.get("permissions", {}).get("push"))}
+
+    def commit(self, connection: str, repo: str, branch: str) -> dict:
+        found = self._call(connection, f"/repos/{check_repo(repo)}/commits/{quote(check_branch(branch), safe='')}")
+        return {"sha": found["sha"], "tree": found["commit"]["tree"]["sha"]}
+
+    def tree(self, connection: str, repo: str, branch: str) -> dict:
+        commit = self.commit(connection, repo, branch)
+        reply = self._call(connection, f"/repos/{repo}/git/trees/{commit['tree']}?recursive=1")
+        files = [{"path": t["path"], "size": t.get("size", 0)} for t in reply.get("tree", []) if t["type"] == "blob" and t["mode"] != "120000"]
+        return {"commit": commit["sha"], "files": files[:20000], "incomplete": bool(reply.get("truncated")) or len(files) > 20000}
+
+    def _content(self, connection: str, repo: str, path: str, ref: str) -> str | None:
+        try:
+            found = self._call(connection, f"/repos/{repo}/contents/{quote(path)}?ref={quote(ref, safe='')}")
+        except ServiceError as exc:
+            if exc.upstream_status == 404:
+                return None
+            raise
+        if not isinstance(found, dict) or found.get("type") != "file" or found.get("size", 0) > MAX_FILE or found.get("encoding") != "base64":
+            raise AppError(f"Only text files up to {MAX_FILE // 1000} KB can be opened.")
+        try:
+            text = base64.b64decode(found["content"]).decode("utf-8")
+        except UnicodeDecodeError:
+            raise AppError("This is not a text file.") from None
+        if "\x00" in text:
+            raise AppError("This is not a text file.")
+        return text
+
+    # -- drafts ---------------------------------------------------------------
+    def drafts(self, connection: str, repo: str, branch: str) -> list[dict]:
+        return self.db.rows("SELECT path,updated,original IS NULL AS is_new,content=original AS same FROM drafts "
+                            "WHERE connection_id=? AND repo=? AND branch=? ORDER BY path", connection, repo, branch)
+
+    def open_file(self, connection: str, repo: str, branch: str, path: str) -> dict:
+        repo, branch, path = check_repo(repo), check_branch(branch), check_path(path)
+        draft = self.db.one("SELECT * FROM drafts WHERE connection_id=? AND repo=? AND branch=? AND path=?", connection, repo, branch, path)
+        if draft:
+            return {"path": path, "content": draft["content"], "original": draft["original"], "commit": draft["base_commit"], "draft": True}
+        commit = self.commit(connection, repo, branch)["sha"]
+        content = self._content(connection, repo, path, commit)
+        return {"path": path, "content": content or "", "original": content, "commit": commit, "draft": False}
+
+    def save_draft(self, connection: str, repo: str, branch: str, path: str, content: str, original: str | None, commit: str) -> None:
+        repo, branch, path = check_repo(repo), check_branch(branch), check_path(path)
+        if len(content.encode()) > MAX_FILE:
+            raise AppError(f"Files can be up to {MAX_FILE // 1000} KB.")
+        if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
+            raise AppError("Open the file from the repository first.")
+        with self.db.write() as db:
+            if content == original:
+                db.execute("DELETE FROM drafts WHERE connection_id=? AND repo=? AND branch=? AND path=?", (connection, repo, branch, path))
+                return
+            db.execute("""INSERT INTO drafts VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(connection_id,repo,branch,path)
+                          DO UPDATE SET content=excluded.content, updated=excluded.updated""",
+                       (new_id(), connection, repo, branch, path, commit, original, content, time.time()))
+
+    def discard(self, connection: str, repo: str, branch: str, path: str) -> None:
+        with self.db.write() as db:
+            db.execute("DELETE FROM drafts WHERE connection_id=? AND repo=? AND branch=? AND path=?", (connection, repo, branch, path))
+
+    def review(self, connection: str, repo: str, branch: str) -> list[dict]:
+        rows = self.db.rows("SELECT * FROM drafts WHERE connection_id=? AND repo=? AND branch=? ORDER BY path", connection, repo, branch)
+        return [{"path": r["path"], "new": r["original"] is None, "lines": diff(r["original"] or "", r["content"])} for r in rows]
+
+    # -- publishing -----------------------------------------------------------
+    def prepare(self, connection: str, repo: str, branch: str, title: str, body: str) -> dict:
+        repo, branch = check_repo(repo), check_branch(branch)
+        title = " ".join((title or "").split())[:200]
+        if not title:
+            raise AppError("Enter a title for the pull request.")
+        rows = self.db.rows("SELECT * FROM drafts WHERE connection_id=? AND repo=? AND branch=? ORDER BY path", connection, repo, branch)
+        if not rows:
+            raise AppError("There are no changes to publish. Edit a file first.")
+        head = self.commit(connection, repo, branch)["sha"]
+        files = []
+        for row in rows:
+            check_path(row["path"])
+            if row["base_commit"] != head and self._content(connection, repo, row["path"], head) != row["original"]:
+                raise Conflict(f"{row['path']} changed on {branch} after you opened it. Copy your edit, discard the draft and open it again.")
+            files.append({"path": row["path"], "content": row["content"]})
+        workflows = [f["path"] for f in files if f["path"].startswith(".github/workflows/")]
+        new_branch = f"astraforge/{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')[:40] or 'change'}-{secrets.token_hex(3)}"
+        ticket = self.approvals.ask("pull_request", f"Create a draft pull request in {repo}", {
+            "connection": connection, "repo": repo, "base": branch, "head": head, "branch": new_branch, "title": title, "body": body[:20000], "files": files})
+        return {**ticket, "branch": new_branch, "base": branch, "title": title, "files": [f["path"] for f in files], "workflows": workflows}
+
+    def _publish(self, p: dict) -> dict:
+        connection, repo = p["connection"], p["repo"]
+        current = self.commit(connection, repo, p["base"])
+        if current["sha"] != p["head"]:
+            raise Conflict(f"{p['base']} moved while you were reviewing. Review the change again.")
+        entries = [{"path": f["path"], "mode": "100644", "type": "blob", "content": f["content"]} for f in p["files"]]
+        tree = self._call(connection, f"/repos/{repo}/git/trees", {"base_tree": current["tree"], "tree": entries})
+        commit = self._call(connection, f"/repos/{repo}/git/commits", {"message": p["title"], "tree": tree["sha"], "parents": [current["sha"]]})
+        self._call(connection, f"/repos/{repo}/git/refs", {"ref": f"refs/heads/{p['branch']}", "sha": commit["sha"]})
+        try:
+            pull = self._call(connection, f"/repos/{repo}/pulls", {"title": p["title"], "body": p["body"], "head": p["branch"], "base": p["base"], "draft": True})
+        except ServiceError:
+            raise ServiceError(f"The branch {p['branch']} was created, but the pull request was not. Open it on GitHub.") from None
+        with self.db.write() as db:
+            for f in p["files"]:
+                db.execute("DELETE FROM drafts WHERE connection_id=? AND repo=? AND branch=? AND path=? AND content=?",
+                           (connection, repo, p["base"], f["path"], f["content"]))
+        return {"message": f"Draft pull request #{pull['number']} created", "url": pull["html_url"], "branch": p["branch"]}
+
+    # -- checks, runs, code -------------------------------------------------------
+    def checks(self, connection: str, repo: str, branch: str) -> list[dict]:
+        sha = self.commit(connection, repo, branch)["sha"]
+        # Fine-grained tokens cannot read the Checks API, so results come from Actions and commit statuses.
+        found, problems = [], []
+        try:
+            runs = self._call(connection, f"/repos/{repo}/actions/runs?head_sha={sha}&per_page=20").get("workflow_runs", [])
+            for run in runs[:10]:
+                for job in self._call(connection, f"/repos/{repo}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", []):
+                    failed = next((s["name"] for s in job.get("steps") or [] if s.get("conclusion") == "failure"), "")
+                    found.append({"name": f"{run.get('name') or 'Workflow'}: {job['name']}", "result": job.get("conclusion") or job["status"],
+                                  "url": job.get("html_url") or run["html_url"], "detail": f"Failed at: {failed}" if failed else ""})
+        except AppError as error:
+            problems.append(error)
+        try:
+            for status in self._call(connection, f"/repos/{repo}/commits/{sha}/status?per_page=100").get("statuses", []):
+                found.append({"name": status["context"], "result": {"error": "failure"}.get(status["state"], status["state"]),
+                              "url": status.get("target_url") or f"https://github.com/{repo}/commit/{sha}", "detail": status.get("description") or ""})
+        except AppError as error:
+            problems.append(error)
+        if len(problems) == 2:
+            raise problems[0]
+        if problems:
+            found.append({"name": "Some results are missing", "result": "neutral", "url": "https://github.com/settings/personal-access-tokens",
+                          "detail": "The GitHub key needs read access to Actions and Commit statuses."})
+        return found
+
+    def runs(self, connection: str, repo: str) -> list[dict]:
+        reply = self._call(connection, f"/repos/{check_repo(repo)}/actions/runs?per_page=30")
+        return [{"name": r.get("name") or "", "branch": r.get("head_branch") or "", "result": r.get("conclusion") or r["status"],
+                 "url": r["html_url"], "time": r["created_at"]} for r in reply.get("workflow_runs", [])]
+
+    def workflows(self, connection: str, repo: str) -> list[dict]:
+        reply = self._call(connection, f"/repos/{check_repo(repo)}/actions/workflows?per_page=100")
+        return [{"id": w["id"], "name": w["name"], "path": w["path"]} for w in reply.get("workflows", []) if w["state"] == "active"]
+
+    def prepare_run(self, connection: str, repo: str, workflow: int, branch: str) -> dict:
+        repo, branch = check_repo(repo), check_branch(branch)
+        found = next((w for w in self.workflows(connection, repo) if w["id"] == workflow), None)
+        if not found:
+            raise NotFound("That workflow is not available.")
+        ticket = self.approvals.ask("workflow", f"Run {found['name']} on {branch} in {repo}",
+                                    {"connection": connection, "repo": repo, "workflow": workflow, "branch": branch})
+        return {**ticket, "details": [{"label": "Workflow", "value": found["path"]}, {"label": "Branch", "value": branch}]}
+
+    def _dispatch(self, p: dict) -> dict:
+        self._call(p["connection"], f"/repos/{p['repo']}/actions/workflows/{p['workflow']}/dispatches", {"ref": p["branch"]})
+        return {"message": "Run requested", "url": f"https://github.com/{p['repo']}/actions"}
+
+    def archive(self, connection: str, repo: str, sha: str) -> bytes:
+        row = self.connectors.get(connection)
+        token = self.connectors.vault.get(row["secret_ref"]).get("token", "")
+        with net.open_url(f"{API}/repos/{check_repo(repo)}/zipball/{sha}", headers=self._headers(token), timeout=120,
+                          redirect_hosts=("codeload.github.com",)) as reply:
+            if reply.status != 200:
+                raise ServiceError(net.explain(reply.status, "GitHub"), reply.status)
+            return net.read_limited(reply, 100 * 1024 * 1024)
+
+
+def diff(before: str, after: str) -> list[dict]:
+    """Unified diff as rows: kind is ' ', '+', '-' or '@' for a gap."""
+    rows, old, new = [], 0, 0
+    for line in list(difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=3))[2:]:
+        if line.startswith("@@"):
+            old, new = (int(n) for n in re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", line).groups())
+            rows.append({"kind": "@", "number": "", "text": ""})
+        elif line.startswith("-"):
+            rows.append({"kind": "-", "number": old, "text": line[1:]})
+            old += 1
+        else:
+            rows.append({"kind": line[0], "number": new, "text": line[1:]})
+            new += 1
+            if line[0] == " ":
+                old += 1
+    return rows
+
+
+def apply_edits(content: str, reply: str) -> str:
+    """Applies exact find-and-replace edits proposed by a model. Any doubt is an error."""
+    match = re.search(r"\[.*\]", reply, re.S)
+    try:
+        edits = json.loads(match[0]) if match else None
+    except ValueError:
+        edits = None
+    if not isinstance(edits, list) or not edits or len(edits) > 50:
+        raise ServiceError("The model did not return a usable change. Try again or describe it differently.")
+    for edit in edits:
+        if not isinstance(edit, dict) or not isinstance(edit.get("find"), str) or not isinstance(edit.get("replace"), str):
+            raise ServiceError("The model did not return a usable change. Try again.")
+        if not edit["find"]:
+            if content:
+                raise ServiceError("The model did not say where the change goes. Try again.")
+            content = edit["replace"]
+            continue
+        if content.count(edit["find"]) != 1:
+            raise ServiceError("The proposed change does not match the file exactly, so it was not used. Try again.")
+        content = content.replace(edit["find"], edit["replace"])
+    return content

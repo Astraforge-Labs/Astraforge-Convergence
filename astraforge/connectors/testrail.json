@@ -1,0 +1,77 @@
+{
+  "id": "testrail",
+  "name": "TestRail",
+  "category": "Testing",
+  "docs": "https://support.testrail.com/hc/en-us/articles/7077039051284",
+  "fields": [
+    {
+      "id": "url",
+      "label": "TestRail address",
+      "type": "url"
+    },
+    {
+      "id": "email",
+      "label": "Email",
+      "type": "text"
+    },
+    {
+      "id": "token",
+      "label": "API key",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}/index.php?/api/v2",
+  "auth": {
+    "type": "basic",
+    "user": "{email}",
+    "password": "{token}"
+  },
+  "test": {
+    "path": "/get_projects"
+  },
+  "operations": [
+    {
+      "id": "projects",
+      "label": "List projects",
+      "path": "/get_projects",
+      "items": "projects",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "is_completed",
+        "detail": "announcement",
+        "url": "url"
+      }
+    },
+    {
+      "id": "runs",
+      "label": "List test runs",
+      "path": "/get_runs/{project}",
+      "items": "runs",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "is_completed",
+        "detail": "{passed_count} passed, {failed_count} failed",
+        "url": "url"
+      },
+      "params": [
+        {
+          "id": "project",
+          "label": "Project ID",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "TestRail: Accessing the API",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true,
+  "headers": {
+    "Content-Type": "application/json"
+  },
+  "logo": "testrail"
+}

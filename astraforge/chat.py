@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Saved AI models and conversations."""
+from __future__ import annotations
+
+import threading
+import time
+from typing import Iterator
+
+from . import context, providers
+from .chatgpt import ChatGPTSignIn
+from .db import Database, log, new_id
+from .errors import AppError, Conflict, NotFound
+from .vault import Vault
+
+
+class Models:
+    def __init__(self, db: Database, vault: Vault, chatgpt: ChatGPTSignIn):
+        self.db, self.vault, self.chatgpt = db, vault, chatgpt
+
+    def list(self) -> list[dict]:
+        return self.db.rows("SELECT id,name,provider,base_url,model,context,max_output,temperature FROM models ORDER BY created")
+
+    def get(self, model_id: str | None) -> dict:
+        row = self.db.one("SELECT * FROM models WHERE id=?", model_id or "")
+        if not row:
+            raise NotFound("Choose a model first. You can add one in Models.")
+        return row
+
+    def key(self, model: dict) -> str:
+        if model["provider"] == "chatgpt":
+            return self.chatgpt.token()
+        return self.vault.get(model["secret_ref"]).get("key", "")
+
+    def discover(self, data: dict) -> list[dict]:
+        provider = data.get("provider", "")
+        base, key = providers.check_base(provider, data.get("base_url", "")), self._given_key(provider, data)
+        found = providers.list_models(provider, base, key)
+        if not found:
+            raise AppError("No models were found. Type the model name instead.")
+        return found
+
+    def _given_key(self, provider: str, data: dict) -> str:
+        info = providers.preset(provider)
+        if info["key"] == "sign-in":
+            return self.chatgpt.token()
+        key = str(data.get("key") or "").strip()
+        if not key and data.get("same_key_as"):
+            other = self.get(data["same_key_as"])
+            if other["provider"] == provider and other["base_url"] == providers.check_base(provider, data.get("base_url", "")):
+                key = self.key(other)
+        if info["key"] == "required" and not key:
+            raise AppError("Enter the API key.")
+        if len(key) > 4000 or any(c.isspace() for c in key):
+            raise AppError("The API key contains a space or line break. Copy it again.")
+        return key
+
+    def _limits(self, data: dict) -> tuple[int, int, float | None]:
+        try:
+            size, longest = int(data.get("context") or 8192), int(data.get("max_output") or 2048)
+            temperature = None if data.get("temperature") in (None, "") else float(data["temperature"])
+        except (TypeError, ValueError):
+            raise AppError("Enter numbers for the limits.") from None
+        if not 1024 <= size <= 10_000_000:
+            raise AppError("Context size must be at least 1,024 tokens.")
+        if not 64 <= longest <= size // 2:
+            raise AppError(f"The longest answer must be between 64 and {size // 2:,} tokens, half of the context size.")
+        if temperature is not None and not 0 <= temperature <= 2:
+            raise AppError("Temperature must be between 0 and 2.")
+        return size, longest, temperature
+
+    def add(self, data: dict) -> dict:
+        provider = data.get("provider", "")
+        info, base = providers.preset(provider), providers.check_base(provider, data.get("base_url", ""))
+        name = str(data.get("model") or "").strip()[:200]
+        if not name:
+            raise AppError("Choose or type a model name.")
+        size, longest, temperature = self._limits(data)
+        key = self._given_key(provider, data)
+        ref = self.vault.put({"key": key}) if key and info["key"] != "sign-in" else None
+        model = {"id": new_id(), "name": str(data.get("name") or name).strip()[:80]}
+        with self.db.write() as db:
+            db.execute("INSERT INTO models(id,name,provider,base_url,model,context,max_output,temperature,secret_ref,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                       (model["id"], model["name"], provider, base, name, size, longest, temperature, ref, time.time()))
+            log(db, "Added model", f"{model['name']} ({info['name']})")
+        return model
+
+    def update(self, model_id: str, data: dict) -> None:
+        row = self.get(model_id)
+        size, longest, temperature = self._limits(data)
+        ref = row["secret_ref"]
+        if data.get("key"):
+            ref = self.vault.put({"key": self._given_key(row["provider"], data)}, ref)
+        with self.db.write() as db:
+            db.execute("UPDATE models SET name=?,context=?,max_output=?,temperature=?,secret_ref=? WHERE id=?",
+                       (str(data.get("name") or row["name"]).strip()[:80], size, longest, temperature, ref, model_id))
+
+    def remove(self, model_id: str) -> None:
+        row = self.get(model_id)
+        with self.db.write() as db:
+            db.execute("DELETE FROM models WHERE id=?", (model_id,))
+            log(db, "Removed model", row["name"])
+        self.vault.drop(row["secret_ref"])
+
+    def test(self, model_id: str) -> dict:
+        model = self.get(model_id)
+        started = time.monotonic()
+        text = ""
+        for event in providers.stream({**model, "max_output": min(model["max_output"], 1024)}, self.key(model),
+                                      "Reply with one short sentence.", [{"role": "user", "content": "Say hello."}]):
+            text += event.get("text", "")
+        if not text.strip():
+            raise AppError("The model answered with nothing. Try a larger longest answer.")
+        return {"reply": text.strip()[:200], "seconds": round(time.monotonic() - started, 1)}
+
+    def ask(self, model_id: str, system: str, prompt: str) -> str:
+        model = self.get(model_id)
+        needed = context.estimate(system + prompt, model["token_factor"])
+        if needed > model["context"] - model["max_output"]:
+            raise AppError(f"This needs about {needed:,} tokens, which does not fit with {model['name']}. Choose a model with a larger context.")
+        return providers.complete(model, self.key(model), system, prompt)
+
+
+class Chat:
+    def __init__(self, db: Database, models: Models):
+        self.db, self.models = db, models
+        self.busy: set[str] = set()
+        self.lock = threading.Lock()
+
+    def list(self) -> list[dict]:
+        return self.db.rows("SELECT id,title,model_id,updated FROM conversations ORDER BY updated DESC LIMIT 1000")
+
+    def get(self, conversation: str) -> dict:
+        row = self.db.one("SELECT * FROM conversations WHERE id=?", conversation)
+        if not row:
+            raise NotFound("That conversation no longer exists.")
+        row["messages"] = self.db.rows("SELECT id,role,content,finish,model,created FROM messages WHERE conversation_id=? ORDER BY id", conversation)
+        return row
+
+    def create(self, model_id: str | None) -> dict:
+        row, now = {"id": new_id(), "title": "New conversation"}, time.time()
+        with self.db.write() as db:
+            db.execute("INSERT INTO conversations VALUES(?,?,?,?,?)", (row["id"], row["title"], model_id, now, now))
+        return row
+
+    def rename(self, conversation: str, title: str) -> None:
+        title = " ".join(title.split())[:120]
+        if not title:
+            raise AppError("Enter a name.")
+        with self.db.write() as db:
+            if not db.execute("UPDATE conversations SET title=? WHERE id=?", (title, conversation)).rowcount:
+                raise NotFound("That conversation no longer exists.")
+
+    def delete(self, conversation: str) -> None:
+        if conversation in self.busy:
+            raise Conflict("Stop the answer first.")
+        with self.db.write() as db:
+            db.execute("DELETE FROM conversations WHERE id=?", (conversation,))
+
+    def _history(self, conversation: str) -> list[dict]:
+        rows = self.get(conversation)["messages"]
+        return [{"role": m["role"], "content": m["content"]} for m in rows if m["content"]]
+
+    def room(self, conversation: str | None, model_id: str, text: str) -> dict:
+        model = self.models.get(model_id)
+        history = self._history(conversation) if conversation else []
+        limit = model["context"] - model["max_output"]
+        try:
+            found = context.plan(history, text, model["context"], model["max_output"], model["token_factor"])
+            return {"used": found.used, "room": limit, "omitted": found.omitted, "fits": True}
+        except AppError as exc:
+            return {"used": context.estimate(text, model["token_factor"]), "room": limit, "omitted": 0, "fits": False, "reason": str(exc)}
+
+    def send(self, conversation: str, model_id: str, text: str) -> Iterator[dict]:
+        if not text.strip():
+            raise AppError("Write a message first.")
+        model = self.models.get(model_id)
+        with self.lock:
+            if conversation in self.busy:
+                raise Conflict("This conversation is still answering.")
+            self.busy.add(conversation)
+        answer, saved, finish = [], False, "stopped"
+        try:
+            history = self._history(conversation)
+            found = context.plan(history, text, model["context"], model["max_output"], model["token_factor"])
+            events = providers.stream(model, self.models.key(model), context.SYSTEM, list(found.messages))
+            first = next(events)  # fail before saving anything if the provider refuses
+            with self.db.write() as db:
+                now = time.time()
+                db.execute("INSERT INTO messages(conversation_id,role,content,created) VALUES(?,?,?,?)", (conversation, "user", text, now))
+                if not history:
+                    db.execute("UPDATE conversations SET title=? WHERE id=?", (" ".join(text.split())[:70], conversation))
+                db.execute("UPDATE conversations SET model_id=?,updated=? WHERE id=?", (model_id, now, conversation))
+            saved = True
+            yield {"type": "start", "omitted": found.omitted, "shortened": found.shortened}
+            event: dict | None = first
+            while event:
+                if "text" in event:
+                    answer.append(event["text"])
+                    yield {"type": "text", "text": event["text"]}
+                else:
+                    finish = event["done"]
+                    self._learn(model, found.used, event["input"])
+                event = next(events, None)
+            yield {"type": "done", "finish": finish}
+        except StopIteration:
+            raise AppError("The model did not answer. Try again.") from None
+        finally:
+            if saved and answer:
+                with self.db.write() as db:
+                    db.execute("INSERT INTO messages(conversation_id,role,content,finish,model,created) VALUES(?,?,?,?,?,?)",
+                               (conversation, "assistant", "".join(answer), finish, model["name"], time.time()))
+            with self.lock:
+                self.busy.discard(conversation)
+
+    def _learn(self, model: dict, estimated: int, actual: int | None) -> None:
+        factor = context.calibrate(model["token_factor"], estimated, actual)
+        if factor != model["token_factor"]:
+            with self.db.write() as db:
+                db.execute("UPDATE models SET token_factor=? WHERE id=?", (factor, model["id"]))

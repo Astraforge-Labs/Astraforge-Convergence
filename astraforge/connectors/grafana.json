@@ -1,0 +1,65 @@
+{
+  "id": "grafana",
+  "name": "Grafana",
+  "category": "Monitoring",
+  "docs": "https://grafana.com/docs/grafana/latest/developers/http_api/",
+  "fields": [
+    {
+      "id": "url",
+      "label": "Grafana address",
+      "type": "url"
+    },
+    {
+      "id": "token",
+      "label": "Service account token",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}/api",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "Authorization": "Bearer {token}"
+    }
+  },
+  "test": {
+    "path": "/org"
+  },
+  "operations": [
+    {
+      "id": "dashboards",
+      "label": "List dashboards",
+      "path": "/search",
+      "items": "",
+      "map": {
+        "title": "title",
+        "key": "uid",
+        "status": "folderTitle",
+        "url": "{$url}{url}"
+      },
+      "query": {
+        "type": "dash-db",
+        "limit": "200"
+      }
+    },
+    {
+      "id": "alert_rules",
+      "label": "List alert rules",
+      "path": "/v1/provisioning/alert-rules",
+      "items": "",
+      "map": {
+        "title": "title",
+        "key": "uid",
+        "status": "isPaused",
+        "detail": "ruleGroup"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "grafana/grafana-openapi-client-go",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true,
+  "logo": "grafana"
+}

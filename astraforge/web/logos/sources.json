@@ -1,0 +1,200 @@
+[
+  {
+    "file": "anthropic.svg",
+    "brand": "Anthropic",
+    "source": "https://www.anthropic.com",
+    "guidelines": ""
+  },
+  {
+    "file": "argo.svg",
+    "brand": "Argo",
+    "source": "https://github.com/cncf/artwork/blob/c2e619cdf85e8bac090ceca7c0834c5cfedf9426/projects/argo/icon/black/argo-icon-black.svg",
+    "guidelines": ""
+  },
+  {
+    "file": "auth0.svg",
+    "brand": "Auth0",
+    "source": "https://auth0.com",
+    "guidelines": ""
+  },
+  {
+    "file": "circleci.svg",
+    "brand": "CircleCI",
+    "source": "https://circleci.com/press",
+    "guidelines": ""
+  },
+  {
+    "file": "cloudflare.svg",
+    "brand": "Cloudflare",
+    "source": "https://www.cloudflare.com/logo/",
+    "guidelines": "https://www.cloudflare.com/trademark/"
+  },
+  {
+    "file": "confluence.svg",
+    "brand": "Confluence",
+    "source": "https://www.atlassian.com/company/news/press-kit",
+    "guidelines": ""
+  },
+  {
+    "file": "databricks.svg",
+    "brand": "Databricks",
+    "source": "https://www.databricks.com",
+    "guidelines": "https://brand.databricks.com/Styleguide/Guide/"
+  },
+  {
+    "file": "datadog.svg",
+    "brand": "Datadog",
+    "source": "https://www.datadoghq.com/about/resources",
+    "guidelines": "https://www.datadoghq.com/about/resources/"
+  },
+  {
+    "file": "deepseek.svg",
+    "brand": "DeepSeek",
+    "source": "https://www.deepseek.com",
+    "guidelines": ""
+  },
+  {
+    "file": "digitalocean.svg",
+    "brand": "DigitalOcean",
+    "source": "https://www.digitalocean.com/press/",
+    "guidelines": "https://www.digitalocean.com/press/"
+  },
+  {
+    "file": "github.svg",
+    "brand": "GitHub",
+    "source": "https://github.com/logos",
+    "guidelines": "https://github.com/logos"
+  },
+  {
+    "file": "gitlab.svg",
+    "brand": "GitLab",
+    "source": "https://about.gitlab.com/press/press-kit/",
+    "guidelines": "https://about.gitlab.com/handbook/marketing/corporate-marketing/brand-activation/trademark-guidelines/"
+  },
+  {
+    "file": "googlegemini.svg",
+    "brand": "Google Gemini",
+    "source": "https://gemini.google.com",
+    "guidelines": ""
+  },
+  {
+    "file": "grafana.svg",
+    "brand": "Grafana",
+    "source": "https://grafana.com",
+    "guidelines": ""
+  },
+  {
+    "file": "hubspot.svg",
+    "brand": "HubSpot",
+    "source": "https://www.hubspot.com/style-guide",
+    "guidelines": "https://www.hubspot.com/style-guide"
+  },
+  {
+    "file": "huggingface.svg",
+    "brand": "Hugging Face",
+    "source": "https://huggingface.co/brand",
+    "guidelines": "https://huggingface.co/brand"
+  },
+  {
+    "file": "jira.svg",
+    "brand": "Jira",
+    "source": "https://atlassian.design/resources/logo-library",
+    "guidelines": "https://atlassian.design/foundations/logos/"
+  },
+  {
+    "file": "linear.svg",
+    "brand": "Linear",
+    "source": "https://linear.app",
+    "guidelines": ""
+  },
+  {
+    "file": "miro.svg",
+    "brand": "Miro",
+    "source": "https://miro.com",
+    "guidelines": ""
+  },
+  {
+    "file": "mistralai.svg",
+    "brand": "Mistral AI",
+    "source": "https://chat.mistral.ai",
+    "guidelines": ""
+  },
+  {
+    "file": "notion.svg",
+    "brand": "Notion",
+    "source": "https://www.notion.so",
+    "guidelines": ""
+  },
+  {
+    "file": "octopusdeploy.svg",
+    "brand": "Octopus Deploy",
+    "source": "https://octopus.com/company/brand",
+    "guidelines": "https://octopus.com/company/brand"
+  },
+  {
+    "file": "okta.svg",
+    "brand": "Okta",
+    "source": "https://www.okta.com/press-room/media-assets/",
+    "guidelines": "https://www.okta.com/terms-of-use-for-okta-content/"
+  },
+  {
+    "file": "ollama.svg",
+    "brand": "Ollama",
+    "source": "https://github.com/ollama/ollama/issues/2152#issuecomment-1905286922",
+    "guidelines": ""
+  },
+  {
+    "file": "openrouter.svg",
+    "brand": "OpenRouter",
+    "source": "https://openrouter.ai",
+    "guidelines": ""
+  },
+  {
+    "file": "pagerduty.svg",
+    "brand": "PagerDuty",
+    "source": "https://www.pagerduty.com/brand/",
+    "guidelines": "https://www.pagerduty.com/brand/"
+  },
+  {
+    "file": "prometheus.svg",
+    "brand": "Prometheus",
+    "source": "https://prometheus.io",
+    "guidelines": ""
+  },
+  {
+    "file": "sentry.svg",
+    "brand": "Sentry",
+    "source": "https://sentry.io/branding/",
+    "guidelines": ""
+  },
+  {
+    "file": "snyk.svg",
+    "brand": "Snyk",
+    "source": "https://snyk.io/press-kit",
+    "guidelines": ""
+  },
+  {
+    "file": "sonarqubeserver.svg",
+    "brand": "SonarQube Server",
+    "source": "https://www.sonarsource.com/company/press-kit",
+    "guidelines": ""
+  },
+  {
+    "file": "terraform.svg",
+    "brand": "Terraform",
+    "source": "https://www.hashicorp.com/brand",
+    "guidelines": "https://www.hashicorp.com/brand"
+  },
+  {
+    "file": "testrail.svg",
+    "brand": "TestRail",
+    "source": "https://www.testrail.com",
+    "guidelines": "https://www.ideracorp.com/Legal/idera-trademark-usage-guidelines-and-abuse-policy"
+  },
+  {
+    "file": "vault.svg",
+    "brand": "Vault",
+    "source": "https://www.hashicorp.com/brand",
+    "guidelines": "https://www.hashicorp.com/brand"
+  }
+]

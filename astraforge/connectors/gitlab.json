@@ -1,0 +1,93 @@
+{
+  "id": "gitlab",
+  "name": "GitLab",
+  "category": "Planning and code",
+  "docs": "https://docs.gitlab.com/api/rest/",
+  "fields": [
+    {
+      "id": "url",
+      "label": "GitLab address",
+      "type": "url",
+      "default": "https://gitlab.com",
+      "optional": true
+    },
+    {
+      "id": "token",
+      "label": "Access token",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}/api/v4",
+  "auth": {
+    "type": "headers",
+    "headers": {
+      "PRIVATE-TOKEN": "{token}"
+    }
+  },
+  "test": {
+    "path": "/user"
+  },
+  "operations": [
+    {
+      "id": "projects",
+      "label": "List your projects",
+      "path": "/projects",
+      "items": "",
+      "map": {
+        "title": "path_with_namespace",
+        "key": "default_branch",
+        "status": "visibility",
+        "detail": "description",
+        "url": "web_url"
+      },
+      "query": {
+        "membership": "true",
+        "per_page": "100"
+      }
+    },
+    {
+      "id": "issues",
+      "label": "List issues assigned to you",
+      "path": "/issues",
+      "items": "",
+      "map": {
+        "title": "title",
+        "key": "#{iid}",
+        "status": "state",
+        "detail": "references.full",
+        "url": "web_url"
+      },
+      "query": {
+        "scope": "assigned_to_me",
+        "state": "opened",
+        "per_page": "100"
+      },
+      "tasks": true
+    },
+    {
+      "id": "merge_requests",
+      "label": "List open merge requests",
+      "path": "/merge_requests",
+      "items": "",
+      "map": {
+        "title": "title",
+        "key": "!{iid}",
+        "status": "state",
+        "detail": "author.username",
+        "url": "web_url"
+      },
+      "query": {
+        "scope": "all",
+        "state": "opened",
+        "per_page": "100"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "python-gitlab/python-gitlab",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true,
+  "logo": "gitlab"
+}

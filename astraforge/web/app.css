@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* App additions to astraforge.css. Tokens only. */
+.logo{width:20px;height:20px;flex:none;background:var(--text);mask:var(--logo) center/contain no-repeat}
+.logo-letter{display:grid;place-items:center;width:20px;height:20px;border-radius:4px;background:var(--active);font-size:11px;font-weight:620;flex:none}
+.catalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--s2)}
+.catalog button{display:flex;align-items:center;gap:var(--s3);min-height:48px;padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-control)}
+.catalog button:hover{border-color:var(--line-control);background:var(--subtle)}
+.catalog small{display:block;color:var(--muted);font-size:var(--text-xs)}
+.catalog-group{padding:var(--s4) var(--s6) var(--s2)}
+.catalog-group h2{font-size:var(--text-md);margin-bottom:var(--s3)}
+.tasks-ghost{position:fixed;z-index:60;pointer-events:none;opacity:.96;box-shadow:var(--shadow);rotate:1.5deg;left:0;top:0}
+.task{touch-action:pan-y;user-select:none;cursor:grab}
+.task.dragging{opacity:.35}
+.dragging-now,.dragging-now *{cursor:grabbing!important}
+.lane.over{background:var(--accent-soft)}
+.drop-line{height:3px;border-radius:2px;background:var(--accent);margin:-1px 2px}
+.lane-cards{display:flex;flex-direction:column;gap:var(--s2);flex:1;min-height:60px}
+.task .task-title{overflow-wrap:anywhere}
+.task .task-key{color:var(--muted);font-size:var(--text-xs)}
+.task footer .late{color:var(--danger);font-weight:560}
+.editor-wrap{display:flex;flex:1;min-height:0;overflow:hidden;border-top:1px solid var(--line)}
+.editor-lines{flex:none;width:56px;padding:var(--s2) 10px 40px 0;overflow:hidden;text-align:right;font:400 12px/22px var(--font-code);color:var(--muted);white-space:pre;user-select:none;background:var(--surface)}
+.editor-wrap .editor{padding:var(--s2) var(--s4) 40px 0;outline-offset:-2px;overflow:auto;min-height:0}
+.diff .gap{background:var(--subtle);height:22px}
+.diff-title{position:sticky;left:0;display:flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s6);font-weight:560;font-size:var(--text-sm);background:var(--subtle);border-bottom:1px solid var(--line)}
+.wide-dialog{width:min(94vw,760px)}
+.dialog-body{max-height:min(82vh,760px);overflow:auto}
+.dialog-body h2{font-size:var(--text-lg)}
+.dialog-scroll{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-control)}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+.check-row{display:flex;align-items:center;gap:var(--s2);min-height:36px;padding:0 var(--s3);font-size:var(--text-sm);border-bottom:1px solid var(--line)}
+.check-row:last-child{border-bottom:0}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);flex:none}
+.error-text{color:var(--danger);font-size:var(--text-sm);font-weight:520}
+.error-text:empty{display:none}
+.grid-table td .truncate{max-width:360px}
+.pad{padding:var(--s4) var(--s6)}
+.suggestion{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s3) 0;border-top:1px solid var(--line)}
+.start-list button{text-align:left}
+.steps button{font-size:inherit}
+.page-narrow .field+.field{margin-top:var(--s3)}
+.thinking{color:var(--muted)}
+.btn-row{display:flex;gap:var(--s2);flex-wrap:wrap}
+.jump-latest{align-self:center;margin-top:calc(-1*var(--s10));z-index:2;box-shadow:var(--shadow)}
+.composer-wrap .note{margin-bottom:var(--s2)}
+.list-form{display:grid;gap:var(--s2);padding:0 var(--s3) var(--s4)}
+.brand-mark{object-fit:contain}
+[data-theme="dark"] .swatch,.swatch{background:var(--swatch)}
+@media(max-width:600px){.form-row{grid-template-columns:minmax(0,1fr)}.catalog-group,.pad{padding-inline:var(--s4)}.lane-cards{min-height:80px}}
+a.btn{text-decoration:none}
+#board{position:relative}
+.form-row .input,.form-row .select{min-width:0;width:100%}
+.quick{display:flex;gap:var(--s1);min-width:0;overflow-x:auto;scrollbar-width:none}
+.quick .pick{white-space:nowrap;flex:none}

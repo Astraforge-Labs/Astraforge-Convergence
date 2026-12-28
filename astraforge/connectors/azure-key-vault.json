@@ -1,0 +1,66 @@
+{
+  "id": "azure-key-vault",
+  "name": "Azure Key Vault",
+  "category": "Secrets",
+  "docs": "https://learn.microsoft.com/en-us/rest/api/keyvault/",
+  "fields": [
+    {
+      "id": "vault",
+      "label": "Key vault name",
+      "type": "site"
+    },
+    {
+      "id": "tenant",
+      "label": "Directory (tenant) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_id",
+      "label": "Application (client) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_secret",
+      "label": "Client secret",
+      "type": "secret"
+    }
+  ],
+  "base": "https://{vault}.vault.azure.net",
+  "auth": {
+    "type": "oauth",
+    "url": "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+    "form": {
+      "grant_type": "client_credentials",
+      "client_id": "{client_id}",
+      "client_secret": "{client_secret}",
+      "scope": "https://vault.azure.net/.default"
+    }
+  },
+  "test": {
+    "path": "/secrets?api-version=7.4&maxresults=1"
+  },
+  "operations": [
+    {
+      "id": "secrets",
+      "label": "List secret names",
+      "path": "/secrets",
+      "items": "value",
+      "map": {
+        "title": "id",
+        "key": "contentType",
+        "status": "attributes.enabled",
+        "detail": "attributes.exp"
+      },
+      "query": {
+        "api-version": "7.4",
+        "maxresults": "25"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "Microsoft Learn: Key Vault REST API",
+    "checked": "2026-12-28"
+  },
+  "note": "Shows secret names and dates only. Secret values are never read."
+}

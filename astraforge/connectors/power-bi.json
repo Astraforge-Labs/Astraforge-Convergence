@@ -1,0 +1,59 @@
+{
+  "id": "power-bi",
+  "name": "Power BI",
+  "category": "Data",
+  "docs": "https://learn.microsoft.com/en-us/rest/api/power-bi/",
+  "fields": [
+    {
+      "id": "tenant",
+      "label": "Directory (tenant) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_id",
+      "label": "Application (client) ID",
+      "type": "site"
+    },
+    {
+      "id": "client_secret",
+      "label": "Client secret",
+      "type": "secret"
+    }
+  ],
+  "base": "https://api.powerbi.com/v1.0/myorg",
+  "auth": {
+    "type": "oauth",
+    "url": "https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token",
+    "form": {
+      "grant_type": "client_credentials",
+      "client_id": "{client_id}",
+      "client_secret": "{client_secret}",
+      "scope": "https://analysis.windows.net/powerbi/api/.default"
+    }
+  },
+  "test": {
+    "path": "/groups?$top=1"
+  },
+  "operations": [
+    {
+      "id": "workspaces",
+      "label": "List workspaces",
+      "path": "/groups",
+      "items": "value",
+      "map": {
+        "title": "name",
+        "key": "id",
+        "status": "isReadOnly",
+        "url": "https://app.powerbi.com/groups/{id}"
+      },
+      "query": {
+        "$top": "200"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "docs",
+    "source": "Microsoft Learn: Groups - Get Groups",
+    "checked": "2026-12-28"
+  }
+}

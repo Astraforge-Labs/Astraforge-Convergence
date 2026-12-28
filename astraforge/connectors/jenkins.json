@@ -1,0 +1,57 @@
+{
+  "id": "jenkins",
+  "name": "Jenkins",
+  "category": "Build and release",
+  "docs": "https://www.jenkins.io/doc/book/using/remote-access-api/",
+  "fields": [
+    {
+      "id": "url",
+      "label": "Jenkins address",
+      "type": "url"
+    },
+    {
+      "id": "user",
+      "label": "Username",
+      "type": "text"
+    },
+    {
+      "id": "token",
+      "label": "API token",
+      "type": "secret"
+    }
+  ],
+  "base": "{url}",
+  "auth": {
+    "type": "basic",
+    "user": "{user}",
+    "password": "{token}"
+  },
+  "test": {
+    "path": "/api/json?tree=mode"
+  },
+  "operations": [
+    {
+      "id": "jobs",
+      "label": "List jobs",
+      "path": "/api/json",
+      "items": "jobs",
+      "map": {
+        "title": "name",
+        "status": "color",
+        "url": "url"
+      },
+      "query": {
+        "tree": "jobs[name,url,color]"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "python-jenkins",
+    "checked": "2026-12-28",
+    "not_found_in_source": [
+      "jobs filter"
+    ]
+  },
+  "self_hosted": true
+}

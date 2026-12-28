@@ -1,0 +1,83 @@
+{
+  "id": "cyberark-pam",
+  "name": "CyberArk PAM",
+  "category": "Identity",
+  "docs": "https://docs.cyberark.com/pam-self-hosted/latest/en/content/webservices/implementing%20privileged%20account%20security%20web%20services%20.htm",
+  "fields": [
+    {
+      "id": "url",
+      "label": "PVWA address",
+      "type": "url",
+      "help": "Without /PasswordVault"
+    },
+    {
+      "id": "user",
+      "label": "Username",
+      "type": "text"
+    },
+    {
+      "id": "password",
+      "label": "Password",
+      "type": "secret"
+    },
+    {
+      "id": "method",
+      "label": "Sign-in method",
+      "type": "site",
+      "default": "CyberArk",
+      "optional": true,
+      "help": "CyberArk, LDAP or Windows"
+    }
+  ],
+  "base": "{url}/PasswordVault/API",
+  "auth": {
+    "type": "session",
+    "url": "{url}/PasswordVault/API/auth/{method}/Logon",
+    "body": {
+      "username": "{user}",
+      "password": "{password}"
+    },
+    "header": "{token}"
+  },
+  "test": {
+    "path": "/Safes?limit=1"
+  },
+  "operations": [
+    {
+      "id": "safes",
+      "label": "List safes",
+      "path": "/Safes",
+      "items": "value",
+      "map": {
+        "title": "safeName",
+        "key": "safeNumber",
+        "status": "managingCPM",
+        "detail": "description"
+      },
+      "query": {
+        "limit": "200"
+      }
+    },
+    {
+      "id": "accounts",
+      "label": "List privileged accounts",
+      "path": "/Accounts",
+      "items": "value",
+      "map": {
+        "title": "name",
+        "key": "userName",
+        "status": "platformId",
+        "detail": "{safeName} on {address}"
+      },
+      "query": {
+        "limit": "200"
+      }
+    }
+  ],
+  "evidence": {
+    "level": "spec",
+    "source": "pspete/psPAS (community)",
+    "checked": "2026-12-28"
+  },
+  "self_hosted": true
+}
