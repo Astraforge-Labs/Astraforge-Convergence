@@ -101,6 +101,23 @@ def needed() -> tuple[str, ...]:
     return _needed.get()
 
 
+_token: ContextVar[bool] = ContextVar("astraforge_token", default=False)
+
+
+@contextmanager
+def using_token() -> Iterator[None]:
+    """Marks a request that brought a token and not a session."""
+    mark = _token.set(True)
+    try:
+        yield
+    finally:
+        _token.reset(mark)
+
+
+def through_token() -> bool:
+    return _token.get()
+
+
 def current() -> Actor:
     person = _actor.get()
     if person is None:

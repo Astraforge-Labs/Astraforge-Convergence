@@ -33,6 +33,7 @@ EVENTS = {
     "connection.added": "Added connection", "connection.removed": "Removed connection",
     "conversation.created": "Started a conversation", "conversation.deleted": "Deleted a conversation", "conversation.renamed": "Renamed a conversation",
     "data.moved": "Moved work in",
+    "device.allowed": "Allowed a device",
     "division.created": "Added division", "draft.discarded": "Discarded a draft", "draft.saved": "Saved a draft",
     "job.retried": "Started a failed job again", "look.changed": "Changed the look for everyone",
     "membership.given": "Gave role", "membership.kept": "Kept the last administrator", "membership.removed": "Removed role",
@@ -44,7 +45,7 @@ EVENTS = {
     "provider.removed": "Removed company sign-in", "provider.saved": "Saved company sign-in",
     "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
     "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.imported": "Imported tasks",
-    "task.linked": "Linked task", "task.moved": "Moved task", "team.created": "Added team",
+    "task.linked": "Linked task", "task.moved": "Moved task", "team.created": "Added team", "token.created": "Made a token", "token.revoked": "Revoked a token",
 }
 PRIVATE = {"description", "content", "text", "body", "key", "password", "token", "secret", "config", "secret_ref", "client_secret"}  # only the fact of a change is kept
 SEALED = ("id", "time", "event", "action", "target", "result", "team_id", "person_id", "person", "item", "old_values", "new_values")

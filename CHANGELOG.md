@@ -19,6 +19,10 @@
 - Company sign-in with OpenID Connect for Entra ID, Okta, Ping, Keycloak and others. Groups or app roles give roles in teams, and people without a match get no access.
 - Provisioning with SCIM 2.0. Entra ID and Okta can add and disable people and push groups. A governance tool such as SailPoint sees every account, and one group for each role in each team. A tool that takes access from unusually many people is paused.
 - A guide for Entra ID, Okta and SailPoint in `docs/PROVISIONING.md`.
+- SAML through Keycloak, with a ready realm in `deploy/saml`.
+- Tokens for scripts, service accounts, and sign-in from the command line with `astraforge login`. The API has a versioned address, `/api/v1`, and a description in `docs/openapi.json`.
+- Fixed: a local AI model at `localhost` could be refused when the PC used IPv6.
+- The master key can stay in Azure Key Vault or HashiCorp Vault, with a managed identity where there is one.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

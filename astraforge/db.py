@@ -173,6 +173,13 @@ CREATE TABLE scim_groups(
 CREATE TABLE scim_members(
   group_id TEXT NOT NULL REFERENCES scim_groups(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY(group_id, person_id));
 CREATE TABLE scim_removals(client_id TEXT NOT NULL, time REAL NOT NULL, count INTEGER NOT NULL);
+""", """
+CREATE TABLE api_tokens(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, name TEXT NOT NULL, kind TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+  scopes TEXT NOT NULL, expires REAL NOT NULL, used REAL, created REAL NOT NULL);
+CREATE TABLE api_clients(id TEXT PRIMARY KEY, name TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, secret_hash TEXT NOT NULL, scopes TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE device_codes(
+  code_hash TEXT PRIMARY KEY, short_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, scopes TEXT NOT NULL, person_id TEXT, asked REAL, expires REAL NOT NULL);
 """]
 
 

@@ -21,11 +21,10 @@ class AccountCase(AppCase):
         from argon2 import PasswordHasher
 
         from astraforge import accounts
-        from astraforge.sso import SignOn
         self.module = accounts
+        self.app.add_team_services("https://a.example.com")
         self.accounts = accounts.Accounts(self.app.db, self.app.vault, self.app.people, PasswordHasher(time_cost=1, memory_cost=64, parallelism=1))
-        self.app.accounts = self.accounts
-        self.app.sso = SignOn(self.app.db, self.app.vault, self.app.people, self.accounts)
+        self.app.accounts = self.app.sso.accounts = self.accounts
         self.clock = time.time()
         for target in ("astraforge.accounts.time.time",):
             fake = patch(target, side_effect=lambda: self.clock)

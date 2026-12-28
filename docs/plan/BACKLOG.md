@@ -24,8 +24,8 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 - [x] **T15 SCIM.** Users, groups, schemas, resource types, filters, paging, partial updates, versions, client credentials and bearer tokens. *Accept:* recorded message styles of Entra ID, Okta and SailPoint pass; disabling ends access; a run that would remove too many people pauses. *Needs T14.*
 - [x] **T16 SailPoint guide.** Setup for the SCIM 2.0 source, entitlement names, certification, removal. *Accept:* the guide's requests run against the app in a test. *Needs T15.*
 - [ ] **T17 SAML broker.** Optional Keycloak with a ready realm, identifier mapping and setup guide. *Accept:* a SAML sign-in against a local test identity provider reaches the right person, also when SCIM created that person. *Needs T15.*
-- [ ] **T18 Access for other tools.** App clients with scopes, device sign-in for the command line, personal tokens with an end date, versioned API with an OpenAPI file. *Accept:* a token never exceeds its owner's rights; only hashes are stored; the API file matches the routes. *Needs T14.*
-- [ ] **T19 Vault keys.** Master key in Azure Key Vault and HashiCorp Vault, managed identity, short cache, alert. *Accept:* rotation, outage and recovery work with stand-ins. *Needs T05.*
+- [x] **T18 Access for other tools.** App clients with scopes, device sign-in for the command line, personal tokens with an end date, versioned API with an OpenAPI file. *Accept:* a token never exceeds its owner's rights; only hashes are stored; the API file matches the routes. *Needs T14.*
+- [x] **T19 Vault keys.** Master key in Azure Key Vault and HashiCorp Vault, managed identity, short cache, alert. *Accept:* rotation, outage and recovery work with stand-ins. *Needs T05.*
 - [ ] **T20 AI control.** Allowed models for each team, data sensitivity rules, spending limits, usage record, keys owned by the organization, clear notice before code leaves. *Accept:* a blocked model cannot be reached by any route; a limit stops the next request. *Needs T10.*
 
 ## 0.4 Operations

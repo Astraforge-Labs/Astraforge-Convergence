@@ -24,6 +24,7 @@ from .db import Database
 from .errors import AppError, NotFound
 from .jobs import Worker
 from .keys import Envelope, FileKeys, KeyProblem
+from .keyservice import open_service
 from .vault import Vault
 
 DRAIN_SECONDS = 25
@@ -95,6 +96,10 @@ class TeamGate:
     def before(self, request: web.Request) -> web.Response | None:
         if request.headers.get("host", "").lower() != self.host:
             return web.json_response(421, {"error": "This address is not allowed."})
+        if request.path in ("/oauth/token", "/oauth/device") and request.method == "POST":
+            return self.grant(request)
+        if request.path.startswith("/api/") and request.headers.get("authorization"):
+            request.token = True  # from here on the cookie is ignored
         if request.path == "/scim" or request.path.startswith("/scim/"):
             return self.provision(request)
         if not request.path.startswith("/auth/"):
@@ -116,17 +121,29 @@ class TeamGate:
             answer.headers["Set-Cookie"] = cookie
         return answer
 
+    @staticmethod
+    def _form(request: web.Request) -> tuple[dict, tuple[str, str] | None]:
+        """A form as OAuth sends it, and the name and secret when they are in the header."""
+        form, basic, header = dict(parse_qsl(request.read(min(int(request.headers.get("content-length") or 0), 10000)).decode("utf-8", "replace"))), None, request.headers.get("authorization", "")
+        if header[:6].lower() == "basic ":
+            try:
+                name, _, secret = base64.b64decode(header[6:], validate=True).decode().partition(":")
+                basic = unquote_plus(name), unquote_plus(secret)
+            except ValueError:
+                basic = "", ""
+        return form, basic
+
+    def grant(self, request: web.Request) -> web.Response:
+        form, basic = self._form(request)
+        if request.path == "/oauth/device":
+            return web.json_response(200, self.app.tokens.begin_device(form.get("client_name", ""), form.get("scope", "")))
+        return web.json_response(*self.app.tokens.grant(form, basic))
+
     def provision(self, request: web.Request) -> web.Response:
         """SCIM requests bring their own token. The session cookie is never read here, so another website cannot use it."""
         header = request.headers.get("authorization", "")
         if request.path == "/scim/token" and request.method == "POST":
-            form, basic = dict(parse_qsl(request.read(min(int(request.headers.get("content-length") or 0), 10000)).decode("utf-8", "replace"))), None
-            if header[:6].lower() == "basic ":
-                try:
-                    name, _, secret = base64.b64decode(header[6:], validate=True).decode().partition(":")
-                    basic = unquote_plus(name), unquote_plus(secret)
-                except ValueError:
-                    basic = "", ""
+            form, basic = self._form(request)
             try:
                 return web.json_response(200, self.app.scim.token(form, basic))
             except AppError:
@@ -157,6 +174,8 @@ class TeamGate:
         return answer
 
     def person(self, request: web.Request) -> access.Actor | None:
+        if request.token:
+            return self.app.tokens.who(request.headers["authorization"])
         return self.app.accounts.who(self.session(request))
 
     def closed(self, request: web.Request) -> web.Response:
@@ -231,11 +250,12 @@ class Body:
 
 
 def protector() -> Envelope:
-    path = os.environ.get("ASTRAFORGE_KEY_FILE")
-    if not path:
-        raise SystemExit("Set ASTRAFORGE_KEY_FILE to the master key file. Make one with: astraforge keys create <file>")
+    path, service = os.environ.get("ASTRAFORGE_KEY_FILE"), os.environ.get("ASTRAFORGE_KEY_SERVICE")
+    if not path and not service:
+        raise SystemExit("Set ASTRAFORGE_KEY_FILE to the master key file, or ASTRAFORGE_KEY_SERVICE to a key vault. Make a file with: astraforge keys create <file>")
     try:
-        return Envelope(FileKeys(Path(path)))
+        older = FileKeys(Path(path)) if path else None
+        return Envelope(open_service(service, older) if service else older)
     except KeyProblem as exc:
         raise SystemExit(str(exc)) from None
 
@@ -253,7 +273,7 @@ def key_command(action: str, file: Path | None) -> int:
             vault = Vault(db, envelope)
             if action == "rotate":
                 envelope.master.add()
-                print("New master key added. Back up the key file again.")
+                print("New master key added. Back up the key file again." if isinstance(envelope.master, FileKeys) else "The key service made a new version of the key.")
                 print(f"{vault.rewrap()} saved keys now use it. Old master keys stay until: astraforge keys prune")
             else:
                 gone = envelope.master.forget(vault.masters_in_use())

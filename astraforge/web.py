@@ -37,6 +37,7 @@ class Request:
     headers: Mapping[str, str]  # names in lower case
     read: Callable[[int], bytes]
     client: str
+    token: bool = False  # True when a token, and no cookie, says who is asking
 
     @property
     def query(self) -> dict[str, str]:
@@ -127,7 +128,14 @@ def _respond(app, gate: Gate, request: Request) -> Response:
         body = request.query
     else:
         body = own_body(gate, request)
-    result = dispatch(app, person, request.method, request.path, body, request.headers.get("astraforge-team") or None)
+    path = request.path.replace("/api/v1/", "/api/", 1)
+    if request.token:
+        with access.using_token():
+            result = dispatch(app, person, request.method, path, body, request.headers.get("astraforge-team") or None)
+            if hasattr(result, "__next__"):
+                raise AppError("This answer arrives in pieces and is only for the app itself.")
+            return json_response(200, result)
+    result = dispatch(app, person, request.method, path, body, request.headers.get("astraforge-team") or None)
     if not hasattr(result, "__next__"):
         return json_response(200, result)
     first = next(result)  # errors before the first event become normal error replies
@@ -136,6 +144,8 @@ def _respond(app, gate: Gate, request: Request) -> Response:
 
 def own_body(gate: Gate, request: Request) -> dict:
     """The body of a request that changes something. Other websites cannot send one."""
+    if request.token and request.headers.get("content-type", "").split(";")[0] == JSON:
+        return request.json()  # a browser never adds a token by itself, so there is nothing to forge
     if request.headers.get("origin") not in gate.origins or request.headers.get("content-type") != JSON:
         raise Forbidden("This request did not come from AstraForge.")
     return request.json()

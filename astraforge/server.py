@@ -56,19 +56,11 @@ class App:
         self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications)
         self.cops = Cops(self.db, self.github, self.applications)
         self.people = People(self.db)
-        self.accounts = self.sso = self.scim = None  # the personal edition has no accounts
+        self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
         self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         if self.db.shared:
-            from .accounts import Accounts
-            from .scim import Scim
-            from .sso import SignOn
-            self.accounts = Accounts(self.db, self.vault, self.people)
-            self.sso = SignOn(self.db, self.vault, self.people, self.accounts, os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
-            self.scim = Scim(self.db, self.people, self.sso.directory, self.sso.url)
-            self.jobs.every("sso.clean", 3600, lambda payload, job: self.sso.clean())
-            self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
-            self.jobs.every("accounts.clean", 86400, lambda payload, job: self.accounts.clean())
+            self.add_team_services(os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
         self.key = ""  # only the personal edition is unlocked by a launcher key
         if not self.db.shared:
             self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
@@ -77,6 +69,20 @@ class App:
             # Another server may still be working on a recent one, so only this app's own leftovers or old ones are closed.
             oldest = time.time() - 3600 if self.db.shared else float("inf")
             db.execute("UPDATE approvals SET status='interrupted' WHERE status='running' AND created<?", (oldest,))
+
+    def add_team_services(self, url: str) -> None:
+        """Accounts, company sign-in, provisioning and tokens. They need the packages of the server edition."""
+        from .accounts import Accounts
+        from .scim import Scim
+        from .sso import SignOn
+        from .tokens import Tokens
+        self.accounts = Accounts(self.db, self.vault, self.people)
+        self.sso = SignOn(self.db, self.vault, self.people, self.accounts, url)
+        self.scim = Scim(self.db, self.people, self.sso.directory, url)
+        self.tokens = Tokens(self.db, self.people, url)
+        self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
+        for name, seconds, service in (("accounts.clean", 86400, self.accounts), ("sso.clean", 3600, self.sso), ("tokens.clean", 3600, self.tokens)):
+            self.jobs.every(name, seconds, lambda payload, job, service=service: service.clean())
 
 
 class Route(NamedTuple):
@@ -201,15 +207,74 @@ def account(app, q):
 
 @route("POST", "/api/account/password", "app.use")
 def change_password(app, q):
+    tokens(app)
     accounts(app).change_password(str(q.get("old", "")), str(q.get("new", "")), str(q.get("code", "")), "account")
     return {}
 
 
 @route("POST", "/api/account/sign-out-everywhere", "app.use")
 def sign_out_everywhere(app, q):
+    tokens(app)
     accounts(app).end_all(access.current().id)
     accounts(app).note(access.current().id, "account.signed_out_everywhere")
     return {}
+
+
+# Tokens and service accounts
+def tokens(app):
+    from .tokens import session_only
+    accounts(app)
+    session_only()
+    return app.tokens
+
+
+@route("GET", "/api/tokens", "app.use")
+def list_tokens(app, q):
+    return tokens(app).list()
+
+
+@route("POST", "/api/tokens", "app.use")
+def make_token(app, q):
+    return tokens(app).create(q.get("name"), q.get("scopes"), q.get("days"))
+
+
+@route("DELETE", "/api/tokens/<id>", "app.use")
+def revoke_token(app, q, id):
+    tokens(app).revoke(id)
+    return {}
+
+
+@route("POST", "/api/device/look", "app.use")
+def look_device(app, q):
+    return tokens(app).look_device(q.get("code"))
+
+
+@route("POST", "/api/device", "app.use")
+def allow_device(app, q):
+    tokens(app).allow_device(q.get("code"))
+    return {}
+
+
+@route("GET", "/api/clients", "org.manage")
+def list_clients(app, q):
+    return tokens(app).clients()
+
+
+@route("POST", "/api/clients", "org.manage")
+def add_client(app, q):
+    return tokens(app).add_client(q.get("name"), q.get("scopes"))
+
+
+@route("DELETE", "/api/clients/<id>", "org.manage")
+def remove_client(app, q, id):
+    tokens(app).remove_client(id)
+    return {}
+
+
+@route("GET", "/api/openapi.json", "app.use")
+def openapi_file(app, q):
+    from .openapi import describe
+    return describe(ROUTES)
 
 
 # Company sign-in
@@ -607,6 +672,8 @@ def prepare_write(app, q, id):
 
 @route("POST", "/api/approvals/<id>/confirm", "app.use")
 def confirm(app, q, id):
+    if access.through_token():
+        raise AppError("A change is approved in AstraForge itself, after someone has looked at it.")
     return app.approvals.confirm(id)
 
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, dialog, empty, field, get, h, head, input, layout, may, post, put, recall, remember, scroll, table, tabs, toast, when} from "./ui.js";
+import {$, button, del, dialog, empty, field, get, h, head, iconButton, input, layout, may, post, put, recall, remember, scroll, select, table, tabs, toast, when} from "./ui.js";
 
 const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["account", "Account"], ["history", "History"], ["about", "About"]];
+const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["history", "History"], ["about", "About"]];
 export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable"};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
@@ -71,12 +71,39 @@ async function history() {
   await load();
   return h("div", {class: "stack"}, h("div", {class: "filter-bar"}, find, since, until, button("Export CSV", () => save("csv")), button("Export JSON", () => save("jsonl")), button("Check history", check)), list);
 }
+const NEVER = ["org.manage", "app.manage"];
+let codeAsked = false;
+export function permissionBoxes(names, chosen = []) {
+  const boxes = Object.entries(names).filter(([id]) => !NEVER.includes(id) && id !== "app.use").map(([id, text]) => [id, h("input", {type: "checkbox", checked: chosen.includes(id)}), text]);
+  return [h("fieldset", {class: "check-list"}, h("legend", {}, "What it may do"), boxes.map(([, box, text]) => h("label", {class: "check-row"}, box, h("span", {}, text)))), () => boxes.filter(b => b[1].checked).map(b => b[0])];
+}
+export function showOnce(title, text, values) {
+  dialog(title, [h("p", {}, text), Object.entries(values).map(([label, value]) => { const box = input({value, readonly: true}); return h("div", {class: "copy-row"}, field(label, box), iconButton("copy", "Copy " + label.toLowerCase(), async () => { await navigator.clipboard.writeText(value); toast("Copied"); })); })], {wide: true});
+}
+function newToken(names) {
+  const name = input({maxlength: 80, placeholder: "Report script"}), days = select([["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["366", "One year"]], "30"), [list, read] = permissionBoxes(names, ["work.read", "scan.read"]);
+  dialog("New token", [field("What it is for", name), field("Ends after", days), list], {wide: true, label: "Make token", submit: async () => { const made = await post("/tokens", {name: name.value, days: days.value, scopes: read()}); await render(); showOnce("Save this token now", "It is shown once. Treat it like a password.", {Token: made.token}); }});
+}
+function device() {
+  codeAsked = true;
+  const code = input({maxlength: 12, placeholder: "ABCD-EFGH", autocapitalize: "characters"});
+  dialog("Allow a device", [h("p", {}, "Type the code that the command line or your editor shows. Do this only if you started it yourself. Nobody from support ever asks for it."), field("Code", code)], {label: "Continue", submit: async () => {
+    const found = await post("/device/look", {code: code.value}), names = (await get("/me")).permissions;
+    setTimeout(() => dialog(`Allow ${found.name}?`, [h("p", {}, "For 30 days it may do this in your name, and never more than you may:"), h("ul", {}, found.scopes.map(s => h("li", {}, names[s])))], {label: "Allow", submit: async () => { await post("/device", {code: code.value}); toast("Allowed. Go back to the device."); await render(); }}));
+  }});
+}
+async function tokens() {
+  const [list, me] = await Promise.all([get("/tokens"), get("/me")]);
+  return h("div", {class: "stack"}, h("div", {class: "filter-bar"}, h("p", {class: "muted grow"}, "Tokens let scripts and tools work in your name through the API."), h("a", {class: "btn", href: "/api/openapi.json", target: "_blank"}, "API description"), button("Allow a device", device), button("New token", () => newToken(me.permissions), {kind: "primary", symbol: "plus"})),
+    list.length ? table(["Name", "Kind", "Permissions", "Last used", "Ends", "Action"], list.map(t => h("tr", {}, h("td", {}, h("strong", {}, t.name)), h("td", {}, t.kind === "device" ? "Device" : "Token"), h("td", {class: "num", title: t.scopes.map(s => me.permissions[s]).join(", ")}, t.scopes.length), h("td", {class: "muted"}, t.used ? when(t.used) : "Never"), h("td", {class: "muted"}, when(t.expires)), h("td", {}, button("Revoke", async () => { await del("/tokens/" + t.id); await render(); }))))) : empty("No tokens", "Make one for a script, or sign in from the command line with: astraforge login"));
+}
 let save;
 async function render() {
   const status = await get("/status");
   let body;
-  const visible = TABS.filter(t => (t[0] !== "account" || status.edition === "server") && (t[0] !== "history" || may("history.read")));
+  const visible = TABS.filter(t => (!["account", "tokens"].includes(t[0]) || status.edition === "server") && (t[0] !== "history" || may("history.read")));
   if (tab === "account" && status.edition === "server") body = await account();
+  else if (tab === "tokens" && status.edition === "server") body = await tokens();
   else if (tab === "history" && may("history.read")) {
     body = await history();
   } else if (tab === "about") {
@@ -84,4 +111,4 @@ async function render() {
   } else body = general(status);
   if (location.hash.startsWith("#settings")) layout({main: [head("Settings", "", [], {plain: true}), tabs("Settings", visible, tab, id => { location.hash = "settings/" + id; }), scroll("Settings", body)]});
 }
-export async function open(view) { tab = TABS.some(t => t[0] === view) ? view : "general"; await render(); }
+export async function open(view) { const ask = view === "device" && !codeAsked; if (view === "device") view = "tokens"; tab = TABS.some(t => t[0] === view) ? view : "general"; await render(); if (ask) device(); }

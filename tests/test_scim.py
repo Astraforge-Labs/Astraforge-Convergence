@@ -24,14 +24,9 @@ class ScimCase(AppCase):
 
     def setUp(self):
         super().setUp()
-        from astraforge.accounts import Accounts
-        from astraforge.scim import Scim
-        from astraforge.sso import SignOn
         from astraforge.teamserver import Settings, TeamGate
         app = self.app
-        app.accounts = Accounts(app.db, app.vault, app.people)
-        app.sso = SignOn(app.db, app.vault, app.people, app.accounts, "https://a.example.com")
-        app.scim = Scim(app.db, app.people, app.sso.directory, "https://a.example.com")
+        app.add_team_services("https://a.example.com")
         self.gate = TeamGate(app, Settings("https://a.example.com"))
         self.team = app.people.add_team("Payments", None)["id"]
         with app.db.write() as db:

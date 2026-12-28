@@ -31,7 +31,7 @@ def _resolve(host: str, port: int, allow_private: bool) -> tuple[str, bool]:
     for text in addresses:
         ip = ipaddress.ip_address(text.split("%")[0])
         ip = getattr(ip, "ipv4_mapped", None) or ip
-        if ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+        if ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved and not ip.is_loopback:  # Python calls ::1 reserved
             raise AppError("That address is not allowed.")
         if not ip.is_global:
             private = True

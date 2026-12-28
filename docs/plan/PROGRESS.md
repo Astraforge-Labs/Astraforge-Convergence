@@ -2,6 +2,20 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T19 Vault keys
+
+- **Built:** `keyservice.py` for Azure Key Vault and HashiCorp Vault: wrap and unwrap in the vault, managed identity, workload identity, AppRole and Kubernetes sign-in, five minutes of memory, one retry, move from a key file, rotation.
+- **Tested:** 14 tests with stand-ins that use real RSA and AES keys: rotation, moved secrets, outage and recovery, ended tokens, move from a file. No real vault was used.
+- **Open:** The last problem of the key service is kept for the administrator's page in T23.
+- **For the next run:** `envelope.master.problem` holds the time and text of the last failure.
+
+## 2026-12-28, T18 Access for other tools
+
+- **Built:** Personal tokens with an end date, service accounts with OAuth client credentials, device sign-in, `astraforge login` and `astraforge api`, `/api/v1` and an OpenAPI file made from the routes. Screens under Settings and Teams.
+- **Tested:** 11 tests on both databases and 10 browser checks. A token has only the rights that its owner has now and that were chosen for it. Only hashes are stored.
+- **Open:** Request and answer bodies are not described field by field in the OpenAPI file yet. A token cannot approve changes, make tokens or manage people, on purpose.
+- **For the next run:** After adding a route, run `python -m tests.test_tokens`. Use `access.through_token()` where a person must decide.
+
 ## 2026-12-28, T16 SailPoint guide
 
 - **Built:** `docs/PROVISIONING.md` for Entra ID, Okta and SailPoint: fields, correlation, entitlement names, access profiles, certification and leavers, with seven requests to try.

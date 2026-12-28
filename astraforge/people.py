@@ -84,7 +84,7 @@ class People:
     def me(self) -> dict:
         person = access.current()
         names = {t["id"]: t["name"] for t in self.db.rows("SELECT id,name FROM teams")}
-        return {"id": person.id, "name": person.name, "everywhere": sorted(person.rights.get(EVERYWHERE, ())),
+        return {"id": person.id, "name": person.name, "permissions": PERMISSIONS, "everywhere": sorted(person.rights.get(EVERYWHERE, ())),
                 "teams": [{"id": t, "name": names[t], "permissions": sorted(p)} for t, p in sorted(person.rights.items()) if t in names]}
 
     # -- structure --------------------------------------------------------------

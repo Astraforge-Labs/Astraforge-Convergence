@@ -153,6 +153,11 @@ class NetworkTests(unittest.TestCase):
         with patch.object(net.urllib.request, "getproxies", return_value={}), patch.object(net.socket, "getaddrinfo", return_value=found) if address else patch("builtins.id"), self.assertRaisesRegex(AppError, words):
             net.request_json(url, **options)
 
+    def test_this_pc_can_be_reached_by_both_of_its_addresses(self):
+        for address in ("127.0.0.1", "::1"):  # localhost often means ::1 on Windows
+            with patch.object(net.socket, "getaddrinfo", return_value=[(2, 1, 6, "", (address, 443))]):
+                self.assertEqual(net._resolve("localhost", 443, True), (address, True))
+
     def test_unsafe_addresses(self):
         self.blocked("https://internal.example", "private network", "10.0.0.5")
         self.blocked("https://meta.example", "not allowed", "169.254.169.254", allow_private=True)

@@ -41,7 +41,25 @@ def main(argv: list[str] | None = None) -> int:
     move.add_argument("folder", type=Path)
     move.add_argument("--team", required=True)
     move.add_argument("--person", required=True, help="email address of the person who gets the chats and drafts")
+    login = commands.add_parser("login", help="sign in to an AstraForge server from the command line")
+    login.add_argument("address")
+    login.add_argument("--no-browser", action="store_true")
+    commands.add_parser("logout", help="forget the sign-in on this computer")
+    api = commands.add_parser("api", help="send one request to the server, for example: api GET projects")
+    api.add_argument("method", choices=["GET", "POST", "PUT", "DELETE"], type=str.upper)
+    api.add_argument("path")
+    api.add_argument("body", nargs="?", help="JSON, or - to read it from the input")
+    api.add_argument("--team", help="the id of the team that this is about")
     args = parser.parse_args(argv)
+
+    if args.command in ("login", "logout", "api"):
+        from . import client
+        from .errors import AppError
+        try:
+            return client.login(args.address, browser=not args.no_browser) if args.command == "login" else client.logout() if args.command == "logout" else client.api(args.method, args.path, args.body, args.team)
+        except AppError as exc:
+            print(exc, file=sys.stderr)
+            return 1
 
     if args.command == "server" and args.action == "init":
         admin = os.environ.get("ASTRAFORGE_POSTGRES_ADMIN")

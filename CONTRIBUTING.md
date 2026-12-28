@@ -22,6 +22,8 @@ Thank you for helping.
 | --- | --- |
 | `sso.py` | Company sign-in with OpenID Connect, and roles from groups |
 | `scim.py` | Provisioning with SCIM 2.0 |
+| `keys.py`, `keyservice.py` | Sealing of saved keys, with a key file, Azure Key Vault or HashiCorp Vault |
+| `tokens.py`, `client.py`, `openapi.py` | Tokens, service accounts, device sign-in, the command line client and the API description |
 | `accounts.py` | Sign-in, authenticator codes, sessions, setup and resets for the server edition |
 | `catalog.py`, `yamlish.py` | Applications, their owners and repositories, and the Backstage import |
 | `install.py`, `deploy/` | Server setup, checks, updates, backup, restore and moving in |

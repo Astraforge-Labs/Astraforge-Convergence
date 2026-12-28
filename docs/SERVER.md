@@ -124,6 +124,19 @@ astraforge --config FOLDER move "%LOCALAPPDATA%\Astraforge" --team "Payments" --
 
 `FOLDER` holds copies of `astraforge.env` and `keys.json`. Delete these copies afterwards. Projects, applications, connections with their keys, models, scans, chats, drafts and the history are copied. A ChatGPT plan sign-in is not, because it works only in the personal edition.
 
+## Keep the master key in a key vault
+
+Instead of `keys.json`, the master key can stay in Azure Key Vault or HashiCorp Vault. It never leaves the vault. AstraForge sends only the small keys of single secrets there, and keeps an opened one in memory for five minutes. After a longer outage, saved keys cannot be used until the vault answers again. Everything else goes on.
+
+| | Azure Key Vault | HashiCorp Vault |
+|---|---|---|
+| Key | RSA, 2048 bits or more | A transit key of the type `aes256-gcm96` |
+| `ASTRAFORGE_KEY_SERVICE` | `azure:https://NAME.vault.azure.net/keys/KEY` | `hashicorp:https://vault.example.com:8200/transit/KEY` |
+| Sign-in | Managed identity, workload identity, or `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` | `VAULT_ROLE_ID` and `VAULT_SECRET_ID`, `VAULT_KUBERNETES_ROLE`, or `VAULT_TOKEN` |
+| Rights | Role **Key Vault Crypto Service Encryption User** on the key. To rotate from AstraForge also **Key Vault Crypto Officer** | `read` on `transit/keys/KEY`, `update` on `transit/encrypt/KEY`, `transit/decrypt/KEY` and, to rotate, `transit/keys/KEY/rotate` |
+
+To move from the key file, add `ASTRAFORGE_KEY_SERVICE` to `astraforge.env`, keep `ASTRAFORGE_KEY_FILE`, and start once. AstraForge seals every saved key again. Then remove `ASTRAFORGE_KEY_FILE`, but keep the file for as long as you keep older backups. Turn on soft delete and purge protection in the vault, because a lost key means lost secrets.
+
 ## History outside the database
 
 Set `ASTRAFORGE_HISTORY_COPY` to a folder on another disk or share that administrators of the database cannot change. `astraforge --config FOLDER history check` then also finds removed events.

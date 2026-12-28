@@ -48,14 +48,12 @@ class Provider:
 class SignOnTests(AppCase):
     def setUp(self):
         super().setUp()
-        from astraforge.accounts import Accounts
-        from astraforge.sso import SignOn
         from astraforge.teamserver import Settings, TeamGate
         self.idp = Provider()
         self.online(self.idp)
         app = self.app
-        app.accounts = Accounts(app.db, app.vault, app.people)
-        app.sso = self.sso = SignOn(app.db, app.vault, app.people, app.accounts, "https://a.example.com")
+        app.add_team_services("https://a.example.com")
+        self.sso = app.sso
         self.gate = TeamGate(app, Settings("https://a.example.com"))
         self.team = app.people.add_team("Payments", None)["id"]
         self.settings = {"name": "Company", "issuer": ISSUER, "client_id": CLIENT, "secret": "the-secret", "add_people": True, "mappings": [{"value": "devs", "team": self.team, "role": "developer"}]}

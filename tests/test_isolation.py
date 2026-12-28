@@ -21,11 +21,8 @@ OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history
 class IsolationTests(Records):
     def setUp(self):
         super().setUp()
-        from astraforge.accounts import Accounts
-        from astraforge.sso import SignOn
         from astraforge.teamserver import Settings, TeamGate
-        self.app.accounts = Accounts(self.app.db, self.app.vault, self.app.people)
-        self.app.sso = SignOn(self.app.db, self.app.vault, self.app.people, self.app.accounts)
+        self.app.add_team_services(f"https://{HOST}")
         self.gate = TeamGate(self.app, Settings(f"https://{HOST}"))
         self.who = self.asha.id
         self.own_role = self.app.people.save_role("Shared role", ["work.read"])["id"]
