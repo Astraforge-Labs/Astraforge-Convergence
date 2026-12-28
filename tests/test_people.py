@@ -38,7 +38,7 @@ class PeopleCase(AppCase):
 
     def person(self, name, *roles) -> Actor:
         """roles: (role, team) pairs"""
-        who = self.people.add_person(name, f"{name.lower().replace(" ", ".")}@example.com")
+        who = self.people.add_person(name, f"{name.lower().replace(' ', '.')}@example.com")
         for role, team in roles:
             self.people.give(who, role, team)
         return self.people.actor(who)
