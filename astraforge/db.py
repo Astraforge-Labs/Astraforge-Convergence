@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""SQLite storage. One file, forward-only migrations, short transactions."""
+"""Storage. One SQLite file here, or PostgreSQL in postgres.py. Forward-only migrations, short transactions.
+
+SQL must run on both. Lock the parent record with `lock` before reading rows that decide what to write.
+"""
 from __future__ import annotations
 
 import os
@@ -81,6 +84,9 @@ def default_folder() -> Path:
 
 
 class Database:
+    changed_history: tuple = (sqlite3.IntegrityError,)
+    shared = False  # True when several people and servers use the same data
+
     def __init__(self, folder: Path):
         self.folder = folder
         folder.mkdir(parents=True, exist_ok=True)
@@ -91,6 +97,9 @@ class Database:
 
     @classmethod
     def open_default(cls) -> "Database":
+        if os.environ.get("ASTRAFORGE_DATABASE"):
+            from .postgres import PostgresDatabase
+            return PostgresDatabase.from_environment()
         return cls(default_folder())
 
     def _connect(self) -> sqlite3.Connection:
@@ -125,6 +134,12 @@ class Database:
                 db.execute("ROLLBACK")
                 raise
             db.execute("COMMIT")
+
+    def lock(self, db, table: str, record: str) -> None:
+        """Holds a record until the end of the write. SQLite allows one writer at a time, so nothing is needed."""
+
+    def close(self) -> None:
+        """Releases connections. SQLite opens one for each use."""
 
     def rows(self, sql: str, *args) -> list[dict]:
         with self.read() as db:

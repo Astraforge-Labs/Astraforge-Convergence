@@ -257,7 +257,7 @@ class Cops:
                               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                            [(scan, f["fingerprint"], f["rule"], f["type"], f["severity"], f["title"], f["advice"], f["path"], f["line"],
                              f["context"], int(f["suppressed"])) for f in result["findings"]])
-            old = db.execute("SELECT id FROM scans WHERE repo=? AND branch=? ORDER BY created DESC LIMIT -1 OFFSET 10", (repo, branch)).fetchall()
+            old = db.execute("SELECT id FROM scans WHERE repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (repo, branch)).fetchall()
             db.executemany("DELETE FROM scans WHERE id=?", [(r["id"],) for r in old])
             log(db, "Scanned", f"{repo} {branch}", f"{len(result['findings'])} findings")
         return scan
@@ -274,7 +274,7 @@ class Cops:
 
     def scans(self) -> list[dict]:
         rows = self.db.rows("""SELECT s.id,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,
-            (SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND NOT f.suppressed) AS findings FROM scans s ORDER BY s.created DESC""")
+            (SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND f.suppressed=0) AS findings FROM scans s ORDER BY s.created DESC""")
         return rows
 
     def load(self, scan_id: str) -> dict:

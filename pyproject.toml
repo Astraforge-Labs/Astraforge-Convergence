@@ -13,6 +13,9 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Astraforge Labs" }]
 dependencies = []
 
+[project.optional-dependencies]
+server = ["waitress>=3", "psycopg[binary,pool]>=3.2", "cryptography>=44", "PyJWT>=2.10", "argon2-cffi>=23.1"]
+
 [project.scripts]
 astraforge = "astraforge.__main__:main"
 

@@ -49,7 +49,7 @@ class Projects:
 
     def list(self) -> list[dict]:
         return self.db.rows("""SELECT p.id,p.name,p.sprint,(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.stage<3) AS open
-                               FROM projects p ORDER BY p.name COLLATE NOCASE""")
+                               FROM projects p ORDER BY lower(p.name), p.id""")
 
     def get(self, project_id: str) -> dict:
         project = self.db.one("SELECT * FROM projects WHERE id=?", project_id)
@@ -122,6 +122,7 @@ class Projects:
             raise AppError("Choose between 1 and 200 items.")
         added = skipped = 0
         with self.db.write() as db:
+            self.db.lock(db, "projects", project_id)  # so that two imports cannot add the same item
             for item in items:
                 source = _link(item.get("url"))
                 if source and db.execute("SELECT 1 FROM tasks WHERE project_id=? AND source_url=?", (project_id, source)).fetchone():
@@ -151,6 +152,7 @@ class Projects:
             task = db.execute("SELECT project_id FROM tasks WHERE id=?", (task_id,)).fetchone()
             if not task:
                 raise NotFound("That task no longer exists.")
+            self.db.lock(db, "projects", task["project_id"])  # so that two moves cannot use the same place
             order = [r["id"] for r in db.execute("SELECT id FROM tasks WHERE project_id=? AND stage=? AND id<>? ORDER BY position, id",
                                                  (task["project_id"], stage, task_id))]
             place = order.index(before) if before in order else len(order)
@@ -176,6 +178,7 @@ class Projects:
         with self.db.write() as db:
             if not db.execute("SELECT 1 FROM tasks WHERE id=?", (task_id,)).fetchone():
                 raise NotFound("That task no longer exists.")
+            self.db.lock(db, "tasks", task_id)
             db.execute("DELETE FROM task_links WHERE task_id=? AND kind=? AND target=?", (task_id, kind, target))
             db.execute("INSERT INTO task_links VALUES(?,?,?,?,?)", (new_id(), task_id, kind, label[:200], target[:2000]))
 

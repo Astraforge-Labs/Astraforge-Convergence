@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""PostgreSQL storage for the server edition. Same SQL and same methods as `Database`.
+
+Two accounts are used. The owner creates and changes tables. The app account can only work with rows,
+cannot skip row rules and cannot change the history.
+"""
+from __future__ import annotations
+
+import os
+import re
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+import psycopg
+from psycopg import errors, sql
+from psycopg.conninfo import conninfo_to_dict
+from psycopg_pool import ConnectionPool, PoolTimeout
+
+from .db import MIGRATIONS, Database, default_folder
+from .errors import AppError, ServiceError
+
+MIGRATION_LOCK = 0x4173747261  # any fixed number, so that two starts wait for each other
+TYPES = (("INTEGER PRIMARY KEY", "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"), ("REAL", "DOUBLE PRECISION"), ("BLOB", "BYTEA"))
+ADD_ONLY = ("activity",)
+HISTORY_RULE = """
+CREATE FUNCTION {name}_is_add_only() RETURNS trigger LANGUAGE plpgsql AS
+$$ BEGIN RAISE EXCEPTION '{name} is append-only' USING ERRCODE='integrity_constraint_violation'; END $$;
+CREATE TRIGGER {name}_no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON {name} FOR EACH STATEMENT EXECUTE FUNCTION {name}_is_add_only();
+"""
+
+
+def translate(script: str) -> str:
+    """Turns a shared migration into PostgreSQL. SQLite triggers are replaced by HISTORY_RULE."""
+    script = re.sub(r"CREATE TRIGGER (\w+)_no_(update|delete)\b.*?END;\n?", "", script, flags=re.S)
+    for ours, theirs in TYPES:
+        script = re.sub(rf"\b{ours}\b", theirs, script)
+    return script
+
+
+def placeholders(query: str) -> str:
+    """`?` becomes `%s`, except inside quoted text."""
+    parts = re.split(r"('(?:[^']|'')*')", query.replace("%", "%%"))
+    return "".join(p if i % 2 else p.replace("?", "%s") for i, p in enumerate(parts))
+
+
+class Row(tuple):
+    """Reads by position or by column name, like sqlite3.Row."""
+
+    names: dict[str, int]
+
+    def __getitem__(self, key):
+        return tuple.__getitem__(self, self.names[key] if isinstance(key, str) else key)
+
+    def keys(self) -> list[str]:
+        return list(self.names)
+
+
+def _row_factory(cursor):
+    names = {c.name: i for i, c in enumerate(cursor.description or ())}
+    kind = type("Row", (Row,), {"names": names})
+    return lambda values: kind(values)
+
+
+class Session:
+    """The part of a sqlite3 connection that the services use."""
+
+    def __init__(self, connection: psycopg.Connection):
+        self.connection = connection
+
+    def execute(self, query: str, values=()):
+        if not values:
+            return self.connection.execute(query)
+        return self.connection.execute(placeholders(query), _checked(values))
+
+    def executemany(self, query: str, rows) -> None:
+        with self.connection.cursor() as cursor:
+            cursor.executemany(placeholders(query), [_checked(r) for r in rows])
+
+
+def _checked(values) -> tuple:
+    if any(isinstance(v, str) and "\x00" in v for v in values):
+        raise AppError("This text contains a character that cannot be stored.")
+    return tuple(values)
+
+
+class PostgresDatabase(Database):
+    changed_history = (errors.InsufficientPrivilege, errors.IntegrityConstraintViolation)
+    shared = True
+
+    def __init__(self, address: str, owner: str | None = None, folder: Path | None = None, size: int = 10):
+        self.folder = folder or default_folder()
+        self.folder.mkdir(parents=True, exist_ok=True)
+        if owner:
+            migrate(owner, conninfo_to_dict(address).get("user", ""))
+        self.pool = ConnectionPool(address, min_size=1, max_size=size, timeout=10, open=False,
+                                   kwargs={"row_factory": _row_factory, "options": "-c statement_timeout=30000 -c lock_timeout=10000 "
+                                                                                   "-c idle_in_transaction_session_timeout=60000 -c timezone=UTC"})
+        try:
+            self.pool.open(wait=True, timeout=15)
+        except PoolTimeout:
+            self.pool.close()
+            raise SystemExit("The PostgreSQL database did not answer. Check ASTRAFORGE_DATABASE.") from None
+        try:
+            self._check()
+        except BaseException:
+            self.pool.close()
+            raise
+
+    @classmethod
+    def from_environment(cls) -> "PostgresDatabase":
+        return cls(os.environ["ASTRAFORGE_DATABASE"], os.environ.get("ASTRAFORGE_DATABASE_OWNER"))
+
+    def _check(self) -> None:
+        with self.read() as db:
+            role = db.execute("SELECT rolsuper OR rolbypassrls AS strong FROM pg_roles WHERE rolname=current_user").fetchone()
+            owned = db.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+                               "WHERE n.nspname='public' AND c.relkind='r' AND pg_has_role(current_user, c.relowner, 'MEMBER')").fetchone()[0]
+            if role["strong"] or owned:
+                raise SystemExit("ASTRAFORGE_DATABASE must use an account that does not own the tables and cannot skip row rules. "
+                                 "Use the owner account only in ASTRAFORGE_DATABASE_OWNER.")
+            exists = db.execute("SELECT to_regclass('public.schema_version') IS NOT NULL").fetchone()[0]
+            version = db.execute("SELECT max(number) FROM schema_version").fetchone()[0] if exists else 0
+        if version < len(MIGRATIONS):
+            raise SystemExit("The database is older than this version. Start once with ASTRAFORGE_DATABASE_OWNER set.")
+
+    @contextmanager
+    def _session(self) -> Iterator[Session]:
+        try:
+            with self.pool.connection() as connection:
+                yield Session(connection)
+        except PoolTimeout:
+            raise ServiceError("The database is busy. Try again in a moment.") from None
+        except (errors.LockNotAvailable, errors.DeadlockDetected, errors.QueryCanceled):
+            raise ServiceError("Someone else is changing this right now. Try again.") from None
+
+    read = write = _session
+
+    def lock(self, db: Session, table: str, record: str) -> None:
+        db.connection.execute(sql.SQL("SELECT 1 FROM {} WHERE id=%s FOR UPDATE").format(sql.Identifier(table)), (record,))
+
+    def backup(self, destination: Path) -> None:
+        raise SystemExit("Back up the server edition with pg_dump, using the owner account.")
+
+    def close(self) -> None:
+        self.pool.close()
+
+
+def migrate(owner: str, app_user: str) -> None:
+    """Brings the tables up to date. Safe to run from several servers at the same time."""
+    with psycopg.connect(owner, autocommit=True, connect_timeout=10) as db:
+        db.execute("SELECT pg_advisory_lock(%s)", (MIGRATION_LOCK,))
+        db.execute("CREATE TABLE IF NOT EXISTS schema_version(number INTEGER PRIMARY KEY, applied DOUBLE PRECISION NOT NULL)")
+        done = db.execute("SELECT coalesce(max(number),0) FROM schema_version").fetchone()[0]
+        for number, script in enumerate(MIGRATIONS[done:], done + 1):
+            with db.transaction():
+                db.execute(translate(script))
+                for name in ADD_ONLY:
+                    if re.search(rf"CREATE TABLE {name}\(", script):
+                        db.execute(HISTORY_RULE.format(name=name))
+                db.execute("INSERT INTO schema_version VALUES(%s,%s)", (number, time.time()))
+        if app_user:
+            user = sql.Identifier(app_user)
+            with db.transaction():
+                db.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(user))
+                db.execute(sql.SQL("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO {}").format(user))
+                db.execute(sql.SQL("REVOKE INSERT,UPDATE,DELETE ON schema_version FROM {}").format(user))
+                for name in ADD_ONLY:
+                    db.execute(sql.SQL("REVOKE UPDATE,DELETE ON {} FROM {}").format(sql.Identifier(name), user))
+        # Closing the connection releases the lock.

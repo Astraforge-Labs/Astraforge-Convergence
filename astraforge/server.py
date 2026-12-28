@@ -10,6 +10,7 @@ import secrets
 import socket
 import sys
 import threading
+import time
 import webbrowser
 import zipfile
 from http import cookies
@@ -39,8 +40,8 @@ address shown in its window.</p>"""
 
 
 class App:
-    def __init__(self, folder: Path | None = None):
-        self.db = Database(folder) if folder else Database.open_default()
+    def __init__(self, folder: Path | None = None, db: Database | None = None):
+        self.db = db or (Database(folder) if folder else Database.open_default())
         self.vault = vault.Vault(self.db)
         self.approvals = Approvals(self.db)
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
@@ -53,7 +54,9 @@ class App:
         self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
         self.db.set_setting("browser_key", self.key)
         with self.db.write() as db:
-            db.execute("UPDATE approvals SET status='interrupted' WHERE status='running'")
+            # Another server may still be working on a recent one, so only this app's own leftovers or old ones are closed.
+            oldest = time.time() - 3600 if self.db.shared else float("inf")
+            db.execute("UPDATE approvals SET status='interrupted' WHERE status='running' AND created<?", (oldest,))
 
 
 class Route(NamedTuple):

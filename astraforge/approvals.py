@@ -33,6 +33,7 @@ class Approvals:
 
     def confirm(self, ticket_id: str) -> dict:
         with self.db.write() as db:
+            self.db.lock(db, "approvals", ticket_id)  # so that it runs once, also with several servers
             row = db.execute("SELECT * FROM approvals WHERE id=?", (ticket_id,)).fetchone()
             if not row or row["status"] != "waiting":
                 raise Conflict("This request was already used. Review the change again.")
