@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, logo, may, panel, place, post, put, scroll, setSide, table, toast} from "./ui.js";
+import {button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, logo, may, panel, place, post, put, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
 
 let models = [], providers = [], signedIn = false, selected = null;
 const provider = id => providers.find(p => p.id === id);
 const isLocal = m => /^https?:\/\/(127\.|localhost|\[::1\])/.test(m.base_url);
 
+const LEVELS = [["public", "Public"], ["internal", "Internal"], ["confidential", "Confidential"], ["restricted", "Restricted, everything"]];
+let tab = "models", policy = {}, usage = null, teams = [], everywhere = false;
+function rules(m = {}, local) {
+  const f = {max_sensitivity: select(LEVELS, m.max_sensitivity || (local ? "restricted" : "internal")), price_in: input({type: "number", min: 0, step: "any", value: m.price_in ?? "", placeholder: "Not set"}), price_out: input({type: "number", min: 0, step: "any", value: m.price_out ?? "", placeholder: "Not set"})};
+  return [f, [field("Most sensitive data it may see", f.max_sensitivity, "Code of an application with a higher sensitivity is not sent to it."), h("div", {class: "form-row"}, field("Price to read", f.price_in, "For one million tokens."), field("Price to write", f.price_out))]];
+}
+function sharing(m) {
+  if (!everywhere) return [() => ({}), null];
+  const boxes = teams.map(t => [t.id, h("input", {type: "checkbox", checked: !!m?.teams?.includes(t.id)}), t.name]);
+  const all = h("input", {type: "checkbox", checked: !m || !m.teams?.length}), list = h("fieldset", {class: "check-list", hidden: all.checked}, h("legend", {}, "Teams"), boxes.map(([, b, n]) => h("label", {class: "check-row"}, b, h("span", {}, n))));
+  all.addEventListener("change", () => { list.hidden = all.checked; });
+  return [() => ({team: "*", teams: all.checked ? [] : boxes.filter(b => b[1].checked).map(b => b[0])}), [h("label", {class: "check-row"}, all, h("span", {}, "Every team may use it")), list]];
+}
 function limits(m = {}) {
   const f = {context: input({type: "number", min: 1024, value: m.context || 8192}), max_output: input({type: "number", min: 64, value: m.max_output || 2048}), temperature: input({type: "number", min: 0, max: 2, step: 0.1, value: m.temperature ?? "", placeholder: "Provider default"})};
   return [f, [h("div", {class: "form-row"}, field("Context size", f.context, "Tokens the model can read at once."), field("Longest answer", f.max_output, "Tokens. Up to half of the context.")), field("Temperature", f.temperature, "Leave empty unless you need it. Some models do not accept it.")]];
@@ -25,7 +38,7 @@ async function signIn() {
 }
 function setUp(p) {
   const base = input({value: p.base, placeholder: "https://", readonly: !!p.base && !p.local}), key = input({type: "password", autocomplete: "new-password", placeholder: p.key === "optional" ? "Optional" : ""});
-  const model = input({list: "found", placeholder: "Press Find models, or type a name"}), name = input({placeholder: "Same as the model"}), found = h("datalist", {id: "found"}), [f, more] = limits();
+  const model = input({list: "found", placeholder: "Press Find models, or type a name"}), name = input({placeholder: "Same as the model"}), found = h("datalist", {id: "found"}), [f, more] = limits(), [r, ruleFields] = rules({}, p.local), [share, shareFields] = sharing();
   const same = models.find(m => m.provider === p.id);
   let known = [];
   if (same && p.key === "required") key.placeholder = `Leave empty to use the key from ${same.name}`;
@@ -40,9 +53,9 @@ function setUp(p) {
   const fit = () => { const m = known.find(k => k.id === model.value); if (m?.context) { f.context.value = m.context; f.max_output.value = Math.min(p.local ? 2048 : 8192, Math.floor(m.context / 2)); } };
   model.addEventListener("change", fit);
   dialog("Add " + p.name, [h("p", {class: "note"}, icon("info", true), h("span", {}, p.help)), p.base && !p.local ? null : field("Address", base), ["required", "optional"].includes(p.key) ? field("API key", key, `Stored on ${place()} only.`) : null, find, field("Model", model), found, field("Name to show", name),
-    h("details", {}, h("summary", {}, icon("chevron-right", true), "Limits"), h("div", {class: "stack"}, more)), p.local ? null : h("p", {class: "muted small"}, "What you send to this model leaves AstraForge and is handled under the provider's terms.")],
+    h("details", {}, h("summary", {}, icon("chevron-right", true), "Limits"), h("div", {class: "stack"}, more)), h("details", {}, h("summary", {}, icon("chevron-right", true), "Rules"), h("div", {class: "stack"}, ruleFields)), shareFields, p.local ? null : h("p", {class: "muted small"}, "What you send to this model leaves AstraForge and is handled under the provider's terms.")],
     {label: "Add model", submit: async () => {
-      const made = await post("/models", {...values(), model: model.value, name: name.value, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value});
+      const made = await post("/models", {...values(), model: model.value, name: name.value, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value, max_sensitivity: r.max_sensitivity.value, price_in: r.price_in.value, price_out: r.price_out.value, ...share()});
       await open();
       selected = models.find(m => m.id === made.id);
       render();
@@ -50,21 +63,41 @@ function setUp(p) {
     }});
 }
 function modelPanel() {
-  const m = selected, p = provider(m.provider), name = input({value: m.name}), key = input({type: "password", autocomplete: "new-password", placeholder: "Leave empty to keep the saved key"}), [f, more] = limits(m), result = h("p", {class: "note", hidden: true, role: "status"});
-  if (!may("model.manage")) return panel(m.name, facts([["Provider", p.name], ["Model", m.model], ["Context", m.context.toLocaleString()], ["Longest answer", m.max_output.toLocaleString()]]));
-  return panel(m.name, h("div", {class: "stack side-form"}, field("Name to show", name), ["required", "optional"].includes(p.key) ? field("New API key", key) : null, more, button("Save changes", async () => { await put("/models/" + m.id, {name: name.value, key: key.value, base_url: m.base_url, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value}); toast("Model saved"); await open(); }, {kind: "primary"}),
+  const m = selected, p = provider(m.provider), name = input({value: m.name}), key = input({type: "password", autocomplete: "new-password", placeholder: "Leave empty to keep the saved key"}), [f, more] = limits(m), [r, ruleFields] = rules(m), [share, shareFields] = m.team === "*" ? sharing(m) : [() => ({}), null], result = h("p", {class: "note", hidden: true, role: "status"});
+  if (!may("model.manage") || m.team === "*" && !everywhere) return panel(m.name, facts([["Provider", p.name], ["Model", m.model], ["Context", m.context.toLocaleString()], ["Longest answer", m.max_output.toLocaleString()], ["May see data up to", m.max_sensitivity]]));
+  return panel(m.name, h("div", {class: "stack side-form"}, field("Name to show", name), ["required", "optional"].includes(p.key) ? field("New API key", key) : null, more, ruleFields, shareFields, button("Save changes", async () => { await put("/models/" + m.id, {name: name.value, key: key.value, base_url: m.base_url, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value, max_sensitivity: r.max_sensitivity.value, price_in: r.price_in.value, price_out: r.price_out.value, ...share()}); toast("Model saved"); await open(); }, {kind: "primary"}),
     button("Test model", async () => { result.hidden = true; const r = await post(`/models/${m.id}/test`); result.hidden = false; result.className = "note note-success"; result.textContent = `It answered in ${r.seconds} seconds: ${r.reply}`; }, {busy: "Waiting for an answer"}), result),
     p.kind === "chatgpt" ? button("Sign out of ChatGPT", async () => { await post("/chatgpt/sign-out"); toast("Signed out"); await open(); }) : null,
     button("Remove model", () => confirmDialog("Remove this model?", `Your conversations stay. The saved key is deleted from ${place()}.`, "Remove", async () => { await del("/models/" + m.id); selected = null; await open(); }), {kind: "danger", symbol: "trash-2"}));
 }
+const money = n => n.toLocaleString(undefined, {maximumFractionDigits: 2});
+function usageView() {
+  const byTeam = {};
+  for (const r of usage.rows) { const t = byTeam[r.team] ||= {name: r.team_name, tokens: 0, cost: 0}; t.tokens += r.tokens_in + r.tokens_out; t.cost += r.cost; }
+  if (may("app.manage")) for (const t of teams.length ? teams : [{id: "personal", name: "This PC"}]) byTeam[t.id] ||= {name: t.name, tokens: 0, cost: 0};
+  const edit = (id, t) => { const now = usage.limits[id] || {}, tokens = input({type: "number", min: 0, value: now.tokens || ""}), cost = input({type: "number", min: 0, step: "any", value: now.cost || ""}); dialog(`Monthly limit for ${t.name}`, [field("Tokens", tokens, "Leave empty for no limit."), field("Cost", cost, "In the currency of the prices that you entered for the models.")], {label: "Save limit", submit: async () => { await put("/ai/limits/" + id, {tokens: tokens.value, cost: cost.value}); await open("usage"); }}); };
+  const list = Object.entries(byTeam);
+  return scroll("Usage", h("div", {class: "stack"}, h("p", {class: "pad muted"}, `Since ${when(usage.since)}. Only size and cost are recorded, never the text.`),
+    list.length ? table(["Team", "Tokens", "Token limit", "Cost", "Cost limit", ...(may("app.manage") ? ["Action"] : [])], list.map(([id, t]) => { const l = usage.limits[id] || {}, near = l.tokens && t.tokens >= l.tokens * .8 || l.cost && t.cost >= l.cost * .8; return h("tr", {}, h("td", {}, h("strong", {}, t.name), near ? h("span", {class: "tag tag-warning"}, "Near the limit") : null), h("td", {class: "num"}, t.tokens.toLocaleString()), h("td", {class: "num"}, l.tokens?.toLocaleString() || "None"), h("td", {class: "num"}, money(t.cost)), h("td", {class: "num"}, l.cost ? money(l.cost) : "None"), may("app.manage") ? h("td", {}, button("Set limit", () => edit(id, t))) : null); })) : empty("Nothing used this month", "Uses of AI models appear here with their size and cost."),
+    usage.rows.length ? table(["Team", "Model", "Used for", "Times", "Tokens read", "Tokens written", "Cost"], usage.rows.map(r => h("tr", {}, h("td", {}, r.team_name), h("td", {}, r.model), h("td", {}, r.purpose), h("td", {class: "num"}, r.uses), h("td", {class: "num"}, r.tokens_in.toLocaleString()), h("td", {class: "num"}, r.tokens_out.toLocaleString()), h("td", {class: "num"}, money(r.cost))))) : null));
+}
+function rulesView() {
+  const own = h("input", {type: "checkbox", checked: policy.own_models}), unknown = select(LEVELS, policy.unknown_as);
+  return scroll("Rules", h("div", {class: "page-narrow stack"}, h("h2", {}, "Rules for AI"), h("label", {class: "check-row"}, own, h("span", {}, "Teams may add their own models. When this is off, only models for every team work.")), field("Data without a set sensitivity counts as", unknown, "Set the sensitivity of each application in Applications."), h("div", {class: "btn-row"}, button("Save rules", async () => { await put("/ai/policy", {own_models: own.checked, unknown_as: unknown.value}); toast("Rules saved"); }, {kind: "primary"}))));
+}
 function render() {
-  layout({side: selected && modelPanel(), main: [head("Models", "", [may("model.manage") && button("Add model", addModel, {kind: "primary", symbol: "plus"})], {side: !!selected}), scroll("Models", models.length ? table(["Name", "Provider", "Model", "Runs", "Context"], models.map(m => h("tr", {"aria-selected": m.id === selected?.id ? "true" : null}, h("td", {}, h("button", {type: "button", class: "link", onclick: () => { selected = m; render(); setSide(modelPanel(), true); }}, m.name)), h("td", {}, h("span", {class: "row"}, logo(provider(m.provider).logo, provider(m.provider).name), provider(m.provider).name)), h("td", {class: "mono"}, h("span", {class: "truncate"}, m.model)), h("td", {}, isLocal(m) ? `On ${place()}` : "Online"), h("td", {class: "num"}, m.context.toLocaleString()))))
+  const names = [["models", "Models"], ...(may("report.read") ? [["usage", "Usage"]] : []), ...(may("app.manage") ? [["rules", "Rules"]] : [])];
+  if (tab !== "models") return layout({main: [head("Models", "", [], {plain: true}), tabs("Models", names, tab, id => { location.hash = "models/" + id; }), tab === "usage" ? usageView() : rulesView()]});
+  layout({side: selected && modelPanel(), main: [head("Models", "", [may("model.manage") && button("Add model", addModel, {kind: "primary", symbol: "plus"})], {side: !!selected, plain: names.length > 1}), names.length > 1 ? tabs("Models", names, tab, id => { location.hash = "models/" + id; }) : null, scroll("Models", models.length ? table(["Name", "Provider", "Model", "Runs", "Context"], models.map(m => h("tr", {"aria-selected": m.id === selected?.id ? "true" : null}, h("td", {}, h("button", {type: "button", class: "link", onclick: () => { selected = m; render(); setSide(modelPanel(), true); }}, m.name)), h("td", {}, h("span", {class: "row"}, logo(provider(m.provider).logo, provider(m.provider).name), provider(m.provider).name)), h("td", {class: "mono"}, h("span", {class: "truncate"}, m.model)), h("td", {}, isLocal(m) ? `On ${place()}` : "Online"), h("td", {class: "num"}, m.context.toLocaleString()))))
     : empty("Add your first AI model", "Use an API key from OpenAI, Claude, Gemini and others, your ChatGPT plan, or a free model on this PC.", may("model.manage") && button("Add model", addModel, {kind: "primary"})))]});
 }
-export async function open() {
+export async function open(view) {
+  tab = ["usage", "rules"].includes(view) ? view : "models";
   let status;
   [models, providers, status] = await Promise.all([get("/models"), get("/providers"), get("/status")]);
   signedIn = status.chatgpt;
+  if (status.edition === "server" && !teams.length) { const me = await get("/me"); everywhere = me.everywhere.includes("model.manage"); if (me.everywhere.length) teams = (await get("/organization")).teams; }
+  if (tab === "usage" && may("report.read")) usage = await get("/ai/usage"); else if (tab === "rules" && may("app.manage")) policy = await get("/ai/policy"); else tab = "models";
   selected = models.find(m => m.id === selected?.id) || null;
   render();
 }

@@ -237,10 +237,10 @@ def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator
     yield {"done": STOPS.get(finish, "complete"), "input": tokens}
 
 
-def complete(model: dict, key: str, system: str, prompt: str) -> str:
+def full_answer(events: Iterator[dict]) -> str:
     """One full answer. A cut-off answer is an error, never a result."""
     text, reason = [], ""
-    for event in stream(model, key, system, [{"role": "user", "content": prompt}]):
+    for event in events:
         if "text" in event:
             text.append(event["text"])
         else:

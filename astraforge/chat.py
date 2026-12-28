@@ -2,29 +2,44 @@
 """Saved AI models and conversations."""
 from __future__ import annotations
 
+import json
 import threading
 import time
 from typing import Iterator
 
 from . import access, context, providers
+from .ai import AiControl, is_local
+from .catalog import SENSITIVITY
 from .chatgpt import ChatGPTSignIn
 from .db import Database, new_id
-from .errors import AppError, Conflict, NotFound
+from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import changes, log
 from .vault import Vault
 
 
 class Models:
     def __init__(self, db: Database, vault: Vault, chatgpt: ChatGPTSignIn):
-        self.db, self.vault, self.chatgpt = db, vault, chatgpt
+        self.db, self.vault, self.chatgpt, self.control = db, vault, chatgpt, AiControl(db)
 
     def list(self) -> list[dict]:
         where, teams = access.only("model.read")
-        return self.db.rows(f"SELECT id,team_id AS team,name,provider,base_url,model,context,max_output,temperature FROM models WHERE {where} ORDER BY created", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        rows = self.db.rows(f"SELECT id,team_id AS team,name,provider,base_url,model,context,max_output,temperature,max_sensitivity,price_in,price_out,teams FROM models WHERE {where} OR team_id='*' ORDER BY created", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        mine = access.current().teams("model.read")
+        found = [{**r, "teams": json.loads(r["teams"] or "[]"), "local": is_local(r["base_url"])} for r in rows]
+        return [r for r in found if r["team"] != access.EVERYWHERE or access.EVERYWHERE in mine or (mine & set(r["teams"]) if r["teams"] else mine)]
 
     def get(self, model_id: str | None) -> dict:
         row = self.db.one("SELECT * FROM models WHERE id=?", model_id or "")
-        access.reach(row and row["team_id"], "model.read", ("model",), "Choose a model first. You can add one in Models.")
+        missing = "Choose a model first. You can add one in Models."
+        if row and row["team_id"] == access.EVERYWHERE and not access.current().can("model.read", access.EVERYWHERE):  # provided by the organization
+            allowed = set(json.loads(row["teams"] or "[]"))
+            mine = access.current().teams("model.read")
+            if not (mine & allowed if allowed else mine):
+                raise NotFound(missing)
+            if "model.manage" in access.needed():
+                raise Forbidden("Only an administrator can change a model that the organization provides.")
+            return row
+        access.reach(row and row["team_id"], "model.read", ("model",), missing)
         return row
 
     def key(self, model: dict) -> str:
@@ -69,6 +84,19 @@ class Models:
             raise AppError("Temperature must be between 0 and 2.")
         return size, longest, temperature
 
+    @staticmethod
+    def _rules(data: dict, base: str, old: dict | None = None) -> dict:
+        """How sensitive the data may be, the price for a million tokens, and the teams of a model that everyone shares."""
+        level = data.get("max_sensitivity") or (old["max_sensitivity"] if old else "restricted" if is_local(base) else "internal")
+        try:
+            prices = [float(data[k]) if data.get(k) not in (None, "") else None for k in ("price_in", "price_out")]
+        except (TypeError, ValueError):
+            raise AppError("Enter numbers for the prices.") from None
+        if level not in SENSITIVITY[1:] or any(p is not None and not 0 <= p <= 100_000 for p in prices):
+            raise AppError("Choose a value from the list, and prices that are not below zero.")
+        teams = data.get("teams") if isinstance(data.get("teams"), list) else json.loads(old["teams"] or "[]") if old else []
+        return {"max_sensitivity": level, "price_in": prices[0], "price_out": prices[1], "teams": json.dumps([str(t) for t in teams][:500])}
+
     def add(self, data: dict) -> dict:
         provider = data.get("provider", "")
         info, base = providers.preset(provider), providers.check_base(provider, data.get("base_url", ""))
@@ -76,14 +104,21 @@ class Models:
         if not name:
             raise AppError("Choose or type a model name.")
         size, longest, temperature = self._limits(data)
-        team = access.team_for_new("model.manage", data.get("team"))
+        rules = self._rules(data, base)
+        if data.get("team") == access.EVERYWHERE:
+            access.require("model.manage", access.EVERYWHERE)
+            team = access.EVERYWHERE
+        else:
+            team = access.team_for_new("model.manage", data.get("team"))
+            if team != access.PERSONAL_TEAM and not self.control.policy()["own_models"]:
+                raise Forbidden("Your organization allows only the models that it provides.")
         key = self._given_key(provider, data)
         ref = self.vault.put({"key": key}) if key and info["key"] != "sign-in" else None
         model = {"id": new_id(), "name": str(data.get("name") or name).strip()[:80]}
         with self.db.write() as db:
-            db.execute("INSERT INTO models(id,name,provider,base_url,model,context,max_output,temperature,secret_ref,created,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                       (model["id"], model["name"], provider, base, name, size, longest, temperature, ref, time.time(), team))
-            log(db, "model.added", f"{model['name']} ({info['name']})", team=team, item=model["id"], after={"model": name, "address": base, "context": size, "max_output": longest})
+            db.execute("INSERT INTO models(id,name,provider,base_url,model,context,max_output,temperature,secret_ref,created,team_id,max_sensitivity,price_in,price_out,teams) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (model["id"], model["name"], provider, base, name, size, longest, temperature, ref, time.time(), team, *rules.values()))
+            log(db, "model.added", f"{model['name']} ({info['name']})", team="" if team == access.EVERYWHERE else team, item=model["id"], after={"sensitivity": rules["max_sensitivity"], "model": name, "address": base, "context": size, "max_output": longest})
         return model
 
     def update(self, model_id: str, data: dict) -> None:
@@ -92,43 +127,55 @@ class Models:
         ref = row["secret_ref"]
         if data.get("key"):
             ref = self.vault.put({"key": self._given_key(row["provider"], data)}, ref)
-        values = {"name": str(data.get("name") or row["name"]).strip()[:80], "context": size, "max_output": longest, "temperature": temperature}
+        values = {"name": str(data.get("name") or row["name"]).strip()[:80], "context": size, "max_output": longest, "temperature": temperature, **self._rules(data, row["base_url"], row)}
         with self.db.write() as db:
-            db.execute("UPDATE models SET name=?,context=?,max_output=?,temperature=?,secret_ref=? WHERE id=?", (*values.values(), ref, model_id))
+            db.execute("UPDATE models SET name=?,context=?,max_output=?,temperature=?,max_sensitivity=?,price_in=?,price_out=?,teams=?,secret_ref=? WHERE id=?", (*values.values(), ref, model_id))
             found = changes(row, values)
-            log(db, "model.changed", values["name"], "new key" if data.get("key") else "done", row["team_id"], model_id, found["before"], found["after"])
+            log(db, "model.changed", values["name"], "new key" if data.get("key") else "done", "" if row["team_id"] == access.EVERYWHERE else row["team_id"], model_id, found["before"], found["after"])
 
     def remove(self, model_id: str) -> None:
         row = self.get(model_id)
         with self.db.write() as db:
             db.execute("DELETE FROM models WHERE id=?", (model_id,))
-            log(db, "model.removed", row["name"], team=row["team_id"], item=model_id)
+            log(db, "model.removed", row["name"], team="" if row["team_id"] == access.EVERYWHERE else row["team_id"], item=model_id)
         self.vault.drop(row["secret_ref"])
 
     def test(self, model_id: str) -> dict:
         model = self.get(model_id)
-        self.used(model, 10)
         started = time.monotonic()
         text = ""
-        for event in providers.stream({**model, "max_output": min(model["max_output"], 1024)}, self.key(model),
-                                      "Reply with one short sentence.", [{"role": "user", "content": "Say hello."}]):
+        for event in self.talk({**model, "max_output": min(model["max_output"], 1024)}, "Reply with one short sentence.", [{"role": "user", "content": "Say hello."}], "test", 10, "public"):
             text += event.get("text", "")
         if not text.strip():
             raise AppError("The model answered with nothing. Try a larger longest answer.")
         return {"reply": text.strip()[:200], "seconds": round(time.monotonic() - started, 1)}
 
-    def ask(self, model_id: str, system: str, prompt: str) -> str:
+    def ask(self, model_id: str, system: str, prompt: str, purpose: str, sensitivity: str = "unknown") -> str:
         model = self.get(model_id)
         needed = context.estimate(system + prompt, model["token_factor"])
         if needed > model["context"] - model["max_output"]:
             raise AppError(f"This needs about {needed:,} tokens, which does not fit with {model['name']}. Choose a model with a larger context.")
-        self.used(model, needed)
-        return providers.complete(model, self.key(model), system, prompt)
+        return providers.full_answer(self.talk(model, system, [{"role": "user", "content": prompt}], purpose, needed, sensitivity))
 
-    def used(self, model: dict, size: int) -> None:
-        """Each use of a model is recorded with its size and never with its text."""
-        with self.db.write() as db:
-            log(db, "model.asked", model["name"], f"about {size:,} tokens sent", item=model["id"])
+    def talk(self, model: dict, system: str, messages: list[dict], purpose: str, needed: int, sensitivity: str = "unknown") -> Iterator[dict]:
+        """The only way to a model. The rules come first, and each use is recorded with its size and never with its text."""
+        team = self.control.team_for(model)
+        self.control.allow(model, team, sensitivity)
+        events = providers.stream(model, self.key(model), system, messages)
+        said, read = 0, None
+        first = next(events)  # nothing is recorded when the provider refuses
+        try:
+            with self.db.write() as db:
+                log(db, "model.asked", model["name"], f"about {needed:,} tokens sent for {purpose}", item=model["id"])
+            event: dict | None = first
+            while event:
+                said += len(event.get("text", ""))
+                read = event.get("input", read)
+                yield event
+                event = next(events, None)
+        finally:
+            events.close()
+            self.control.record(model, team, purpose, read or needed, context.estimate("x" * said) if said else 0)
 
 
 class Chat:
@@ -197,7 +244,7 @@ class Chat:
         try:
             history = self._history(conversation)
             found = context.plan(history, text, model["context"], model["max_output"], model["token_factor"])
-            events = providers.stream(model, self.models.key(model), context.SYSTEM, list(found.messages))
+            events = self.models.talk(model, context.SYSTEM, list(found.messages), "chat", found.used, "public")  # the person chooses what to type here
             first = next(events)  # fail before saving anything if the provider refuses
             with self.db.write() as db:
                 now = time.time()
@@ -205,7 +252,6 @@ class Chat:
                 if not history:
                     db.execute("UPDATE conversations SET title=? WHERE id=?", (" ".join(text.split())[:70], conversation))
                 db.execute("UPDATE conversations SET model_id=?,updated=? WHERE id=?", (model_id, now, conversation))
-                log(db, "model.asked", model["name"], f"about {found.used:,} tokens sent", item=model["id"])
             saved = True
             yield {"type": "start", "omitted": found.omitted, "shortened": found.shortened}
             event: dict | None = first
@@ -231,5 +277,5 @@ class Chat:
     def _learn(self, model: dict, estimated: int, actual: int | None) -> None:
         factor = context.calibrate(model["token_factor"], estimated, actual)
         if factor != model["token_factor"]:
-            with self.db.write() as db:
+            with access.acting_as(access.SYSTEM), self.db.write() as db:
                 db.execute("UPDATE models SET token_factor=? WHERE id=?", (factor, model["id"]))

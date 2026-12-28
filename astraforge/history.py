@@ -24,6 +24,7 @@ from .errors import AppError
 from .vault import Vault
 
 EVENTS = {
+    "ai.limit": "Set an AI limit", "ai.policy": "Changed the AI rules",
     "application.added": "Added application", "application.changed": "Changed application", "application.imported": "Imported applications", "application.removed": "Removed application",
     "account.failed": "Sign-in refused", "account.joined": "Joined", "account.password": "Changed their password", "account.reset": "Reset their sign-in",
     "account.reset_link": "Made a sign-in reset link", "account.setup": "Set up the first account", "account.signed_in": "Signed in",

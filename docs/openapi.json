@@ -51,6 +51,68 @@
     ]
    }
   },
+  "/api/v1/ai/policy": {
+   "get": {
+    "operationId": "get_api_v1_ai_policy",
+    "tags": [
+     "ai"
+    ],
+    "summary": "Ai policy",
+    "description": "Permissions: model.read",
+    "x-permissions": [
+     "model.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/ai/usage": {
+   "get": {
+    "operationId": "get_api_v1_ai_usage",
+    "tags": [
+     "ai"
+    ],
+    "summary": "Ai usage",
+    "description": "Permissions: report.read",
+    "x-permissions": [
+     "report.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/applications": {
    "get": {
     "operationId": "get_api_v1_applications",

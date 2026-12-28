@@ -101,6 +101,14 @@ class Catalog:
         row = self.db.one("SELECT a.id,a.name,a.owner,a.importance,a.sensitivity,a.reviewers FROM applications a JOIN application_repos r ON r.application_id=a.id WHERE r.team_id=? AND lower(r.repo)=lower(?)", team, repo)
         return row and {**row, "reviewers": json.loads(row["reviewers"])}
 
+    def sensitivity(self, application: str | None) -> str:
+        row = self.db.one("SELECT sensitivity FROM applications WHERE id=?", application) if application else None
+        return row["sensitivity"] if row else "unknown"
+
+    def repo_sensitivity(self, team: str | None, repo: str) -> str:
+        found = self.resolve(team, repo) if team else None
+        return found["sensitivity"] if found else "unknown"
+
     # -- changing ---------------------------------------------------------------
     def save(self, data: dict, application: str | None = None) -> dict:
         values, repos = self._fields(data), self._repos(data)

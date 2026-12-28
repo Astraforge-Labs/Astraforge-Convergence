@@ -180,6 +180,16 @@ CREATE TABLE api_tokens(
 CREATE TABLE api_clients(id TEXT PRIMARY KEY, name TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, secret_hash TEXT NOT NULL, scopes TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE device_codes(
   code_hash TEXT PRIMARY KEY, short_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, scopes TEXT NOT NULL, person_id TEXT, asked REAL, expires REAL NOT NULL);
+""", """
+ALTER TABLE models ADD COLUMN max_sensitivity TEXT NOT NULL DEFAULT 'restricted';
+ALTER TABLE models ADD COLUMN price_in REAL;
+ALTER TABLE models ADD COLUMN price_out REAL;
+ALTER TABLE models ADD COLUMN teams TEXT;
+CREATE TABLE ai_limits(team_id TEXT PRIMARY KEY, tokens BIGINT, cost REAL);
+CREATE TABLE ai_usage(
+  id TEXT PRIMARY KEY, time REAL NOT NULL, team_id TEXT NOT NULL, person_id TEXT NOT NULL, model_id TEXT NOT NULL, model_name TEXT NOT NULL,
+  purpose TEXT NOT NULL, tokens_in BIGINT NOT NULL, tokens_out BIGINT NOT NULL, cost REAL NOT NULL);
+CREATE INDEX ai_usage_by_team ON ai_usage(team_id, time);
 """]
 
 

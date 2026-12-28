@@ -23,6 +23,7 @@
 - Tokens for scripts, service accounts, and sign-in from the command line with `astraforge login`. The API has a versioned address, `/api/v1`, and a description in `docs/openapi.json`.
 - Fixed: a local AI model at `localhost` could be refused when the PC used IPv6.
 - The master key can stay in Azure Key Vault or HashiCorp Vault, with a managed identity where there is one.
+- Rules for AI: models for the whole organization or for named teams, the most sensitive data each may see, monthly limits by tokens or cost, and a record of size and cost without the text. Workbench says where a file goes before it leaves.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

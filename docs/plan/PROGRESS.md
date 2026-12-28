@@ -2,6 +2,20 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T20 AI control
+
+- **Built:** `ai.py` and `Models.talk`, the only way to a model: teams of a shared model, own models on or off, data sensitivity from the application catalogue, monthly limits, and usage without text. Screens for usage and rules, and a notice before code leaves.
+- **Tested:** 10 tests on both databases that try every request that reaches a model, plus browser checks in both editions.
+- **Open:** What a person types or attaches in Chat is their choice and has no sensitivity check. Words written are estimated when the provider gives no number.
+- **For the next run:** New uses of a model call `app.models.ask(model, system, prompt, purpose, sensitivity)`.
+
+## 2026-12-28, T17 SAML broker
+
+- **Built:** `deploy/saml`: Keycloak beside AstraForge, a ready realm, and a guide. The person is matched by employee number.
+- **Tested:** GitHub starts a real Keycloak, lets one realm play the company, and signs a person in with SAML. It reaches the person that SCIM created, and someone without a mapped group stays out. The test found that addresses such as ::1 were refused, which also affected local AI models.
+- **Open:** Not tried with a company's own SAML provider.
+- **For the next run:** The job `saml` in the workflow.
+
 ## 2026-12-28, T19 Vault keys
 
 - **Built:** `keyservice.py` for Azure Key Vault and HashiCorp Vault: wrap and unwrap in the vault, managed identity, workload identity, AppRole and Kubernetes sign-in, five minutes of memory, one retry, move from a key file, rotation.

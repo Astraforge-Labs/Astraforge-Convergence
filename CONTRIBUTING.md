@@ -24,6 +24,7 @@ Thank you for helping.
 | `scim.py` | Provisioning with SCIM 2.0 |
 | `keys.py`, `keyservice.py` | Sealing of saved keys, with a key file, Azure Key Vault or HashiCorp Vault |
 | `tokens.py`, `client.py`, `openapi.py` | Tokens, service accounts, device sign-in, the command line client and the API description |
+| `ai.py` | Rules, limits and usage of AI models |
 | `accounts.py` | Sign-in, authenticator codes, sessions, setup and resets for the server edition |
 | `catalog.py`, `yamlish.py` | Applications, their owners and repositories, and the Backstage import |
 | `install.py`, `deploy/` | Server setup, checks, updates, backup, restore and moving in |

@@ -81,10 +81,12 @@ async function reviewView() {
 }
 function sidePanel() {
   const request = area({rows: 5, placeholder: "For example: validate the email address before saving"}), name = input({value: title, maxlength: 200, oninput: e => { title = e.target.value; }}), chooser = select([["", "Add a model first"]], "");
-  get("/models").then(models => { if (models.length) chooser.replaceChildren(...models.map(m => h("option", {value: m.id, selected: m.id === recall("model")}, m.name))); });
+  const leaving = h("p", {class: "note small"});
+  const notice = models => { const m = models.find(x => x.id === chooser.value); leaving.replaceChildren(icon("info", true), h("span", {}, !m ? "Add a model first." : m.local ? `The open file goes to ${m.name}, which runs on ${place()}.` : `The open file leaves AstraForge and goes to ${new URL(m.base_url).hostname}. ${m.name} may see data up to: ${m.max_sensitivity}.`)); };
+  get("/models").then(models => { chooser.addEventListener("change", () => notice(models)); setTimeout(() => notice(models)); if (models.length) chooser.replaceChildren(...models.map(m => h("option", {value: m.id, selected: m.id === recall("model")}, m.name))); });
   const changed = tree.drafts.length;
-  return panel("Change this code", file && h("div", {class: "stack stack-tight"}, field("Ask for a change", request, "The open file is sent to the model you choose."), field("Model", chooser), may("code.edit") && button("Propose change", async () => {
-    const r = await post("/code/propose", {model: chooser.value, path: file.path, content: file.content, request: request.value}), before = file;
+  return panel("Change this code", file && h("div", {class: "stack stack-tight"}, field("Ask for a change", request), field("Model", chooser), leaving, may("code.edit") && button("Propose change", async () => {
+    const r = await post("/code/propose", {...where(), model: chooser.value, path: file.path, content: file.content, request: request.value}), before = file;
     dialog("Proposed change to " + file.path, h("div", {class: "dialog-scroll", tabindex: "0"}, diffView(r.lines)), {label: "Use this change", wide: true, submit: async () => {
       if (file !== before) throw new Error("You opened another file. Ask again from the right file.");
       file.content = r.content; file.dirty = true; await keep(); mode = "edit"; await draw(); toast("Change added to your draft. Review it before publishing.");

@@ -67,6 +67,8 @@ class EveryChangeTests(AppCase):
         model = do("POST /api/models", {"provider": "custom", "base_url": "https://ai.example.com/v1", "model": "m", "key": SECRET})["id"]
         do("PUT /api/models/<id>", {"name": "Better", "key": SECRET + "2", "context": 9000, "max_output": 2000}, id=model)
         do("POST /api/models/<id>/test", id=model)
+        do("PUT /api/ai/policy", {"own_models": True, "unknown_as": "internal"})
+        do("PUT /api/ai/limits/<id>", {"tokens": 1000000}, id="personal")
         do("PUT /api/appearance", {"name": "Acme", "brand": "#112233", "mode": "dark", "density": "compact"})
         talk = do("POST /api/conversations", {"model": model})["id"]
         do("POST /api/conversations/<id>/send", {"model": model, "text": WORDS}, id=talk)
@@ -90,7 +92,7 @@ class EveryChangeTests(AppCase):
         at = {"connection": connection, "repo": "o/r", "branch": "main"}
         do("POST /api/code/add", {**at, "path": "new.py", "content": WORDS})
         do("POST /api/code/discard", {**at, "path": "new.py"})
-        do("POST /api/code/propose", {"model": model, "request": WORDS, "content": "", "path": "a.py"})
+        do("POST /api/code/propose", {**at, "model": model, "request": WORDS, "content": "", "path": "a.py"})
         do("POST /api/code/save", {**at, "path": "src/a.py", "content": WORDS, "original": "x = 1\n", "commit": "a" * 40})
         ticket = do("POST /api/code/publish", {**at, "title": "Change", "body": WORDS})
         do("POST /api/approvals/<id>/confirm", id=ticket["id"])

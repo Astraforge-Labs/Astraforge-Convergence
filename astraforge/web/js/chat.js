@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, api, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, panel, post, put, recall, remember, say, scroll, select, toast} from "./ui.js";
+import {$, api, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, panel, post, put, recall, remember, say, scroll, select, teamHeader, toast} from "./ui.js";
 import {markdown} from "./markdown.js";
 
 const STARTERS = [["file-text", "Review a document", "Review the attached document and list its findings, method and limits."],
@@ -130,7 +130,7 @@ async function send(forced) {
     const stop = h("button", {type: "button", class: "send", id: "stop", "aria-label": "Stop answer", onclick: () => stopper?.abort()}, icon("square"));
     $("#send").replaceWith(stop);
     scroller.scrollTop = scroller.scrollHeight;
-    const response = await fetch(`/api/conversations/${current.id}/send`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({model, text}), signal: stopper.signal});
+    const response = await fetch(`/api/conversations/${current.id}/send`, {method: "POST", headers: {"Content-Type": "application/json", ...teamHeader()}, body: JSON.stringify({model, text}), signal: stopper.signal});
     if (!response.ok) throw new Error((await response.json()).error);
     started = true;
     let reply = "", rest = "", painted = 0, warning = "";
