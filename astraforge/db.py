@@ -8,13 +8,11 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
-import time
 import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from . import access
 
 MIGRATIONS = ["""
 CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -121,6 +119,18 @@ CREATE TABLE attempts(login TEXT NOT NULL, client TEXT NOT NULL, time REAL NOT N
 CREATE INDEX attempts_by_time ON attempts(time);
 CREATE TABLE resets(secret_hash TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, expires REAL NOT NULL);
 CREATE TABLE enrolments(ticket_hash TEXT PRIMARY KEY, expires REAL NOT NULL);
+""", """
+ALTER TABLE activity ADD COLUMN event TEXT NOT NULL DEFAULT '';
+ALTER TABLE activity ADD COLUMN person TEXT NOT NULL DEFAULT '';
+ALTER TABLE activity ADD COLUMN item TEXT NOT NULL DEFAULT '';
+ALTER TABLE activity ADD COLUMN old_values TEXT;
+ALTER TABLE activity ADD COLUMN new_values TEXT;
+CREATE INDEX activity_by_team ON activity(team_id, id);
+CREATE TABLE seals(number BIGINT NOT NULL UNIQUE, activity_id BIGINT NOT NULL UNIQUE, hash TEXT NOT NULL);
+CREATE TRIGGER seals_no_update BEFORE UPDATE ON seals BEGIN SELECT RAISE(ABORT,'seals is append-only'); END;
+CREATE TRIGGER seals_no_delete BEFORE DELETE ON seals BEGIN SELECT RAISE(ABORT,'seals is append-only'); END;
+CREATE TABLE locks(id TEXT PRIMARY KEY);
+INSERT INTO locks VALUES('history');
 """]
 
 
@@ -217,9 +227,3 @@ class Database:
             raise SystemExit(f"{destination} already exists. Choose a new file name.")
         with self.read() as source, closing(sqlite3.connect(destination)) as target:
             source.backup(target)
-
-
-def log(db, action: str, target: str, result: str = "done", team: str = "") -> None:
-    """Record what happened. Never pass keys, prompts or file contents here."""
-    db.execute("INSERT INTO activity(time,action,target,result,team_id,person_id) VALUES(?,?,?,?,?,?)",
-               (time.time(), action, target[:300], result[:300], team, access.nobody_or_current().id))

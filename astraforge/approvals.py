@@ -10,8 +10,9 @@ import time
 from typing import Callable
 
 from . import access
-from .db import Database, log, new_id
+from .db import Database, new_id
 from .errors import AppError, Conflict
+from .history import log
 
 LIFETIME = 600
 
@@ -28,7 +29,7 @@ class Approvals:
         with self.db.write() as db:
             db.execute("INSERT INTO approvals(id,kind,payload,summary,expires,created,person_id,team_id) VALUES(?,?,?,?,?,?,?,?)",
                        (ticket["id"], kind, json.dumps(payload), summary, ticket["expires"], time.time(), access.current().id, team))
-            log(db, "Asked for approval", summary, "waiting", team)
+            log(db, "approval.asked", summary, "waiting", team, ticket["id"])
         return ticket
 
     def confirm(self, ticket_id: str) -> dict:
@@ -59,4 +60,4 @@ class Approvals:
     def _close(self, row, status: str, result: str) -> None:
         with self.db.write() as db:
             db.execute("UPDATE approvals SET status=? WHERE id=?", (status, row["id"]))
-            log(db, "Approved change", row["summary"], result, row["team_id"])
+            log(db, "approval.confirmed", row["summary"], result, row["team_id"], row["id"])

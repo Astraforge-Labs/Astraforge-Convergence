@@ -18,7 +18,7 @@ EXPECTED = {
     "POST /api/teams/<id>/invitations": "team.manage", "GET /api/teams/<id>/why": "team.read", "GET /api/people": "org.manage", "PUT /api/people/<id>": "org.manage",
     "GET /api/roles": "team.read", "POST /api/roles": "org.manage", "PUT /api/roles/<id>": "org.manage", "DELETE /api/roles/<id>": "org.manage",
     "GET /api/jobs": "app.manage", "GET /api/jobs/<id>": "app.use", "POST /api/jobs/<id>/retry": "app.manage",
-    "GET /api/status": "app.use", "PUT /api/appearance": "app.manage", "GET /api/activity": "history.read",
+    "GET /api/status": "app.use", "PUT /api/appearance": "app.manage", "GET /api/history": "history.read", "GET /api/history/export": "history.read", "POST /api/history/check": "history.read",
     "GET /api/providers": "model.read", "GET /api/models": "model.read", "POST /api/models/discover": "model.manage", "POST /api/models": "model.manage",
     "PUT /api/models/<id>": "model.manage", "DELETE /api/models/<id>": "model.manage", "POST /api/models/<id>/test": "model.manage",
     "POST /api/chatgpt/start": "model.manage", "POST /api/chatgpt/sign-out": "model.manage",

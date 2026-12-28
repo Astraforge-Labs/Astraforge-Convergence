@@ -10,6 +10,7 @@ from pathlib import Path
 
 from astraforge import access, db
 from astraforge.errors import AppError, Conflict
+from astraforge.history import log
 from tests.support import AppCase
 
 ON_POSTGRES = bool(os.environ.get("ASTRAFORGE_TEST_PG"))
@@ -127,7 +128,7 @@ class PostgresTests(unittest.TestCase):
         import psycopg
         data = self.open()
         with data.write() as open_db:
-            db.log(open_db, "Did", "something")
+            log(open_db, "team.created", "something")
         for query in ("DROP TABLE tasks", "ALTER TABLE tasks ADD COLUMN x TEXT", "TRUNCATE activity", "DELETE FROM activity",
                       "ALTER TABLE activity DISABLE TRIGGER ALL", "UPDATE schema_version SET number=0", "CREATE TABLE x(a TEXT)"):
             with self.subTest(query), self.assertRaises(psycopg.errors.InsufficientPrivilege), data.write() as open_db:

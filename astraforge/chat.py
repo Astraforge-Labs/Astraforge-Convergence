@@ -8,8 +8,9 @@ from typing import Iterator
 
 from . import access, context, providers
 from .chatgpt import ChatGPTSignIn
-from .db import Database, log, new_id
+from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound
+from .history import changes, log
 from .vault import Vault
 
 
@@ -82,7 +83,7 @@ class Models:
         with self.db.write() as db:
             db.execute("INSERT INTO models(id,name,provider,base_url,model,context,max_output,temperature,secret_ref,created,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                        (model["id"], model["name"], provider, base, name, size, longest, temperature, ref, time.time(), team))
-            log(db, "Added model", f"{model['name']} ({info['name']})", team=team)
+            log(db, "model.added", f"{model['name']} ({info['name']})", team=team, item=model["id"], after={"model": name, "address": base, "context": size, "max_output": longest})
         return model
 
     def update(self, model_id: str, data: dict) -> None:
@@ -91,19 +92,22 @@ class Models:
         ref = row["secret_ref"]
         if data.get("key"):
             ref = self.vault.put({"key": self._given_key(row["provider"], data)}, ref)
+        values = {"name": str(data.get("name") or row["name"]).strip()[:80], "context": size, "max_output": longest, "temperature": temperature}
         with self.db.write() as db:
-            db.execute("UPDATE models SET name=?,context=?,max_output=?,temperature=?,secret_ref=? WHERE id=?",
-                       (str(data.get("name") or row["name"]).strip()[:80], size, longest, temperature, ref, model_id))
+            db.execute("UPDATE models SET name=?,context=?,max_output=?,temperature=?,secret_ref=? WHERE id=?", (*values.values(), ref, model_id))
+            found = changes(row, values)
+            log(db, "model.changed", values["name"], "new key" if data.get("key") else "done", row["team_id"], model_id, found["before"], found["after"])
 
     def remove(self, model_id: str) -> None:
         row = self.get(model_id)
         with self.db.write() as db:
             db.execute("DELETE FROM models WHERE id=?", (model_id,))
-            log(db, "Removed model", row["name"], team=row["team_id"])
+            log(db, "model.removed", row["name"], team=row["team_id"], item=model_id)
         self.vault.drop(row["secret_ref"])
 
     def test(self, model_id: str) -> dict:
         model = self.get(model_id)
+        self.used(model, 10)
         started = time.monotonic()
         text = ""
         for event in providers.stream({**model, "max_output": min(model["max_output"], 1024)}, self.key(model),
@@ -118,7 +122,13 @@ class Models:
         needed = context.estimate(system + prompt, model["token_factor"])
         if needed > model["context"] - model["max_output"]:
             raise AppError(f"This needs about {needed:,} tokens, which does not fit with {model['name']}. Choose a model with a larger context.")
+        self.used(model, needed)
         return providers.complete(model, self.key(model), system, prompt)
+
+    def used(self, model: dict, size: int) -> None:
+        """Each use of a model is recorded with its size and never with its text."""
+        with self.db.write() as db:
+            log(db, "model.asked", model["name"], f"about {size:,} tokens sent", item=model["id"])
 
 
 class Chat:
@@ -141,6 +151,7 @@ class Chat:
         row, now = {"id": new_id(), "title": "New conversation"}, time.time()
         with self.db.write() as db:
             db.execute("INSERT INTO conversations(id,title,model_id,created,updated,person_id) VALUES(?,?,?,?,?,?)", (row["id"], row["title"], model_id, now, now, access.current().id))
+            log(db, "conversation.created", "their own conversation", item=row["id"])
         return row
 
     def rename(self, conversation: str, title: str) -> None:
@@ -150,6 +161,7 @@ class Chat:
         with self.db.write() as db:
             if not db.execute("UPDATE conversations SET title=? WHERE id=? AND person_id=?", (title, conversation, access.current().id)).rowcount:
                 raise NotFound("That conversation no longer exists.")
+            log(db, "conversation.renamed", "their own conversation", item=conversation)
 
     def delete(self, conversation: str) -> None:
         self.get(conversation)
@@ -157,6 +169,7 @@ class Chat:
             raise Conflict("Stop the answer first.")
         with self.db.write() as db:
             db.execute("DELETE FROM conversations WHERE id=?", (conversation,))
+            log(db, "conversation.deleted", "their own conversation", item=conversation)
 
     def _history(self, conversation: str) -> list[dict]:
         rows = self.get(conversation)["messages"]
@@ -192,6 +205,7 @@ class Chat:
                 if not history:
                     db.execute("UPDATE conversations SET title=? WHERE id=?", (" ".join(text.split())[:70], conversation))
                 db.execute("UPDATE conversations SET model_id=?,updated=? WHERE id=?", (model_id, now, conversation))
+                log(db, "model.asked", model["name"], f"about {found.used:,} tokens sent", item=model["id"])
             saved = True
             yield {"type": "start", "omitted": found.omitted, "shortened": found.shortened}
             event: dict | None = first

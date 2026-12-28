@@ -8,8 +8,9 @@ import re
 import time
 
 from . import access
-from .db import Database, log, new_id
+from .db import Database, new_id
 from .errors import AppError, Conflict
+from .history import changes, log
 
 STAGES = ("Backlog", "In progress", "Review", "Done")
 PRIORITIES = ("", "Low", "Normal", "High", "Urgent")
@@ -74,7 +75,7 @@ class Projects:
         return row["team_id"]
 
     def _task(self, db, task_id: str):
-        row = db.execute("SELECT t.project_id,p.team_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (task_id,)).fetchone()
+        row = db.execute("SELECT t.*,p.team_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (task_id,)).fetchone()
         self._reach(row, "That task no longer exists.")
         return row
 
@@ -93,20 +94,22 @@ class Projects:
         with self.db.write() as db:
             db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,created,team_id) VALUES(?,?,?,?,?,?,?,?)",
                        (project, *values.values(), time.time(), team))
-            log(db, "Created project", values["name"], team=team)
+            log(db, "project.created", values["name"], team=team, item=project, after=values)
         return {"id": project}
 
     def update(self, project_id: str, data: dict) -> None:
         values = self._fields(data)
         with self.db.write() as db:
-            self._project(db, project_id)
+            team = self._project(db, project_id)
+            old = db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
+            log(db, "project.changed", values["name"], team=team, item=project_id, **changes(old, values))
             db.execute("UPDATE projects SET name=?,sprint=?,starts=?,ends=?,capacity=? WHERE id=?", (*values.values(), project_id))
 
     def delete(self, project_id: str) -> None:
         project = self.get(project_id)
         with self.db.write() as db:
             db.execute("DELETE FROM projects WHERE id=?", (project_id,))
-            log(db, "Deleted project", project["name"], team=project["team_id"])
+            log(db, "project.deleted", project["name"], f"{len(project['tasks'])} tasks", project["team_id"], project_id)
 
     # -- tasks ----------------------------------------------------------------------
     def _task_fields(self, data: dict) -> dict:
@@ -130,8 +133,10 @@ class Projects:
     def add_task(self, project_id: str, data: dict) -> dict:
         values, stage = self._task_fields(data), _number(data.get("stage"), 0, 3, "Status")
         with self.db.write() as db:
-            self._project(db, project_id)
-            return {"id": self._insert(db, project_id, values, stage, _link(data.get("source_url")))}
+            team = self._project(db, project_id)
+            task = self._insert(db, project_id, values, stage, _link(data.get("source_url")))
+            log(db, "task.added", values["title"], team=team, item=task, after={**values, "stage": STAGES[stage]})
+            return {"id": task}
 
     def import_tasks(self, project_id: str, items: list[dict]) -> dict:
         """Adds items from a connection. Items already on the board are skipped."""
@@ -148,17 +153,18 @@ class Projects:
                 key = _text(item.get("key"), 60)
                 self._insert(db, project_id, self._task_fields({"title": f"{key} {item.get('title', '')}".strip()}), 0, source)
                 added += 1
-            log(db, "Imported tasks", f"{added} added, {skipped} already there", team=team)
+            log(db, "task.imported", f"{added} added, {skipped} already there", team=team, item=project_id)
         return {"added": added, "skipped": skipped}
 
     def update_task(self, task_id: str, data: dict) -> dict:
         values = self._task_fields(data)
         with self.db.write() as db:
-            self._task(db, task_id)
+            old = self._task(db, task_id)
             changed = db.execute("""UPDATE tasks SET title=?,description=?,owner=?,priority=?,points=?,due=?,version=version+1,updated=?
                                     WHERE id=? AND version=?""", (*values.values(), time.time(), task_id, data.get("version"))).rowcount
             if not changed:
                 raise Conflict("This task changed somewhere else. Reload to see the latest version.")
+            log(db, "task.changed", values["title"], team=old["team_id"], item=task_id, **changes(old, values))
         return {"version": data["version"] + 1}
 
     def move_task(self, task_id: str, stage, before: str | None) -> dict:
@@ -175,6 +181,7 @@ class Projects:
             low = rows[order[place - 1]] if place else 0.0
             high = rows[order[place + 1]] if place + 1 < len(order) else low + 2 * GAP
             position = (low + high) / 2
+            log(db, "task.moved", task["title"], team=task["team_id"], item=task_id, before={"stage": STAGES[task["stage"]]}, after={"stage": STAGES[stage]})
             db.execute("UPDATE tasks SET stage=?,position=?,version=version+1,updated=? WHERE id=?", (stage, position, time.time(), task_id))
             if high - low < 1e-6:  # no room left between neighbours, so number the column again
                 for index, item in enumerate(order, 1):
@@ -183,14 +190,16 @@ class Projects:
 
     def delete_task(self, task_id: str) -> None:
         with self.db.write() as db:
-            self._task(db, task_id)
+            task = self._task(db, task_id)
+            log(db, "task.deleted", task["title"], team=task["team_id"], item=task_id)
             db.execute("DELETE FROM tasks WHERE id=?", (task_id,))
 
     def link(self, task_id: str, kind: str, label: str, target: str) -> None:
         if kind not in ("branch", "comparison", "pull"):
             raise AppError("Unknown link.")
         with self.db.write() as db:
-            self._task(db, task_id)
+            task = self._task(db, task_id)
+            log(db, "task.linked", task["title"], team=task["team_id"], item=task_id, after={"kind": kind, "label": label[:200]})
             self.db.lock(db, "tasks", task_id)
             db.execute("DELETE FROM task_links WHERE task_id=? AND kind=? AND target=?", (task_id, kind, target))
             db.execute("INSERT INTO task_links VALUES(?,?,?,?,?)", (new_id(), task_id, kind, label[:200], target[:2000]))

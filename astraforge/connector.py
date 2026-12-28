@@ -13,8 +13,9 @@ from urllib.parse import quote, urlencode, urlsplit
 
 from . import access, net
 from .approvals import Approvals
-from .db import Database, log, new_id
+from .db import Database, new_id
 from .errors import AppError, NotFound, ServiceError
+from .history import log
 from .vault import Vault
 
 FOLDER = Path(__file__).parent / "connectors"
@@ -112,14 +113,14 @@ class Connectors:
         with self.db.write() as db:
             db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id) VALUES(?,?,?,?,?,?,?)",
                        (row["id"], connector, row["name"], json.dumps(config), ref, time.time(), team))
-            log(db, "Added connection", row["name"], team=team)
+            log(db, "connection.added", row["name"], team=team, item=row["id"], after={"service": info["name"]})
         return row
 
     def remove(self, connection_id: str) -> None:
         row = self.get(connection_id)
         with self.db.write() as db:
             db.execute("DELETE FROM connections WHERE id=?", (connection_id,))
-            log(db, "Removed connection", row["name"], team=row["team_id"])
+            log(db, "connection.removed", row["name"], team=row["team_id"], item=connection_id)
         self.vault.drop(row["secret_ref"])
         self.tokens.pop(connection_id, None)
 

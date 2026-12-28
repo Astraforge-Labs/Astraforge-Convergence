@@ -11,6 +11,7 @@
 - Divisions, teams, people, 13 built-in roles, own roles, roles with an end date, and invitations. There are no screens for them yet.
 - Every record belongs to a team or a person. The app checks this, and PostgreSQL row rules check it again.
 - Sign-in for the server edition with a password and an authenticator code, recovery codes, one-time setup, invitations and reset links. The app shows only the sections a person may use.
+- The history names every change, with the person and the values before and after. It can be searched and exported. Events are sealed with a keyed hash, and `astraforge history check` finds changed or removed ones. `ASTRAFORGE_HISTORY_COPY` names a folder for a copy outside the database.
 - Unexpected errors are printed with their kind and place only, because a message can contain private text.
 
 ## 0.1.0

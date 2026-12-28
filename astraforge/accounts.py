@@ -21,8 +21,9 @@ from cryptography.hazmat.primitives.hashes import SHA1
 from cryptography.hazmat.primitives.twofactor.totp import TOTP
 
 from . import access
-from .db import Database, log
+from .db import Database
 from .errors import AppError, Conflict, Forbidden, NotFound
+from .history import log
 from .people import ADMIN, People
 from .vault import Vault
 
@@ -88,7 +89,7 @@ class Accounts:
             if not self.db.one("SELECT 1 AS ok FROM credentials WHERE person_id=?", person):
                 raise AppError("This person signs in another way.")
         with self.db.write() as db:
-            log(db, "Made a sign-in reset link", row["name"])
+            log(db, "account.reset_link", row["name"])
         with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("DELETE FROM resets WHERE person_id=?", (person,))
             db.execute("INSERT INTO resets VALUES(?,?,?)", (digest(secret), person, time.time() + RESET))
@@ -161,7 +162,7 @@ class Accounts:
             db.execute("DELETE FROM sessions WHERE person_id=?", (person,))
             db.execute("INSERT INTO credentials(person_id,login,password,totp_ref,totp_last,changed) VALUES(?,?,?,?,?,?)", (person, data["email"], data["password"], seed, step, now))
             db.executemany("INSERT INTO recovery_codes VALUES(?,?,NULL)", [(person, digest(c.replace("-", ""))) for c in codes])
-        self._note(person, {"setup": "Set up the first account", "join": "Joined", "reset": "Reset their sign-in"}[data["kind"]])
+        self.note(person, {"setup": "account.setup", "join": "account.joined", "reset": "account.reset"}[data["kind"]])
         return self._session(person), codes
 
     def _make_admin(self, data: dict) -> str:
@@ -190,14 +191,14 @@ class Accounts:
         if not (row and right and row["status"] == "active" and self._second_factor(row, str(code or ""))):
             self._failed(login, client)
             if row:
-                self._note(row["person_id"], "Sign-in failed", "refused")
+                self.note(row["person_id"], "account.failed", "refused")
             raise Refused("The email address, password or code is not right.")
         with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("DELETE FROM attempts WHERE login=? AND client=?", (digest(login), client))
             if self.hasher.check_needs_rehash(row["password"]):
                 db.execute("UPDATE credentials SET password=? WHERE person_id=?", (self.hasher.hash(password), row["person_id"]))
         self.end(old_session)
-        self._note(row["person_id"], "Signed in")
+        self.note(row["person_id"], "account.signed_in")
         return self._session(row["person_id"])
 
     def _password_is(self, stored: str, password) -> bool:
@@ -240,10 +241,11 @@ class Accounts:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("INSERT INTO attempts VALUES(?,?,?)", (digest(login), client, time.time()))
 
-    def _note(self, person: str, action: str, result: str = "done") -> None:
-        with access.acting_as(access.Actor(person, "", {})), self.db.write() as db:
-            row = db.execute("SELECT name FROM people WHERE id=?", (person,)).fetchone()
-            log(db, action, row["name"], result)
+    def note(self, person: str, event: str, result: str = "done") -> None:
+        with access.acting_as(access.SYSTEM):
+            row = self.db.one("SELECT name FROM people WHERE id=?", person)
+        with access.acting_as(access.Actor(person, row["name"], {})), self.db.write() as db:
+            log(db, event, row["name"], result, item=person)
 
     # -- sessions -----------------------------------------------------------------------------
     def _session(self, person: str) -> str:
@@ -265,10 +267,13 @@ class Accounts:
                     db.execute("UPDATE sessions SET seen=? WHERE token_hash=?", (now, digest(token)))
         return self.people.actor(row["person_id"])
 
-    def end(self, token: str | None) -> None:
-        if token:
-            with access.acting_as(access.SYSTEM), self.db.write() as db:
-                db.execute("DELETE FROM sessions WHERE token_hash=?", (digest(token),))
+    def end(self, token: str | None) -> str | None:
+        """Returns whose session it was."""
+        if not token:
+            return None
+        with access.acting_as(access.SYSTEM), self.db.write() as db:
+            row = db.execute("DELETE FROM sessions WHERE token_hash=? RETURNING person_id", (digest(token),)).fetchone()
+        return row and row["person_id"]
 
     def end_all(self, person: str) -> None:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
@@ -296,7 +301,7 @@ class Accounts:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("UPDATE credentials SET password=?,changed=? WHERE person_id=?", (hashed, time.time(), person))
         self.end_all(person)
-        self._note(person, "Changed their password")
+        self.note(person, "account.password")
 
     def clean(self) -> None:
         """Runs once a day as housekeeping."""
@@ -324,7 +329,9 @@ class SignInPages:
         if path == "/auth/sign-in":
             return {}, self.set.format(a.sign_in(text("email"), text("password"), text("code"), client, session))
         if path == "/auth/sign-out":
-            a.end(session)
+            person = a.end(session)
+            if person:
+                a.note(person, "account.signed_out")
             return {}, self.set.format("") + "; Max-Age=0"
         if path in ("/auth/setup", "/auth/join", "/auth/reset"):
             a._limit("begin-" + client, client)

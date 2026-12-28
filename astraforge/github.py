@@ -15,6 +15,7 @@ from .approvals import Approvals
 from .connector import Connectors
 from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound, ServiceError
+from .history import log
 
 API = "https://api.github.com"
 MAX_FILE = 400_000
@@ -114,8 +115,9 @@ class GitHub:
             raise AppError(f"Files can be up to {MAX_FILE // 1000} KB.")
         if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
             raise AppError("Open the file from the repository first.")
-        self.connectors.get(connection)
+        team = self.connectors.get(connection)["team_id"]
         with self.db.write() as db:
+            log(db, "draft.discarded" if content == original else "draft.saved", f"{path} in {repo} {branch}", team=team)
             if content == original:
                 db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=?", (access.current().id, connection, repo, branch, path))
                 return
@@ -125,7 +127,9 @@ class GitHub:
                        (new_id(), access.current().id, connection, repo, branch, path, commit, original, content, time.time()))
 
     def discard(self, connection: str, repo: str, branch: str, path: str) -> None:
+        team = self.connectors.get(connection)["team_id"]
         with self.db.write() as db:
+            log(db, "draft.discarded", f"{path} in {repo} {branch}", team=team)
             db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=?", (access.current().id, connection, repo, branch, path))
 
     def review(self, connection: str, repo: str, branch: str) -> list[dict]:

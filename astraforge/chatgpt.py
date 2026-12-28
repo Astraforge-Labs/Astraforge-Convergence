@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 from . import net
 from .db import Database
 from .errors import AppError
+from .history import log
 from .vault import Vault
 
 ISSUER = "https://auth.openai.com"
@@ -108,6 +109,8 @@ class ChatGPTSignIn:
         if PLAN_SCOPE not in str(tokens.get("scope", "")).split():
             raise AppError("You signed in, but did not allow AstraForge to use your ChatGPT plan.")
         self._save(tokens, client)
+        with self.db.write() as db:
+            log(db, "chatgpt.signed_in", "ChatGPT plan")
 
     def _save(self, tokens: dict, client: str) -> None:
         old = self.vault.get(REF)
@@ -138,3 +141,5 @@ class ChatGPTSignIn:
                 net.request_json(endpoint, form=urlencode({"token": saved["refresh"], "token_type_hint": "refresh_token",
                                                            "client_id": saved["client_id"]}))
         self.vault.put({"client_id": saved.get("client_id", "")}, REF)
+        with self.db.write() as db:
+            log(db, "chatgpt.signed_out", "ChatGPT plan")

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, empty, field, get, h, head, input, layout, may, post, put, scroll, table, tabs, toast, when} from "./ui.js";
+import {$, button, dialog, empty, field, get, h, head, input, layout, may, post, put, scroll, table, tabs, toast, when} from "./ui.js";
 
 const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["account", "Account"], ["activity", "Activity"], ["about", "About"]];
+const TABS = [["general", "General"], ["account", "Account"], ["history", "History"], ["about", "About"]];
 export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable"};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
@@ -36,18 +36,43 @@ async function account() {
     mine.login && setting("Recovery codes", "Each one replaces the authenticator code once, if you lose your phone.", h("span", {class: mine.recovery_codes < 3 ? "tag tag-warning" : "tag"}, `${mine.recovery_codes} left`))),
     mine.login && h("form", {class: "setting-group stack", onsubmit: e => { e.preventDefault(); save.click(); }}, h("h2", {}, "Change password"), field("Current password", old), field("New password", next, "At least 12 characters. A few unrelated words work well."), field("Authenticator code", code), h("div", {class: "btn-row"}, save = button("Change password", async () => { await post("/account/password", {old: old.value, new: next.value, code: code.value}); location.replace("/"); }, {kind: "primary"})), h("p", {class: "muted small"}, "You will sign in again on every device.")));
 }
+const shown = values => Object.entries(values).map(([k, v]) => `${k.replaceAll("_", " ")}: ${v === null || v === "" ? "empty" : Array.isArray(v) ? v.join(", ") : v}`);
+function detail(row) {
+  const names = [...new Set([...Object.keys(row.before), ...Object.keys(row.after)])];
+  dialog(row.action, [h("dl", {class: "facts"}, [["Item", row.target], ["Person", row.person || "AstraForge"], ["Time", new Date(row.time * 1000).toLocaleString()], ["Result", row.result], ["Event", row.event]].map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
+    names.length ? table(["Field", "Before", "After"], names.map(n => h("tr", {}, h("td", {}, n.replaceAll("_", " ")), h("td", {}, n in row.before ? shown({x: row.before[n]})[0].slice(3) : ""), h("td", {}, n in row.after ? shown({x: row.after[n]})[0].slice(3) : "")))) : null]);
+}
+async function history() {
+  const find = input({type: "search", placeholder: "Search people, actions and items", "aria-label": "Search the history"}), since = input({type: "date", "aria-label": "From date"}), until = input({type: "date", "aria-label": "To date"});
+  const list = h("div", {class: "stack"}), query = more => new URLSearchParams(Object.entries({search: find.value, since: since.value, until: until.value, ...more}).filter(e => e[1])).toString();
+  let body, last;
+  const load = async older => {
+    const rows = await get("/history?" + query({older}));
+    if (!older) { body = null; if (!rows.length) return list.replaceChildren(empty("Nothing found", "Every change to projects, models, connections, people and scans is listed here.")); }
+    const lines = rows.map(r => h("tr", {}, h("td", {class: "muted"}, when(r.time)), h("td", {}, r.person || "AstraForge"), h("td", {}, h("button", {type: "button", class: "link-btn", onclick: () => detail(r)}, r.action)), h("td", {}, h("span", {class: "truncate"}, r.target)), h("td", {}, r.result)));
+    if (body) body.append(...lines);
+    else { const made = table(["Time", "Person", "Action", "Item", "Result"], lines); body = made.querySelector("tbody"); list.replaceChildren(made, h("div", {class: "btn-row"}, button("Show older", () => load(last)))); }
+    last = rows.at(-1)?.id;
+    if (rows.length < 100) list.querySelector(":scope > .btn-row")?.remove();
+  };
+  const save = async format => { const file = await get("/history/export?" + query({format})); const link = h("a", {href: URL.createObjectURL(new Blob([file.text])), download: file.name}); link.click(); URL.revokeObjectURL(link.href); toast(`${file.rows} events saved`); };
+  const check = async () => { const r = await post("/history/check"); dialog(r.problems.length ? "Problems found" : "The history is complete", [h("p", {}, r.problems.length ? "Keep the database as it is and look into these." : `${r.events} events checked. None was changed or removed.`), r.problems.length ? h("ul", {}, r.problems.map(p => h("li", {}, p))) : null, r.copied === null ? h("p", {class: "muted"}, "There is no copy outside the database, so removal of the newest events cannot be noticed.") : h("p", {class: "muted"}, `${r.copied} events are also in the outside copy.`)]); };
+  let wait;
+  for (const box of [find, since, until]) box.addEventListener("input", () => { clearTimeout(wait); wait = setTimeout(() => load().catch(e => toast(e.message)), 250); });
+  await load();
+  return h("div", {class: "stack"}, h("div", {class: "filter-bar"}, find, since, until, button("Export CSV", () => save("csv")), button("Export JSON", () => save("jsonl")), button("Check history", check)), list);
+}
 let save;
 async function render() {
   const status = await get("/status");
   let body;
-  const shown = TABS.filter(t => (t[0] !== "account" || status.edition === "server") && (t[0] !== "activity" || may("history.read")));
+  const visible = TABS.filter(t => (t[0] !== "account" || status.edition === "server") && (t[0] !== "history" || may("history.read")));
   if (tab === "account" && status.edition === "server") body = await account();
-  else if (tab === "activity" && may("history.read")) {
-    const rows = await get("/activity");
-    body = rows.length ? table(["Time", "Action", "Item", "Result"], rows.map(r => h("tr", {}, h("td", {class: "muted"}, when(r.time)), h("td", {}, r.action), h("td", {}, h("span", {class: "truncate"}, r.target)), h("td", {}, r.result)))) : empty("Nothing yet", "Changes to connections, models and outside services are listed here.");
+  else if (tab === "history" && may("history.read")) {
+    body = await history();
   } else if (tab === "about") {
     body = h("div", {class: "page-narrow stack"}, h("h2", {}, `AstraForge Convergence ${status.version}`), h("p", {}, "Free software under the GNU Affero General Public License, version 3. You can use, study, share and change it. If you share it or let others use it over a network, you must offer them the source code under the same licence."), h("p", {}, "It comes with no warranty."), h("div", {class: "btn-row"}, h("a", {class: "btn btn-primary", href: "/source.zip"}, "Download source code")), h("p", {class: "muted small"}, "Service names and logos belong to their owners. Their use here does not mean they endorse AstraForge."));
   } else body = general(status);
-  if (location.hash.startsWith("#settings")) layout({main: [head("Settings", "", [], {plain: true}), tabs("Settings", shown, tab, id => { location.hash = "settings/" + id; }), scroll("Settings", body)]});
+  if (location.hash.startsWith("#settings")) layout({main: [head("Settings", "", [], {plain: true}), tabs("Settings", visible, tab, id => { location.hash = "settings/" + id; }), scroll("Settings", body)]});
 }
 export async function open(view) { tab = TABS.some(t => t[0] === view) ? view : "general"; await render(); }

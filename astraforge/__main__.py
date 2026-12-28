@@ -26,6 +26,8 @@ def main(argv: list[str] | None = None) -> int:
     keys = commands.add_parser("keys", help="server edition: manage the master key file")
     keys.add_argument("action", choices=["create", "rotate", "prune"])
     keys.add_argument("file", type=Path, nargs="?", help="for create")
+    history = commands.add_parser("history", help="look for changed or removed events in the history")
+    history.add_argument("action", choices=["check"])
     args = parser.parse_args(argv)
 
     if args.command == "scan":
@@ -36,6 +38,19 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("keys create needs a file name. The other actions use ASTRAFORGE_KEY_FILE.")
         from .teamserver import key_command
         return key_command(args.action, args.file)
+    if args.command == "history":
+        from .db import Database
+        from .history import check_command
+        from .vault import Vault
+        protector = None
+        if os.environ.get("ASTRAFORGE_DATABASE"):
+            from .teamserver import protector as from_key_file
+            protector = from_key_file()
+        db = Database.open_default()
+        try:
+            return check_command(db, Vault(db, protector))
+        finally:
+            db.close()
     if args.command == "backup":
         from .db import Database
         Database.open_default().backup(args.file)

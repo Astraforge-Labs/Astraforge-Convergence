@@ -10,8 +10,9 @@ import time
 
 from . import access
 from .access import EVERYWHERE, PERMISSIONS, Actor
-from .db import Database, log, new_id
+from .db import Database, new_id
 from .errors import AppError, Conflict, Forbidden, NotFound
+from .history import log
 
 INVITATION_LIFE = 7 * 86400
 _BASE = "app.use team.read model.read work.read connection.read scan.read"
@@ -98,12 +99,12 @@ class People:
         return {"divisions": divisions, "teams": rows}
 
     def add_division(self, name) -> dict:
-        return self._add("divisions", "Added division", _name(name), {})
+        return self._add("divisions", "division.created", _name(name), {})
 
     def add_team(self, name, division: str | None) -> dict:
         if division and not self.db.one("SELECT 1 AS ok FROM divisions WHERE id=?", division):
             raise NotFound("That division does not exist.")
-        return self._add("teams", "Added team", _name(name), {"division_id": division or None})
+        return self._add("teams", "team.created", _name(name), {"division_id": division or None})
 
     def _add(self, table: str, action: str, name: str, more: dict) -> dict:
         row = {"id": new_id(), "name": name, "created": time.time(), **more}
@@ -111,7 +112,7 @@ class People:
             added = db.execute(f"INSERT INTO {table}({','.join(row)}) VALUES({','.join('?' * len(row))}) ON CONFLICT(name) DO NOTHING", tuple(row.values())).rowcount  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
             if not added:
                 raise Conflict("That name is already used.")
-            log(db, action, name)
+            log(db, action, name, item=row["id"])
         return {"id": row["id"]}
 
     def _team(self, team: str, permission: str) -> None:
@@ -143,7 +144,7 @@ class People:
             if not db.execute("INSERT INTO people(id,external_id,name,email,created) VALUES(?,?,?,?,?) ON CONFLICT(external_id) DO NOTHING",
                               (person, external_id, _name(name), _email(email), time.time())).rowcount:
                 raise Conflict("That person already exists.")
-            log(db, "Added person", _name(name))
+            log(db, "person.added", _name(name), item=person)
         return person
 
     def _grantable(self, role: str, team: str) -> dict:
@@ -167,7 +168,7 @@ class People:
         with self.db.write() as db:
             db.execute("INSERT INTO memberships VALUES(?,?,?,?,?,?) ON CONFLICT(person_id,team_id,role_id) DO UPDATE SET ends=excluded.ends",
                        (person, team, role, source, ends, time.time()))
-            log(db, "Gave role", f"{found['name']} to {who['name']}", team="" if team == EVERYWHERE else team)
+            log(db, "membership.given", f"{found['name']} to {who['name']}", team="" if team == EVERYWHERE else team, item=person, after={"role": found["name"], "source": source, "ends": ends, "everywhere": team == EVERYWHERE})
 
     def take(self, person: str, role: str, team: str) -> None:
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
@@ -176,7 +177,7 @@ class People:
             self._keep_an_admin(db, person, role, team)
             if not db.execute("DELETE FROM memberships WHERE person_id=? AND role_id=? AND team_id=?", (person, role, team)).rowcount:
                 raise NotFound("That person does not have this role here.")
-            log(db, "Removed role", f"{found['name']} from {self._person_name(db, person)}", team="" if team == EVERYWHERE else team)
+            log(db, "membership.removed", f"{found['name']} from {self._person_name(db, person)}", team="" if team == EVERYWHERE else team, item=person)
 
     def set_status(self, person: str, status: str) -> None:
         if status not in ("active", "disabled"):
@@ -186,7 +187,7 @@ class People:
                 self._keep_an_admin(db, person)
             if not db.execute("UPDATE people SET status=? WHERE id=?", (status, person)).rowcount:
                 raise NotFound("That person does not exist.")
-            log(db, "Disabled person" if status == "disabled" else "Enabled person", self._person_name(db, person))
+            log(db, "person.disabled" if status == "disabled" else "person.enabled", self._person_name(db, person), item=person)
         if status == "disabled":
             with access.acting_as(access.SYSTEM), self.db.write() as db:
                 db.execute("DELETE FROM sessions WHERE person_id=?", (person,))
@@ -218,6 +219,7 @@ class People:
             raise AppError("Choose at least one permission from the list.")
         name, rights = _name(name), json.dumps(sorted(set(permissions)))
         with self.db.write() as db:
+            old = db.execute("SELECT permissions FROM roles WHERE id=?", (role or "",)).fetchone()
             if db.execute("SELECT 1 FROM roles WHERE name=? AND id<>?", (name, role or "")).fetchone():
                 raise Conflict("That name is already used.")
             if role is None:
@@ -225,7 +227,7 @@ class People:
                 db.execute("INSERT INTO roles VALUES(?,?,?,?)", (role, name, rights, time.time()))
             elif not db.execute("UPDATE roles SET name=?,permissions=? WHERE id=?", (name, rights, role)).rowcount:
                 raise NotFound("That role does not exist.")
-            log(db, "Saved role", name)
+            log(db, "role.saved", name, item=role, before=old and {"permissions": json.loads(old["permissions"])}, after={"permissions": json.loads(rights)})
         return {"id": role}
 
     def remove_role(self, role: str) -> None:
@@ -239,7 +241,7 @@ class People:
                 raise NotFound("That role does not exist.")
             db.execute("DELETE FROM invitations WHERE role_id=?", (role,))
             db.execute("DELETE FROM roles WHERE id=?", (role,))
-            log(db, "Removed role from the list", row["name"])
+            log(db, "role.removed", row["name"], item=role)
 
     # -- invitations ------------------------------------------------------------------
     def invite(self, name, email, role: str, team: str) -> dict:
@@ -250,7 +252,7 @@ class People:
         with self.db.write() as db:
             db.execute("INSERT INTO invitations(id,secret_hash,name,email,team_id,role_id,invited_by,expires,created) VALUES(?,?,?,?,?,?,?,?,?)",
                        (new_id(), _hash(secret), name, email, team, role, access.current().id, time.time() + INVITATION_LIFE, time.time()))
-            log(db, "Invited", name, team="" if team == EVERYWHERE else team)
+            log(db, "person.invited", name, team="" if team == EVERYWHERE else team, after={"role": role, "everywhere": team == EVERYWHERE})
         return {"secret": secret}
 
     def accept(self, secret: str) -> str:

@@ -6,6 +6,7 @@ import hmac
 import html
 import io
 import json
+import os
 import re
 import secrets
 import socket
@@ -27,6 +28,7 @@ from .chatgpt import ChatGPTSignIn
 from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
+from .history import History, log
 from .jobs import Jobs
 from .people import People
 
@@ -42,6 +44,7 @@ class App:
         if self.db.shared and not protector:
             raise SystemExit("The server edition needs a master key. Set ASTRAFORGE_KEY_FILE.")
         self.vault = vault.Vault(self.db, protector)
+        self.history = History(self.db, self.vault, os.environ.get("ASTRAFORGE_HISTORY_COPY"))
         self.approvals = Approvals(self.db)
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
         self.models = Models(self.db, self.vault, self.chatgpt)
@@ -57,6 +60,7 @@ class App:
         if self.db.shared:
             from .accounts import Accounts
             self.accounts = Accounts(self.db, self.vault, self.people)
+            self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
             self.jobs.every("accounts.clean", 86400, lambda payload, job: self.accounts.clean())
         self.key = ""  # only the personal edition is unlocked by a launcher key
         if not self.db.shared:
@@ -138,14 +142,29 @@ def appearance(app, q):
     name, brand = str(q.get("name") or "AstraForge Convergence").strip()[:40], str(q.get("brand", ""))
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", brand) or q.get("mode") not in ("system", "light", "dark") or q.get("density") not in ("comfortable", "compact"):
         raise AppError("Those appearance settings are not valid.")
-    app.db.set_setting("appearance", json.dumps({"name": name, "brand": brand.lower(), "mode": q["mode"], "density": q["density"]}))
+    old, new = json.loads(app.db.setting("appearance", "{}")), {"name": name, "brand": brand.lower(), "mode": q["mode"], "density": q["density"]}
+    app.db.set_setting("appearance", json.dumps(new))
+    with app.db.write() as db:
+        log(db, "look.changed", name, before={k: old.get(k) for k in new if old.get(k) != new[k]}, after={k: v for k, v in new.items() if old.get(k) != v})
     return {}
 
 
-@route("GET", "/api/activity", "history.read")
-def activity(app, q):
-    where, teams = access.only("history.read")
-    return app.db.rows(f"SELECT time,action,target,result FROM activity WHERE {where} OR person_id=? ORDER BY id DESC LIMIT 300", *teams, access.current().id)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+# History
+@route("GET", "/api/history", "history.read")
+def list_history(app, q):
+    return app.history.list(q)
+
+
+@route("GET", "/api/history/export", "history.read")
+def export_history(app, q):
+    return app.history.export(q)
+
+
+@route("POST", "/api/history/check", "history.read")
+def check_history(app, q):
+    if not app.history.folder:
+        app.history.seal()
+    return app.history.check()
 
 
 def accounts(app):
@@ -169,6 +188,7 @@ def change_password(app, q):
 @route("POST", "/api/account/sign-out-everywhere", "app.use")
 def sign_out_everywhere(app, q):
     accounts(app).end_all(access.current().id)
+    accounts(app).note(access.current().id, "account.signed_out_everywhere")
     return {}
 
 
@@ -710,6 +730,7 @@ def serve(port: int, browser: bool) -> int:
     print(f"AstraForge Convergence {__version__}\nOpen: {address}\nKeep this address private. It unlocks your workspace.\nYour data: {app.db.folder}\nPress Ctrl+C to stop.")
     if browser:
         threading.Timer(0.5, webbrowser.open, (address,)).start()
+    app.history.seal()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

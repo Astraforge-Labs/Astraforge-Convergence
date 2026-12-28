@@ -24,7 +24,7 @@ from .errors import AppError, ServiceError
 
 MIGRATION_LOCK = 0x4173747261  # any fixed number, so that two starts wait for each other
 TYPES = (("INTEGER PRIMARY KEY", "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"), ("REAL", "DOUBLE PRECISION"), ("BLOB", "BYTEA"))
-ADD_ONLY = ("activity",)
+ADD_ONLY = ("activity", "seals")
 HISTORY_RULE = """
 CREATE FUNCTION {name}_is_add_only() RETURNS trigger LANGUAGE plpgsql AS
 $$ BEGIN RAISE EXCEPTION '{name} is append-only' USING ERRCODE='integrity_constraint_violation'; END $$;
@@ -52,7 +52,7 @@ ROW_RULES = {3: "".join([
 ]), 4: "".join([
     *(_rule(t, PERSON) for t in ("credentials", "recovery_codes", "sessions")),
     *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
-])}
+]), 5: _rule("seals", "current_setting('app.person', true)='system'")}
 
 
 def translate(script: str) -> str:

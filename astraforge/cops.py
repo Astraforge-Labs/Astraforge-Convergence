@@ -12,8 +12,9 @@ from pathlib import Path
 from typing import Iterable
 
 from . import access, net
-from .db import Database, log, new_id
+from .db import Database, new_id
 from .errors import AppError
+from .history import log
 from .rules import CRITICAL, HIGH, IGNORE, LOW, MEDIUM, RULES, RULES_VERSION
 
 MAX_FILES, MAX_FILE, MAX_TOTAL = 20000, 1_000_000, 300_000_000
@@ -261,7 +262,7 @@ class Cops:
                              f["context"], int(f["suppressed"])) for f in result["findings"]])
             old = db.execute("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (team, repo, branch)).fetchall()
             db.executemany("DELETE FROM scans WHERE id=?", [(r["id"],) for r in old])
-            log(db, "Scanned", f"{repo} {branch}", f"{len(result['findings'])} findings", team)
+            log(db, "scan.saved", f"{repo} {branch}", f"{len(result['findings'])} findings", team)
         return scan
 
     def scan(self, connection: str, repo: str, branch: str, scan: str | None = None) -> str:

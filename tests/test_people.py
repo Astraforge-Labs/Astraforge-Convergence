@@ -179,7 +179,7 @@ class SeparationTests(PeopleCase):
             self.app.projects.create({"name": "P", "team": self.blue})
 
     def test_lists_of_the_other_team_are_empty(self):
-        for path in ("/api/projects", "/api/models", "/api/connections", "/api/scans", "/api/conversations", "/api/activity"):
+        for path in ("/api/projects", "/api/models", "/api/connections", "/api/scans", "/api/conversations", "/api/history"):
             self.assertTrue(self.call(self.asha, "GET", path), path)
             self.assertNotIn("SECRET", json.dumps(self.call(self.ben, "GET", path)), path)
 

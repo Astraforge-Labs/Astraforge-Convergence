@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T09 History
+
+- **Built:** `history.py` with 46 named events, before and after values, search, export to CSV and JSON lines, sealing with a keyed hash, a check command and an optional copy outside the database. A history screen in Settings.
+- **Tested:** One test runs every route that changes something and expects exactly one event without private text. Changed, removed and cut-off histories are found on both databases, also when protection was switched off first. Browser checks in both editions.
+- **Open:** Without the outside copy, removal of the newest events cannot be noticed, and the screen says so. Sending events to a monitoring service comes with the integrations.
+- **For the next run:** Call `log(db, 'thing.changed', name, team=…, item=id, **changes(old, new))` inside the same write. New event names go into `history.EVENTS`, new routes into `tests/test_history.py`.
+
 ## 2026-12-28, T08 Local sign-in
 
 - **Built:** `accounts.py` with Argon2id passwords, authenticator codes, recovery codes, sessions, limits on attempts, one-time setup, invitations and reset links, plus the sign-in page and an account tab. The app hides sections a person may not use.

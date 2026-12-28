@@ -18,6 +18,7 @@ from typing import Callable
 from . import access
 from .db import Database, new_id
 from .errors import AppError, NotFound, ServiceError
+from .history import log
 
 HOLD, ATTEMPTS, KEEP = 60, 6, 7 * 86400
 DAY = 86400
@@ -59,8 +60,11 @@ class Jobs:
 
     def retry(self, job: str) -> None:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            if not db.execute("UPDATE jobs SET status='waiting',attempts=0,run_after=?,error=NULL WHERE id=? AND status='dead'", (time.time(), job)).rowcount:
+            row = db.execute("UPDATE jobs SET status='waiting',attempts=0,run_after=?,error=NULL WHERE id=? AND status='dead' RETURNING kind", (time.time(), job)).fetchone()
+            if not row:
                 raise NotFound("That job is not on the list any more.")
+        with self.db.write() as db:
+            log(db, "job.retried", row["kind"], item=job)
         self.added.set()
 
     def plan(self) -> None:
