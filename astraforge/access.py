@@ -41,7 +41,7 @@ PERMISSIONS = {
     "release.approve": "Approve releases",
     "release.manage": "Set up environments, locks and freezes",
 }
-APPROVAL_RIGHTS = {"connector": "connection.change", "pull_request": "code.publish", "workflow": "pipeline.run", "release": "pipeline.run"}
+APPROVAL_RIGHTS = {"connector": "connection.change", "pull_request": "code.publish", "workflow": "pipeline.run", "release": "pipeline.run", "outside_change": "connection.change"}
 EVERYWHERE = "*"
 PERSONAL_TEAM = "personal"
 REFUSED = "You do not have access to do this."

@@ -87,6 +87,20 @@
       ]
     },
     {
+      "id": "all_repos",
+      "label": "List repositories of all projects",
+      "path": "/_apis/git/repositories",
+      "items": "value",
+      "map": {
+        "title": "{project.name}/{name}",
+        "key": "defaultBranch",
+        "url": "webUrl"
+      },
+      "query": {
+        "api-version": "7.1"
+      }
+    },
+    {
       "id": "test_results",
       "label": "List results of a test run",
       "path": "/{project}/_apis/test/Runs/{run}/results",

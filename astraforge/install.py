@@ -256,7 +256,7 @@ def restore(file: Path) -> int:
 
 
 # What moves, in an order that respects the links between tables. Numbers that the database gives are left out.
-MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "models", "connections", "scans", "findings", "repo_branches", "issues", "issue_deadlines", "exceptions", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "conversations", "messages",
+MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "models", "connections", "scans", "findings", "repo_branches", "issues", "issue_deadlines", "exceptions", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "outside_changes", "syncs", "sync_items", "sync_sending", "sync_comments", "conversations", "messages",
          "drafts", "pull_requests", "activity")
 
 

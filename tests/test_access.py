@@ -12,6 +12,19 @@ from tests.support import AppCase
 
 # The reviewed list. A new or changed route must be changed here too, so that someone looks at it.
 EXPECTED = {
+    "GET /api/connections/sign-in": "connection.manage",
+    "POST /api/connections/sign-in": "connection.manage",
+    "POST /api/connections/sign-in/finish": "connection.manage",
+    "POST /api/connections/github-app": "connection.manage",
+    "GET /api/projects/<id>/sync": "work.read",
+    "PUT /api/projects/<id>/sync": "work.manage connection.use",
+    "POST /api/syncs/look": "connection.use",
+    "POST /api/syncs/<id>/run": "work.edit",
+    "POST /api/syncs/<id>/hook": "work.manage",
+    "DELETE /api/syncs/<id>": "work.manage",
+    "POST /api/sync-items/<id>/settle": "work.edit",
+    "POST /api/releases/<id>/outside": "pipeline.read connection.use",
+    "POST /api/releases/<id>/outside/prepare": "pipeline.read connection.change",
     "GET /api/home": "app.use",
     "GET /api/issues": "scan.read",
     "GET /api/issues/<id>": "scan.read",

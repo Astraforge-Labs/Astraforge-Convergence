@@ -58,13 +58,13 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 
 ## 0.7 Integrations
 
-- [ ] **T40 Connection sign-in.** Authorization code with PKCE for Jira and Slack, guided GitHub App setup, token refresh, team-owned connections. *Accept:* a removed person's connection stops; tokens refresh once under load. *Needs T18.*
-- [ ] **T41 Sync engine.** Field owner, value and person mapping, loop control, retry, conflict list, polling with optional signed webhooks. *Accept:* outages, repeats, reordered messages and double edits lose nothing. *Needs T40.*
-- [ ] **T42 Jira two-way.** Items, states, comments by choice, attachments within limits, import with history. *Accept:* the sync engine tests with Jira message formats. *Needs T41.*
-- [ ] **T43 Azure Boards two-way.** Same as Jira. *Needs T41.*
-- [ ] **T44 ServiceNow changes and incidents.** Create, read and link, approval state for releases. *Needs T41.*
-- [ ] **T45 More code hosts.** Azure Repos and GitLab in Workbench, Cops and Deploy. *Accept:* the same tests as GitHub. *Needs T40.*
-- [ ] **T46 VS Code extension.** Findings, tasks and fix check beside the code, with device sign-in. *Accept:* it builds, its tests pass, and it is not published. *Needs T18.*
+- [L] **T40 Connection sign-in.** Authorization code with PKCE for Jira and Slack, guided GitHub App setup, token refresh, team-owned connections. *Accept:* a removed person's connection stops; tokens refresh once under load. *Needs T18.*
+- [x] **T41 Sync engine.** Field owner, value and person mapping, loop control, retry, conflict list, polling with optional signed webhooks. *Accept:* outages, repeats, reordered messages and double edits lose nothing. *Needs T40.*
+- [L] **T42 Jira two-way.** Items, states, comments by choice, attachments within limits, import with history. *Accept:* the sync engine tests with Jira message formats. *Needs T41.*
+- [L] **T43 Azure Boards two-way.** Same as Jira. *Needs T41.*
+- [L] **T44 ServiceNow changes and incidents.** Create, read and link, approval state for releases. *Needs T41.*
+- [L] **T45 More code hosts.** Azure Repos and GitLab in Workbench, Cops and Deploy. *Accept:* the same tests as GitHub. *Needs T40.*
+- [x] **T46 VS Code extension.** Findings, tasks and fix check beside the code, with device sign-in. *Accept:* it builds, its tests pass, and it is not published. *Needs T18.*
 
 ## 0.8 Dashboards
 

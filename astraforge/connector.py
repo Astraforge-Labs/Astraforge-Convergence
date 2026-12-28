@@ -89,6 +89,7 @@ class Connectors:
         self.db, self.vault = db, vault
         self.tokens: dict[str, tuple[str, float]] = {}
         self.lock = threading.Lock()
+        self.grants = None  # set by Grants: tokens from a sign-in or a GitHub App
         approvals.handlers["connector"] = lambda p: self._run_write(p)
 
     # -- saved connections --------------------------------------------------
@@ -139,6 +140,12 @@ class Connectors:
                 db.execute("UPDATE connections SET status=?,checked=? WHERE id=?", (status, time.time(), connection_id))
 
     # -- requests -------------------------------------------------------------
+    def token(self, row: dict) -> str:
+        """The key of a connection, or the current token when someone signed in or installed an app."""
+        if row["config"].get("service") or row["config"].get("app"):
+            return self.grants.token(row)
+        return self.vault.get(row["secret_ref"]).get("token", "")
+
     def _auth(self, row: dict, info: dict, values: dict) -> dict:
         auth = info["auth"]
         kind = auth["type"]
@@ -168,14 +175,17 @@ class Connectors:
     def call(self, row: dict, operation: dict, params: dict):
         info = manifest(row["connector"])
         values = {**row["config"], **self.vault.get(row["secret_ref"])}
+        signed = row["config"].get("service") or row["config"].get("app")
+        if signed:
+            values = {**row["config"], "token": self.token(row)}
         base = info["base"]
-        base = fill(base, values, encode=False) if base.startswith("{") else fill(base, values)
+        base = f"https://api.atlassian.com/ex/jira/{row['config']['cloud']}" if signed == "jira" else fill(base, values, encode=False) if base.startswith("{") else fill(base, values)
         merged = {**{k: v for k, v in values.items()}, **params}
         url = base + fill(operation["path"], merged)
         query = {k: v for k, v in fill_body(operation.get("query", {}), merged).items() if v != ""}
         if query:
             url += ("&" if "?" in url else "?") + urlencode(query, doseq=True)
-        headers = {**info.get("headers", {}), **self._auth(row, info, values)}
+        headers = {**info.get("headers", {}), **({"Authorization": "Bearer " + values["token"]} if signed == "jira" else self._auth(row, info, values))}
         body = fill_body(operation["body"], merged) if "body" in operation else None
         try:
             reply = net.request_json(url, data=body, headers=headers, method=operation.get("method", "GET"),

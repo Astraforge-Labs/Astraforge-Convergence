@@ -31,15 +31,18 @@ from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
 from .evidence import Evidence
+from .grants import Grants
 from .history import History, log
 from .issues import Issues
 from .release import Release, system
 from .releases import Releases
 from .reviews import Reviews
 from .signing import Signer
+from .sync import Syncs
 from .automation import Rules
 from .jobs import Jobs, Worker
 from .people import People
+from .outside import Outside
 from .planning import Planning
 from .quality import Quality
 
@@ -75,6 +78,10 @@ class App:
         self.reviews = Reviews(self.db, self.applications, self.notices, self.tickets)
         self.quality = Quality(self.db, self.tickets)
         self.releases = Releases(self.db, self.applications, self.github, self.approvals, self.reviews, self.quality, self.notices, self.tickets)
+        self.outside = Outside(self.db, self.connectors, self.approvals, self.releases)
+        self.grants = Grants(self.db, self.vault, self.connectors, self.people, self.notices.url)
+        self.port = 0  # known when the server starts
+        self.syncs = Syncs(self.db, self.connectors, self.people, self.jobs, self.projects, self.tickets, self.vault)
         self.evidence = Evidence(self.db, self.people, Signer(self.db, self.vault), self.history)
         self.release = Release(self.db)
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
@@ -1250,6 +1257,74 @@ def finish_access_review(app, q, id):
     return app.evidence.finish_review(id, q.get("decisions"))
 
 
+# Sign-in to other services, and sync
+@route("GET", "/api/connections/sign-in", "connection.manage")
+def sign_in_services(app, q):
+    return app.grants.services(app.port)
+
+
+@route("POST", "/api/connections/sign-in", "connection.manage")
+def start_sign_in(app, q):
+    return app.grants.start(q, app.port)
+
+
+@route("POST", "/api/connections/sign-in/finish", "connection.manage")
+def finish_sign_in(app, q):
+    return {"id": app.grants.finish(q, app.port)}
+
+
+@route("POST", "/api/connections/github-app", "connection.manage")
+def add_github_app(app, q):
+    return app.grants.github_app(q)
+
+
+@route("GET", "/api/projects/<id>/sync", "work.read")
+def sync_of(app, q, id):
+    return app.syncs.of(id)
+
+
+@route("PUT", "/api/projects/<id>/sync", "work.manage", "connection.use")
+def save_sync(app, q, id):
+    return app.syncs.save(id, q)
+
+
+@route("POST", "/api/syncs/look", "connection.use")
+def look_at_tracker(app, q):
+    return app.syncs.look(q["connection"], q.get("project"))
+
+
+@route("POST", "/api/syncs/<id>/run", "work.edit")
+def run_sync(app, q, id):
+    return app.syncs.ask(id)
+
+
+@route("POST", "/api/syncs/<id>/hook", "work.manage")
+def sync_hook(app, q, id):
+    return app.syncs.hook(id)
+
+
+@route("DELETE", "/api/syncs/<id>", "work.manage")
+def remove_sync(app, q, id):
+    app.syncs.remove(id)
+    return {}
+
+
+@route("POST", "/api/sync-items/<id>/settle", "work.edit")
+def settle_sync(app, q, id):
+    app.syncs.settle(id, q.get("choice") or {})
+    return {}
+
+
+@route("POST", "/api/releases/<id>/outside", "pipeline.read", "connection.use")
+def link_outside(app, q, id):
+    return app.outside.link(id, str(q.get("connection") or ""), q.get("number"))
+
+
+@route("POST", "/api/releases/<id>/outside/prepare", "pipeline.read", "connection.change")
+def prepare_outside(app, q, id):
+    return app.outside.prepare(id, str(q.get("connection") or ""))
+
+
 # Deploy
 @route("POST", "/api/deploy/build", "pipeline.read")
 def build_pipeline(app, q):
@@ -1299,6 +1374,8 @@ class LocalGate:
             return web.json_response(403, {"error": "This address is not allowed."})
         if request.method != "GET":
             return None
+        if request.path == "/auth/connect":
+            return web.carry_on(request.query)
         if request.path == "/auth/callback":
             return self.finish_chatgpt(request.query)
         if request.path == "/" and "key" in request.query:

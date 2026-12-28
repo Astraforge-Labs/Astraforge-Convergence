@@ -46,6 +46,7 @@ EVENTS = {
     "exception.asked": "Asked for an exception", "exception.decided": "Decided about an exception", "exception.ended": "Ended an exception", "freeze.added": "Added a freeze", "freeze.ended": "Ended a freeze",
     "issue.marked": "Marked an issue", "issue.split": "Split an issue", "issues.branch": "Chose the branch for issues", "proof.kept": "Kept a signed result", "release.asked": "Asked for a release", "release.decided": "Decided about a release",
     "release.finished": "Finished a release", "release.reviewed": "Reviewed an emergency release", "release.started": "Started a release", "tests.added": "Added test results",
+    "connection.signed_in": "Signed in to a connection again", "release.linked": "Linked a change request", "sync.hook": "Made a new webhook secret", "sync.removed": "Removed a sync", "sync.saved": "Saved a sync", "sync.settled": "Settled a conflict",
     "job.retried": "Started a failed job again", "look.changed": "Changed the look for everyone",
     "membership.given": "Gave role", "membership.kept": "Kept the last administrator", "membership.removed": "Removed role",
     "model.added": "Added model", "model.asked": "Used a model", "model.changed": "Changed model", "model.removed": "Removed model",

@@ -2,6 +2,55 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-28, T46 VS Code extension
+
+- **Built:** Issues in the code, your tickets, a fix check and device sign-in, in plain JavaScript.
+- **Tested:** Its own tests with a stand-in for VS Code, and a package is built in the checks.
+- **Open:** Not opened in a real VS Code yet, and not published.
+- **For the next run:** It uses only the public API.
+
+## 2026-12-28, T45 More code hosts
+
+- **Built:** GitLab and Azure Repos in Workbench, Cops and Deploy.
+- **Tested:** tests/test_hosts.py runs the same tests as for GitHub against both.
+- **Open:** Never tried with real accounts.
+- **For the next run:** A new host needs the methods of Host in hosts.py.
+
+## 2026-12-28, T44 ServiceNow
+
+- **Built:** Link or create a change request for a release, and wait for its approval.
+- **Tested:** The approval is read again right before the start.
+- **Open:** Never tried with a real instance. Incidents can be linked and imported, not changed.
+- **For the next run:** Outside.problems tells a release what is missing.
+
+## 2026-12-28, T43 Azure Boards two-way
+
+- **Built:** Items, states, comments, state history, and a version check on each write.
+- **Tested:** The engine tests with Azure message formats.
+- **Open:** Never tried with a real Azure DevOps. Files are not read.
+- **For the next run:** HTML is turned into plain text and back.
+
+## 2026-12-28, T42 Jira two-way
+
+- **Built:** Items, states through allowed transitions, comments, files, state history.
+- **Tested:** The engine tests with Jira message formats.
+- **Open:** Never tried with a real Jira.
+- **For the next run:** Uses version 2 of the API, because it takes plain text.
+
+## 2026-12-28, T41 Sync engine
+
+- **Built:** Three-way comparison with what both sides last agreed on, owner for each field, conflicts for a person, signed webhooks.
+- **Tested:** tests/test_sync.py: 56 random runs with outages before, during and after writes, repeats and mixed order. Nothing was lost or doubled.
+- **Open:** Nothing.
+- **For the next run:** A new tracker needs only the methods of Tracker in trackers.py.
+
+## 2026-12-28, T40 Connection sign-in
+
+- **Built:** Authorization code with PKCE for Jira and Slack, GitHub Apps with a prepared form, token refresh, connections that belong to a person or a team.
+- **Tested:** 24 requests at once refresh a token once, also between servers. A removed person's connection stops.
+- **Open:** Never tried with a real Atlassian, Slack or GitHub app.
+- **For the next run:** Connectors.token gives the key, whatever kind it is.
+
 ## 2026-12-28, T39 Evidence
 
 - **Built:** Full record of a release, export with a check file and signature, nine control themes in our own words, access reviews.

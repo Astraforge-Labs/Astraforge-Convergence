@@ -1122,6 +1122,155 @@
     }
    }
   },
+  "/api/v1/connections/github-app": {
+   "post": {
+    "operationId": "post_api_v1_connections_github_app",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Add github app",
+    "description": "Permissions: connection.manage",
+    "x-permissions": [
+     "connection.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/connections/sign-in": {
+   "get": {
+    "operationId": "get_api_v1_connections_sign_in",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Sign in services",
+    "description": "Permissions: connection.manage",
+    "x-permissions": [
+     "connection.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_connections_sign_in",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Start sign in",
+    "description": "Permissions: connection.manage",
+    "x-permissions": [
+     "connection.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/connections/sign-in/finish": {
+   "post": {
+    "operationId": "post_api_v1_connections_sign_in_finish",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Finish sign in",
+    "description": "Permissions: connection.manage",
+    "x-permissions": [
+     "connection.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/connections/{id}": {
    "delete": {
     "operationId": "delete_api_v1_connections_id",
@@ -4161,6 +4310,92 @@
     }
    }
   },
+  "/api/v1/projects/{id}/sync": {
+   "get": {
+    "operationId": "get_api_v1_projects_id_sync",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Sync of",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_projects_id_sync",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Save sync",
+    "description": "Permissions: work.manage, connection.use",
+    "x-permissions": [
+     "work.manage",
+     "connection.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/projects/{id}/tasks": {
    "post": {
     "operationId": "post_api_v1_projects_id_tasks",
@@ -4534,6 +4769,104 @@
     "description": "Permissions: pipeline.run",
     "x-permissions": [
      "pipeline.run"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/releases/{id}/outside": {
+   "post": {
+    "operationId": "post_api_v1_releases_id_outside",
+    "tags": [
+     "releases"
+    ],
+    "summary": "Link outside",
+    "description": "Permissions: pipeline.read, connection.use",
+    "x-permissions": [
+     "pipeline.read",
+     "connection.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/releases/{id}/outside/prepare": {
+   "post": {
+    "operationId": "post_api_v1_releases_id_outside_prepare",
+    "tags": [
+     "releases"
+    ],
+    "summary": "Prepare outside",
+    "description": "Permissions: pipeline.read, connection.change",
+    "x-permissions": [
+     "pipeline.read",
+     "connection.change"
     ],
     "responses": {
      "200": {
@@ -5271,6 +5604,238 @@
       "$ref": "#/components/parameters/Team"
      }
     ]
+   }
+  },
+  "/api/v1/sync-items/{id}/settle": {
+   "post": {
+    "operationId": "post_api_v1_sync_items_id_settle",
+    "tags": [
+     "sync-items"
+    ],
+    "summary": "Settle sync",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/syncs/look": {
+   "post": {
+    "operationId": "post_api_v1_syncs_look",
+    "tags": [
+     "syncs"
+    ],
+    "summary": "Look at tracker",
+    "description": "Permissions: connection.use",
+    "x-permissions": [
+     "connection.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/syncs/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_syncs_id",
+    "tags": [
+     "syncs"
+    ],
+    "summary": "Remove sync",
+    "description": "Permissions: work.manage",
+    "x-permissions": [
+     "work.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/syncs/{id}/hook": {
+   "post": {
+    "operationId": "post_api_v1_syncs_id_hook",
+    "tags": [
+     "syncs"
+    ],
+    "summary": "Sync hook",
+    "description": "Permissions: work.manage",
+    "x-permissions": [
+     "work.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/syncs/{id}/run": {
+   "post": {
+    "operationId": "post_api_v1_syncs_id_run",
+    "tags": [
+     "syncs"
+    ],
+    "summary": "Run sync",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/tasks/{id}": {

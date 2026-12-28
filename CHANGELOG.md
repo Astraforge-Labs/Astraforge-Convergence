@@ -45,6 +45,11 @@
 - Releases with environments, approvals, locks, freezes and an emergency path that needs a review.
 - Test results from JUnit files, TestRail and Azure DevOps, and which tickets they cover.
 - Evidence for each release that can be checked without AstraForge, and access reviews.
+- Two-way sync with Jira and Azure Boards, with a list of conflicts that a person decides.
+- Sign-in to Jira and Slack, and GitHub Apps, instead of keys.
+- Workbench, Cops and Deploy also work with GitLab and Azure Repos.
+- Releases can wait for a change request in ServiceNow.
+- An extension for Visual Studio Code in `editors/vscode`.
 
 ## 0.1.0
 

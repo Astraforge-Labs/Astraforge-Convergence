@@ -3,11 +3,12 @@ import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head,
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 import {planPage} from "./plan.js";
+import {syncPage} from "./sync.js";
 import {testsPage} from "./tests.js";
 import {rulesPage} from "./rules.js";
 import {ticketPage, workLines} from "./ticket.js";
 
-const TABS = [["plan", "Plan"], ["board", "Board"], ["tests", "Tests"], ["rules", "Rules"], ["assistant", "Assistant"]];
+const TABS = [["plan", "Plan"], ["board", "Board"], ["tests", "Tests"], ["rules", "Rules"], ["sync", "Sync"], ["assistant", "Assistant"]];
 let projects = [], project = null, tab = "board", selected = null, people = [], ticketView = null, rulesView = null, filter = "", replies = {};
 
 const go = (id, view = tab) => { location.hash = `orchestrator/${id}/${view}`; };
@@ -204,7 +205,7 @@ async function importTasks() {
 function render() {
   if (!project) return layout({list: listView(), main: [head("Astra Orchestrator", "", [], {list: true}), scroll("Projects", empty("Plan your work in one place", "Create a project to get a sprint plan, a board and an assistant that reads it.", may("work.manage") && button("Create a project", () => editProject(), {kind: "primary"})))]});
   if (ticketView) return layout({list: listView(), main: [head(project.name, project.sprint, [button("Back to the board", () => go(project.id, "board"))], {plain: true, list: true}), scroll("Ticket", ticketView)]});
-  const views = {plan: planView, rules: () => rulesView, tests: () => rulesView, board: boardView, assistant: assistantView};
+  const views = {plan: planView, rules: () => rulesView, tests: () => rulesView, sync: () => rulesView, board: boardView, assistant: assistantView};
   layout({list: listView(), side: selected && ["plan", "board"].includes(tab) ? taskPanel() : null, main: [head(project.name, project.sprint, [may("work.manage") && iconButton("pencil", "Project details", () => editProject(project))], {plain: true, list: true, side: !!selected && ["plan", "board"].includes(tab)}), tabs("Astra Orchestrator", TABS, tab, id => go(project.id, id)), views[tab]()]});
 }
 export async function open(id, view, ticket) {
@@ -216,6 +217,7 @@ export async function open(id, view, ticket) {
   if (project) { remember("project", project.id); selected = project.tasks.find(t => t.id === selected?.id) || null; }
   people = project ? await get(`/projects/${project.id}/people`) : [];
   ticketView = null;
+  if (project && tab === "sync") rulesView = await syncPage(project, people, TYPE, id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, () => open(project.id, "sync"));
   if (project && tab === "tests") rulesView = await testsPage(project, TYPE, ticket, id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, () => open(project.id, "tests"));
   if (project && tab === "rules") rulesView = await rulesPage(project, people, TYPE, id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, () => open(project.id, "rules"));
   if (project && view === "ticket") {

@@ -54,6 +54,8 @@ ROW_RULES = {3: "".join([
     *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
 ]), 5: _rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(_rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
     7: _rule("sso_attempts", "current_setting('app.person', true)='system'"),
+    16: _rule("grant_attempts", PERSON) + _rule("outside_changes", TEAM) + "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("syncs", "sync_items", "sync_sending", "sync_comments"))
+        + "CREATE POLICY sync_now ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind='sync');",
     15: "".join(_rule(t, TEAM) for t in ("repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews")),
     14: "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("sprints", "rules", "rule_runs"))
         + _rule("task_needs", "EXISTS(SELECT 1 FROM projects p WHERE p.id IN (project_id, other_project))")

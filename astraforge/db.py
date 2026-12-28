@@ -286,6 +286,22 @@ CREATE TABLE releases(
   reviewed_by TEXT, reviewed_name TEXT NOT NULL DEFAULT '', review TEXT NOT NULL DEFAULT '');
 CREATE INDEX releases_by_place ON releases(environment_id, created);
 CREATE TABLE access_reviews(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, person TEXT NOT NULL, decisions TEXT NOT NULL, created REAL NOT NULL, finished REAL);
+""", """
+ALTER TABLE environments ADD COLUMN needs_change INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE grant_attempts(state_hash TEXT PRIMARY KEY, person_id TEXT NOT NULL, secret_ref TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE syncs(
+  id TEXT PRIMARY KEY, project_id TEXT NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE, connection_id TEXT NOT NULL, kind TEXT NOT NULL, settings TEXT NOT NULL, active INTEGER NOT NULL,
+  cursor REAL NOT NULL, held REAL NOT NULL DEFAULT 0, ran REAL, error TEXT NOT NULL DEFAULT '', owner_id TEXT NOT NULL, owner TEXT NOT NULL, secret TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE sync_items(
+  id TEXT PRIMARY KEY, sync_id TEXT NOT NULL REFERENCES syncs(id) ON DELETE CASCADE, project_id TEXT NOT NULL, task_id TEXT, remote_id TEXT NOT NULL, key TEXT NOT NULL, url TEXT NOT NULL,
+  state TEXT NOT NULL, detail TEXT NOT NULL, conflict TEXT NOT NULL DEFAULT '', base TEXT NOT NULL, version TEXT NOT NULL, local INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, checked REAL NOT NULL, UNIQUE(sync_id, remote_id));
+CREATE INDEX sync_items_by_task ON sync_items(task_id);
+CREATE TABLE sync_sending(sync_id TEXT NOT NULL REFERENCES syncs(id) ON DELETE CASCADE, project_id TEXT NOT NULL, task_id TEXT NOT NULL, remote_id TEXT, created REAL NOT NULL, PRIMARY KEY(sync_id, task_id));
+CREATE TABLE sync_comments(item_id TEXT NOT NULL REFERENCES sync_items(id) ON DELETE CASCADE, project_id TEXT NOT NULL, remote_id TEXT NOT NULL, comment_id TEXT NOT NULL, PRIMARY KEY(item_id, remote_id));
+CREATE INDEX sync_comments_by_comment ON sync_comments(comment_id);
+CREATE TABLE outside_changes(
+  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, release_id TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE, connection_id TEXT NOT NULL, number TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL,
+  approval TEXT NOT NULL, checked REAL NOT NULL, UNIQUE(release_id, number));
 """]
 
 

@@ -17,11 +17,19 @@ from .connector import Connectors
 from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound, ServiceError
 from .history import log
+from .hosts import AzureRepos, GitLab
 from .tickets import TICKET
 
 API = "https://api.github.com"
 MAX_FILE = 400_000
 SENSITIVE = re.compile(r"(^|/)(\.env[^/]*|.*\.(pem|key|pfx|p12)|id_rsa[^/]*|credentials(\.json)?)$", re.I)
+
+
+def check_any_repo(repo: str) -> str:
+    """owner/name, a GitLab group with subgroups, or an Azure project with a space in its name."""
+    if not re.fullmatch(r"[\w-][\w. -]{0,99}(/[\w-][\w. -]{0,99}){1,9}", repo or "", re.A) or ".." in repo or re.search(r"[. ](/|$)", repo):
+        raise AppError("Choose a repository as owner/name.")
+    return repo
 
 
 def check_repo(repo: str) -> str:
@@ -57,31 +65,51 @@ class GitHub:
     def _call(self, connection_id: str, path: str, data=None, method: str | None = None):
         row = self.connectors.get(connection_id)
         if row["connector"] != "github":
-            raise AppError("Choose a GitHub connection.")
-        token = self.connectors.vault.get(row["secret_ref"]).get("token", "")
-        return net.request_json(API + path, data=data, method=method or ("GET" if data is None else "POST"), headers=self._headers(token))
+            raise AppError("Choose a GitHub, GitLab or Azure DevOps connection.")
+        return net.request_json(API + path, data=data, method=method or ("GET" if data is None else "POST"), headers=self._headers(self.connectors.token(row)))
+
+    def _host(self, connection_id: str, repo: str):
+        """GitLab or Azure Repos, or None for GitHub."""
+        row = self.connectors.get(connection_id)
+        if row["connector"] == "gitlab":
+            check_any_repo(repo)
+            return GitLab(row["config"].get("url") or "https://gitlab.com", self.connectors.token(row))
+        if row["connector"] == "azure-devops":
+            check_any_repo(repo)
+            return AzureRepos(row["config"]["organization"], self.connectors.token(row))
+        check_repo(repo)
+        return None
 
     @staticmethod
     def _headers(token: str) -> dict:
         return {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 
     def branches(self, connection: str, repo: str) -> dict:
+        if host := self._host(connection, repo):
+            return host.branches(repo)
         repo = check_repo(repo)
         info = self._call(connection, f"/repos/{repo}")
         names = [b["name"] for b in self._call(connection, f"/repos/{repo}/branches?per_page=100")]
         return {"default": info["default_branch"], "branches": names, "can_write": bool(info.get("permissions", {}).get("push"))}
 
     def commit(self, connection: str, repo: str, branch: str) -> dict:
+        if host := self._host(connection, repo):
+            return host.commit(repo, check_branch(branch))
         found = self._call(connection, f"/repos/{check_repo(repo)}/commits/{quote(check_branch(branch), safe='')}")
         return {"sha": found["sha"], "tree": found["commit"]["tree"]["sha"]}
 
     def tree(self, connection: str, repo: str, branch: str) -> dict:
         commit = self.commit(connection, repo, branch)
+        if host := self._host(connection, repo):
+            found = host.tree(repo, commit["sha"])
+            return {"commit": commit["sha"], "files": found["files"][:20000], "incomplete": found["incomplete"] or len(found["files"]) > 20000}
         reply = self._call(connection, f"/repos/{repo}/git/trees/{commit['tree']}?recursive=1")
         files = [{"path": t["path"], "size": t.get("size", 0)} for t in reply.get("tree", []) if t["type"] == "blob" and t["mode"] != "120000"]
         return {"commit": commit["sha"], "files": files[:20000], "incomplete": bool(reply.get("truncated")) or len(files) > 20000}
 
     def _content(self, connection: str, repo: str, path: str, ref: str) -> str | None:
+        if host := self._host(connection, repo):
+            return host.content(repo, path, ref, MAX_FILE)
         try:
             found = self._call(connection, f"/repos/{repo}/contents/{quote(path)}?ref={quote(ref, safe='')}")
         except ServiceError as exc:
@@ -104,7 +132,7 @@ class GitHub:
                             "WHERE person_id=? AND connection_id=? AND repo=? AND branch=? ORDER BY path", access.current().id, connection, repo, branch)
 
     def open_file(self, connection: str, repo: str, branch: str, path: str) -> dict:
-        repo, branch, path = check_repo(repo), check_branch(branch), check_path(path)
+        repo, branch, path = check_any_repo(repo), check_branch(branch), check_path(path)
         draft = self.db.one("SELECT * FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=?", access.current().id, connection, repo, branch, path)
         if draft:
             return {"path": path, "content": draft["content"], "original": draft["original"], "commit": draft["base_commit"], "draft": True}
@@ -113,7 +141,7 @@ class GitHub:
         return {"path": path, "content": content or "", "original": content, "commit": commit, "draft": False}
 
     def save_draft(self, connection: str, repo: str, branch: str, path: str, content: str, original: str | None, commit: str) -> None:
-        repo, branch, path = check_repo(repo), check_branch(branch), check_path(path)
+        repo, branch, path = check_any_repo(repo), check_branch(branch), check_path(path)
         if len(content.encode()) > MAX_FILE:
             raise AppError(f"Files can be up to {MAX_FILE // 1000} KB.")
         if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
@@ -141,7 +169,7 @@ class GitHub:
 
     # -- publishing -----------------------------------------------------------
     def prepare(self, connection: str, repo: str, branch: str, title: str, body: str) -> dict:
-        repo, branch = check_repo(repo), check_branch(branch)
+        repo, branch = check_any_repo(repo), check_branch(branch)
         title = " ".join((title or "").split())[:200]
         if not title:
             raise AppError("Enter a title for the pull request.")
@@ -155,7 +183,8 @@ class GitHub:
             if row["base_commit"] != head and self._content(connection, repo, row["path"], head) != row["original"]:
                 raise Conflict(f"{row['path']} changed on {branch} after you opened it. Copy your edit, discard the draft and open it again.")
             files.append({"path": row["path"], "content": row["content"]})
-        workflows = [f["path"] for f in files if f["path"].startswith(".github/workflows/")]
+        host = self._host(connection, repo)
+        workflows = [f["path"] for f in files if (re.search(host.checks_path, f["path"]) if host else f["path"].startswith(".github/workflows/"))]
         new_branch = f"astraforge/{re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')[:40] or 'change'}-{secrets.token_hex(3)}"
         ticket = self.approvals.ask("pull_request", f"Create a draft pull request in {repo}", {
             "connection": connection, "repo": repo, "base": branch, "head": head, "branch": new_branch, "title": title, "body": body[:20000], "files": files}, self.connectors.get(connection)["team_id"])
@@ -167,6 +196,19 @@ class GitHub:
         current = self.commit(connection, repo, p["base"])
         if current["sha"] != p["head"]:
             raise Conflict(f"{p['base']} moved while you were reviewing. Review the change again.")
+        host = self._host(connection, repo)
+        made = host.publish(repo, p) if host else self._publish_here(connection, repo, p, current)
+        team = self.connectors.get(connection)["team_id"]
+        owner = self.applications.resolve(team, repo)
+        with self.db.write() as db:
+            db.execute("INSERT INTO pull_requests VALUES(?,?,?,?,?,?,?,?,?,?,?)", (new_id(), team, owner and owner["id"], access.current().id, repo, made["number"], p["title"][:300], p["branch"], p["base"], made["url"], time.time()))
+            for f in p["files"]:
+                db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=? AND content=?",
+                           (access.current().id, connection, repo, p["base"], f["path"], f["content"]))
+        self.tickets.record(team, f"{p['title']} {p['branch']} {p['body'][:3000]}", "pull", made["url"], f"{repo} #{made['number']}", "open")
+        return {"message": f"{made['what']} #{made['number']} created", "url": made["url"], "branch": p["branch"]}
+
+    def _publish_here(self, connection: str, repo: str, p: dict, current: dict) -> dict:
         entries = [{"path": f["path"], "mode": "100644", "type": "blob", "content": f["content"]} for f in p["files"]]
         tree = self._call(connection, f"/repos/{repo}/git/trees", {"base_tree": current["tree"], "tree": entries})
         commit = self._call(connection, f"/repos/{repo}/git/commits", {"message": p["title"], "tree": tree["sha"], "parents": [current["sha"]]})
@@ -175,19 +217,13 @@ class GitHub:
             pull = self._call(connection, f"/repos/{repo}/pulls", {"title": p["title"], "body": p["body"], "head": p["branch"], "base": p["base"], "draft": True})
         except ServiceError:
             raise ServiceError(f"The branch {p['branch']} was created, but the pull request was not. Open it on GitHub.") from None
-        team = self.connectors.get(connection)["team_id"]
-        owner = self.applications.resolve(team, repo)
-        with self.db.write() as db:
-            db.execute("INSERT INTO pull_requests VALUES(?,?,?,?,?,?,?,?,?,?,?)", (new_id(), team, owner and owner["id"], access.current().id, repo, pull["number"], p["title"][:300], p["branch"], p["base"], pull["html_url"], time.time()))
-            for f in p["files"]:
-                db.execute("DELETE FROM drafts WHERE person_id=? AND connection_id=? AND repo=? AND branch=? AND path=? AND content=?",
-                           (access.current().id, connection, repo, p["base"], f["path"], f["content"]))
-        self.tickets.record(team, f"{p['title']} {p['branch']} {p['body'][:3000]}", "pull", pull["html_url"], f"{repo} #{pull['number']}", "open")
-        return {"message": f"Draft pull request #{pull['number']} created", "url": pull["html_url"], "branch": p["branch"]}
+        return {"number": pull["number"], "url": pull["html_url"], "what": "Draft pull request"}
 
     # -- checks, runs, code -------------------------------------------------------
     def checks(self, connection: str, repo: str, branch: str) -> list[dict]:
         sha = self.commit(connection, repo, branch)["sha"]
+        if host := self._host(connection, repo):
+            return host.checks(repo, sha)
         # Fine-grained tokens cannot read the Checks API, so results come from Actions and commit statuses.
         found, problems = [], []
         try:
@@ -213,23 +249,27 @@ class GitHub:
         return found
 
     def runs(self, connection: str, repo: str) -> list[dict]:
-        reply = self._call(connection, f"/repos/{check_repo(repo)}/actions/runs?per_page=30")
-        team, found = self.connectors.get(connection)["team_id"], []
-        for r in reply.get("workflow_runs", []):
-            run = {"name": r.get("name") or "", "branch": r.get("head_branch") or "", "result": r.get("conclusion") or r["status"], "url": r["html_url"], "time": r["created_at"]}
-            text = f"{run['branch']} {r.get('display_title') or ''} {(r.get('head_commit') or {}).get('message') or ''}"
+        host, team, found = self._host(connection, repo), self.connectors.get(connection)["team_id"], []
+        for run in host.runs(repo) if host else self._runs_here(connection, repo):
+            text, changed = run.pop("text"), run.pop("changed")
             if TICKET.search(text.upper()):
-                at = datetime.datetime.fromisoformat((r.get("updated_at") or run["time"]).replace("Z", "+00:00")).timestamp()
+                at = datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", changed or run["time"]).replace("Z", "+00:00")).timestamp()
                 self.tickets.record(team, text, "run", run["url"], f"{run['name']} on {run['branch']}", run["result"], at)
             found.append(run)
         return found
 
+    def _runs_here(self, connection: str, repo: str) -> list[dict]:
+        return [{"name": r.get("name") or "", "branch": r.get("head_branch") or "", "result": r.get("conclusion") or r["status"], "url": r["html_url"], "time": r["created_at"], "changed": r.get("updated_at"),
+                 "text": f"{r.get('head_branch') or ''} {r.get('display_title') or ''} {(r.get('head_commit') or {}).get('message') or ''}"} for r in self._call(connection, f"/repos/{repo}/actions/runs?per_page=30").get("workflow_runs", [])]
+
     def workflows(self, connection: str, repo: str) -> list[dict]:
+        if host := self._host(connection, repo):
+            return host.workflows(repo)
         reply = self._call(connection, f"/repos/{check_repo(repo)}/actions/workflows?per_page=100")
         return [{"id": w["id"], "name": w["name"], "path": w["path"]} for w in reply.get("workflows", []) if w["state"] == "active"]
 
     def prepare_run(self, connection: str, repo: str, workflow: int, branch: str) -> dict:
-        repo, branch = check_repo(repo), check_branch(branch)
+        repo, branch = check_any_repo(repo), check_branch(branch)
         found = next((w for w in self.workflows(connection, repo) if w["id"] == workflow), None)
         if not found:
             raise NotFound("That workflow is not available.")
@@ -238,12 +278,16 @@ class GitHub:
         return {**ticket, "details": [{"label": "Workflow", "value": found["path"]}, {"label": "Branch", "value": branch}]}
 
     def _dispatch(self, p: dict) -> dict:
+        if host := self._host(p["connection"], p["repo"]):
+            return {"message": "Run requested", "url": host.dispatch(p["repo"], p["workflow"], p["branch"])}
         self._call(p["connection"], f"/repos/{p['repo']}/actions/workflows/{p['workflow']}/dispatches", {"ref": p["branch"]})
         return {"message": "Run requested", "url": f"https://github.com/{p['repo']}/actions"}
 
     def archive(self, connection: str, repo: str, sha: str) -> bytes:
+        if host := self._host(connection, repo):
+            return host.archive(repo, sha)
         row = self.connectors.get(connection)
-        token = self.connectors.vault.get(row["secret_ref"]).get("token", "")
+        token = self.connectors.token(row)
         with net.open_url(f"{API}/repos/{check_repo(repo)}/zipball/{sha}", headers=self._headers(token), timeout=120,
                           redirect_hosts=("codeload.github.com",)) as reply:
             if reply.status != 200:

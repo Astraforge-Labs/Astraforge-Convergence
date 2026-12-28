@@ -13,7 +13,7 @@ import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterator, Mapping, Protocol
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, quote
 
 from . import access, monitor
 from .errors import AppError, Forbidden, NotFound
@@ -78,6 +78,12 @@ def json_response(status: int, value) -> Response:
 def page(status: int, title: str, text: str) -> Response:
     """A plain page. Both texts must be our own words, not something a person typed."""
     return Response(status, f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><h1>{title}</h1><p>{text}</p>'.encode())
+
+
+def carry_on(query: dict) -> Response:
+    """The way back from another service. Strict cookies do not travel with it, so a page of our own goes on from here."""
+    place = "/#connections/signed-in/" + quote(str(query.get("state") or "")[:200], safe="") + "/" + quote(str(query.get("code") or query.get("error") or "")[:4000], safe="") + ("" if query.get("code") else "/refused")
+    return Response(200, f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><meta http-equiv="refresh" content="0;url={place}"><p>Going back to AstraForge.</p>'.encode())
 
 
 class Gate(Protocol):

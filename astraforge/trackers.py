@@ -1,0 +1,282 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Jira and Azure Boards for the sync engine. Each one turns its own format into the same plain item, and back.
+
+An item: id, key, mark, url, version, updated, title, description, state, type, priority (1 to 4), owner, due, points.
+"""
+from __future__ import annotations
+
+import datetime
+import html
+import re
+from urllib.parse import quote, urlencode
+
+from . import net
+from .errors import AppError, ServiceError
+
+FIELDS = ("title", "description", "state", "type", "priority", "owner", "due", "points")
+MARK = "astraforge-"
+
+
+def moment(text: str | None) -> float:
+    if not text:
+        return 0.0
+    text = re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", text.replace("Z", "+00:00"))
+    text = re.sub(r"\.(\d+)", lambda m: "." + (m[1] + "000000")[:6], text)
+    return datetime.datetime.fromisoformat(text).timestamp()
+
+
+def to_html(text: str) -> str:
+    return "<div>" + "</div><div>".join(html.escape(line) or "<br>" for line in text.split("\n")) + "</div>" if text else ""
+
+
+def from_html(text: str) -> str:
+    text = re.sub(r"(?is)<(script|style).*?</\1>", "", text or "")
+    text = re.sub(r"(?i)<div><br\s*/?></div>", "<div></div>", text)
+    text = re.sub(r"(?i)<br\s*/?>|</(p|div|li|h[1-6]|tr)>", "\n", text)
+    text = re.sub(r"(?i)<li[^>]*>", "- ", text)
+    return "\n".join(line.rstrip() for line in html.unescape(re.sub(r"<[^>]+>", "", text)).replace("\xa0", " ").split("\n")).strip("\n")
+
+
+class Tracker:
+    def __init__(self, connectors, row: dict, settings: dict):
+        self.connectors, self.row, self.settings = connectors, row, settings
+        self.project = settings["project"]
+
+
+class Jira(Tracker):
+    PRIORITY = {"highest": 4, "critical": 4, "high": 3, "medium": 2, "low": 1, "lowest": 1}
+    NAMES = {4: "Highest", 3: "High", 2: "Medium", 1: "Low"}
+
+    def _call(self, path: str, data=None, method: str | None = None, raw: int = 0, **query):
+        config = self.row["config"]
+        if config.get("cloud"):
+            base, headers = f"https://api.atlassian.com/ex/jira/{config['cloud']}", {"Authorization": "Bearer " + self.connectors.grants.token(self.row)}
+        else:
+            from .connector import manifest
+            base = f"https://{config['site']}.atlassian.net"
+            headers = self.connectors._auth(self.row, manifest("jira"), {**config, **self.connectors.vault.get(self.row["secret_ref"])})
+        url = base + "/rest/api/2" + path + ("?" + urlencode(query) if query else "")
+        if raw:
+            with net.open_url(url, headers={**headers, "Accept": "*/*"}, timeout=60) as reply:
+                if reply.status != 200:
+                    raise ServiceError(net.explain(reply.status, "Jira"), reply.status)
+                return net.read_limited(reply, raw)
+        return net.request_json(url, data=data, method=method or ("GET" if data is None else "POST"), headers=headers)
+
+    def _wanted(self) -> str:
+        points = self.settings.get("points_field")
+        return "summary,description,status,issuetype,priority,assignee,duedate,updated,labels" + (f",{points}" if points else "")
+
+    def _item(self, i: dict) -> dict:
+        f, site = i["fields"], self.row["config"].get("site_url") or f"https://{self.row['config'].get('site')}.atlassian.net"
+        who = f.get("assignee") or {}
+        return {"id": str(i["id"]), "key": i["key"], "url": f"{site}/browse/{i['key']}", "version": f.get("updated") or "", "updated": moment(f.get("updated")), "title": f.get("summary") or "", "description": (f.get("description") or "").replace("\r\n", "\n"),
+                "state": f["status"]["name"], "type": f["issuetype"]["name"], "priority": self.PRIORITY.get(((f.get("priority") or {}).get("name") or "").lower(), 2), "owner": who.get("displayName") or "", "owner_id": who.get("accountId") or "", "due": f.get("duedate"), "points": int(f.get(self.settings.get("points_field") or "") or 0),
+                "mark": next((n[len(MARK):] for n in f.get("labels") or [] if n.startswith(MARK)), "")}
+
+    def _search(self, jql: str):
+        token = None
+        while True:
+            reply = self._call("/search/jql", jql=jql, maxResults=100, fields=self._wanted(), **({"nextPageToken": token} if token else {}))
+            yield [self._item(i) for i in reply.get("issues", [])]
+            token = reply.get("nextPageToken")
+            if not token or reply.get("isLast"):
+                return
+
+    def changed(self, since: float, now: float):
+        """Pages of items that changed. Minutes are counted back from now, because Jira reads dates in the time zone of the account."""
+        when = f" AND updated >= -{int((now - since) / 60) + 2}m" if since else ""
+        yield from self._search(f'project = "{self.project}"{when} ORDER BY updated ASC')
+
+    def get(self, item: str) -> dict | None:
+        try:
+            return self._item(self._call(f"/issue/{quote(item)}", fields=self._wanted()))
+        except ServiceError as exc:
+            if exc.upstream_status == 404:
+                return None
+            raise
+
+    def find_mark(self, mark: str) -> dict | None:
+        for page in self._search(f'project = "{self.project}" AND labels = "{MARK}{mark}"'):
+            return page[0] if page else None
+        return None
+
+    def _fields(self, values: dict) -> dict:
+        found, points = {}, self.settings.get("points_field")
+        for k, v in values.items():
+            if k == "title":
+                found["summary"] = v
+            elif k == "description":
+                found["description"] = v
+            elif k == "type":
+                found["issuetype"] = {"name": v}
+            elif k == "priority":
+                found["priority"] = {"name": self.NAMES[v]}
+            elif k == "due":
+                found["duedate"] = v
+            elif k == "owner":
+                found["assignee"] = {"accountId": v} if v else None
+            elif k == "points" and points:
+                found[points] = v
+        return found
+
+    def create(self, values: dict, mark: str) -> str:
+        state = values.pop("state", None)
+        made = self._call("/issue", {"fields": {"project": {"key": self.project}, **self._fields(values), "labels": [MARK + mark]}})
+        if state:
+            self._move(str(made["id"]), state)
+        return str(made["id"])
+
+    def update(self, item: str, values: dict, version: str) -> None:
+        values = dict(values)
+        state = values.pop("state", None)
+        if values:
+            self._call(f"/issue/{quote(item)}", {"fields": self._fields(values)}, "PUT")
+        if state:
+            self._move(item, state)
+
+    def _move(self, item: str, state: str) -> None:
+        if (self.get(item) or {}).get("state", "").lower() == state.lower():
+            return
+        ways = self._call(f"/issue/{quote(item)}/transitions")["transitions"]
+        way = next((w for w in ways if w["to"]["name"].lower() == state.lower()), None)
+        if not way:
+            raise AppError(f"Jira does not allow a move to {state} from here.")
+        self._call(f"/issue/{quote(item)}/transitions", {"transition": {"id": way["id"]}})
+
+    def comments(self, item: str) -> list[dict]:
+        found, start = [], 0
+        while True:
+            reply = self._call(f"/issue/{quote(item)}/comment", startAt=start, maxResults=100)
+            found += [{"id": str(c["id"]), "author": (c.get("author") or {}).get("displayName") or "Jira", "text": c["body"], "time": moment(c["created"])} for c in reply["comments"]]
+            start += len(reply["comments"])
+            if start >= reply["total"] or not reply["comments"]:
+                return found
+
+    def comment(self, item: str, text: str) -> str:
+        return str(self._call(f"/issue/{quote(item)}/comment", {"body": text})["id"])
+
+    def past(self, item: str) -> dict:
+        """State changes and files, for the first import."""
+        moves, start = [], 0
+        while start < 2000:
+            reply = self._call(f"/issue/{quote(item)}/changelog", startAt=start, maxResults=100)
+            moves += [{"time": moment(h["created"]), "from": c["fromString"], "to": c["toString"]} for h in reply["values"] for c in h["items"] if c["field"] == "status"]
+            start += len(reply["values"])
+            if reply.get("isLast", True) or not reply["values"]:
+                break
+        files = self._call(f"/issue/{quote(item)}", fields="attachment")["fields"].get("attachment") or []
+        return {"moves": moves, "files": [{"id": str(f["id"]), "name": f["filename"], "size": f["size"]} for f in files]}
+
+    def file(self, file: dict, limit: int) -> bytes:
+        return self._call(f"/attachment/content/{quote(file['id'])}", raw=limit, redirect="false")
+
+    def look(self) -> dict:
+        """States and types of the project, to fill in the form."""
+        found = self._call(f"/project/{quote(self.project)}/statuses")
+        return {"types": [t["name"] for t in found if not t.get("subtask")], "states": list(dict.fromkeys(s["name"] for t in found for s in t["statuses"]))}
+
+
+class AzureBoards(Tracker):
+    MAP = {"title": "System.Title", "description": "System.Description", "state": "System.State", "priority": "Microsoft.VSTS.Common.Priority", "owner": "System.AssignedTo", "due": "Microsoft.VSTS.Scheduling.DueDate", "points": "Microsoft.VSTS.Scheduling.StoryPoints"}
+
+    def _call(self, path: str, data=None, method: str | None = None, kind: str = "", version: str = "7.1", **query):
+        from .connector import manifest
+        config = self.row["config"]
+        headers = self.connectors._auth(self.row, manifest("azure-devops"), {**config, **self.connectors.vault.get(self.row["secret_ref"])})
+        if kind:
+            headers["Content-Type"] = kind
+        return net.request_json(f"https://dev.azure.com/{quote(config['organization'])}/{quote(self.project)}/_apis{path}?" + urlencode({"api-version": version, **query}), data=data, method=method or ("GET" if data is None else "POST"), headers=headers)
+
+    def _item(self, w: dict) -> dict:
+        f, who = w["fields"], w["fields"].get("System.AssignedTo") or {}
+        number, points = str(w["id"]), f.get(self.settings.get("points_field") or self.MAP["points"])
+        return {"id": number, "key": "#" + number, "url": f"https://dev.azure.com/{quote(self.row['config']['organization'])}/{quote(self.project)}/_workitems/edit/{number}", "version": str(w["rev"]), "updated": moment(f.get("System.ChangedDate")),
+                "title": f.get("System.Title") or "", "description": from_html(f.get("System.Description") or ""), "state": f["System.State"], "type": f["System.WorkItemType"], "priority": 5 - max(1, min(4, int(f.get(self.MAP["priority"]) or 3))),
+                "owner": who.get("displayName") or "", "owner_id": who.get("uniqueName") or "", "due": (f.get(self.MAP["due"]) or "")[:10] or None, "points": int(points or 0),
+                "mark": next((t[len(MARK):] for t in re.split(r";\s*", f.get("System.Tags") or "") if t.startswith(MARK)), "")}
+
+    def _many(self, ids: list[int]):
+        for at in range(0, len(ids), 200):
+            reply = self._call("/wit/workitems", ids=",".join(map(str, ids[at:at + 200])), errorPolicy="omit")
+            yield [self._item(w) for w in reply["value"] if w]
+
+    def _query(self, where: str) -> list[int]:
+        text = f"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND {where} ORDER BY [System.ChangedDate] ASC"  # astraforge-ignore: python-sql-text WIQL has no parameters; the added part is a time, and names with doubled quotes
+        return [w["id"] for w in self._call("/wit/wiql", {"query": text}, timePrecision="true", **{"$top": "19999"})["workItems"]]
+
+    def changed(self, since: float, now: float):
+        start = datetime.datetime.fromtimestamp(since, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if since else "2000-01-01T00:00:00Z"
+        types = " AND [System.WorkItemType] IN (" + ",".join("'" + t.replace("'", "''") + "'" for t in self.settings.get("types") or {}) + ")" if self.settings.get("types") else ""
+        yield from self._many(self._query(f"[System.ChangedDate] >= '{start}'{types}"))
+
+    def get(self, item: str) -> dict | None:
+        try:
+            return self._item(self._call(f"/wit/workitems/{int(item)}"))
+        except ServiceError as exc:
+            if exc.upstream_status == 404:
+                return None
+            raise
+
+    def find_mark(self, mark: str) -> dict | None:
+        found = self._query(f"[System.Tags] CONTAINS '{MARK}{mark}'")
+        return self.get(str(found[0])) if found else None
+
+    def _patch(self, values: dict) -> list[dict]:
+        found = []
+        for k, v in values.items():
+            field = self.settings.get("points_field") or self.MAP[k] if k == "points" else self.MAP.get(k)
+            if not field:
+                continue
+            value = to_html(v) if k == "description" else 5 - v if k == "priority" else f"{v}T00:00:00Z" if k == "due" and v else v
+            found.append({"op": "remove", "path": "/fields/" + field} if value is None else {"op": "add", "path": "/fields/" + field, "value": value})
+        return found
+
+    def create(self, values: dict, mark: str) -> str:
+        values = dict(values)
+        kind, state = values.pop("type"), values.pop("state", None)
+        made = self._call(f"/wit/workitems/${quote(kind)}", [*self._patch({k: v for k, v in values.items() if v not in (None, "")}), {"op": "add", "path": "/fields/System.Tags", "value": MARK + mark}], kind="application/json-patch+json")
+        if state and made["fields"].get("System.State") != state:  # a new item always starts in the first state
+            self.update(str(made["id"]), {"state": state}, str(made["rev"]))
+        return str(made["id"])
+
+    def update(self, item: str, values: dict, version: str) -> None:
+        """`version` makes Azure refuse the change when someone was faster."""
+        patch = self._patch({k: v for k, v in values.items() if k != "type"})
+        if "type" in values:
+            patch.append({"op": "add", "path": "/fields/System.WorkItemType", "value": values["type"]})
+        self._call(f"/wit/workitems/{int(item)}", [{"op": "test", "path": "/rev", "value": int(version)}, *patch], "PATCH", "application/json-patch+json")
+
+    def comments(self, item: str) -> list[dict]:
+        found, token = [], None
+        while True:
+            reply = self._call(f"/wit/workItems/{int(item)}/comments", version="7.1-preview.4", **{"$top": "200", "order": "asc"}, **({"continuationToken": token} if token else {}))
+            found += [{"id": str(c["id"]), "author": (c.get("createdBy") or {}).get("displayName") or "Azure DevOps", "text": from_html(c["text"]), "time": moment(c["createdDate"])} for c in reply["comments"]]
+            token = reply.get("continuationToken")
+            if not token:
+                return found
+
+    def comment(self, item: str, text: str) -> str:
+        return str(self._call(f"/wit/workItems/{int(item)}/comments", {"text": to_html(text)}, version="7.1-preview.4")["id"])
+
+    def past(self, item: str) -> dict:
+        moves = []
+        for page in range(0, 2000, 200):
+            rows = self._call(f"/wit/workItems/{int(item)}/updates", **{"$top": "200", "$skip": str(page)})["value"]
+            for u in rows:
+                f = u.get("fields") or {}
+                if "System.State" in f:
+                    moves.append({"time": moment((f.get("System.ChangedDate") or {}).get("newValue") or u.get("revisedDate")), "from": f["System.State"].get("oldValue"), "to": f["System.State"].get("newValue")})
+            if len(rows) < 200:
+                break
+        return {"moves": moves, "files": []}
+
+    def file(self, file: dict, limit: int) -> bytes:
+        raise AppError("Files are not read from Azure Boards.")
+
+    def look(self) -> dict:
+        types = [t for t in self._call("/wit/workitemtypes")["value"] if not t.get("isDisabled")]
+        return {"types": [t["name"] for t in types], "states": list(dict.fromkeys(s["name"] for t in types for s in t.get("states") or []))}
+
+
+TRACKERS = {"jira": Jira, "azure-devops": AzureBoards}

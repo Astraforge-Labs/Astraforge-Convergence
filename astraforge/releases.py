@@ -28,7 +28,7 @@ def _moment(value) -> float:
 
 class Releases:
     def __init__(self, db: Database, applications, github, approvals, reviews, quality, notices, tickets):
-        self.db, self.applications, self.github, self.reviews, self.quality, self.notices, self.tickets, self.approvals = db, applications, github, reviews, quality, notices, tickets, approvals
+        self.db, self.applications, self.github, self.reviews, self.quality, self.notices, self.tickets, self.approvals, self.outside = db, applications, github, reviews, quality, notices, tickets, approvals, None
         approvals.handlers["release"] = self._dispatch
 
     # -- environments -------------------------------------------------------------------
@@ -46,9 +46,11 @@ class Releases:
         for r in reversed(rows):
             if r["state"] == "done":
                 now[r["environment_id"]] = {"version": r["version"], "commit": r["commit_id"], "finished": r["finished"]}
-        names = {p["id"]: p["name"] for p in places}
-        return {"environments": [{**{k: p[k] for k in ("id", "name", "repo", "position", "approvals", "needs_tests", "locked", "locked_by", "connection_id", "workflow", "branch")}, "team": p["team_id"], "current": now.get(p["id"])} for p in places],
-                "freezes": freezes, "releases": [self._shape(r, names) for r in rows]}
+        names, linked = {p["id"]: p["name"] for p in places}, {}
+        for r in self.db.rows(f"SELECT release_id,number,url,approval FROM outside_changes WHERE {where}", *teams):  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+            linked.setdefault(r.pop("release_id"), []).append(r)
+        return {"environments": [{**{k: p[k] for k in ("id", "name", "repo", "position", "approvals", "needs_tests", "locked", "locked_by", "connection_id", "workflow", "branch", "needs_change")}, "team": p["team_id"], "current": now.get(p["id"])} for p in places],
+                "freezes": freezes, "releases": [{**self._shape(r, names), "outside": linked.get(r["id"], [])} for r in rows]}
 
     @staticmethod
     def _shape(r: dict, names: dict) -> dict:
@@ -62,7 +64,7 @@ class Releases:
         if not name or not repo or not 0 <= needed <= 5 or not 0 <= position <= 50:
             raise AppError("An environment needs a name, a repository and 0 to 5 approvals.")
         connection, workflow = data.get("connection") or None, int(data["workflow"]) if data.get("workflow") else None
-        values = {"name": name, "repo": repo, "approvals": needed, "position": position, "needs_tests": int(bool(data.get("needs_tests"))), "connection_id": connection, "workflow": workflow, "branch": str(data.get("branch") or "main").strip()[:200]}
+        values = {"name": name, "repo": repo, "approvals": needed, "position": position, "needs_tests": int(bool(data.get("needs_tests"))), "connection_id": connection, "workflow": workflow, "branch": str(data.get("branch") or "main").strip()[:200], "needs_change": int(bool(data.get("needs_change")))}
         team = None if environment else access.team_for_new("release.manage", data.get("team"))
         with self.db.write() as db:
             if environment:
@@ -70,14 +72,14 @@ class Releases:
                 team = old["team_id"]
             if connection:
                 row = db.execute("SELECT team_id,connector FROM connections WHERE id=?", (connection,)).fetchone()
-                if not row or row["team_id"] != team or row["connector"] != "github" or not workflow:
-                    raise NotFound("Choose a GitHub connection of this team, and a pipeline.")
+                if not row or row["team_id"] != team or row["connector"] not in ("github", "gitlab", "azure-devops") or not workflow:
+                    raise NotFound("Choose a code connection of this team, and a pipeline.")
             if environment:
-                db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=? WHERE id=?", (*values.values(), environment))
+                db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,needs_change=? WHERE id=?", (*values.values(), environment))
                 log(db, "environment.changed", name, team=team, item=environment, **changes(old, values))
             else:
                 environment = new_id()
-                db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
+                db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,needs_change,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
                 log(db, "environment.added", name, team=team, item=environment, after=values)
         return {"id": environment}
 
@@ -123,6 +125,7 @@ class Releases:
             found.append(f"{place['name']} is locked by {place['locked_by']}: {place['locked']}")
         for f in db.execute("SELECT name,ends FROM freezes WHERE team_id=? AND (environment_id IS NULL OR environment_id=?) AND starts<=? AND ends>?", (row["team_id"], place["id"], now, now)).fetchall():
             found.append(f"Freeze: {f['name']}.")
+        found += self.outside.problems(db, row.get("id"), bool(place["needs_change"]))
         found += self.reviews.open_for(db, row["team_id"], row["repo"], row["commit_id"])
         if place["needs_tests"]:
             found += self.quality.missing(db, row["team_id"], row["repo"], row["commit_id"])
@@ -155,10 +158,11 @@ class Releases:
             self.notices.wait(db, place["team_id"], "release.approve", f"{'EMERGENCY release' if emergency else 'Release'} {version} to {place['name']}", "deploy/releases")
         return {"id": release, "problems": problems}
 
-    def _release(self, db, release: str, areas=("release", "pipeline")):
+    def _release(self, db, release: str, areas=("release", "pipeline"), hold: bool = True):
         row = db.execute("SELECT team_id,environment_id FROM releases WHERE id=?", (release,)).fetchone()
         access.reach(row and row["team_id"], "pipeline.read", areas, GONE)
-        self.db.lock(db, "releases", release)
+        if hold:
+            self.db.lock(db, "releases", release)
         return db.execute("SELECT * FROM releases WHERE id=?", (release,)).fetchone(), db.execute("SELECT * FROM environments WHERE id=?", (row["environment_id"],)).fetchone()
 
     def decide(self, release: str, yes: bool) -> None:
@@ -191,6 +195,9 @@ class Releases:
 
     def start(self, release: str) -> dict:
         """With a pipeline: asks for the last confirmation. Without one: marks the start, and the pipeline reports the end."""
+        with self.db.read() as db:
+            self._release(db, release, hold=False)
+        self.outside.refresh(release)
         with self.db.write() as db:
             row, place, problems = self._ready(db, release)
             if not place["connection_id"]:

@@ -1,0 +1,30 @@
+{
+  "name": "astraforge-convergence",
+  "displayName": "AstraForge Convergence",
+  "description": "Security issues, your tickets and a fix check beside the code, from your own AstraForge server.",
+  "version": "0.2.0",
+  "publisher": "astraforge-labs",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "repository": {"type": "git", "url": "https://github.com/Astraforge-Labs/Astraforge-Convergence"},
+  "engines": {"vscode": "^1.85.0"},
+  "categories": ["Linters", "Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": {"untrustedWorkspaces": {"supported": "limited", "description": "The server address is read only from your own settings."}},
+  "contributes": {
+    "commands": [
+      {"command": "astraforge.signIn", "title": "Sign in", "category": "AstraForge"},
+      {"command": "astraforge.signOut", "title": "Sign out", "category": "AstraForge"},
+      {"command": "astraforge.refresh", "title": "Refresh issues and tickets", "category": "AstraForge", "icon": "$(refresh)"},
+      {"command": "astraforge.checkFix", "title": "Check my fix on this branch", "category": "AstraForge"},
+      {"command": "astraforge.open", "title": "Open in AstraForge", "category": "AstraForge"}
+    ],
+    "viewsContainers": {"activitybar": [{"id": "astraforge", "title": "AstraForge", "icon": "icon.svg"}]},
+    "views": {"astraforge": [{"id": "astraforge.tickets", "name": "Your tickets"}, {"id": "astraforge.issues", "name": "Issues in this repository"}]},
+    "viewsWelcome": [{"view": "astraforge.tickets", "contents": "Connect to your AstraForge server to see your tickets.\n[Sign in](command:astraforge.signIn)", "when": "!astraforge.signedIn"}],
+    "menus": {"view/title": [{"command": "astraforge.refresh", "when": "view =~ /^astraforge/", "group": "navigation"}]},
+    "configuration": {"title": "AstraForge", "properties": {"astraforge.server": {"type": "string", "default": "", "scope": "application", "markdownDescription": "The address of your AstraForge server, such as `https://astraforge.example.com`."}}}
+  },
+  "scripts": {"test": "node --test", "package": "npx --yes @vscode/vsce@3 package --no-dependencies --allow-missing-repository -o astraforge.vsix"}
+}

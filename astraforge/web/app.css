@@ -146,3 +146,5 @@ td.wrap{white-space:normal;overflow-wrap:anywhere}
 tr.emergency>td:first-child{box-shadow:inset 3px 0 0 var(--danger)}
 @media(max-width:600px){.home,.places{padding-inline:var(--s4);grid-template-columns:minmax(0,1fr)}}
 .grid-table td{padding-block:6px}
+.map-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:center;gap:var(--s3);padding:var(--s1) 0}
+.steps-list{display:grid;gap:var(--s4);margin:0;padding-left:var(--s5)}

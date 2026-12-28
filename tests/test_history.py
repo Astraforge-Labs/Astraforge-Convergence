@@ -23,8 +23,8 @@ SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 # Requests that change nothing that is kept, or only pass a question on. Reviewed by hand.
 NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
-            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test"}
-SERVER_ONLY = {"POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py test_sso.py and test_scim.py
+            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/syncs/look", "POST /api/syncs/<id>/run"}
+SERVER_ONLY = {"POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/sync-items/<id>/settle", "POST /api/releases/<id>/outside", "POST /api/releases/<id>/outside/prepare", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py and test_sync.py
 
 
 class EveryChangeTests(AppCase):
@@ -160,6 +160,11 @@ class EveryChangeTests(AppCase):
         do("POST /api/deploy/prepare", {**at, "workflow": 1})
         do("POST /api/scans", at)
         do("POST /api/scans/import", {"repo": "o/r", "branch": "main", "text": json.dumps({"runs": []})})
+        jira = do("POST /api/connections", {"connector": "jira", "fields": {"site": "acme", "email": "a@example.com", "token": SECRET}})["id"]
+        board = do("POST /api/projects", {"name": "Synced"})["id"]
+        sync = do("PUT /api/projects/<id>/sync", {"connection": jira, "project": "X", "states": {"To Do": "s0"}, "types": {"Task": "task"}}, id=board)["id"]
+        do("POST /api/syncs/<id>/hook", id=sync)
+        do("DELETE /api/syncs/<id>", id=sync)
         do("DELETE /api/connections/<id>", id=connection)
         do("DELETE /api/models/<id>", id=model)
         do("POST /api/chatgpt/sign-out")
