@@ -2,6 +2,11 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, the plan for AI first is new, on `feature/ai-first-2-abilities`
+
+- **Built:** Nothing but the plan in [AI_FIRST.md](AI_FIRST.md). The AI is the way in, the tabs stay, and the AI opens them with the right filter. Pages are built from ready blocks only when no tab fits. The task numbers are new: "Tasks 1 to 7" in the entries below mean the old list, which is step 1 now.
+- **For the next run:** Step 2a, filters in the address of each tab.
+
 ## 2026-12-29, AI first, part 1b, on `feature/ai-first`
 
 - **Built:** Task 6, the menu in groups. Step 1 is complete.

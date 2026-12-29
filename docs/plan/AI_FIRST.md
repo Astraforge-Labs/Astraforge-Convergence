@@ -1,8 +1,48 @@
 # AI first
 
-AstraForge changes from an app with many tabs into an AI workspace. You say what you need. The AI finds it across tickets, code, security, releases and reports, answers with links to the exact items, and does the work after you confirm. The tabs stay as the place to look, check and prove what happened. Setup gets easier, and patching and a calendar are added.
+**The goal:** one free place where people in technology and business say in plain words what they need, and it gets done across tickets, code, security, releases and the tools that a company already has. The AI is the way in. The tabs are where people look, compare, check and prove.
+
+**The test for everything new:** can it be done with one sentence, does it reach over at least two areas, and is the result proven? If not, it waits.
+
+**The first milestone** is this request, from start to finish: *"Find our critical vulnerabilities, give them to the owners, prove the fixes, and tell me when we can release."*
 
 Marks: `[ ]` to do, `[x]` done and tested here, `[L]` built with stand-ins and still needs a real account or model.
+
+## Three ways to see something
+
+The AI does not draw a new screen for every question. That would be slow, cost a model call each time, look different each day, and nobody could rely on it. It takes the first of these that fits:
+
+| | What it is | When | Cost of opening it again |
+| --- | --- | --- | --- |
+| **1. Tab** | A fixed page, such as the board or the issues | Always there, also without AI. The same for everyone, so people can talk about it and check it | No model call |
+| **2. Tab in focus** | The same page, opened by the AI with the right filter, order and item | "Show me the late critical issues of Payments". **The normal case** | No model call. The address holds the filter and can be shared |
+| **3. Built view** | A page made of ready blocks: number, list, table, chart, timeline, board | When no tab answers it, mostly over several areas: "each team, its open issues and its deadline" | No model call. The recipe is kept and reads the numbers fresh |
+
+A short answer stays in the chat and needs no page.
+
+**Rules for views**
+
+1. The AI chooses blocks and filters from a fixed list. It never writes HTML, code or a query.
+2. Every number and row comes from AstraForge, not from the model, and leads to its item.
+3. A view shows each person only what they may see. A shared view can look different for two people, and says so.
+4. "Show me" opens the page. In any other case the AI offers a link. It never takes someone away from unsaved work, and Back returns to the same place.
+5. A page always says which filter is on, and one button removes it.
+6. A view can be pinned. Pinned views stand in the menu under "My views". A view that nobody pinned is gone with its conversation.
+7. The number of tabs does not grow by itself. A new tab needs a reason: many people need it often, or work is done on it that a view cannot do. First it is a ready-made view, then a tab.
+
+**Which pages stay fixed**
+
+| Group | Tabs | Why a fixed page |
+| --- | --- | --- |
+| Home | Chat and what needs you today | The way in |
+| Plan | Board, Sprints, Tests | People move and order things by hand, together |
+| Build | Code, Applications | Reading and comparing files needs room |
+| Secure | Issues, Findings, Compare branches, Exceptions | Decisions that someone must be able to check later |
+| Release | Releases, Changes, Pipelines, Infrastructure, Runs | Approvals, and what stands in the way |
+| Insights | Reports, Evidence, **My views** (new) | Totals that everyone reads the same way |
+| Set up | Connections, AI models, Teams and people | Rights and keys are never set by a sentence alone |
+
+Calendar and patching begin as ready-made views, under rule 7.
 
 ## Rules for every task
 
@@ -11,7 +51,7 @@ Marks: `[ ]` to do, `[x]` done and tested here, `[L]` built with stand-ins and s
 3. **Undo.** Each action says before the confirmation whether it can be undone, see the table below.
 4. **Patching.** AstraForge does not promise a "safe" version. It shows a recommended compatible version, the advisories behind it with their source and date, and what is still uncertain.
 5. **Rights.** The AI never sees or does more than the person who asks, and a team's work goes only to models that this team may use.
-6. **Review.** Each part is a separate change that can be reviewed alone, with its test results and known gaps. Step 3 is split into several.
+6. **Review.** Each part is a separate change that can be reviewed alone, with its test results and known gaps. Large steps are split into several.
 
 | Action | Undo |
 | --- | --- |
@@ -22,96 +62,102 @@ Marks: `[ ]` to do, `[x]` done and tested here, `[L]` built with stand-ins and s
 | A merged pull request | No. AstraForge can prepare a pull request that takes it back |
 | A started pipeline or release | No. It can be stopped or replaced by another release |
 
-## Step 1: AI home page
+## Step 1: AI home page, done
 
-- [x] 1. The chat is the home page
-- [L] 2. The AI reads tickets, epics, findings, releases, tests and the history. *Reports follow with task 24.*
-- [x] 3. Links to the exact item
-- [x] 4. Answers as tables and lists
-- [x] 5. What needs you today, before you type
-- [x] 6. A menu in groups that opens, closes and shrinks to icons
-- [x] 7. The tabs, the first page and the search work without a model
+- [x] The chat as the first page, with what needs you today. Links to the exact item. A menu in groups. It works without a model
+- [L] The AI reads tickets, epics, issues, changes, releases, tests, applications and the history
 
-*Tests:* every kind of link opens the right item. The AI never shows what this person cannot see. An invented link stays text. Fixed questions for developers, security people and managers. Small screens and dark mode.
+## Step 2: The AI takes you there
 
-## Step 2: Setup and installation
+- [ ] 1. Each tab keeps its filter, order and chosen item in its address. Today most filters are lost when the page changes
+- [ ] 2. The AI opens a tab in focus. AstraForge builds the address from checked values, as with links to items
+- [ ] 3. A bar on the page says what is shown and why, with "Show everything"
+- [ ] 4. A side chat on every tab. It knows the page, the filter and the open item, and the conversation goes on from page to page
+- [ ] 5. "Show me" opens, everything else offers. Unsaved work is never left
 
-- [ ] 8. Guided first setup: model, connections, team, first project
-- [ ] 9. Separate, documented kits for Linux, Windows, containers and Azure, with one "Start here" page
-- [ ] 10. A deployment pipeline for people who copy the repository, with marked placeholders
-- [ ] 11. One command that starts the server edition with example people
-- [ ] 12. A Users entry in Settings
+*Tests:* every filter of every tab survives a reload, Back and sharing. A changed address shows a normal page or a clear message, never an error or more than allowed. 40 requests lead to the expected tab and filter. "Assign this" means the open item only.
+*Parts for review:* 2a filters in the address, 2b opening in focus, 2c side chat.
 
-*Tests:* install, update and remove on clean Linux and Windows machines. The pipeline stops with a clear message when a value is missing. No secret in files or logs.
+## Step 3: Abilities, with a yes before each change
 
-## Step 3: Doing the work
+- [ ] 6. One form for an ability: name, what it needs, what it changes, whether it can be undone. A module can add its own
+- [ ] 7. Tickets: create, change, assign, move, comment and link
+- [ ] 8. The plan before the yes, under rule 2, and conflicts
+- [ ] 9. Many items at once, in the background, with a message at the end: "Close all tickets of this epic"
+- [ ] 10. Undo under rule 3, and a record of who asked, what the AI did and what changed
+- [ ] 11. Security and release: scan, give an issue to its owner, set a deadline, compare branches, ask for a release. The AI never approves
 
-- [ ] 13. Create, change, assign, move and comment by asking
-- [ ] 14. Work on many items, such as closing every ticket of an epic
-- [ ] 15. The full plan and one confirmation, under rule 2
-- [ ] 16. Run in the background and tell the person, with a link
-- [ ] 17. Undo, under rule 3
-- [ ] 18. A record of who asked, what the AI did and what changed
+*Tests:* nothing changes before the yes. A yes that is used twice, too late, by someone else, or after an item changed. A large epic, blocked tickets and a stop halfway. Hidden instructions in a ticket, a file or a service start nothing.
+*Parts for review:* 3a the form and the yes, 3b tickets, 3c many items, 3d undo, 3e security and release.
 
-*Parts for review:* 3a plan and confirmation, 3b single changes, 3c many items in the background, 3d undo.
-*Tests:* nothing changes before the yes. An item that changes between the plan and the yes. A yes that is used twice, too late or by someone else. A large epic, blocked tickets and a stop halfway. Undo leaves alone what others changed. A hidden instruction in a ticket or file starts nothing.
+**Stop and try it for real.** Before step 4, the owner tries steps 1 to 3 with a real model and a test repository. What goes wrong there is fixed first.
 
-## Step 4: Chat inside the tabs
+## Step 4: The tools that a company already has
 
-- [ ] 19. A side chat on every page
-- [ ] 20. It knows which item is open
-- [ ] 21. The same conversation goes on from page to page
+- [ ] 12. The AI may use the 45 connectors, first only to read. They hold 82 ready requests today
+- [ ] 13. It picks the tool of the company when one is connected, and the part of AstraForge when not
+- [ ] 14. Changes in another tool, one kind at a time, each with a yes and its own limit for undo
+- [ ] 15. Other assistants can use the abilities of AstraForge, with the same rights and the same yes
 
-*Tests:* "assign this" means the open item only. Going back keeps the place.
+*Tests:* stand-ins for each kind of service. An answer of a service that is too large, wrong or gives orders. A key that may do less. No data of one team in a connection of another.
 
-## Step 5: Help for each role
+## Step 5: Goals that go on
 
-- [ ] 22. Developers: questions about the code, and a plan and code for new features
-- [ ] 23. Security: what is fixed, what is overdue, and whether an app was updated
-- [ ] 24. Managers: throughput, velocity, cycle time and burndown of each team
-- [ ] 25. A forecast against the deadline
-- [ ] 26. Dashboards made by asking
-- [ ] 27. Written status reports
+- [ ] 16. A goal with steps, an owner, an end and a budget for model use
+- [ ] 17. It goes on after a restart, waits for scans and people, and asks when it needs a decision
+- [ ] 18. A page of the goal: what is done, what is next, what waits for whom. This is a tab in focus or a built view, not a new kind of page
+- [ ] 19. Pause, change and stop
+- [ ] 20. **The first milestone**, with proof of each fix
 
-*Tests:* numbers equal examples that were counted by hand. Reopened tickets, holidays and teams without points. The forecast says when there is too little data.
+*Tests:* a stop at each step and a new start. A goal whose owner loses a right stops. Nothing is done twice. The budget ends it. A fix that was only silenced does not count.
 
-## Step 6: Patching
+## Step 6: Built views
 
-- [ ] 28. A page for libraries, operating systems and databases
-- [ ] 29. More kinds of library lists, and a recommended compatible version under rule 4
-- [ ] 30. Alerts from the list of CISA of vulnerabilities that are being used in attacks
-- [ ] 31. A pull request with the update
-- [ ] 32. A job on Linux and Windows machines that reports missing updates
-- [ ] 33. The version of a database and the steps to update it
+- [ ] 21. The blocks, their sources and the recipe
+- [ ] 22. The AI builds a view, and changes it by asking: "only the last month", "as a table"
+- [ ] 23. Pin, name, share and remove. "My views" in the menu
+- [ ] 24. Ready-made views: throughput, velocity, cycle time, burndown against the deadline, risk of each application
+- [ ] 25. A written report from a view, for managers
 
-*Tests:* known samples are found. A recommendation names its sources and says what is unknown. The job on a machine can only report. A false or repeated report is refused.
+*Tests:* the numbers equal examples counted by hand and the same number in the tabs. Two people with different rights. 20 blocks on one page stay fast. No model call when a view is opened again.
 
-## Step 7: Calendar
+## Step 7: More abilities
 
-- [ ] 34. A page with sprints, releases and deadlines
-- [ ] 35. Outlook
-- [ ] 36. Google Calendar
-- [ ] 37. Plan a meeting by asking, with a confirmation before anything is sent
-- [ ] 38. Reminders before a meeting
+- [ ] 26. Developers: questions about the code, and a plan and code for a new feature
+- [ ] 27. Patching: libraries with a recommended compatible version under rule 4, alerts from the list of CISA, a pull request, then a report from Linux and Windows machines, then database versions and steps
+- [ ] 28. Calendar: Outlook, then Google. Plan a meeting with a yes, reminders, no second invitation
+- [ ] 29. Look at how often the ready-made views for patching and calendar are used, and decide whether they become tabs
 
-*Tests:* time zones, repeated and cancelled meetings, no second invitation, and private meetings stay private.
+## Step 8: Ready to share
 
-## Step 8: Final check
+- [ ] 30. Guided first setup, and a Users entry in Settings
+- [ ] 31. "Start here", with separate kits for Linux, Windows, containers and Azure
+- [ ] 32. A deployment pipeline for people who copy the repository, with marked placeholders
+- [ ] 33. One command that starts the server edition with example people
+- [ ] 34. Try to make the AI give away data or act without a yes
+- [ ] 35. Everything again: both databases, without each module, an update from the version before, guides and pictures
 
-- [ ] 39. README, guides and pictures
-- [ ] 40. Try to make the AI give away data or act without a yes
-- [ ] 41. Everything again: both databases, without each module, and an update from the version before
+## What could go wrong
+
+| Risk | What we do |
+| --- | --- |
+| The AI picks the wrong tab or filter | The bar shows what it chose, and one button removes it. The 40 requests are run again with each model that someone tries |
+| Two places show different numbers | Tabs, views and answers use the same queries |
+| Built views pile up | Only pinned ones stay. One that was not opened for 90 days is offered for removal |
+| Model cost | Opening again needs no model. Goals have a budget |
+| Too many abilities confuse a model | It first sees areas, and then the abilities of one area |
+| Nobody needs it | After the first milestone, five people from security or DevOps try it. Their problems decide what comes next |
 
 ## Review notes
 
-### Part 1a: ask and links (tasks 1 to 5 and 7)
+### Part 1a: ask and links
 
 - **Built:** `places.py` holds the only table of what a link can open. `ask.py` holds what a model may look up, with fixed queries. `chat.py` runs at most four rounds of looking for one answer. The first page is the chat, with what waits for the person under it.
 - **How it looks things up:** the model writes one line with the name of a look and its filters. This works with every model and needs no special support by a provider.
 - **Results:** see [PROGRESS.md](PROGRESS.md).
 - **Known gaps:** No real model has answered yet, so nobody knows how often one picks the wrong look. Small local models will do this worse. A number leads to the right item, but the sentence around it is still written by the model and can be wrong. A test run has no page of its own and gets no link. Someone who may read the history sees its lines in answers without links. The AI reads no code and no reports yet.
 
-### Part 1b: menu in groups (task 6)
+### Part 1b: menu in groups
 
 - **Built:** Home, six groups that open and close (the one in use is open; Plan, Build, Secure, Release, Insights, Set up) and Settings. The menu shrinks to icons. It remembers both. A person sees only the places that they may use, and an empty group is not shown. A module can choose its group.
 - **Known gaps:** On windows up to 1240 pixels wide the menu is one row of places as before, without groups. The pages keep their names, such as Astra Cops under Secure.
