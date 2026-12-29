@@ -27,6 +27,10 @@ SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
             "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/feedback/link", "POST /api/feedback/<id>/vote", "POST /api/errors"}
+# What belongs to one person leaves no event, so that nobody can read it out of the history. tests/test_day.py checks this.
+PRIVATE = {"PUT /api/day/settings", "POST /api/todos", "PUT /api/todos/<id>", "DELETE /api/todos/<id>", "POST /api/todos/tomorrow", "POST /api/suggestions", "POST /api/events", "DELETE /api/events/<id>", "POST /api/events/<id>/answer",
+           "POST /api/memories", "PUT /api/memories/<id>", "DELETE /api/memories/<id>", "POST /api/made", "PUT /api/made/<id>", "DELETE /api/made/<id>", "POST /api/plans/<id>/no", "POST /api/plans/<id>/stop"}
+SEVERAL = {"POST /api/plans/<id>/yes", "POST /api/plans/<id>/undo"}  # the plan and each of its changes. tests/test_plans.py checks this
 SERVER_ONLY = {"PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
 
 
@@ -176,6 +180,7 @@ class EveryChangeTests(AppCase):
         with self.app.db.write() as db:
             db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,run_after,created,status) VALUES('dead','jobs.clean','{}','local','',0,0,'dead')")
         do("POST /api/jobs/<id>/retry", id="dead")
+        do("POST /api/made/<id>/share", {"team": "personal"}, id=self.app.day.keep({"kind": "document", "title": WORDS, "content": {"text": WORDS}})["id"])
         for f in facts():
             f.changes(self.do)
         said = self.do("POST /api/feedback", {"kind": "idea", "title": "An idea", "text": WORDS})["id"]
@@ -183,7 +188,7 @@ class EveryChangeTests(AppCase):
         self.do("DELETE /api/feedback/<id>", id=said)
         with patch.dict(FEATURES, {"extra": ("Extra", "Of a module")}):
             self.do("PUT /api/updates/features/<name>", {"stage": "early"}, name="extra")
-        self.assertEqual(self.changing() - self.used - NO_EVENT - SERVER_ONLY - {r for f in facts() for r in (*f.no_event, *f.elsewhere)}, set(), "new routes need a line in this test")
+        self.assertEqual(self.changing() - self.used - NO_EVENT - PRIVATE - SEVERAL - SERVER_ONLY - {r for f in facts() for r in (*f.no_event, *f.elsewhere)}, set(), "new routes need a line in this test")
         everything = json.dumps(self.app.db.rows("SELECT * FROM activity"))
         for private in (SECRET, "private sentence"):
             self.assertNotIn(private, everything)

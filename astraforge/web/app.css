@@ -248,3 +248,4 @@ a.chip,button.chip{height:28px;padding:0 var(--s3);color:var(--text);text-decora
 @media(max-width:600px){.ask-btn{min-width:40px;min-height:40px;padding:0 var(--s2)}.ask-btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 .filter-on{display:flex;align-items:center;gap:var(--s3);margin:var(--s3) var(--s6) 0;padding:var(--s2) var(--s3) var(--s2) var(--s4);border-radius:var(--r-control);background:var(--accent-soft)}
 @media(max-width:600px){.filter-on{margin-inline:var(--s4)}.filter-on .btn{font-size:var(--text-sm)}}
+.ref-web{background:transparent;box-shadow:inset 0 0 0 1px var(--line-control)}

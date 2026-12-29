@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the AI has prepared: a page that it opens, and changes that wait for a yes. The yes counts for exactly what is shown here.
-import {ApiError, button, get, h, icon, post, toast} from "./ui.js";
+import {ApiError, button, get, h, icon, link, post, toast} from "./ui.js";
 import {refLink} from "./markdown.js";
 
 const STATE = {done: ["Done", "tag-success"], conflict: ["Changed meanwhile", "tag-warning"], failed: ["Not done", "tag-danger"], undone: ["Taken back", ""], kept: ["Left alone", "tag-warning"]};
@@ -9,7 +9,7 @@ const SHOWN = 8;
 export const showLink = s => h("a", {class: "show-link", href: "#" + s.place}, icon("arrow-right", true), h("span", {class: "grow"}, h("strong", {}, s.title), s.note ? h("span", {class: "muted small"}, s.note) : null));
 const value = v => v === "" || v === null || v === undefined ? "empty" : String(v);
 const line = c => h("li", {}, h("div", {class: "grow"}, h("span", {}, c.text, c.item ? [" ", refLink([c.item.kind, c.item.id, c.item.label, c.item.title])] : null),
-  c.fields.length ? h("ul", {class: "plan-fields small muted"}, c.fields.map(([name, old, now]) => h("li", {}, old === null ? `${name}: ${value(now)}` : [`${name}: `, h("s", {}, value(old)), " to ", h("span", {class: "plan-new"}, value(now))]))) : null, c.note ? h("p", {class: "small plan-note"}, c.note) : null), STATE[c.state] ? h("span", {class: "tag " + STATE[c.state][1]}, STATE[c.state][0]) : null);
+  c.fields.length ? h("ul", {class: "plan-fields small muted"}, c.fields.map(([name, old, now]) => h("li", {}, old === null ? `${name}: ${value(now)}` : [`${name}: `, h("s", {}, value(old)), " to ", h("span", {class: "plan-new"}, value(now))]))) : null, c.note ? h("p", {class: "small plan-note"}, c.note) : null, c.url ? h("p", {class: "small"}, link(c.url, "Open it")) : null), STATE[c.state] ? h("span", {class: "tag " + STATE[c.state][1]}, STATE[c.state][0]) : null);
 
 /** The card of a plan. It reads the plan again, so it always shows what is true now. */
 export function planCard(given) {

@@ -4,8 +4,14 @@ import {h, link} from "./ui.js";
 
 /** What the text belongs to: `refs` are the items that AstraForge looked up, by number, and `links` is false when a model may have read other people's text. */
 let refs = {}, links = true;
+/** Something in a connected tool. The address came from that tool, so its host stands beside the label. */
+function outside(url, label, title) {
+  let host = "";
+  try { const u = new URL(url); if (u.protocol === "https:") host = u.host; } catch { /* no link then */ }
+  return host ? h("a", {class: "ref ref-web", href: url, target: "_blank", rel: "noopener noreferrer", title: `${title}, at ${host}`}, label, h("span", {class: "sr-only"}, `, opens ${host}`)) : h("span", {}, label);
+}
 /** The app makes these links, never the model. Opening one asks the server again who may see the item. */
-export const refLink = ([kind, id, label, title]) => h("a", {class: "ref", href: `#open/${kind}/${id}`, title, "aria-label": title.includes(label) ? title : `${label}: ${title}`}, label);
+export const refLink = ([kind, id, label, title]) => kind === "web" ? outside(id, label, title) : h("a", {class: "ref", href: `#open/${kind}/${id}`, title, "aria-label": title.includes(label) ? title : `${label}: ${title}`}, label);
 
 function inline(text) {
   const out = [], pattern = /(`+)([\s\S]+?)\1|\*\*([^*\n]+)\*\*|(?<![\w*])\*([^*\s][^*\n]*)\*(?!\w)|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\](?!\()/g;

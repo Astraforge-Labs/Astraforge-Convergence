@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from astraforge import access
 from astraforge.abilities import ABILITIES
-from astraforge.errors import AppError, Conflict, Forbidden, NotFound
+from astraforge.errors import AppError, Conflict, NotFound
 from tests.support import openai_reply
 from tests.test_ask import AskCase
 
@@ -57,7 +57,7 @@ class YesTests(PlanCase):
             with self.subTest(data["do"]):
                 plan = self.do(self.lea, data)
                 self.assertEqual((plan["status"], everything() == before), ("waiting", True))
-        self.assertEqual({d["do"] for d in EVERY(self)} | {"scan.run", "sprint.run", "ticket.plan"}, set(ABILITIES))
+        self.assertEqual({d["do"] for d in EVERY(self)} | {"scan.run", "sprint.run", "ticket.plan", "service.change"}, set(ABILITIES))
 
     def test_a_yes_works_once_for_one_person_and_not_for_long(self):
         plan = self.do(self.lea, {"do": "ticket.close", "items": [1]})
@@ -283,7 +283,7 @@ class WorkTests(PlanCase):
         self.assertEqual(self.yes(self.ben, plan)["changes"][0]["state"], "done")
         with access.acting_as(self.lea):
             self.assertEqual({r["version"]: r["state"] for r in self.app.releases.overview()["releases"]}["2.5"], "asked")
-        self.assertFalse([n for n in self.plans.abilities if "approve" in n or "decide" in n or "delete" in n or "start" in n])
+        self.assertFalse([n for n in self.plans.abilities if any(w in n for w in ("approve", "decide", "delete", "refuse", "release.start", "release.run"))])
 
     def test_own_things(self):
         for data, table in (({"do": "list.add", "tasks": [{"text": "Call Ben", "due": SOON}, {"text": "Write"}]}, "todos"), ({"do": "memory.add", "text": "I like tables"}, "memories"), ({"do": "calendar.add", "title": "Talk", "starts": "2027-01-19T14:00", "ends": "2027-01-19T14:30"}, "events")):

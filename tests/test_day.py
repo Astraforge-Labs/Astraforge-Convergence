@@ -243,6 +243,21 @@ class PrivacyTests(DayCase):
         with access.acting_as(self.ben):
             self.assertIn("SECRET", json.dumps(self.day(self.ben)))
 
+    def test_the_history_says_nothing_about_private_things(self):
+        def events():
+            with access.acting_as(access.SYSTEM):
+                return self.app.db.one("SELECT count(*) AS n FROM activity")["n"]
+        ask, before = lambda *a: self.call(self.ben, *a), events()  # noqa: E731
+        todo = ask("POST", "/api/todos", {"text": "SECRET"})["id"]
+        event = ask("POST", "/api/events", {"title": "SECRET", "starts": time.time(), "ends": time.time() + 60})["id"]
+        memory, made = ask("POST", "/api/memories", {"text": "SECRET"})["id"], ask("POST", "/api/made", {"kind": "document", "title": "SECRET", "content": {"text": "x"}})["id"]
+        with access.acting_as(self.ben):
+            plan = self.app.plans.prepare({"do": "list.add", "text": "SECRET"})["id"]
+        for method, path, body in (("PUT", f"/api/todos/{todo}", {"done": True}), ("DELETE", f"/api/todos/{todo}", {}), ("POST", "/api/todos/tomorrow", {}), ("POST", "/api/suggestions", {"mark": "x"}), ("POST", f"/api/events/{event}/answer", {"answer": "nothing"}), ("DELETE", f"/api/events/{event}", {}),
+                                   ("PUT", f"/api/memories/{memory}", {"text": "SECRET 2"}), ("DELETE", f"/api/memories/{memory}", {}), ("PUT", f"/api/made/{made}", {"title": "SECRET 2"}), ("DELETE", f"/api/made/{made}", {}), ("PUT", "/api/day/settings", {"to": 19}), ("POST", f"/api/plans/{plan}/stop", {}), ("POST", f"/api/plans/{plan}/no", {})):
+            ask(method, path, body)
+        self.assertEqual(events(), before)
+
     def test_a_colleague_cannot_change_it_by_its_id(self):
         ids = {}
         with access.acting_as(access.SYSTEM):

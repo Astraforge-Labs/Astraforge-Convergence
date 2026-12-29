@@ -14,7 +14,7 @@ import re
 import time
 from typing import Callable, NamedTuple
 
-from . import access, board
+from . import access, board, outside
 from .db import new_id
 from .errors import AppError, Conflict, NotFound
 from .history import log
@@ -40,7 +40,7 @@ class Draft:
     def __init__(self, app, known: dict[int, list]):
         self.app, self.known, self.steps, self.title, self.label, self.slow, self.undo = app, known, [], "", "", False, ""
 
-    def add(self, text: str, method: str, path: str, body: dict, item: list | None = None, fields: list | None = None, check: dict | None = None, back: list | None = None, team: str = "") -> int:
+    def add(self, text: str, method: str, path: str, body: dict, item: list | None = None, fields: list | None = None, check: dict | None = None, back: list | None = None, team: str = "", quiet: bool = False) -> int:
         """`check` names the item whose version must not have changed. `back` is the request that takes the change back."""
         if len(self.steps) >= MOST:
             raise AppError(f"This is more than {MOST} changes. Ask for a smaller part.")
@@ -48,7 +48,7 @@ class Draft:
         if item:
             found = self.app.places.open(*item)
             shown, team = {"kind": found["kind"], "id": found["id"], "label": found["label"], "title": found["title"]}, team or found["team"]
-        self.steps.append({"text": text[:300], "item": shown, "fields": fields or [], "request": [method, path, body], "check": check, "back": back, "team": team, "state": "", "note": "", "result": {}})
+        self.steps.append({"text": text[:300], "item": shown, "fields": fields or [], "request": [method, path, body], "check": check, "back": back, "team": team, "state": "", "note": "", "result": {}, "quiet": quiet})
         return len(self.steps) - 1
 
     # -- what the model means -----------------------------------------------------------
@@ -62,6 +62,8 @@ class Draft:
         if kind == "ticket" and re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,9}-\d{1,8}", str(value).strip()):
             from .tickets import open_ticket
             return open_ticket(self.app.tickets, str(value))["id"]
+        if re.fullmatch(kind + r":[0-9a-f]{32}", str(value).strip()):  # from another assistant, which gets ids and no numbers
+            return self.app.places.open(kind, str(value).strip()[-32:])["id"]
         raise AppError(f"Look up the {kind} first and use its number, such as [7].")
 
     def many(self, data: dict, kind: str) -> list[str]:
@@ -409,6 +411,7 @@ def _event(d: Draft, q: dict) -> None:
 
 
 ABILITIES = {
+    "service.change": Ability("Change something in a connected tool", "connection.change", "connection (its name), change (as listed by the look services), params. Only when the person wants it in that tool", outside.change, "AstraForge cannot take this back in the other tool. It can send a correction."),
     "project.create": Ability("Create a project", "work.manage", 'name, code (short name such as PAY), tickets (as in ticket.create)', _new_project),
     "ticket.create": Ability("Create tickets", "work.edit", 'project, under (number or key of the parent), sprint (its name, "running" or "next"), tickets: a list of {"title", "description", "owner", "due", "priority", "points", "type" (epic, feature, story, task, bug), "tickets": the ones below it}', _new_tickets),
     "ticket.change": Ability("Change tickets", "work.edit", 'items or where, set: {"owner", "due", "priority", "points", "title", "description", "type", "parent"}', _change),
@@ -457,12 +460,12 @@ class Plans:
 
     @staticmethod
     def _shape(row) -> dict:
-        steps = json.loads(row["steps"])
+        steps = [s for s in json.loads(row["steps"]) if not s.get("quiet") or s["state"] in ("failed", "conflict")]
         states = [s["state"] for s in steps]
         status = "expired" if row["status"] == "waiting" and row["expires"] < time.time() else row["status"]
         return {**{k: row[k] for k in ("id", "title", "label", "undo", "expires", "source", "conversation_id")}, "status": status, "total": len(steps), "done": states.count("done"), "failed": sum(s in ("failed", "conflict") for s in states),
                 "finished": sum(bool(s) and s != "started" for s in states) if status == "running" else sum(s in ("undone", "kept") for s in states),
-                "can_undo": status in ("done", "stopped") and any(s["state"] == "done" and s["back"] for s in steps), "changes": [{k: s[k] for k in ("text", "item", "fields", "state", "note")} for s in steps]}
+                "can_undo": status in ("done", "stopped") and any(s["state"] == "done" and s["back"] for s in steps), "changes": [{**{k: s[k] for k in ("text", "item", "fields", "state", "note")}, "url": s["result"].get("url", "")} for s in steps]}
 
     def get(self, plan: str) -> dict:
         with self.db.read() as db:
@@ -486,7 +489,7 @@ class Plans:
                 raise Conflict("This waited too long. Ask again, so that you see what is true now.")
             db.execute("UPDATE plans SET status=? WHERE id=?", (next_, plan))
             if next_ == "running":
-                log(db, "plan.agreed", row["title"], f"{len(json.loads(row['steps']))} changes", next((s["team"] for s in json.loads(row["steps"]) if s["team"]), ""), plan)
+                log(db, "plan.agreed", row["title"], f"{sum(not s.get('quiet') for s in json.loads(row['steps']))} changes", next((s["team"] for s in json.loads(row["steps"]) if s["team"]), ""), plan)
         return row
 
     def yes(self, plan: str) -> dict:
@@ -570,10 +573,11 @@ class Plans:
         status = "undone" if back else "stopped" if stopped else "done"
         with self.db.write() as db:
             db.execute("UPDATE plans SET status=?,steps=?,finished=? WHERE id=?", (status, json.dumps(steps), time.time(), plan))
-            done, team = sum(s["state"] in (("undone",) if back else ("done",)) for s in steps), next((s["team"] for s in steps if s["team"]), "")
-            log(db, "plan.undone" if back else "plan.finished", row["title"], f"{done} of {len(steps)} {'taken back' if back else 'done'}", team, plan)
+            seen = [s for s in steps if not s.get("quiet")]
+            done, team = sum(s["state"] in (("undone",) if back else ("done",)) for s in seen), next((s["team"] for s in steps if s["team"]), "")
+            log(db, "plan.undone" if back else "plan.finished", row["title"], f"{done} of {len(seen)} {'taken back' if back else 'done'}", team, plan)
             if (row["slow"] or len(steps) > AT_ONCE) and team:
-                self.app.notices.say(db, team, {row["person_id"]}, "ready", f"{row['title']}: {done} of {len(steps)} {'taken back' if back else 'done'}", f"chat/{row['conversation_id']}" if row["conversation_id"] else "home")
+                self.app.notices.say(db, team, {row["person_id"]}, "ready", f"{row['title']}: {done} of {len(seen)} {'taken back' if back else 'done'}", f"chat/{row['conversation_id']}" if row["conversation_id"] else "home")
         self.app.tell("plan.finished", plan=plan, status=status)
         return {"done": done}
 
@@ -591,7 +595,7 @@ class Plans:
             result = self.app.request(method, self._fill(path, steps), self._fill(body, steps))
             if isinstance(result, dict) and result.get("job"):
                 result = self._job(result["job"])
-            step["state"], step["result"] = "done", {k: v for k, v in result.items() if k in ("id", "version")} if isinstance(result, dict) else {}
+            step["state"], step["result"] = "done", {k: v for k, v in result.items() if k in ("id", "version", "url")} if isinstance(result, dict) else {}
             if check and check["kind"] == "ticket":
                 own[key] = step["result"] = {**step["result"], **self._version(check)}
             elif step["back"] and step["back"][1] == "/api/tasks/$id":

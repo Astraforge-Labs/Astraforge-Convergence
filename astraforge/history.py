@@ -31,6 +31,7 @@ EVENTS = {
     "account.signed_out": "Signed out", "account.signed_out_everywhere": "Signed out everywhere",
     "approval.asked": "Asked for approval", "approval.confirmed": "Approved change",
     "chatgpt.signed_in": "Signed in to ChatGPT", "chatgpt.signed_out": "Signed out of ChatGPT",
+    "assistant.looked": "Another assistant looked something up",
     "connection.added": "Added connection", "connection.removed": "Removed connection",
     "conversation.created": "Started a conversation", "conversation.deleted": "Deleted a conversation", "conversation.renamed": "Renamed a conversation",
     "data.moved": "Moved work in",

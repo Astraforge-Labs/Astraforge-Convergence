@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-30, connected tools and goals, on `feature/ai-first-2-abilities`
+
+- **Built:** Steps 4 and 5 of [AI_FIRST.md](AI_FIRST.md): the AI reads from the connected tools and prepares changes there, other assistants can use AstraForge, and goals that go on for days up to the approval of a release.
+- **Tested:** Both databases and a real browser. All services, scans and assistants were stand-ins.
+- **Open:** Nothing here was tried with a real account.
+- **For the next run:** Step 6, views and reports.
+
 ## 2026-12-30, the day, pages in focus and changes with a yes, on `feature/ai-first-2-abilities`
 
 - **Built:** Steps 1b, 2 and 3 of [AI_FIRST.md](AI_FIRST.md): the home page that knows the day, private lists, documents and memory, filters in the address of each page, the chat beside every page, and 17 abilities that wait for a yes and can be undone.

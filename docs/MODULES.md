@@ -4,8 +4,10 @@ AstraForge is one program with a core and modules. The core holds what everythin
 
 | Module | What it does |
 | --- | --- |
+| `assistants` | Lets AI assistants outside of AstraForge look things up and prepare changes |
 | `codework` | Watched repositories: work on GitHub, GitLab and Azure Repos finds its ticket |
 | `evidence` | The record of each release for auditors, and reviews of access |
+| `goals` | Work that goes on for days, step by step, until it is proven |
 | `improve` | From feedback to a reviewed change with an AI model. Off unless `ASTRAFORGE_IMPROVE=on` |
 | `reports` | Dashboards with totals for teams and projects |
 | `rules` | Small steps that run when something happens to a ticket |
@@ -127,10 +129,13 @@ Then:
 | Regular work | `app.jobs.every("notes.clean", 86400, function)` in `start` |
 | Messages from other services | `app.hooks["notes"] = function(id, body, headers)` answers `/hooks/notes/<id>` on the server. Check the secret yourself and return True or False |
 | Something that happened to a ticket | `app.projects.listeners.append(function)`. It is called as `(db, task, event, more)` inside the write, for `added`, `moved`, `changed`, `commented` and `linked`. An error there undoes the change, so do long work in a job. `modules/rules` is an example |
-| Something else that happened in the core | `app.listen("name", function)`, and `app.tell("name", ...)` at the place where it happens. The core sends none today |
+| Something else that happened in the core | `app.listen("name", function)`, and `app.tell("name", ...)` at the place where it happens. The core sends `plan.finished` with the plan and its state |
 | Services of the core | `app.projects`, `app.tickets`, `app.connectors`, `app.models` and the others in `astraforge/server.py` |
 | Something that the AI can look up | `app.looks["notes"] = Look(title, permission, filters, function)` from `ask.py`. The function gets the app and the filters, and returns items and how many there are. It must ask `access.only` for the teams, as every list does |
 | A link to an item of the module | `app.places.kinds["note"] = Kind(permission, query, place, label, title)` from `places.py` |
+| Something that the AI can prepare | `app.plans.abilities["note.add"] = Ability(title, permission, form, function, undo)` from `abilities.py`. The function gets a draft and the values, and adds requests with `draft.add(...)`. They run after the yes, with the rights of the person |
+| A page that the AI can open with a filter | `app.focus.pages["notes"] = Page(title, permission, place, filters)` from `focus.py`. The script reads the filters with `asked()` |
+| Something that runs for a person, on the first page | `app.day.running.append(function)`, and `app.day.lines.append(function)` for marks on the line of the day |
 | Another module | Name it in `needs`, then `app.part("its name")` |
 | A switch for some teams | `switch=("id", "Name", "Meaning")`. Your service asks `app.updates.need("id", team)` |
 

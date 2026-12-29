@@ -81,6 +81,10 @@
 - The chat can stand beside every page and knows the page, the filter and the open item.
 - The AI can prepare changes: projects, epics, tickets, sprints, comments, tickets for security issues, exceptions, scans and release requests. It shows the exact old and new values, and nothing happens before you say yes. Large changes run in the background, and most can be undone.
 - `POST /api/tasks/<id>/move` and `/plan` accept a `version`, and `POST /api/issues/<id>/task` accepts an owner and a date.
+- The AI can read from the 45 connected services, with links to the items there, and prepare changes in GitHub, GitLab, Jira, ServiceNow and Slack. Each change is shown with every value and sent once, after your yes.
+- Other AI assistants, such as Claude, ChatGPT or the one in your editor, can look things up in AstraForge and prepare changes through the Model Context Protocol. They can never say yes, and an administrator chooses how sensitive the data may be that they see.
+- Goals go on for days. The first one finds your security issues, gives them to their owners, waits for the fixes, proves them with a new scan, asks for the release and tells you when you can release. It needs no AI model, and it asks before each change.
+- Fixed: importing scan results in which a warning was only switched off was ignored as the same file.
 
 ## 0.1.0
 

@@ -105,6 +105,72 @@
           "type": "text"
         }
       ]
+    },
+    {
+      "id": "comment_issue",
+      "label": "Comment on an issue",
+      "path": "/repos/{owner}/{repo}/issues/{number}/comments",
+      "items": "",
+      "map": {},
+      "method": "POST",
+      "writes": true,
+      "body": {
+        "body": "{body}"
+      },
+      "result_url": "html_url",
+      "params": [
+        {
+          "id": "owner",
+          "label": "Owner",
+          "type": "text"
+        },
+        {
+          "id": "repo",
+          "label": "Repository",
+          "type": "text"
+        },
+        {
+          "id": "number",
+          "label": "Issue number",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "label": "Comment",
+          "multiline": true,
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "close_issue",
+      "label": "Close an issue",
+      "path": "/repos/{owner}/{repo}/issues/{number}",
+      "items": "",
+      "map": {},
+      "method": "PATCH",
+      "writes": true,
+      "body": {
+        "state": "closed"
+      },
+      "result_url": "html_url",
+      "params": [
+        {
+          "id": "owner",
+          "label": "Owner",
+          "type": "text"
+        },
+        {
+          "id": "repo",
+          "label": "Repository",
+          "type": "text"
+        },
+        {
+          "id": "number",
+          "label": "Issue number",
+          "type": "text"
+        }
+      ]
     }
   ],
   "evidence": {

@@ -128,20 +128,20 @@ The first page is one day of one person. A line across the top shows meetings, r
 
 ## Step 4: The tools that a company already has
 
-- [ ] 12. The AI may use the 45 connectors, first only to read. They hold 82 ready requests today
-- [ ] 13. It picks the tool of the company when one is connected, and the part of AstraForge when not
-- [ ] 14. Changes in another tool, one kind at a time, each with a yes and its own limit for undo
-- [ ] 15. Other assistants can use the abilities of AstraForge, with the same rights and the same yes
+- [L] 12. The AI may use the 45 connectors, first only to read. They hold 87 ready requests today, 9 of them change something
+- [L] 13. It picks the tool of the company when one is connected, and the part of AstraForge when not
+- [L] 14. Changes in another tool, one kind at a time, each with a yes and its own limit for undo
+- [L] 15. Other assistants can use the abilities of AstraForge, with the same rights and the same yes
 
 *Tests:* stand-ins for each kind of service. An answer of a service that is too large, wrong or gives orders. A key that may do less. No data of one team in a connection of another.
 
 ## Step 5: Goals that go on
 
-- [ ] 16. A goal with steps, an owner, an end and a budget for model use
-- [ ] 17. It goes on after a restart, waits for scans and people, and asks when it needs a decision
-- [ ] 18. A page of the goal: what is done, what is next, what waits for whom. This is a tab in focus or a built view, not a new kind of page
-- [ ] 19. Pause, change and stop
-- [ ] 20. **The first milestone**, with proof of each fix
+- [x] 16. A goal with steps, an owner and an end. It follows fixed rules and asks no model, so it needs no budget
+- [x] 17. It goes on after a restart, waits for scans and people, and asks when it needs a decision
+- [x] 18. A page of the goal: what is done, what is next, what waits for whom. This is a tab in focus or a built view, not a new kind of page
+- [x] 19. Pause, change and stop
+- [L] 20. **The first milestone**, with proof of each fix
 
 *Tests:* a stop at each step and a new start. A goal whose owner loses a right stops. Nothing is done twice. The budget ends it. A fix that was only silenced does not count.
 
@@ -227,3 +227,11 @@ The first page is one day of one person. A line across the top shows meetings, r
 - **How a change works:** the model writes one line, such as `DO {"do": "ticket.move", "items": [7], "to": "Done"}`. AstraForge turns the numbers into items, builds the exact requests and shows them. The yes runs the same requests as a click, through the same check of rights, and each item must still have the version that was shown.
 - **Tests:** nothing changes before the yes for each ability; a yes twice, too late, by someone else, by a token, by four clicks at once; an item that changed; 62 tickets of one epic in the background; a stop halfway; a server that is switched off in the middle; undo with tickets that people have changed; orders hidden in a ticket; changed addresses; other time zones and midnight; that colleagues and administrators see nothing private, also in the database itself.
 - **Known gaps:** no real model has chosen an ability yet. When AstraForge is switched off in the middle of a change, that one change is reported as uncertain and not repeated. Turning on a type for a board is not taken back by undo. The own calendar is filled by hand until step 7.
+
+### Steps 4 and 5: the tools of the company, and goals
+
+- **Built:** `outside.py` (two looks and one ability for the 45 connectors), five new requests that change something in GitHub, GitLab and Jira, the module `assistants` (the Model Context Protocol, at `/api/mcp` on a server and with `astraforge mcp` on a PC), and the module `goals` with nine kinds of steps.
+- **How a goal works:** each step looks at what is true now and says done, wait, or a person has to decide. It can look a hundred times and does nothing twice. A change is a plan with a yes, as in a chat. A new scan is the only thing that it starts by itself, because reading the code changes nothing.
+- **Tests:** the first milestone from the question to the approval, with a fix that was only silenced and went back to its owner; a new start of the app; a deleted ticket; a no; a person who left; sharing; another assistant that tries to say yes; answers of a tool that are too large or hold orders; addresses such as `javascript:` in an answer.
+- **Found on the way:** an import in which a warning was only switched off counted as the same scan and was ignored. It is a new scan now.
+- **Known gaps:** no real tool, no real scanner run and no real assistant was tried. The nine changes follow the public documentation of the services.

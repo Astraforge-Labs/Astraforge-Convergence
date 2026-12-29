@@ -305,10 +305,10 @@ class Cops:
         if not repo or not branch:
             raise AppError("Enter a repository and a branch name for these results.")
         result, team = read(text), access.team_for_new("scan.run", team)
-        last = self.db.one("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? AND checks=? ORDER BY created DESC LIMIT 1", team, repo, branch, result["checks"])
-        if last:  # the same file again changes nothing
-            kept = sorted((r["fingerprint"], r["path"]) for r in self.db.rows("SELECT fingerprint,path FROM findings WHERE scan_id=?", last["id"]))
-            if kept == sorted((f["fingerprint"], f["path"]) for f in result["findings"]) and not result["problems"]:
+        last = self.db.one("SELECT id,commit_id FROM scans WHERE team_id=? AND repo=? AND branch=? AND checks=? ORDER BY created DESC LIMIT 1", team, repo, branch, result["checks"])
+        if last and commit in ("", last["commit_id"]):  # the same file again changes nothing. A warning that was only switched off, or another commit, is something new
+            kept = sorted((r["fingerprint"], r["path"], bool(r["suppressed"])) for r in self.db.rows("SELECT fingerprint,path,suppressed FROM findings WHERE scan_id=?", last["id"]))
+            if kept == sorted((f["fingerprint"], f["path"], bool(f["suppressed"])) for f in result["findings"]) and not result["problems"]:
                 return last["id"]
         return self._store(repo, branch, commit, result, team)
 

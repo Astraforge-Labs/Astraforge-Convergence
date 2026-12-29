@@ -171,6 +171,12 @@ class Releases:
             found.append(f"{late} critical {'issue is' if late == 1 else 'issues are'} past the deadline.")
         return found
 
+    def blockers(self, environment: str, commit: str) -> list[str]:
+        """What stands in the way of a release of this commit now. Nothing is asked for."""
+        with self.db.read() as db:
+            place = self._place(db, environment)
+            return self._problems(db, place, {"team_id": place["team_id"], "repo": place["repo"], "commit_id": commit})
+
     def ask(self, data: dict) -> dict:
         commit, version, emergency = str(data.get("commit") or "").strip().lower(), str(data.get("version") or "").strip()[:80], bool(data.get("emergency"))
         reason, person, release = str(data.get("reason") or "").strip()[:2000], access.current(), new_id()
