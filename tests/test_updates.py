@@ -104,6 +104,7 @@ class RolloutTests(PeopleCase):
     def setUp(self):
         super().setUp()
         self.updates = self.app.updates
+        self.enterContext(patch.dict(updates.FEATURES, {"steps": ("Steps", "Of a module")}))
         self.admin = self.person("Ada", ("platform_admin", EVERYWHERE))
         self.dev = self.person("Dev", ("developer", self.red))
         with access.acting_as(self.admin):
@@ -116,16 +117,16 @@ class RolloutTests(PeopleCase):
 
     def test_a_feature_reaches_one_group_after_the_other(self):
         for stage, red, green, blue in (("off", 0, 0, 0), ("early", 1, 0, 0), ("standard", 1, 1, 0), ("stable", 1, 1, 1)):
-            self.stage("rules", stage)
+            self.stage("steps", stage)
             with access.acting_as(self.admin):
-                self.assertEqual([self.updates.on("rules", t) for t in (self.red, "another", self.blue)], [bool(x) for x in (red, green, blue)])
-                may = self.updates.allowed("rules")
+                self.assertEqual([self.updates.on("steps", t) for t in (self.red, "another", self.blue)], [bool(x) for x in (red, green, blue)])
+                may = self.updates.allowed("steps")
                 self.assertEqual([may(t) for t in (self.red, "another", self.blue)], [bool(x) for x in (red, green, blue)])
         with patch.dict(updates.FEATURES, {"extra": ("Extra", "Of a module")}):
             self.stage("extra", "off")
             with access.acting_as(self.dev):
                 self.assertNotIn("extra", self.updates.features())
-                self.assertIn("rules", self.updates.features())
+                self.assertIn("steps", self.updates.features())
                 with self.assertRaisesRegex(Forbidden, "Extra is not turned on"):
                     self.updates.need("extra", self.red)
 
@@ -138,23 +139,23 @@ class RolloutTests(PeopleCase):
             return self.updates.watch(time.time() + later)["stopped"]
 
     def test_a_rise_of_errors_stops_the_rollout(self):
-        self.stage("rules", "off")
-        self.stage("rules", "early")
+        self.stage("steps", "off")
+        self.stage("steps", "early")
         for hour in range(2, 25):
             self.errors(2, hour)
         self.errors(5, 0)
         self.assertEqual(self.watch(), [])  # a few more are normal
         self.errors(40, -1)
-        self.assertEqual(self.watch(3600), ["rules"])
+        self.assertEqual(self.watch(3600), ["steps"])
         self.assertEqual(self.watch(3600), [])
         with access.acting_as(self.admin):
-            feature = next(f for f in self.updates.page()["features"] if f["id"] == "rules")
+            feature = next(f for f in self.updates.page()["features"] if f["id"] == "steps")
             self.assertEqual(feature["stage"], "off")
             self.assertIn("Errors rose from", feature["stopped"])
             self.assertIn("was stopped", json.dumps(self.app.notices.list()))
 
     def test_errors_do_not_undo_a_step_back(self):
-        self.stage("rules", "early")  # it was on for everyone, so this is a step back
+        self.stage("steps", "early")  # it was on for everyone, so this is a step back
         self.errors(500, 0)
         self.assertEqual(self.watch(), [])
 

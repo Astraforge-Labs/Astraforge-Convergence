@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+from tests.modules import need
+need("codework")
+
 """Work that was done at the code host finds its ticket: the same tests for GitHub, GitLab and Azure Repos."""
 import hashlib
 import hmac
 import json
 import time
+import unittest
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from astraforge import access
+from astraforge import access, modules
 from astraforge.errors import AppError, Conflict, Forbidden, NotFound, ServiceError
 from astraforge.hosts import moment, utc
 from tests.test_people import PeopleCase
@@ -122,7 +126,7 @@ class CodeCase(PeopleCase):
 
     def look(self):
         with access.acting_as(access.SYSTEM):
-            return self.app.watches.run(self.watch)
+            return self.app.part("codework").run(self.watch)
 
     def links(self, n):
         return {(w["kind"], w["target"]): (w["status"], w["label"]) for w in self.call(self.dev, "GET", f"/api/tasks/{self.tickets[n - 1]}")["links"]}
@@ -155,6 +159,7 @@ class HostTests(CodeCase):
         self.look()
         self.assertEqual(len(self.call(self.dev, "GET", f"/api/tasks/{self.tickets[0]}")["history"]), before)  # nothing new, nothing written
 
+    @unittest.skipUnless("rules" in {m.id for m in modules.active()}, "needs the module rules")
     def test_a_merged_pull_request_can_move_the_ticket(self):
         self.call(self.lead, "POST", f"/api/projects/{self.project}/rules", {"name": "Merged means done", "trigger": "linked", "conditions": [{"field": "status", "sign": "is", "value": "merged"}], "actions": [{"do": "move", "value": "s3"}]})
         self.look()
@@ -197,13 +202,13 @@ class HostTests(CodeCase):
         self.assertEqual((self.links(1)["pull", self.fake.pull_url][0], self.watched()["error"]), ("draft", ""))
 
     def test_webhooks_need_the_secret(self):
-        self.assertFalse(self.app.watches.rung(self.watch, b"{}", {}))
+        self.assertFalse(self.app.part("codework").rung(self.watch, b"{}", {}))
         made = self.call(self.dev, "POST", f"/api/repositories/{self.watch}/hook")
         secret, kind = made["secret"], self.host.connector
         head = lambda s, body: {"github": {"x-hub-signature-256": "sha256=" + hmac.new(s.encode(), body, hashlib.sha256).hexdigest()}, "gitlab": {"x-gitlab-token": s}, "azure-devops": {"x-astraforge-secret": s}}[kind]  # noqa: E731
-        self.assertEqual([self.app.watches.rung(self.watch, b"{}", h) for h in (head(secret, b"{}"), head("wrong", b"{}"), {})], [True, False, False])
+        self.assertEqual([self.app.part("codework").rung(self.watch, b"{}", h) for h in (head(secret, b"{}"), head("wrong", b"{}"), {})], [True, False, False])
         if kind == "github":
-            self.assertFalse(self.app.watches.rung(self.watch, b"changed", head(secret, b"{}")))
+            self.assertFalse(self.app.part("codework").rung(self.watch, b"changed", head(secret, b"{}")))
         with access.acting_as(access.SYSTEM):
             calls = [r for r in self.app.db.rows("SELECT once FROM jobs WHERE kind='code'") if ":hook:" in r["once"]]
         self.assertEqual(len(calls), 1)  # only the right one starts anything
@@ -259,8 +264,8 @@ class RightsTests(CodeCase):
 
     def test_the_schedule(self):
         with access.acting_as(access.SYSTEM):
-            self.assertEqual(self.app.watches.plan(), {"repositories": 1})
-            self.app.watches.plan()
+            self.assertEqual(self.app.part("codework").plan(), {"repositories": 1})
+            self.app.part("codework").plan()
             self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM jobs WHERE kind='code'")["n"], 2)  # one from the start, one from the schedule
 
 

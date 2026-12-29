@@ -236,11 +236,11 @@ export const hasModule = id => modules.some(m => m.id === id);
 /** The tabs of a page, with those of modules after the tab that they name. */
 export function withModules(place, list) {
   const all = [...list];
-  for (const {id, tab} of moduleTabs(place)) { const at = all.findIndex(x => x[0] === tab.after); all.splice(at < 0 ? all.length : at + 1, 0, [id, tab.label]); }
+  for (const {id, tab} of moduleTabs(place)) { const before = tab.after.split(",").find(name => all.some(x => x[0] === name)), at = all.findIndex(x => x[0] === before); all.splice(at < 0 ? all.length : at + 1, 0, [id, tab.label]); }
   return all;
 }
-/** What modules add to each release in the list. */
-export const releaseParts = () => Promise.all(modules.filter(m => m.release).map(m => loadModule(m.id, {script: m.release})));
+/** What modules add to a place of the core: "release" for each release in the list, "connection" for the page of a connection. */
+export const moduleParts = place => Promise.all(modules.filter(m => m[place]).map(m => loadModule(m.id, {script: m[place]})));
 export function loadModule(id, {script, style}) {
   const styled = () => new Promise(done => document.head.append(h("link", {rel: "stylesheet", href: `/modules/${id}/${style}`, onload: done, onerror: done})));
   return loaded[id + script] ||= (style ? styled() : Promise.resolve()).then(() => import(`/modules/${id}/${script}`)).catch(error => { delete loaded[id + script]; throw error; });

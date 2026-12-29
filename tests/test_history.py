@@ -11,10 +11,12 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from astraforge import access, server
 from astraforge.errors import AppError
 from astraforge.history import EVENTS, History, changes, check_command, log
+from astraforge.updates import FEATURES
 from tests.modules import facts
 from tests.support import AppCase, openai_reply
 from tests.test_work import FakeGitHub
@@ -24,8 +26,8 @@ SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 # Requests that change nothing that is kept, or only pass a question on. Reviewed by hand.
 NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
-            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/repositories/<id>/run", "POST /api/feedback/link", "POST /api/feedback/<id>/vote", "POST /api/errors"}
-SERVER_ONLY = {"POST /api/example", "DELETE /api/example", "PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/connections/<id>/repositories", "POST /api/repositories/<id>/hook", "DELETE /api/repositories/<id>", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, test_codework.py, and test_updates.py. The example makes many events, see test_demo.py
+            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/feedback/link", "POST /api/feedback/<id>/vote", "POST /api/errors"}
+SERVER_ONLY = {"POST /api/example", "DELETE /api/example", "PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
 
 
 class EveryChangeTests(AppCase):
@@ -100,10 +102,6 @@ class EveryChangeTests(AppCase):
         do("PUT /api/projects/<id>/shares", {"shares": "state"}, id=project)
         other = do("POST /api/projects/<id>/tasks", {"title": "Other"}, id=project)["id"]
         do("DELETE /api/needs/<id>", id=do("POST /api/tasks/<id>/needs", {"other": other}, id=task)["id"])
-        rule = {"name": "R", "trigger": "added", "actions": [{"do": "priority", "value": "4"}]}
-        rule_id = do("POST /api/projects/<id>/rules", rule, id=project)["id"]
-        do("PUT /api/rules/<id>", {**rule, "active": False}, id=rule_id)
-        do("DELETE /api/rules/<id>", id=rule_id)
         comment = do("POST /api/tasks/<id>/comments", {"text": WORDS}, id=task)["id"]
         do("PUT /api/comments/<id>", {"text": WORDS + "."}, id=comment)
         do("DELETE /api/comments/<id>", id=comment)
@@ -183,7 +181,8 @@ class EveryChangeTests(AppCase):
         said = self.do("POST /api/feedback", {"kind": "idea", "title": "An idea", "text": WORDS})["id"]
         self.do("PUT /api/feedback/<id>", {"state": "done", "answer": WORDS}, id=said)
         self.do("DELETE /api/feedback/<id>", id=said)
-        self.do("PUT /api/updates/features/<name>", {"stage": "early"}, name="rules")
+        with patch.dict(FEATURES, {"extra": ("Extra", "Of a module")}):
+            self.do("PUT /api/updates/features/<name>", {"stage": "early"}, name="extra")
         self.assertEqual(self.changing() - self.used - NO_EVENT - SERVER_ONLY - {r for f in facts() for r in (*f.no_event, *f.elsewhere)}, set(), "new routes need a line in this test")
         everything = json.dumps(self.app.db.rows("SELECT * FROM activity"))
         for private in (SECRET, "private sentence"):

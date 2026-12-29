@@ -22,9 +22,7 @@ from .history import log
 
 GROUPS = ("early", "standard", "stable")
 STAGES = ("off", *GROUPS)
-FEATURES = {
-    "rules": ("Rules", "Small steps that run by themselves"),
-}
+FEATURES: dict[str, tuple[str, str]] = {}  # name and meaning by id. Modules add theirs
 WATCH, RISE, LEAST = 86400, 3.0, 6.0  # how long a new step is watched, and which rise of errors in an hour stops it
 
 

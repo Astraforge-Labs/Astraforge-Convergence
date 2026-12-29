@@ -46,7 +46,8 @@ def _link(value) -> str | None:
 
 class Projects:
     def __init__(self, db: Database, people, notices):
-        self.db, self.people, self.notices, self.rules, self.planning = db, people, notices, None, None
+        self.db, self.people, self.notices, self.planning = db, people, notices, None
+        self.listeners: list = []  # called as (db, task, event, more), inside the write that changed the ticket. An error there undoes the change
         with access.acting_as(access.SYSTEM), db.write() as open_db:  # projects from before tickets had short names
             for row in open_db.execute("SELECT id,name,team_id FROM projects WHERE code=''").fetchall():
                 open_db.execute("UPDATE projects SET code=? WHERE id=?", (self._code(open_db, row["name"], row["team_id"]), row["id"]))
@@ -265,12 +266,16 @@ class Projects:
             if person:
                 self.notices.tell(db, self._task(db, task_id), "assigned", {person})
 
+    def _tell(self, db, task, event: str, more: dict | None = None) -> None:
+        for listen in self.listeners:
+            listen(db, task, event, more or {})
+
     def _happened(self, db, task_id: str, event: str, text: str) -> None:
         task = self._task(db, task_id)
         if event == "moved":
             self.notices.tell(db, task, "moved", self.notices.interested(db, task), text)
         self.notices.announce(db, task, event, text)
-        self.rules.happened(db, task, event)
+        self._tell(db, task, event)
 
     @staticmethod
     def _target(design: dict, data: dict) -> dict:
@@ -327,7 +332,7 @@ class Projects:
             if not changed:
                 raise Conflict("This task changed somewhere else. Reload to see the latest version.")
             self._assign(db, task_id, values["owner"], old["team_id"])
-            self.rules.happened(db, old, "changed")
+            self._tell(db, old, "changed")
             log(db, "task.changed", values["title"], team=old["team_id"], item=task_id, **changes({**dict(old), **{f["name"]: json.loads(old["fields"]).get(f["id"]) for f in design["fields"]}}, {**values, "type": kind, "parent_id": parent, **{f["name"]: fields.get(f["id"]) for f in design["fields"]}}))
         return {"version": data["version"] + 1}
 

@@ -4,9 +4,11 @@ AstraForge is one program with a core and modules. The core holds what everythin
 
 | Module | What it does |
 | --- | --- |
+| `codework` | Watched repositories: work on GitHub, GitLab and Azure Repos finds its ticket |
 | `evidence` | The record of each release for auditors, and reviews of access |
 | `improve` | From feedback to a reviewed change with an AI model. Off unless `ASTRAFORGE_IMPROVE=on` |
 | `reports` | Dashboards with totals for teams and projects |
+| `rules` | Small steps that run when something happens to a ticket |
 | `servicenow` | Change requests that hold back a release, and incidents |
 | `sync` | Keeps projects and Jira or Azure Boards the same |
 
@@ -23,6 +25,7 @@ The data of the part stays in the database. When the part comes back, so does it
 What is left behind stays safe:
 
 - An environment that requires a check from a missing part, such as ServiceNow, lets **no** release through. A person who may manage releases can add the part again, or take the check away.
+- Without `codework`, calls from a code host to its webhook address are refused; when it is back, it goes on from its last look. Without `rules`, tickets change as before and no rule runs, also not later for those changes.
 - Work that was still waiting ends with the reason "not in this copy". Under **Settings, System** it can be started again when the part is back.
 
 ## Replace a part
@@ -110,10 +113,11 @@ Then:
 | Place | How |
 | --- | --- |
 | A page in the menu | `page=Page(...)`, and a script with `open(...parts of the address)` |
-| A tab in each project | `tab=Tab("Sync", "orchestrator", after="rules")`, and a script with `tab({project, people, types, openTask, again})` |
+| A tab in each project | `tab=Tab("Sync", "orchestrator", after="rules,tests")`: it stands after the first of these tabs that is there. The script has `tab({project, people, types, openTask, again})` |
 | A tab in Settings | `tab=Tab("Improve", "settings", after="updates", permission="app.manage")`, and a script with `tab({again})` |
 | Something that holds back a release | A class from `releases.Check` with `problems`, and `app.releases.checks["its id"] = it` in `start`. An environment can then require it. `modules/servicenow` is an example |
 | A button for each release | `release="release.js"`, and a script with `release(r, again)` that returns a button or null |
+| A part of the page of a connection | `connection="connection.js"`, and a script with `connection(c, again)` that returns an element, null or a promise of one. `modules/codework` is an example |
 | A card on the first page | `app.home_cards.append(function)` in `start`, see `modules/evidence` |
 | A change that a person confirms first | `app.approvals.accept("its name", "the permission", function)`, then `app.approvals.ask(...)` |
 | A command in the terminal | `commands=(Command("name", "What it does", ("file",), function),)` |
@@ -122,7 +126,8 @@ Then:
 | Tables | `changes`. Never edit a released step, add another one |
 | Regular work | `app.jobs.every("notes.clean", 86400, function)` in `start` |
 | Messages from other services | `app.hooks["notes"] = function(id, body, headers)` answers `/hooks/notes/<id>` on the server. Check the secret yourself and return True or False |
-| Something that happened in the core | `app.listen("example.changed", function)`. The core sends only this one today. Add `app.tell("name", ...)` where you need another |
+| Something that happened to a ticket | `app.projects.listeners.append(function)`. It is called as `(db, task, event, more)` inside the write, for `added`, `moved`, `changed`, `commented` and `linked`. An error there undoes the change, so do long work in a job. `modules/rules` is an example |
+| Something else that happened in the core | `app.listen("example.changed", function)`. The core sends only this one today. Add `app.tell("name", ...)` where you need another |
 | Services of the core | `app.projects`, `app.tickets`, `app.connectors`, `app.models` and the others in `astraforge/server.py` |
 | Another module | Name it in `needs`, then `app.part("its name")` |
 | A switch for some teams | `switch=("id", "Name", "Meaning")`. Your service asks `app.updates.need("id", team)` |
@@ -140,4 +145,4 @@ A module is code with the same rights as the rest of AstraForge. It can read eve
 
 ## Not a module yet
 
-These parts still belong to the core and can only be hidden by taking away their permissions: Chat, Workbench, Cops, Deploy, rules and watched repositories.
+These parts still belong to the core and can only be hidden by taking away their permissions: Chat, Workbench, Cops and Deploy.

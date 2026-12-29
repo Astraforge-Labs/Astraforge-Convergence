@@ -11,12 +11,12 @@ import hmac
 import secrets
 import time
 
-from . import access
-from .db import Database, new_id
-from .errors import AppError, Conflict, ServiceError
-from .github import check_any_repo
-from .history import log
-from .tickets import TICKET
+from ... import access
+from ...db import Database, new_id
+from ...errors import AppError, Conflict, ServiceError
+from ...github import check_any_repo
+from ...history import log
+from ...tickets import TICKET
 
 HOSTS = ("github", "gitlab", "azure-devops")
 EVERY, OVERLAP, FIRST, PULLS = 300, 600, 30 * 86400, 50

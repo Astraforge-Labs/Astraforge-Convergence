@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Change reviews and releases.
-import {approve, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, icon, iconButton, input, may, panel, post, put, releaseParts, scroll, select, table, toast, when} from "./ui.js";
+import {approve, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, icon, iconButton, input, may, moduleParts, panel, post, put, scroll, select, table, toast, when} from "./ui.js";
 import {chosen} from "./repo.js";
 
 const KIND = {infrastructure: "Infrastructure", pipeline: "Pipeline", access: "Access"}, STATE = {asked: ["Waiting", "tag-warning"], approved: ["Approved", "tag-success"], refused: ["Refused", "tag-danger"], replaced: ["Replaced by a newer commit", ""], running: ["Running", "tag-warning"], done: ["Released", "tag-success"], failed: ["Failed", "tag-danger"], stopped: ["Stopped", ""]};
@@ -58,7 +58,7 @@ function editFreeze(places, again) {
   dialog("New freeze", [field("Name", name), field("Environment", where), h("div", {class: "form-row"}, field("Starts", starts), field("Ends", ends))], {label: "Add freeze", submit: async () => { await post("/freezes", {name: name.value, environment: where.value, starts: iso(starts.value), ends: iso(ends.value)}); await again(); }});
 }
 export async function releasesView(again) {
-  const [{environments: places, freezes, releases, checks}, parts] = await Promise.all([get("/releases"), releaseParts()]), manage = may("release.manage");
+  const [{environments: places, freezes, releases, checks}, parts] = await Promise.all([get("/releases"), moduleParts("release")]), manage = may("release.manage");
   const lock = p => { if (p.locked) return post(`/environments/${p.id}/lock`, {}).then(again); const reason = input({maxlength: 300}); dialog(`Lock ${p.name}`, field("Reason", reason), {label: "Lock", submit: async () => { if (!reason.value.trim()) throw new Error("Say why it is locked."); await post(`/environments/${p.id}/lock`, {reason: reason.value}); await again(); }}); };
   const start = async r => { const t = await post(`/releases/${r.id}/start`); if (!t.id) { toast("Started. Report the result when it is done."); return again(); } approve(t, [facts(t.details.map(d => [d.label, d.value])), h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, "This starts the pipeline."))], "Release", again); };
   const finish = r => { const result = select([["done", "Released"], ["failed", "Failed"], ["stopped", "Stopped"]], r.state === "running" ? "done" : "stopped"); dialog("How did it end?", field("Result", result), {submit: async () => { await post(`/releases/${r.id}/finish`, {result: result.value}); await again(); }}); };

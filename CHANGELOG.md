@@ -69,7 +69,7 @@
 - Tabs of features that are turned off are hidden.
 - An emergency or a failed release can open an incident in ServiceNow.
 - The improvement pipeline can sort, draft and collect ideas for the security lab on a schedule. The lab tries these ideas.
-- Modules: reports, evidence, ServiceNow, the sync with Jira and Azure Boards, and the improvement pipeline are folders that you can delete, switch off with `ASTRAFORGE_WITHOUT`, or replace. Your own module can add a page, a tab, requests, tables, regular work, webhooks, commands, and a check that holds back releases. An environment that requires a check from a missing module lets no release through. See `docs/MODULES.md`.
+- Modules: reports, evidence, ticket rules, watched repositories, ServiceNow, the sync with Jira and Azure Boards, and the improvement pipeline are folders that you can delete, switch off with `ASTRAFORGE_WITHOUT`, or replace. Your own module can add a page, a tab, a part of a connection's page, a reaction to a change of a ticket, requests, tables, regular work, webhooks, commands, and a check that holds back releases. An environment that requires a check from a missing module lets no release through. See `docs/MODULES.md`.
 
 ## 0.1.0
 

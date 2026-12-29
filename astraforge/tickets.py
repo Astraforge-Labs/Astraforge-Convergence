@@ -41,7 +41,8 @@ def check_file(name: str, data: bytes) -> str:
 
 class Tickets:
     def __init__(self, db: Database, people, notices):
-        self.db, self.people, self.notices, self.rules, self.planning = db, people, notices, None, None
+        self.db, self.people, self.notices, self.planning = db, people, notices, None
+        self.tell = lambda db, task, event, more=None: None  # set by the app: says that something happened to a ticket
 
     def _task(self, db, task_id: str):
         row = db.execute("SELECT t.*,p.team_id,p.name AS project,p.design,p.code FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (task_id,)).fetchone()
@@ -90,7 +91,7 @@ class Tickets:
             if not person.id.startswith("rule:"):
                 db.execute("INSERT INTO watchers VALUES(?,?,?) ON CONFLICT DO NOTHING", (task_id, task["project_id"], person.id))
             self.notices.announce(db, task, "commented", f"{person.name} commented")
-            self.rules.happened(db, task, "commented")
+            self.tell(db, task, "commented")
         return {"id": comment}
 
     def _mentioned(self, db, text: str, team: str) -> set[str]:
@@ -191,7 +192,7 @@ class Tickets:
                                      (new_id(), task["id"], task["project_id"], kind, label[:200], target[:2000], status[:60], at)).rowcount
                 found += before is None or not fresh
                 if changed and (before is None or before["status"] != status[:60]):
-                    self.rules.happened(db, {"id": task["id"], "project_id": task["project_id"]}, "linked", {"label": label[:200], "status": status[:60]})
+                    self.tell(db, {"id": task["id"], "project_id": task["project_id"]}, "linked", {"label": label[:200], "status": status[:60]})
                     log(db, "work.linked", label[:200], status[:60] or "linked", team=team, item=task["id"])
         return found
 

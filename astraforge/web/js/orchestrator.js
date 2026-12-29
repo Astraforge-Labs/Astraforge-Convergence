@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, loadModule, may, moduleTabs, on, panel, post, PRIORITY, put, recall, remember, say, scroll, select, setSide, table, tabs, toast, withModules} from "./ui.js";
+import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, loadModule, may, moduleTabs, panel, post, PRIORITY, put, recall, remember, say, scroll, select, setSide, table, tabs, toast, withModules} from "./ui.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 import {planPage} from "./plan.js";
 import {testsPage} from "./tests.js";
-import {rulesPage} from "./rules.js";
 import {ticketPage, workLines} from "./ticket.js";
 
-const TABS = [["plan", "Plan"], ["board", "Board"], ["tests", "Tests"], ["rules", "Rules"], ["assistant", "Assistant"]];
-const shownTabs = () => withModules("orchestrator", TABS).filter(([id]) => id !== "rules" || on("rules"));
-let projects = [], project = null, tab = "board", selected = null, people = [], ticketView = null, rulesView = null, filter = "", replies = {};
+const TABS = [["plan", "Plan"], ["board", "Board"], ["tests", "Tests"], ["assistant", "Assistant"]];
+const shownTabs = () => withModules("orchestrator", TABS);
+let projects = [], project = null, tab = "board", selected = null, people = [], ticketView = null, otherView = null, filter = "", replies = {};
 
 const go = (id, view = tab) => { location.hash = `orchestrator/${id}/${view}`; };
 const initials = name => name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
@@ -205,8 +204,8 @@ async function importTasks() {
 function render() {
   if (!project) return layout({list: listView(), main: [head("Astra Orchestrator", "", [], {list: true}), scroll("Projects", empty("Plan your work in one place", "Create a project to get a sprint plan, a board and an assistant that reads it.", may("work.manage") && button("Create a project", () => editProject(), {kind: "primary"})))]});
   if (ticketView) return layout({list: listView(), main: [head(project.name, project.sprint, [button("Back to the board", () => go(project.id, "board"))], {plain: true, list: true}), scroll("Ticket", ticketView)]});
-  const views = {plan: planView, rules: () => rulesView, tests: () => rulesView, board: boardView, assistant: assistantView};
-  layout({list: listView(), side: selected && ["plan", "board"].includes(tab) ? taskPanel() : null, main: [head(project.name, project.sprint, [may("work.manage") && iconButton("pencil", "Project details", () => editProject(project))], {plain: true, list: true, side: !!selected && ["plan", "board"].includes(tab)}), tabs("Astra Orchestrator", shownTabs(), tab, id => go(project.id, id)), (views[tab] || (() => rulesView))()]});
+  const views = {plan: planView, tests: () => otherView, board: boardView, assistant: assistantView};
+  layout({list: listView(), side: selected && ["plan", "board"].includes(tab) ? taskPanel() : null, main: [head(project.name, project.sprint, [may("work.manage") && iconButton("pencil", "Project details", () => editProject(project))], {plain: true, list: true, side: !!selected && ["plan", "board"].includes(tab)}), tabs("Astra Orchestrator", shownTabs(), tab, id => go(project.id, id)), (views[tab] || (() => otherView))()]});
 }
 export async function open(id, view, ticket) {
   projects = await get("/projects");
@@ -218,9 +217,8 @@ export async function open(id, view, ticket) {
   people = project ? await get(`/projects/${project.id}/people`) : [];
   ticketView = null;
   const extra = project && moduleTabs("orchestrator").find(m => m.id === tab);
-  if (extra) rulesView = await (await loadModule(extra.id, extra.tab)).tab({project, people, types: TYPE, openTask: id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, again: () => open(project.id, extra.id)});
-  if (project && tab === "tests") rulesView = await testsPage(project, TYPE, ticket, id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, () => open(project.id, "tests"));
-  if (project && tab === "rules") rulesView = await rulesPage(project, people, TYPE, id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, () => open(project.id, "rules"));
+  if (extra) otherView = await (await loadModule(extra.id, extra.tab)).tab({project, people, types: TYPE, openTask: id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, again: () => open(project.id, extra.id)});
+  if (project && tab === "tests") otherView = await testsPage(project, TYPE, ticket, id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, () => open(project.id, "tests"));
   if (project && view === "ticket") {
     if (project.id !== id) return go(project.id, "board");
     selected = project.tasks.find(t => t.id === ticket) || null;

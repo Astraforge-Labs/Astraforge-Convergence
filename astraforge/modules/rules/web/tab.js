@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Rules of a project and what they did.
-import {button, confirmDialog, del, dialog, empty, field, get, h, iconButton, input, may, post, PRIORITY, put, scroll, select, table, when} from "./ui.js";
+import {button, confirmDialog, del, dialog, empty, field, get, h, iconButton, input, may, post, PRIORITY, put, scroll, select, table, when} from "/js/ui.js";
 
 const TRIGGER = [["added", "a ticket is added"], ["moved", "a ticket moves"], ["changed", "a ticket changes"], ["commented", "someone comments"], ["linked", "work is linked, such as a run or a scan"], ["daily", "a day begins, for every open ticket"]];
 const FIELD = [["type", "Type"], ["priority", "Priority"], ["state", "State"], ["owner", "Owner"], ["due_in", "Days until due"], ["age", "Days without a change"], ["status", "Result of linked work"], ["label", "Name of linked work"]];
 const SIGN = [["is", "is"], ["is_not", "is not"], ["at_least", "is at least"], ["at_most", "is at most"], ["contains", "contains"]], ACTION = [["move", "Move it to"], ["assign", "Give it to"], ["priority", "Set priority to"], ["comment", "Comment"], ["tell", "Notify"]];
 const text = (list, id) => list.find(x => x[0] === id)?.[1] || id, TAG = {done: "tag tag-success", stopped: "tag tag-warning", refused: "tag tag-danger", failed: "tag tag-danger"};
 
-export async function rulesPage(project, people, types, openTask, again) {
+export async function tab({project, people, types, openTask, again}) {
   const {rules, runs} = await get(`/projects/${project.id}/rules`), states = project.design.states.map(s => [s.id, s.name]), levels = PRIORITY.map((p, i) => [String(i), p]).slice(1);
   const say = (kind, value) => kind === "state" || kind === "move" ? text(states, value) : kind === "priority" ? PRIORITY[value] : kind === "type" ? types[value] || value : value === "owner" && kind === "tell" ? "the owner and watchers" : value;
   const valueBox = (kind, value) => kind === "state" || kind === "move" ? select(states, value || states[0][0], {"aria-label": "Value"}) : kind === "priority" ? select(levels, value || "3", {"aria-label": "Value"}) : kind === "type" ? select(Object.entries(types), value || "task", {"aria-label": "Value"})

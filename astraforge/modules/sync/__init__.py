@@ -72,4 +72,4 @@ EVENTS = {"sync.hook": "Made a new webhook secret", "sync.removed": "Removed a s
 module = Module(
     id="sync", name="Two-way sync", about="Keeps projects and Jira or Azure Boards the same.",
     start=start, routes=routes, changes=(TABLES,), moves=("syncs", "sync_items", "sync_sending", "sync_comments"), events=EVENTS,
-    switch=("sync", "Two-way sync", "Jira and Azure Boards"), tab=Tab("Sync", "orchestrator", after="rules"))
+    switch=("sync", "Two-way sync", "Jira and Azure Boards"), tab=Tab("Sync", "orchestrator", after="rules,tests"))

@@ -60,8 +60,9 @@ class BorderTests(unittest.TestCase):
             if m.tab:
                 self.assertIn(m.tab.place, ("orchestrator", "settings"))
                 self.assertIn(m.tab.permission, {"", *access.PERMISSIONS})
-            if m.release:
-                self.assertIn(b"export function release", web.static(f"/modules/{m.id}/{m.release}").body)
+            for place, script in (("release", m.release), ("connection", m.connection)):
+                if script:
+                    self.assertRegex(web.static(f"/modules/{m.id}/{script}").body.decode(), rf"export (async )?function {place}\(")
             if m.page:
                 self.assertIn(f'id="i-{m.page.icon}"', icons)
                 self.assertIn(m.page.permission, access.PERMISSIONS)
@@ -203,6 +204,26 @@ class HookTests(AppCase):
         with access.acting_as(access.LOCAL_PERSON), self.assertRaisesRegex(Conflict, "not in this copy"):
             self.app.approvals.confirm(ticket)
 
+    def test_what_happens_to_a_ticket_is_told_inside_the_same_write(self):
+        def call(method, path, **body):
+            return server.dispatch(self.app, access.LOCAL_PERSON, method, path, body)
+        seen = []
+        self.app.projects.listeners.append(lambda db, task, event, more: seen.append((event, more)))
+        project = call("POST", "/api/projects", name="P", code="PAY")["id"]
+        task = call("POST", f"/api/projects/{project}/tasks", title="T")["id"]
+        call("POST", f"/api/tasks/{task}/move", stage=1)
+        call("POST", f"/api/tasks/{task}/comments", text="Hello")
+        with access.acting_as(access.LOCAL_PERSON):
+            self.app.tickets.record("personal", "PAY-1", "pull", "https://x.example/1", "PR 1", "open")
+        self.assertEqual(seen, [("added", {}), ("moved", {}), ("commented", {}), ("linked", {"label": "PR 1", "status": "open"})])
+
+        def refuse(*_):
+            raise Conflict("Not today.")
+        self.app.projects.listeners.append(refuse)
+        with self.assertRaisesRegex(Conflict, "Not today"):
+            call("POST", f"/api/tasks/{task}/move", stage=2)
+        self.assertEqual(self.app.db.one("SELECT stage FROM tasks WHERE id=?", task)["stage"], 1)  # nothing is half done
+
     def test_the_page_learns_which_modules_are_here(self):
         shown = server.dispatch(self.app, access.LOCAL_PERSON, "GET", "/api/status", {})["modules"]
         self.assertEqual([m["id"] for m in shown], [m.id for m in modules.active()])
@@ -217,14 +238,14 @@ from astraforge.errors import Conflict, NotFound
 app = server.App(Path(sys.argv[1]))
 ask = lambda method, path, **body: server.dispatch(app, access.LOCAL_PERSON, method, path, body)
 assert ask("GET", "/api/status")["modules"] == [], "no module is shown"
-for path in ("/api/measures", "/api/measures/read", "/api/projects/x/sync", "/api/evidence", "/api/improve", "/api/lab-ideas"):
+for path in ("/api/measures", "/api/measures/read", "/api/projects/x/sync", "/api/projects/x/rules", "/api/connections/x/repositories", "/api/evidence", "/api/improve", "/api/lab-ideas"):
     try: ask("GET", path)
     except NotFound: pass
     else: raise AssertionError(path)
 try: web.static("/modules/reports/page.js")
 except NotFound: pass
 else: raise AssertionError("the script is served")
-assert not {"dashboard.saved", "sync.saved", "evidence.exported", "improve.sorted", "release.linked"} & set(history.EVENTS) and set(updates.FEATURES) == {"rules"} and set(app.hooks) == {"code"} and not app.releases.checks and not app.home_cards
+assert not {"dashboard.saved", "sync.saved", "evidence.exported", "improve.sorted", "release.linked", "rule.saved", "code.watched"} & set(history.EVENTS) and not updates.FEATURES and not app.hooks and not app.projects.listeners and not app.releases.checks and not app.home_cards
 ask("POST", "/api/example"); ask("GET", "/api/home"); ask("DELETE", "/api/example")
 project = ask("POST", "/api/projects", name="Plan")["id"]
 ask("POST", f"/api/projects/{project}/tasks", title="Works without any module")

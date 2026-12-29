@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The page of one ticket: comments, files, linked work and history.
-import {area, button, confirmDialog, del, dialog, get, h, icon, iconButton, input, link, may, post, put, say, tabs, toast, when} from "./ui.js";
+import {area, button, confirmDialog, del, dialog, get, h, hasModule, icon, iconButton, input, link, may, post, put, say, tabs, toast, when} from "./ui.js";
 import {markdown} from "./markdown.js";
 
 export const WORK = {branch: ["git-branch", "Branch"], commit: ["git-commit-horizontal", "Commit"], comparison: ["git-compare", "Comparison"], pull: ["git-pull-request", "Pull request"], run: ["workflow", "Pipeline"], test: ["list-checks", "Tests"], scan: ["shield-check", "Scan"], report: ["file-text", "Report"], deployment: ["rocket", "Release"], review: ["git-compare", "Change review"]};
@@ -60,7 +60,7 @@ export function workLines(links) {
   return h("ul", {class: "files"}, links.map(l => h("li", {}, icon(WORK[l.kind]?.[0] || "link", true), h("div", {class: "grow"}, /^https?:/.test(l.target) ? link(l.target, l.label) : h("a", {href: "#" + l.target}, l.label), h("div", {class: "muted small"}, (WORK[l.kind]?.[1] || "Link") + (l.time ? ", " + when(l.time) : ""))), l.status ? h("span", {class: tone(l.status)}, l.status) : null)));
 }
 function workPart(t) {
-  return h("div", {class: "stack"}, t.source_url ? link(t.source_url, "Open the original item") : null, t.links.length ? workLines(t.links) : h("p", {class: "muted"}, `Nothing is linked yet. Put ${t.key} in a branch name, a commit message or a pull request, and it appears here once the repository is watched. You turn that on in Connections, at your code host.`));
+  return h("div", {class: "stack"}, t.source_url ? link(t.source_url, "Open the original item") : null, t.links.length ? workLines(t.links) : h("p", {class: "muted"}, hasModule("codework") ? `Nothing is linked yet. Put ${t.key} in a branch name, a commit message or a pull request, and it appears here once the repository is watched. You turn that on in Connections, at your code host.` : "Nothing is linked yet. Work that you start from this ticket appears here."));
 }
 function historyPart(t) {
   return h("ol", {class: "events"}, t.history.map(e => h("li", {}, h("div", {}, h("strong", {}, e.person || "AstraForge"), " ", e.action.toLowerCase(), e.result !== "done" ? `: ${e.result}` : ""), [...new Set([...Object.keys(e.before), ...Object.keys(e.after)])].filter(k => words(e.before[k]) !== words(e.after[k])).map(k => h("div", {class: "muted small"}, `${k.replaceAll("_", " ")}: ${k in e.before ? words(e.before[k]) + " to " : ""}${words(e.after[k])}`)), h("span", {class: "muted small"}, when(e.time)))));

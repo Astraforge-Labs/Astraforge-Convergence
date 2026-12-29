@@ -42,7 +42,7 @@ class Tab:
     """A tab inside a page of the core. The script exports `tab(things that the page gives)` and returns what to show."""
     label: str
     place: str  # the page: "orchestrator" or "settings"
-    after: str  # the tab that stands before it
+    after: str  # the tab that stands before it. With more names, "rules,tests", the first one that is there
     script: str = "tab.js"
     style: str = ""
     permission: str = ""
@@ -71,6 +71,7 @@ class Module:
     page: Page | None = None
     tab: Tab | None = None
     release: str = ""  # a script for the list of releases. It exports `release(r, again)` and returns a button or null
+    connection: str = ""  # a script for the page of a connection. It exports `connection(c, again)`, which returns a part of the page or null, also later
     commands: tuple[Command, ...] = ()
     ready: Callable[[], bool] = lambda: True  # False hides the page, the tab and the buttons
 
@@ -121,7 +122,7 @@ def join(routes: Routes, events: dict[str, str], switches: dict[str, tuple[str, 
 def shown(m: Module) -> dict:
     """What the page in the browser has to know."""
     on = m.ready()
-    return {"id": m.id, "name": m.name, "switch": m.switch and m.switch[0], "page": vars(m.page) if on and m.page else None, "tab": vars(m.tab) if on and m.tab else None, "release": m.release if on else ""}
+    return {"id": m.id, "name": m.name, "switch": m.switch and m.switch[0], "page": vars(m.page) if on and m.page else None, "tab": vars(m.tab) if on and m.tab else None, "release": m.release if on else "", "connection": m.connection if on else ""}
 
 
 def file(path: str) -> Path | None:

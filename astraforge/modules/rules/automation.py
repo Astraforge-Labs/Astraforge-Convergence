@@ -11,10 +11,10 @@ import json
 import time
 from contextvars import ContextVar
 
-from . import access, board
-from .db import Database, new_id
-from .errors import AppError, NotFound
-from .history import log
+from ... import access, board
+from ...db import Database, new_id
+from ...errors import AppError, NotFound
+from ...history import log
 
 TRIGGERS = {"added": "A ticket is added", "moved": "A ticket moves", "changed": "A ticket changes", "commented": "Someone comments", "linked": "Work is linked", "daily": "Every day"}
 TESTS = ("type", "priority", "state", "category", "owner", "label", "status", "due_in", "age")  # `label` and `status` belong to linked work
@@ -58,7 +58,7 @@ class Rules:
         self.db, self.people, self.jobs, self.projects, self.tickets, self.notices = db, people, jobs, projects, tickets, notices
         jobs.handlers["rules"] = lambda payload, job: self.run(**payload)
         jobs.every("rules.daily", 86400, lambda payload, job: self.daily())
-        projects.rules = tickets.rules = self
+        projects.listeners.append(self.happened)
 
     # -- keeping ----------------------------------------------------------------------
     def _project(self, project: str) -> dict:
@@ -99,10 +99,10 @@ class Rules:
             log(db, "rule.removed", row["name"] if row else "", team=self.db.one("SELECT team_id FROM projects WHERE id=?", project)["team_id"], item=project)
 
     # -- running -----------------------------------------------------------------------
-    def happened(self, db, task, event: str, more: dict | None = None) -> None:
+    def happened(self, db, task, event: str, more: dict) -> None:
         """Called inside the write that changed the ticket, so that a rule starts exactly when the change is kept."""
         if db.execute("SELECT 1 AS ok FROM rules WHERE project_id=? AND start=? AND active=1", (task["project_id"], event)).fetchone():
-            self._start(db, task["id"], event, more or {}, _chain.get())
+            self._start(db, task["id"], event, more, _chain.get())
 
     def _start(self, db, task: str, event: str, more: dict, chain: tuple[str, ...], once: str | None = None) -> None:
         with access.acting_as(access.SYSTEM):

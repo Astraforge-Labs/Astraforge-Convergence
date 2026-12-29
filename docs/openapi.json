@@ -1440,6 +1440,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "codework",
     "parameters": [
      {
       "name": "id",
@@ -1478,6 +1479,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "codework",
     "parameters": [
      {
       "name": "id",
@@ -4826,6 +4828,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "rules",
     "parameters": [
      {
       "name": "id",
@@ -4863,6 +4866,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "rules",
     "parameters": [
      {
       "name": "id",
@@ -5703,6 +5707,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "codework",
     "parameters": [
      {
       "name": "id",
@@ -5752,6 +5757,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "codework",
     "parameters": [
      {
       "name": "id",
@@ -5801,6 +5807,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "codework",
     "parameters": [
      {
       "name": "id",
@@ -5920,6 +5927,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "rules",
     "parameters": [
      {
       "name": "id",
@@ -5966,6 +5974,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "rules",
     "parameters": [
      {
       "name": "id",

@@ -13,7 +13,7 @@ from tests.modules import facts
 from tests.test_people import SeparationTests as Records
 
 HOST = "a.example.com"
-KIND = {"feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "repositories": "watch", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "proofs": "proof", "sprints": "sprint", "needs": "need", "rules": "rule", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
+KIND = {"feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "proofs": "proof", "sprints": "sprint", "needs": "need", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
         "jobs": "job", "tickets": "key", "approvals": "ticket", "teams": "red", "invitations": "invitation", "people": "who", "roles": "own_role"}
 OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history/check", "POST /api/chatgpt/start", "POST /api/example", "DELETE /api/example"}  # only about the person who asks or, for the last two, without any record. The example belongs to the own team and answers differently the second time; test_demo.py tries another team
 

@@ -45,11 +45,10 @@ Thank you for helping.
 | `modules/` | Parts that can be left out, one folder each. See [docs/MODULES.md](docs/MODULES.md) |
 | `routing.py`, `rowrules.py` | What the core and the modules share: requests with their permissions, and row rules |
 | `feedback.py`, `updates.py` | Feedback, unexpected errors, features for some teams, signed releases |
-| `codework.py` | Watches repositories and links work to tickets |
 | `hosts.py`, `grants.py` | GitLab and Azure Repos, sign-in to other services |
 | `issues.py`, `readers.py`, `signing.py` | One record for each security problem, formats of other scanners, signed results |
 | `reviews.py`, `releases.py`, `quality.py`, `proofs.py`, `home.py` | Change review, release control, tests, kept proof of a fix and the first page |
-| `board.py`, `tickets.py`, `planning.py`, `automation.py`, `notices.py` | Board design, the ticket page, sprints, rules of a project, messages and search |
+| `board.py`, `tickets.py`, `planning.py`, `notices.py` | Board design, the ticket page, sprints, messages and search |
 | `db.py`, `vault.py`, `approvals.py`, `net.py` | Storage, keys, approvals and network safety |
 | `web/` | Interface, one file for each section |
 

@@ -27,7 +27,6 @@ from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
 from .chatgpt import ChatGPTSignIn
-from .codework import Watches
 from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
@@ -41,7 +40,6 @@ from .releases import Releases
 from .reviews import Reviews
 from .signing import Signer
 from .updates import FEATURES, Updates
-from .automation import Rules
 from .jobs import Jobs, Worker
 from .people import People
 from .routing import Routes
@@ -68,7 +66,7 @@ class App:
         self.projects = projects.Projects(self.db, self.people, self.notices)
         self.tickets = tickets.Tickets(self.db, self.people, self.notices)
         self.planning = self.projects.planning = self.tickets.planning = Planning(self.db, self.projects)
-        self.rules = Rules(self.db, self.people, self.jobs, self.projects, self.tickets, self.notices)
+        self.tickets.tell = self.projects._tell
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
         self.models = Models(self.db, self.vault, self.chatgpt)
         self.chat = Chat(self.db, self.models)
@@ -82,11 +80,9 @@ class App:
         self.releases = Releases(self.db, self.applications, self.github, self.approvals, self.reviews, self.quality, self.notices, self.tickets)
         self.grants = Grants(self.db, self.vault, self.connectors, self.people, self.notices.url)
         self.port = 0  # known when the server starts
-        self.watches = Watches(self.db, self.github, self.people, self.jobs, self.tickets, self.vault)
         self.errors = Errors(self.db, self.jobs)
         self.jobs.failed = self.errors.add
         self.updates = Updates(self.db, self.jobs, self.errors, self.people, self.notices)
-        self.rules.switch = self.updates
         self.feedback = Feedback(self.db)
         self.proofs = Proofs(self.db, Signer(self.db, self.vault))
         self.home_cards = []  # modules add functions that get `card` and the person, see home.py
@@ -96,7 +92,7 @@ class App:
         if self.db.shared:
             self.add_team_services(os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
         self._listeners: dict[str, list] = {}
-        self.hooks = {"code": self.watches.rung}  # who answers /hooks/<name>/<id>, with an own secret for each id
+        self.hooks: dict = {}  # who answers /hooks/<name>/<id>, with an own secret for each id
         self.parts: dict[str, object] = {}
         for m in modules.active():
             self.parts[m.id] = m.start(self)
@@ -952,28 +948,6 @@ def remove_need(app, q, id):
     return {}
 
 
-# Rules
-@route("GET", "/api/projects/<id>/rules", "work.read")
-def list_rules(app, q, id):
-    return app.rules.list(id)
-
-
-@route("POST", "/api/projects/<id>/rules", "work.manage")
-def add_rule(app, q, id):
-    return app.rules.save(id, q)
-
-
-@route("PUT", "/api/rules/<id>", "work.manage")
-def change_rule(app, q, id):
-    return app.rules.save(app.rules.of(id), q, id)
-
-
-@route("DELETE", "/api/rules/<id>", "work.manage")
-def remove_rule(app, q, id):
-    app.rules.remove(id)
-    return {}
-
-
 # Messages and search
 @route("GET", "/api/notifications", "app.use")
 def list_notices(app, q):
@@ -1266,7 +1240,7 @@ def end_freeze(app, q, id):
     return {}
 
 
-# Sign-in to other services, and watched repositories
+# Sign-in to other services
 @route("GET", "/api/connections/sign-in", "connection.manage")
 def sign_in_services(app, q):
     return app.grants.services(app.port)
@@ -1285,32 +1259,6 @@ def finish_sign_in(app, q):
 @route("POST", "/api/connections/github-app", "connection.manage")
 def add_github_app(app, q):
     return app.grants.github_app(q)
-
-
-@route("GET", "/api/connections/<id>/repositories", "connection.read")
-def watched(app, q, id):
-    return app.watches.of(id)
-
-
-@route("POST", "/api/connections/<id>/repositories", "connection.use", "work.edit")
-def watch_repository(app, q, id):
-    return app.watches.add(id, q.get("repo"))
-
-
-@route("POST", "/api/repositories/<id>/run", "connection.use", "work.edit")
-def look_at_repository(app, q, id):
-    return app.watches.ask(id)
-
-
-@route("POST", "/api/repositories/<id>/hook", "connection.use", "work.edit")
-def repository_hook(app, q, id):
-    return app.watches.hook(id)
-
-
-@route("DELETE", "/api/repositories/<id>", "connection.use", "work.edit")
-def unwatch_repository(app, q, id):
-    app.watches.remove(id)
-    return {}
 
 
 # Feedback, errors and updates

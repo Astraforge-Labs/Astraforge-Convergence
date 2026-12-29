@@ -245,14 +245,6 @@ CREATE TABLE task_needs(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
   other_project TEXT NOT NULL, other_task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, created REAL NOT NULL, UNIQUE(task_id, other_task));
 CREATE INDEX task_needs_other ON task_needs(other_task);
-CREATE TABLE rules(
-  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, start TEXT NOT NULL, conditions TEXT NOT NULL, actions TEXT NOT NULL,
-  active INTEGER NOT NULL, owner_id TEXT NOT NULL, owner TEXT NOT NULL, created REAL NOT NULL);
-CREATE TABLE rule_runs(
-  id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, rule_id TEXT NOT NULL, rule TEXT NOT NULL, task_id TEXT NOT NULL, time REAL NOT NULL,
-  result TEXT NOT NULL, detail TEXT NOT NULL);
-CREATE INDEX rule_runs_by_project ON rule_runs(project_id, time);
-CREATE INDEX rule_runs_by_task ON rule_runs(task_id, time);
 """, """
 CREATE TABLE repo_branches(team_id TEXT NOT NULL, repo TEXT NOT NULL, branch TEXT NOT NULL, chosen INTEGER NOT NULL, PRIMARY KEY(team_id, repo));
 CREATE TABLE issues(
@@ -304,9 +296,6 @@ CREATE TABLE feature_rules(feature TEXT PRIMARY KEY, stage TEXT NOT NULL, before
 """, """
 -- its two tables belong to the module "improve" now
 """, """
-CREATE TABLE code_watches(
-  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, repo TEXT NOT NULL, owner_id TEXT NOT NULL, owner TEXT NOT NULL, secret TEXT NOT NULL,
-  cursor REAL NOT NULL DEFAULT 0, held REAL NOT NULL DEFAULT 0, ran REAL, error TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, UNIQUE(team_id, repo));
 CREATE INDEX task_moves_by_time ON task_moves(time);
 """, """
 CREATE TABLE module_versions(module TEXT NOT NULL, number INTEGER NOT NULL, applied REAL NOT NULL, PRIMARY KEY(module, number));

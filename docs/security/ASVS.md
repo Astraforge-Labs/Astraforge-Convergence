@@ -52,9 +52,9 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 2.1.3 | Limits, written down | Read | docs/SERVER.md and docs/security/THREAT_MODEL.md |
 | 2.2.1 | Allowed values | Tested | `work.test_validation`, `board.test_wrong_designs`, `catalog.test_wrong_values` |
 | 2.2.2 | Checks on the server | Tested | `access.test_server_answers_403_and_changes_nothing`, `isolation.test_every_role_with_every_request` |
-| 2.2.3 | Values that belong together | Tested | `board.test_own_fields_check_their_values`, `planning.test_wrong_rules` |
+| 2.2.3 | Values that belong together | Tested | `board.test_own_fields_check_their_values`, `rules.test_wrong_rules` |
 | 2.3.1 | Steps in order | Tested | `security.test_only_an_approved_commit_is_released`, `connectors.test_expired_approval_does_nothing` |
-| 2.3.2 | Limits of the work | Tested | `board.test_a_limit_holds_also_at_the_same_moment`, `planning.test_many_rules_cannot_flood_a_ticket` |
+| 2.3.2 | Limits of the work | Tested | `board.test_a_limit_holds_also_at_the_same_moment`, `rules.test_many_rules_cannot_flood_a_ticket` |
 | 2.3.3 | All or nothing | Tested | `database.test_a_failed_write_leaves_nothing_behind`, `catalog.test_import_is_all_or_nothing` |
 | 2.3.4 | No double use | Tested | `database.test_an_approval_runs_once_when_confirmed_many_times_at_once` |
 | 2.4.1 | Too many calls | Gap | Sign-in, device codes, AI use, feedback and rules are limited. Other requests of a signed-in person are not; set a limit in the proxy |

@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, rules and watched repositories, on `feature/modular`
+
+- **Built:** `rules` and `codework` as modules. New places for a module: what happens to a ticket, told inside the same write, and a part of the page of a connection.
+- **Tested:** Both databases, the whole suite without any module, and data from the commit before. Simulated code hosts.
+- **Open:** Rules do not run for changes made while their module was missing. No real repository was watched yet.
+- **For the next run:** The owner tries the app on his own PC. The larger sections, Cops, Deploy, Workbench and Chat, only after that.
+
 ## 2026-12-29, three more modules, on `feature/modular`
 
 - **Built:** `improve`, `servicenow` and `evidence` as modules. New places for a module: a check that holds back a release, a button for each release, a tab in Settings, a card on the first page, an approval, a command.

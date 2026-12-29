@@ -47,13 +47,12 @@ ROW_RULES = {3: "".join([
     *(rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
 ]), 5: rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
     7: rule("sso_attempts", "current_setting('app.person', true)='system'"),
-    19: rule("code_watches", TEAM),
     17: rule("app_errors", "current_setting('app.person', true)='system'") + "".join(rule(t, "current_setting('app.person', true)<>''") for t in ("feedback", "feedback_votes", "team_groups")),
     16: rule("grant_attempts", PERSON),
     15: "".join(rule(t, TEAM) for t in ("repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases")),
-    14: "".join(rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("sprints", "rules", "rule_runs"))
+    14: "".join(rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("sprints",))
         + rule("task_needs", "EXISTS(SELECT 1 FROM projects p WHERE p.id IN (project_id, other_project))")
-        + "CREATE POLICY from_a_change ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind IN ('rules','channel'));",  # a change by a person may start these
+        + "CREATE POLICY from_a_change ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind='channel');",  # a change by a person may start this
     13: "".join(rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("comments", "watchers", "attachments", "linked_work", "project_channels")) + rule("notice_settings", PERSON)
         + f"ALTER TABLE notifications ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON notifications USING ({PERSON}); CREATE POLICY add ON notifications FOR INSERT WITH CHECK (true);",
     12: "".join(rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("task_moves", "project_views")),
