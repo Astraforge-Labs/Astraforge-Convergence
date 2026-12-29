@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, dialog, empty, facts, field, get, h, head, icon, input, layout, levelLabel, may, panel, place, post, scroll, select, setSide, settle, table, tabs, when} from "./ui.js";
+import {$, button, dialog, empty, facts, field, get, h, head, icon, input, layout, levelLabel, may, panel, place, post, scroll, section, select, setSide, settle, table, tabs, when} from "./ui.js";
 import {chosen, ready, repoForm, where, branchSelect, choose} from "./repo.js";
 import {linkTask, taskFromFinding} from "./orchestrator.js";
 
@@ -11,7 +11,7 @@ let issue = null, tab = "issues", scans = [], scan = null, finding = null, only 
 const label = s => `${s.branch}${s.commit_id ? " at " + s.commit_id.slice(0, 7) : ""}, ${when(s.created)}`;
 async function listView() {
   const names = [...new Set(scans.map(s => s.repo))], form = await repoForm(() => { repo = chosen.repo; load(); });
-  return [h("div", {class: "head"}, h("h2", {}, "Astra Cops")), form, h("div", {class: "scroll"}, h("section", {class: "group"}, h("h3", {}, "Scanned"), names.length ? names.map(n => h("button", {type: "button", class: "item", "aria-current": n === repo ? "true" : null, onclick: () => { repo = n; scan = result = null; load(); }}, h("span", {class: "truncate grow"}, n), h("span", {class: "num muted"}, scans.find(s => s.repo === n).findings))) : h("p", {class: "muted small"}, "Nothing scanned yet.")))];
+  return [h("div", {class: "head"}, h("h2", {}, section("cops"))), form, h("div", {class: "scroll"}, h("section", {class: "group"}, h("h3", {}, "Scanned"), names.length ? names.map(n => h("button", {type: "button", class: "item", "aria-current": n === repo ? "true" : null, onclick: () => { repo = n; scan = result = null; load(); }}, h("span", {class: "truncate grow"}, n), h("span", {class: "num muted"}, scans.find(s => s.repo === n).findings))) : h("p", {class: "muted small"}, "Nothing scanned yet.")))];
 }
 async function newScan() {
   if (!ready()) return dialog("Scan a repository", h("p", {}, "Connect GitHub and choose a repository on the left first. You can also import SARIF results from another scanner."));
@@ -80,7 +80,7 @@ async function render() {
   const again = () => render();
   const views = {issues: () => issuesView(id => { issue = id; location.hash = id ? "cops/issues/" + id : "cops/issues"; if (!id) render(); }, issue), findings: findingsView, compare: compareView, exceptions: () => exceptionsView(again)};
   const body = await views[tab](), list = await listView(), side = tab === "issues" ? issue && await issuePanel(issue, again) : tab === "findings" ? finding && findingPanel() : tab === "compare" ? result?.checks && resultPanel() : null;
-  layout({list, side, main: [head(["issues", "exceptions"].includes(tab) ? "Astra Cops" : repo || "Astra Cops", scan && tab === "findings" ? `Scanned ${when(scan.created)}` : "", [may("scan.run") && button("Import results", importScan, {symbol: "upload"}), may("scan.run") && button("Scan", newScan, {symbol: "scan-search", kind: "primary"})], {plain: true, list: true, side: !!side}), tabs("Astra Cops", TABS, tab, id => { location.hash = "cops/" + id; }), body]});
+  layout({list, side, main: [head(["issues", "exceptions"].includes(tab) ? section("cops") : repo || section("cops"), scan && tab === "findings" ? `Scanned ${when(scan.created)}` : "", [may("scan.run") && button("Import results", importScan, {symbol: "upload"}), may("scan.run") && button("Scan", newScan, {symbol: "scan-search", kind: "primary"})], {plain: true, list: true, side: !!side}), tabs(section("cops"), TABS, tab, id => { location.hash = "cops/" + id; }), body]});
 }
 async function load() {
   scans = await get("/scans");

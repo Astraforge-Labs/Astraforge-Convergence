@@ -35,14 +35,16 @@ A short answer stays in the chat and needs no page.
 | Group | Tabs | Why a fixed page |
 | --- | --- | --- |
 | Home | Chat and what needs you today | The way in |
-| Plan | Board, Sprints, Tests | People move and order things by hand, together |
-| Build | Code, Applications | Reading and comparing files needs room |
-| Secure | Issues, Findings, Compare branches, Exceptions | Decisions that someone must be able to check later |
-| Release | Releases, Changes, Pipelines, Infrastructure, Runs | Approvals, and what stands in the way |
+| Astra Orchestrator | Board, Sprints, Tests | People move and order things by hand, together |
+| Astra Workbench | Code, Applications | Reading and comparing files needs room |
+| Astra Cops | Issues, Findings, Compare branches, Exceptions | Decisions that someone must be able to check later |
+| Astra Deploy | Releases, Changes, Pipelines, Infrastructure, Runs | Approvals, and what stands in the way |
 | Insights | Reports, Evidence, **My views** (new) | Totals that everyone reads the same way |
 | Set up | Connections, AI models, Teams and people | Rights and keys are never set by a sentence alone |
 
-Calendar and patching begin as ready-made views, under rule 7.
+The four sections keep their Astra names. An administrator can change them in Settings.
+
+Calendar and patching begin as ready-made views, under rule 7 for views.
 
 ## Rules for every task
 
@@ -51,7 +53,9 @@ Calendar and patching begin as ready-made views, under rule 7.
 3. **Undo.** Each action says before the confirmation whether it can be undone, see the table below.
 4. **Patching.** AstraForge does not promise a "safe" version. It shows a recommended compatible version, the advisories behind it with their source and date, and what is still uncertain.
 5. **Rights.** The AI never sees or does more than the person who asks, and a team's work goes only to models that this team may use.
-6. **Review.** Each part is a separate change that can be reviewed alone, with its test results and known gaps. Large steps are split into several.
+6. **No sample data in the app.** Whoever installs AstraForge gets an empty workspace, as with any product for companies. Invented names and work belong in `docs/demo` and `tests`. A test checks this.
+7. **Nothing gets lost.** The AI is a new way to the same features. No feature, permission, check or module goes away for the new look. A list of all requests is compared with the version before, and a request that disappears needs a reason in the changelog.
+8. **Review.** Each part is a separate change that can be reviewed alone, with its test results and known gaps. Large steps are split into several.
 
 | Action | Undo |
 | --- | --- |
@@ -81,7 +85,7 @@ Calendar and patching begin as ready-made views, under rule 7.
 ## Step 3: Abilities, with a yes before each change
 
 - [ ] 6. One form for an ability: name, what it needs, what it changes, whether it can be undone. A module can add its own
-- [ ] 7. Tickets: create, change, assign, move, comment and link
+- [ ] 7. Planning by asking: create and change projects, epics, sprints and tickets, assign, move, comment and link, and make a plan with tickets from a goal
 - [ ] 8. The plan before the yes, under rule 2, and conflicts
 - [ ] 9. Many items at once, in the background, with a message at the end: "Close all tickets of this epic"
 - [ ] 10. Undo under rule 3, and a record of who asked, what the AI did and what changed
@@ -116,7 +120,7 @@ Calendar and patching begin as ready-made views, under rule 7.
 - [ ] 21. The blocks, their sources and the recipe
 - [ ] 22. The AI builds a view, and changes it by asking: "only the last month", "as a table"
 - [ ] 23. Pin, name, share and remove. "My views" in the menu
-- [ ] 24. Ready-made views: throughput, velocity, cycle time, burndown against the deadline, risk of each application
+- [ ] 24. Ready-made views for each team: throughput, velocity, cycle time, and a burndown that stands beside the deadline, with a forecast of the day when the work ends and what changed it (work added, people away). It says when there is too little data. Also the risk of each application
 - [ ] 25. A written report from a view, for managers
 
 *Tests:* the numbers equal examples counted by hand and the same number in the tabs. Two people with different rights. 20 blocks on one page stay fast. No model call when a view is opened again.
@@ -124,18 +128,41 @@ Calendar and patching begin as ready-made views, under rule 7.
 ## Step 7: More abilities
 
 - [ ] 26. Developers: questions about the code, and a plan and code for a new feature
-- [ ] 27. Patching: libraries with a recommended compatible version under rule 4, alerts from the list of CISA, a pull request, then a report from Linux and Windows machines, then database versions and steps
-- [ ] 28. Calendar: Outlook, then Google. Plan a meeting with a yes, reminders, no second invitation
+- [ ] 27. Patching, in this order:
+  - what is old: libraries of each application, operating systems, databases, and **AstraForge itself**
+  - where, how and when to update: a recommended compatible version under rule 4, the steps, and a time that fits the sprint and the freezes
+  - alerts from the list of CISA of vulnerabilities that are used in attacks
+  - a pull request with the update of a library, after a yes
+  - a small job on each Linux and Windows machine or server that reports missing updates on a schedule. It only reports
+  - AstraForge finds its own signed release, shows what changes, makes a backup and updates after a yes. The check of the signature exists today
+- [ ] 28. Calendar: a view with sprints, releases, freezes and deadlines, then Outlook, Google and other calendars as connections. Plan a meeting with a yes, a message before it starts, no second invitation
 - [ ] 29. Look at how often the ready-made views for patching and calendar are used, and decide whether they become tabs
 
 ## Step 8: Ready to share
 
 - [ ] 30. Guided first setup, and a Users entry in Settings
-- [ ] 31. "Start here", with separate kits for Linux, Windows, containers and Azure
-- [ ] 32. A deployment pipeline for people who copy the repository, with marked placeholders
-- [ ] 33. One command that starts the server edition with example people
+- [ ] 31. "Start here", with a separate folder, guide and test for each kit: `deploy/linux`, `deploy/windows`, `deploy/container`, `deploy/azure`. The app is the same in all of them
+- [ ] 32. A deployment pipeline for people who copy the repository: development, test and production as separate environments, each with its own values, secrets and approval. Placeholders are marked, and the pipeline stops with a clear message when one is left
+- [ ] 33. One command in `docs/demo` that starts the server edition with invented teams
 - [ ] 34. Try to make the AI give away data or act without a yes
 - [ ] 35. Everything again: both databases, without each module, an update from the version before, guides and pictures
+
+## Where each wish of the owner stands
+
+| Wish | Task |
+| --- | --- |
+| The AI finds, answers with exact links, and works in every tab | Step 1 done, 1 to 5 |
+| Create and update plans and tickets, close all tickets of an epic, get a message | 6 to 11 |
+| The tools that a company already has | 12 to 15 |
+| Work that goes on for days | 16 to 20 |
+| Overall picture, dashboards and reports for managers, burndown beside the deadline | 21 to 25 |
+| Developers ask about code and new features | 26 |
+| Known and new vulnerabilities, whether a team has updated its app, long open tasks | 11, 20, 24, 27 |
+| Patch management for libraries, databases, operating systems and AstraForge | 27 |
+| Calendar with Outlook and others, reminders | 28 |
+| First setup, Linux and Windows apart, own pipeline with placeholders | 30 to 33 |
+| Users and roles | Built in the server edition. A way to it from Settings: 30 |
+| Leave out or replace parts | Built, see [MODULES.md](../MODULES.md) |
 
 ## What could go wrong
 
@@ -159,5 +186,5 @@ Calendar and patching begin as ready-made views, under rule 7.
 
 ### Part 1b: menu in groups
 
-- **Built:** Home, six groups that open and close (the one in use is open; Plan, Build, Secure, Release, Insights, Set up) and Settings. The menu shrinks to icons. It remembers both. A person sees only the places that they may use, and an empty group is not shown. A module can choose its group.
+- **Built:** Home, six groups that open and close (the one in use is open) and Settings. The menu shrinks to icons. It remembers both. A person sees only the places that they may use, and an empty group is not shown. A module can choose its group.
 - **Known gaps:** On windows up to 1240 pixels wide the menu is one row of places as before, without groups. The pages keep their names, such as Astra Cops under Secure.

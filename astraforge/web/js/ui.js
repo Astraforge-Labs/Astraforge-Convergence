@@ -172,6 +172,12 @@ export function logo(name, title) {
   return name ? h("span", {class: "logo", "aria-hidden": "true", vars: {"--logo": `url("/logos/${name}.svg")`}}) : h("span", {class: "logo-letter", "aria-hidden": "true"}, title[0]);
 }
 export function remember(key, value) { try { localStorage.setItem("astraforge." + key, JSON.stringify(value)); } catch { /* private mode */ } }
+/** The four sections. An administrator can give them other names in Settings, and every page uses the name from here. */
+export const SECTION = {orchestrator: "Astra Orchestrator", workbench: "Astra Workbench", cops: "Astra Cops", deploy: "Astra Deploy"};
+let renamed = {};
+export function renameSections(names) { renamed = names || {}; }
+export const section = id => renamed[id] || SECTION[id] || id;
+export const shortSection = id => section(id).replace(/^Astra /, "");
 export function recall(key, fallback) { try { return JSON.parse(localStorage.getItem("astraforge." + key)) ?? fallback; } catch { return fallback; } }
 
 /** Fills the three regions of the shell. */

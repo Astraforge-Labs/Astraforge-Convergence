@@ -60,6 +60,26 @@ def page(app) -> dict:
     return {"name": person.name, "cards": cards}
 
 
+def steps(app) -> list[dict]:
+    """The first steps, by what this person may do, and which of them are done."""
+    person, db, found = access.current(), app.db, []
+
+    def step(right: str, name: str, title: str, text: str, to: str, done: bool) -> None:
+        if person.can(right):
+            found.append({"id": name, "title": title, "text": text, "to": to, "done": done})
+
+    def has(table: str, right: str) -> bool:
+        where, teams = access.only(right)
+        return bool(db.one(f"SELECT 1 AS x FROM {table} WHERE {where} LIMIT 1", *teams))  # astraforge-ignore: python-sql-text fixed names of tables and our own text with ? marks
+    if db.shared:
+        step("org.manage", "teams", "Make your teams", "Add teams, then invite people or connect your company sign-in.", "teams", bool(db.one("SELECT 1 AS x FROM teams LIMIT 1")))
+    step("work.manage", "project", "Make a project", "A project has a board, sprints and tickets.", "orchestrator", has("projects", "work.read"))
+    step("model.manage", "model", "Add an AI model", "Your own key, your ChatGPT plan, or a model on this computer. You can also work without one.", "models", has("models", "model.read"))
+    step("connection.manage", "connection", "Connect your code", "GitHub, GitLab or Azure Repos. Then you can scan a branch.", "connections", has("connections", "connection.read"))
+    step("scan.run", "scan", "Scan a branch", "See risky code, stored secrets and vulnerable packages.", "cops", has("scans", "scan.read"))
+    return found
+
+
 def totals(app, teams: set[str]) -> dict[str, dict]:
     """Numbers only. A manager may see these without seeing any ticket, so they are read by the system for exactly these teams."""
     if not teams:

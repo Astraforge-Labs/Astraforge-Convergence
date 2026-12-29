@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, loadModule, may, moduleTabs, post, put, recall, remember, scroll, select, table, tabs, toast, when, withModules} from "./ui.js";
+import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, loadModule, may, moduleTabs, post, put, recall, remember, renameSections, scroll, SECTION, section, select, table, tabs, toast, when, withModules} from "./ui.js";
 import {feedback, updates} from "./feedback.js";
 
 const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
 const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
-export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable"};
+export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable", sections: {}};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
 
@@ -13,6 +13,7 @@ export function applyLook() {
   AstraTheme.apply(look.brand, mode);
   document.documentElement.dataset.density = look.density;
   $("#brandName").textContent = look.name;
+  renameSections(look.sections);
   document.title = look.name;
   document.dispatchEvent(new Event("look"));
   return mode;
@@ -26,16 +27,17 @@ export async function change(next) {
   Object.assign(look, next);
   applyLook();
   if (shared) remember("look", {mode: look.mode, density: look.density});
-  if (!shared || "name" in next || "brand" in next) await put("/appearance", look);
+  if (!shared || "name" in next || "brand" in next || "sections" in next) await put("/appearance", look);
 }
 const setting = (title, text, control) => h("div", {class: "setting"}, h("div", {}, h("h3", {}, title), h("p", {}, text)), control);
 function segment(label, options, value, pick) { return h("div", {class: "segment", role: "group", "aria-label": label}, options.map(([id, text]) => h("button", {type: "button", "aria-pressed": String(id === value), onclick: async () => { try { await pick(id); } catch (error) { toast(error.message); } render(); }}, text))); }
 
 function general(status) {
   const name = input({value: look.name, maxlength: 40, "aria-label": "Product name", onchange: async e => { if (e.target.value.trim()) await change({name: e.target.value.trim()}); }});
+  const names = Object.entries(SECTION).map(([id, usual]) => [usual, input({value: section(id), maxlength: 30, placeholder: usual, "aria-label": "Name of " + usual, onchange: async e => { const text = e.target.value.trim(), {[id]: _, ...rest} = look.sections || {}; await change({sections: text && text !== usual ? {...rest, [id]: text} : rest}); document.dispatchEvent(new Event("sections")); render(); }})]);
   const custom = h("input", {type: "color", class: "color-input", value: look.brand, "aria-label": "Custom brand colour", onchange: async e => { await change({brand: e.target.value}); render(); }});
   return h("div", {class: "page-narrow"}, h("section", {class: "setting-group"}, h("h2", {}, "Appearance"), setting("Theme", "Follow your system, or choose one.", segment("Theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]], look.mode, mode => change({mode}))), setting("Density", "Compact fits more rows on screen.", segment("Density", [["comfortable", "Comfortable"], ["compact", "Compact"]], look.density, density => change({density})))),
-    may("app.manage") && h("section", {class: "setting-group"}, h("h2", {}, "Organization branding"), setting("Product name", "Shown in the top bar and window title.", name), setting("Brand colour", "Shades are adjusted so text stays readable.", h("div", {class: "swatches"}, COLOURS.map(([title, colour]) => h("button", {type: "button", class: "swatch", title, "aria-label": title, "aria-pressed": String(look.brand === colour), vars: {"--swatch": colour}, onclick: async () => { await change({brand: colour}); render(); }})), custom))),
+    may("app.manage") && h("section", {class: "setting-group"}, h("h2", {}, "Organization branding"), setting("Product name", "Shown in the top bar and window title.", name), names.map(([usual, box]) => setting(usual, "The name of this section in the menu and on its pages. Leave it empty for the usual name.", box)), setting("Brand colour", "Shades are adjusted so text stays readable.", h("div", {class: "swatches"}, COLOURS.map(([title, colour]) => h("button", {type: "button", class: "swatch", title, "aria-label": title, "aria-pressed": String(look.brand === colour), vars: {"--swatch": colour}, onclick: async () => { await change({brand: colour}); render(); }})), custom))),
     status.edition === "server" ? null : h("section", {class: "setting-group"}, h("h2", {}, "Your data"), setting("Location", "Conversations, projects, drafts and scans are stored in this folder.", h("code", {class: "small"}, status.folder)), setting("Saved keys", status.keys === "windows-account" ? "Encrypted for your Windows account on this PC." : "Protected by file permissions only on this system. Use full-disk encryption.", h("span", {class: "tag"}, status.keys === "windows-account" ? "Encrypted" : "File permissions"))));
 }
 async function account() {

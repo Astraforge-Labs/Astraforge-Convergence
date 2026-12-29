@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, loadModule, may, moduleTabs, panel, post, PRIORITY, put, recall, remember, say, scroll, select, setSide, table, tabs, toast, withModules} from "./ui.js";
+import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, loadModule, may, moduleTabs, panel, post, PRIORITY, put, recall, remember, say, scroll, section, select, setSide, table, tabs, toast, withModules} from "./ui.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 import {planPage} from "./plan.js";
@@ -16,7 +16,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const isLate = t => t.due && t.stage < 3 && t.due < new Date().toLocaleDateString("en-CA");
 
 function listView() {
-  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Astra Orchestrator"), may("work.manage") && iconButton("plus", "New project", () => editProject())),
+  return [h("div", {class: "head"}, h("h2", {class: "grow"}, section("orchestrator")), may("work.manage") && iconButton("plus", "New project", () => editProject())),
     h("div", {class: "scroll"}, h("section", {class: "group"}, h("h3", {}, "Projects"), projects.map(p =>
       h("button", {type: "button", class: "item", "aria-current": p.id === project?.id ? "true" : null, onclick: () => go(p.id)}, h("span", {class: "truncate grow"}, p.name), h("span", {class: "num muted"}, p.open))),
       projects.length ? null : h("p", {class: "muted small"}, "No projects yet.")))];
@@ -202,10 +202,10 @@ async function importTasks() {
   }, true);
 }
 function render() {
-  if (!project) return layout({list: listView(), main: [head("Astra Orchestrator", "", [], {list: true}), scroll("Projects", empty("Plan your work in one place", "Create a project to get a sprint plan, a board and an assistant that reads it.", may("work.manage") && button("Create a project", () => editProject(), {kind: "primary"})))]});
+  if (!project) return layout({list: listView(), main: [head(section("orchestrator"), "", [], {list: true}), scroll("Projects", empty("Plan your work in one place", "Create a project to get a sprint plan, a board and an assistant that reads it.", may("work.manage") && button("Create a project", () => editProject(), {kind: "primary"})))]});
   if (ticketView) return layout({list: listView(), main: [head(project.name, project.sprint, [button("Back to the board", () => go(project.id, "board"))], {plain: true, list: true}), scroll("Ticket", ticketView)]});
   const views = {plan: planView, tests: () => otherView, board: boardView, assistant: assistantView};
-  layout({list: listView(), side: selected && ["plan", "board"].includes(tab) ? taskPanel() : null, main: [head(project.name, project.sprint, [may("work.manage") && iconButton("pencil", "Project details", () => editProject(project))], {plain: true, list: true, side: !!selected && ["plan", "board"].includes(tab)}), tabs("Astra Orchestrator", shownTabs(), tab, id => go(project.id, id)), (views[tab] || (() => otherView))()]});
+  layout({list: listView(), side: selected && ["plan", "board"].includes(tab) ? taskPanel() : null, main: [head(project.name, project.sprint, [may("work.manage") && iconButton("pencil", "Project details", () => editProject(project))], {plain: true, list: true, side: !!selected && ["plan", "board"].includes(tab)}), tabs(section("orchestrator"), shownTabs(), tab, id => go(project.id, id)), (views[tab] || (() => otherView))()]});
 }
 export async function open(id, view, ticket) {
   projects = await get("/projects");
@@ -230,13 +230,13 @@ export async function open(id, view, ticket) {
 /** Lets other sections attach a result to a task. */
 export async function linkTask(kind, label, target) {
   const all = (await Promise.all((await get("/projects")).map(p => get("/projects/" + p.id)))).flatMap(p => p.tasks.filter(t => t.stage < 3).map(t => [t.id, `${p.name}: #${t.number} ${t.title}`.slice(0, 110)]));
-  if (!all.length) return dialog("Link to a task", h("p", {}, "There are no open tasks. Create one in Astra Orchestrator first."));
+  if (!all.length) return dialog("Link to a task", h("p", {}, `There are no open tasks. Create one in ${section("orchestrator")} first.`));
   const chosen = select(all, all[0][0]);
   dialog("Link to a task", field("Task", chosen), {label: "Link", submit: async () => { await post(`/tasks/${chosen.value}/links`, {kind, label, target}); toast("Linked"); }});
 }
 export async function taskFromFinding(title, description) {
   const list = await get("/projects");
-  if (!list.length) return dialog("Add to board", h("p", {}, "Create a project in Astra Orchestrator first."));
+  if (!list.length) return dialog("Add to board", h("p", {}, `Create a project in ${section("orchestrator")} first.`));
   const to = select(list.map(p => [p.id, p.name]), recall("project") || list[0].id), name = area({rows: 2, value: title}), text = area({value: description});
   dialog("Add to board", [field("Project", to), field("Title", name), field("Description", text)], {label: "Add task", submit: async () => { await post(`/projects/${to.value}/tasks`, {title: name.value, description: text.value, priority: 3, stage: 0}); toast("Added to the backlog"); }});
 }

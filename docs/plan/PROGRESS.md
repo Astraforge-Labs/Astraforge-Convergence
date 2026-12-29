@@ -2,6 +2,12 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, Astra names and a clean app, on `feature/ai-first-2-abilities`
+
+- **Built:** The four sections have their Astra names in the menu and can be renamed in Settings. The example shop left the app and is a separate demonstration in `docs/demo`. The plan names each wish of the owner and its task.
+- **Tested:** A new workspace is empty, no invented name is in the app, and the demonstration never opens the own workspace. All 184 requests of the modular version were compared: only the two for the example are gone.
+- **For the next run:** Step 2a, filters in the address of each tab.
+
 ## 2026-12-29, the plan for AI first is new, on `feature/ai-first-2-abilities`
 
 - **Built:** Nothing but the plan in [AI_FIRST.md](AI_FIRST.md). The AI is the way in, the tabs stay, and the AI opens them with the right filter. Pages are built from ready blocks only when no tab fits. The task numbers are new: "Tasks 1 to 7" in the entries below mean the old list, which is step 1 now.

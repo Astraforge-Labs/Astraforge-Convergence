@@ -112,7 +112,7 @@ Then:
 
 | Place | How |
 | --- | --- |
-| A page in the menu | `page=Page(...)`, and a script with `open(...parts of the address)`. `group="plan"` puts it into another group of the menu |
+| A page in the menu | `page=Page(...)`, and a script with `open(...parts of the address)`. `group="orchestrator"` puts it into another group of the menu |
 | A tab in each project | `tab=Tab("Sync", "orchestrator", after="rules,tests")`: it stands after the first of these tabs that is there. The script has `tab({project, people, types, openTask, again})` |
 | A tab in Settings | `tab=Tab("Improve", "settings", after="updates", permission="app.manage")`, and a script with `tab({again})` |
 | Something that holds back a release | A class from `releases.Check` with `problems`, and `app.releases.checks["its id"] = it` in `start`. An environment can then require it. `modules/servicenow` is an example |
@@ -127,7 +127,7 @@ Then:
 | Regular work | `app.jobs.every("notes.clean", 86400, function)` in `start` |
 | Messages from other services | `app.hooks["notes"] = function(id, body, headers)` answers `/hooks/notes/<id>` on the server. Check the secret yourself and return True or False |
 | Something that happened to a ticket | `app.projects.listeners.append(function)`. It is called as `(db, task, event, more)` inside the write, for `added`, `moved`, `changed`, `commented` and `linked`. An error there undoes the change, so do long work in a job. `modules/rules` is an example |
-| Something else that happened in the core | `app.listen("example.changed", function)`. The core sends only this one today. Add `app.tell("name", ...)` where you need another |
+| Something else that happened in the core | `app.listen("name", function)`, and `app.tell("name", ...)` at the place where it happens. The core sends none today |
 | Services of the core | `app.projects`, `app.tickets`, `app.connectors`, `app.models` and the others in `astraforge/server.py` |
 | Something that the AI can look up | `app.looks["notes"] = Look(title, permission, filters, function)` from `ask.py`. The function gets the app and the filters, and returns items and how many there are. It must ask `access.only` for the teams, as every list does |
 | A link to an item of the module | `app.places.kinds["note"] = Kind(permission, query, place, label, title)` from `places.py` |

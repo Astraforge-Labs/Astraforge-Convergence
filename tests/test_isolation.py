@@ -15,7 +15,7 @@ from tests.test_people import SeparationTests as Records
 HOST = "a.example.com"
 KIND = {"feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "proofs": "proof", "sprints": "sprint", "needs": "need", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
         "jobs": "job", "tickets": "key", "approvals": "ticket", "teams": "red", "invitations": "invitation", "people": "who", "roles": "own_role"}
-OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history/check", "POST /api/chatgpt/start", "POST /api/example", "DELETE /api/example"}  # only about the person who asks or, for the last two, without any record. The example belongs to the own team and answers differently the second time; test_demo.py tries another team
+OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history/check", "POST /api/chatgpt/start"}  # only about the person who asks or, for the last two, without any record. The example belongs to the own team and answers differently the second time; test_demo.py tries another team
 
 
 @unittest.skipUnless(find_spec("argon2") and find_spec("waitress"), "needs the server packages")

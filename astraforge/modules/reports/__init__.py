@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS dashboards(id TEXT PRIMARY KEY, person_id TEXT NOT NU
 def start(app) -> Measures:
     measures = Measures(app.db, app.jobs)
     measures.allowed = lambda: app.updates.allowed("dashboards")
-    app.listen("example.changed", measures.example)
     return measures
 
 

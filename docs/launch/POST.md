@@ -16,7 +16,7 @@ Three things I care about in it:
 - AI proposes, and people approve. No step lets a model release anything.
 - It says openly what was not tested yet. Most connections still need someone with a real account.
 
-You can see it in ten minutes with Python and nothing else: no key and no account. The first page adds an example.
+You can see it in ten minutes with Python and nothing else: no key and no account. A script in docs/demo opens an invented shop to look around in.
 
 If you work with Jira, Azure DevOps, ServiceNow, Okta or SailPoint and have a test account, I would love your help to try the real thing.
 

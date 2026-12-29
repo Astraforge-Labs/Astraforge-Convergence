@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, access, connector, demo, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, web
+from . import __version__, access, connector, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, web
 from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
@@ -216,7 +216,12 @@ def appearance(app, q):
     name, brand = str(q.get("name") or "AstraForge Convergence").strip()[:40], str(q.get("brand", ""))
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", brand) or q.get("mode") not in ("system", "light", "dark") or q.get("density") not in ("comfortable", "compact"):
         raise AppError("Those appearance settings are not valid.")
-    old, new = json.loads(app.db.setting("appearance", "{}")), {"name": name, "brand": brand.lower(), "mode": q["mode"], "density": q["density"]}
+    old = json.loads(app.db.setting("appearance", "{}"))
+    sections = q.get("sections", old.get("sections", {}))
+    if not isinstance(sections, dict) or not set(sections) <= {"orchestrator", "workbench", "cops", "deploy"} or not all(isinstance(v, str) for v in sections.values()):
+        raise AppError("Those names of sections are not valid.")
+    sections = {k: " ".join(v.split())[:30] for k, v in sections.items() if v.strip()}
+    new = {"name": name, "brand": brand.lower(), "mode": q["mode"], "density": q["density"], "sections": sections}
     app.db.set_setting("appearance", json.dumps(new))
     with app.db.write() as db:
         log(db, "look.changed", name, before={k: old.get(k) for k in new if old.get(k) != new[k]}, after={k: v for k, v in new.items() if old.get(k) != v})
@@ -1049,18 +1054,7 @@ def open_place(app, q, kind, id):
 
 @route("GET", "/api/home", "app.use")
 def home_page(app, q):
-    return {**home.page(app), "start": demo.steps(app)}
-
-
-@route("POST", "/api/example", "work.manage", "scan.run", "application.manage")
-def add_example(app, q):
-    return demo.add(app)
-
-
-@route("DELETE", "/api/example", "work.manage", "scan.run", "application.manage")
-def remove_example(app, q):
-    demo.remove(app)
-    return {}
+    return {**home.page(app), "steps": home.steps(app)}
 
 
 @route("GET", "/api/issues", "scan.read")

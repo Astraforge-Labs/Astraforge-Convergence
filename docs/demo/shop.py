@@ -1,21 +1,28 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""An example to look around in: a small online shop with tickets, two scans, tests and six weeks of history.
+"""A demonstration of AstraForge with a small online shop. It is not part of the app.
 
-Everything is invented. It is made with the same services as real work, so that it shows what the app really does,
-and it can be removed in one step.
+    python docs/demo/shop.py
+
+This starts AstraForge with an own, empty workspace in a temporary folder and fills it with tickets, two scans, tests and
+six weeks of history. Everything is invented. Your own workspace is not opened. The folder is removed when you stop.
+Use --folder NAME to keep it. For your own demonstration, change the lists below.
 """
 from __future__ import annotations
 
+import argparse
 import datetime
-import json
+import os
+import sys
+import tempfile
 import time
+from pathlib import Path
 
-from . import access
-from .cops import scan_files
-from .errors import AppError, Conflict
-from .history import log
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the AstraForge of this repository
 
-NAME, REPO, DAY = "Example: online shop", "example/online-shop", 86400
+from astraforge import access  # noqa: E402
+from astraforge.cops import scan_files  # noqa: E402
+
+NAME, REPO, DAY = "Online shop", "example/online-shop", 86400
 MAIN, FIX = "1a2b3c4d" * 5, "5e6f7a8b" * 5
 # (title, kind, owner, points, priority, days ago it was made, days ago it started, days ago it was done)
 TICKETS = (
@@ -41,25 +48,11 @@ del FIXED["shop/export.py"]
 TESTS = '<testsuite name="shop"><testcase name="{0}-1 shows the delivery date"/><testcase name="{0}-3 tax for books"/><testcase name="{0}-10 order without a phone number"/><testcase name="{0}-11 pay with a voucher"><failure message="Expected 40.00, got 50.00"/></testcase></testsuite>'
 
 
-def key(team: str) -> str:
-    return f"example:{team}"
-
-
-def there(app, team: str) -> dict | None:
-    kept = app.db.setting(key(team))
-    return json.loads(kept) if kept else None
-
-
-def add(app) -> dict:
-    """Needs the right to manage projects, scans and applications in one team."""
-    team = access.team_for_new("work.manage", None)
-    for right in ("scan.run", "application.manage", "work.edit"):
-        access.require(right, team)
-    if there(app, team):
-        raise Conflict("The example is already there.")
+def fill(app, team: str = access.PERSONAL_TEAM) -> dict:
+    """Uses the same services as real work, so that it shows what the app really does."""
     now, today, me = time.time(), datetime.date.today(), access.current().name
     owner = lambda name: me if name == "You" else name  # noqa: E731
-    shop = app.applications.save({"name": "Online shop (example)", "team": team, "repositories": [REPO], "importance": 3, "description": "Invented, to look around in."})["id"]
+    shop = app.applications.save({"name": "Online shop", "team": team, "repositories": [REPO], "importance": 3, "description": "Invented, to look around in."})["id"]
     project = app.projects.create({"name": NAME, "team": team, "application": shop})["id"]
     made = [app.projects.add_task(project, {"title": t[0], "type": t[1], "owner": owner(t[2]), "points": t[3], "priority": t[4], "stage": 0 if t[6] is None else 3 if t[7] is not None else 1,
                                             "due": (today + datetime.timedelta(days=4)).isoformat() if t[0].startswith("Pay with") else ""})["id"] for t in TICKETS]
@@ -71,7 +64,7 @@ def add(app) -> dict:
     app.tickets.comment(made[10], "The total is wrong when a voucher is larger than the order. See the failed test.")
     app.tickets.comment(made[11], f"Astra Cops found this one. The branch fix/search has the change. Compare it with main in {REPO}.")
     scans = [app.cops._store(REPO, branch, commit, scan_files([(p, t.encode()) for p, t in files.items()], False), team) for branch, commit, files in (("main", MAIN, FILES), ("fix/search", FIX, FIXED))]
-    tests = app.quality.add({"repo": REPO, "commit": MAIN, "branch": "main", "name": "Shop tests", "team": team, "text": TESTS.format(code)})["id"]
+    app.quality.add({"repo": REPO, "commit": MAIN, "branch": "main", "name": "Shop tests", "team": team, "text": TESTS.format(code)})
     with app.db.write() as db:  # gives the invented work a past, so that the reports have something to show
         for (*_, born, began, done), task in zip(TICKETS, made):
             db.execute("UPDATE tasks SET created=? WHERE id=?", (now - born * DAY, task))
@@ -82,52 +75,32 @@ def add(app) -> dict:
                 db.execute("INSERT INTO task_moves(id,project_id,task_id,time,person_id,from_state,to_state,from_category,to_category,points) VALUES(?,?,?,?,?,?,?,?,?,?)",
                            (f"{task[:30]}{n:02d}", project, task, now - ago * DAY, first["person_id"], None if before is None else f"s{before}", f"s{after}", before, after, first["points"]))
         db.execute("UPDATE issues SET first_seen=? WHERE team_id=? AND repo=?", (now - 6 * DAY, team, REPO))
-        db.execute("INSERT INTO settings VALUES(?,?)", (key(team), json.dumps({"project": project, "application": shop, "scans": scans, "test": tests})))
-        log(db, "example.added", NAME, team=team, item=project)
-    app.tell("example.changed", team=team, project=project, removed=False)
+    if "reports" in app.parts:
+        app.part("reports").count(again=True)  # its days are in the past
     return {"project": project, "before": scans[0], "after": scans[1]}
 
 
-def remove(app) -> None:
-    """Removes only what the example made. Work that someone added to its project goes with it, so the screen says that."""
-    team = access.team_for_new("work.manage", None)
-    kept = there(app, team)
-    if not kept:
-        raise AppError("There is no example.")
-    for right in ("scan.run", "application.manage"):
-        access.require(right, team)
-    with app.db.write() as db:
-        db.execute("DELETE FROM projects WHERE id=? AND team_id=?", (kept["project"], team))
-        db.execute("DELETE FROM test_runs WHERE team_id=? AND repo=?", (team, REPO))
-        db.execute("DELETE FROM issues WHERE team_id=? AND repo=?", (team, REPO))
-        db.execute("DELETE FROM scans WHERE team_id=? AND repo=?", (team, REPO))
-        db.execute("DELETE FROM repo_branches WHERE team_id=? AND repo=?", (team, REPO))
-        db.execute("DELETE FROM application_repos WHERE application_id=?", (kept["application"],))
-        db.execute("DELETE FROM applications WHERE id=? AND team_id=?", (kept["application"], team))
-        db.execute("DELETE FROM settings WHERE key=?", (key(team),))
-        log(db, "example.removed", NAME, team=team)
-    app.tell("example.changed", team=team, project=kept["project"], removed=True)
+def main() -> int:
+    given = argparse.ArgumentParser(description="AstraForge with an invented online shop")
+    given.add_argument("--folder", type=Path, help="keep the demonstration in this new folder")
+    given.add_argument("--port", type=int, default=7321)
+    given.add_argument("--no-browser", action="store_true")
+    args = given.parse_args()
+    if args.folder and args.folder.exists() and any(args.folder.iterdir()):
+        print(f"{args.folder} is not empty. Choose a new folder.", file=sys.stderr)
+        return 1
+    from astraforge import server
+    with tempfile.TemporaryDirectory(prefix="astraforge-demo-", ignore_cleanup_errors=True) as temporary:
+        os.environ.pop("ASTRAFORGE_DATABASE", None)  # never the database of a server
+        folder = (args.folder or Path(temporary)).resolve()
+        os.environ["ASTRAFORGE_DATA"] = str(folder)  # `serve` opens the same one
+        app = server.App(folder)
+        with access.acting_as(access.LOCAL_PERSON):
+            fill(app)
+        app.db.close()
+        print("This is a demonstration. Everything in it is invented.")
+        return server.serve(args.port, not args.no_browser)
 
 
-def steps(app) -> dict:
-    """The first steps, by what this person may do, and which of them are done."""
-    person, db, found = access.current(), app.db, []
-
-    def step(right: str, name: str, title: str, text: str, to: str, done: bool) -> None:
-        if person.can(right):
-            found.append({"id": name, "title": title, "text": text, "to": to, "done": done})
-
-    def has(table: str, right: str, more: str = "1=1") -> bool:
-        where, teams = access.only(right)
-        return bool(db.one(f"SELECT 1 AS x FROM {table} WHERE {where} AND {more} LIMIT 1", *teams))  # astraforge-ignore: python-sql-text fixed names of tables and our own text with ? marks
-    managed = person.teams("work.manage")
-    team = access.PERSONAL_TEAM if person.id == access.LOCAL_PERSON.id else next(iter(managed)) if len(managed) == 1 and access.EVERYWHERE not in managed else ""
-    example = there(app, team) if team else None
-    may = bool(team) and all(person.can(r, team) for r in ("scan.run", "application.manage", "work.edit"))
-    if db.shared:
-        step("org.manage", "teams", "Make your teams", "Add teams, then invite people or connect your company sign-in.", "teams", bool(db.one("SELECT 1 AS x FROM teams LIMIT 1")))
-    step("work.manage", "project", "Make a project", "A project has a board, sprints and tickets.", "orchestrator", has("projects", "work.read", "name NOT LIKE 'Example:%'"))
-    step("model.manage", "model", "Add an AI model", "Your own key, your ChatGPT plan, or a model on this computer. You can also work without one.", "models", has("models", "model.read"))
-    step("connection.manage", "connection", "Connect your code", "GitHub, GitLab or Azure Repos. Then you can scan a branch.", "connections", has("connections", "connection.read"))
-    step("scan.run", "scan", "Scan a branch", "See risky code, stored secrets and vulnerable packages.", "cops", has("scans", "scan.read", "repo<>'example/online-shop'"))
-    return {"steps": found, "example": bool(example), "project": example and example["project"], "before": example and example["scans"][0], "after": example and example["scans"][1], "may": may}
+if __name__ == "__main__":
+    sys.exit(main())

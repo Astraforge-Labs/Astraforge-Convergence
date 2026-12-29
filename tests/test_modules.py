@@ -246,7 +246,7 @@ try: web.static("/modules/reports/page.js")
 except NotFound: pass
 else: raise AssertionError("the script is served")
 assert not {"dashboard.saved", "sync.saved", "evidence.exported", "improve.sorted", "release.linked", "rule.saved", "code.watched"} & set(history.EVENTS) and not updates.FEATURES and not app.hooks and not app.projects.listeners and not app.releases.checks and not app.home_cards
-ask("POST", "/api/example"); ask("GET", "/api/home"); ask("DELETE", "/api/example")
+ask("GET", "/api/home")
 project = ask("POST", "/api/projects", name="Plan")["id"]
 ask("POST", f"/api/projects/{project}/tasks", title="Works without any module")
 place = ask("POST", "/api/environments", name="Live", repo="o/r")["id"]
@@ -282,7 +282,7 @@ class WithoutTests(Small):
         """A module may need another one only when it says so."""
         for name in modules.names():
             others = [m.id for m in modules.active() if name in m.needs]
-            code = "import sys; from pathlib import Path; from astraforge import access, server; app = server.App(Path(sys.argv[1])); server.dispatch(app, access.LOCAL_PERSON, 'POST', '/api/example', {}); server.dispatch(app, access.LOCAL_PERSON, 'GET', '/api/home', {}); print('ok')"
+            code = "import sys; from pathlib import Path; from astraforge import access, server; app = server.App(Path(sys.argv[1])); p = server.dispatch(app, access.LOCAL_PERSON, 'POST', '/api/projects', {'name': 'P'})['id']; server.dispatch(app, access.LOCAL_PERSON, 'POST', f'/api/projects/{p}/tasks', {'title': 'T'}); server.dispatch(app, access.LOCAL_PERSON, 'GET', '/api/home', {}); print('ok')"
             with self.subTest(name):
                 done = self.run_small(ROOT, code, ASTRAFORGE_WITHOUT=",".join([name, *others]))
                 self.assertEqual((done.returncode, done.stdout.strip()), (0, "ok"), done.stderr[-1500:])

@@ -13,10 +13,11 @@ import threading
 import time
 import unittest
 from importlib.util import find_spec
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from astraforge import access, server, web
-from astraforge.errors import ServiceError
+from astraforge.errors import AppError, ServiceError
 from tests.support import AppCase
 
 
@@ -227,3 +228,32 @@ class ProcessTests(unittest.TestCase):
         process.send_signal(signal.SIGTERM)
         output, _ = process.communicate(timeout=20)
         self.assertEqual((process.returncode, output.splitlines()[-1]), (0, "AstraForge stopped."))
+
+class NameTests(AppCase):
+    """An organization can give the product and its four sections own names."""
+
+    def save(self, **more):
+        return server.dispatch(self.app, access.LOCAL_PERSON, "PUT", "/api/appearance", {"name": "Acme Hub", "brand": "#112233", "mode": "light", "density": "compact", **more})
+
+    def names(self):
+        return server.dispatch(self.app, access.LOCAL_PERSON, "GET", "/api/status", {})["settings"].get("sections")
+
+    def test_names_are_kept_and_cleaned(self):
+        self.save(sections={"cops": "  Security   desk ", "deploy": " "})
+        self.assertEqual(self.names(), {"cops": "Security desk"})
+        self.save()  # an older page does not send them
+        self.assertEqual(self.names(), {"cops": "Security desk"})
+        self.save(sections={"cops": "x" * 99})
+        self.assertEqual(len(self.names()["cops"]), 30)
+        self.save(sections={})
+        self.assertEqual(self.names(), {})
+
+    def test_wrong_names_are_refused(self):
+        for bad in ({"other": "x"}, {"cops": ["x"]}, {"cops": None}, ["cops"], "cops", {"__proto__": "x"}):
+            with self.subTest(bad), self.assertRaisesRegex(AppError, "names of sections"):
+                self.save(sections=bad)
+
+    def test_every_page_takes_the_name_from_one_place(self):
+        for path in (Path(server.__file__).parent / "web/js").glob("*.js"):
+            if path.name != "ui.js":
+                self.assertNotRegex(path.read_text("utf-8"), "Astra (Orchestrator|Workbench|Cops|Deploy)", path.name)

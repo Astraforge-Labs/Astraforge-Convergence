@@ -60,14 +60,6 @@ class Measures:
         self.db, self.jobs, self.allowed = db, jobs, lambda: lambda team: True
         jobs.every("measures.count", 3600, lambda payload, job: self.count(again=bool(payload.get("again"))))
 
-    def example(self, team: str, project: str, removed: bool) -> None:
-        """The example has an invented past, so its days are counted again."""
-        with access.acting_as(access.SYSTEM):
-            if removed:
-                with self.db.write() as db:
-                    db.execute("DELETE FROM daily_totals WHERE team_id=? AND project_id=?", (team, project))
-            self.jobs.add("measures.count", {"again": True}, once=f"measures.example:{project}:{removed}")
-
     # -- counting -----------------------------------------------------------------------
     def count(self, now: float | None = None, again: bool = False) -> dict:
         """Counts today and the days before it. The first time, and when someone asks for it, it goes back a year."""

@@ -58,7 +58,7 @@ class CodeTests(unittest.TestCase):
     def test_weak_hashes_are_not_used(self):
         for path, text in CODE.items():
             for number, line in enumerate(text.splitlines(), 1):
-                if re.search(r"\b(md5|sha1)\b", line, re.I) and path.name not in ("rules.py", "demo.py"):  # both hold examples of the mistake
+                if re.search(r"\b(md5|sha1)\b", line, re.I) and path.name != "rules.py":  # it holds examples of the mistake
                     self.assertRegex(path.name, "accounts.py", f"{path.name}:{number}")  # authenticator apps use HMAC-SHA-1, see RFC 6238
 
     def test_the_page_uses_no_risky_parts(self):

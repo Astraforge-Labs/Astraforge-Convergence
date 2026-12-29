@@ -13,12 +13,11 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from astraforge import access, db, modules, server
+from astraforge import access, db, modules
 from astraforge.access import EVERYWHERE
 from astraforge.db import new_id
 from astraforge.errors import AppError, NotFound
 from astraforge.modules.reports.measures import DAY, MEASURES
-from tests.support import AppCase
 from tests.test_people import PeopleCase
 
 NOW = 1798000000.0  # a fixed day, so that nothing depends on the clock
@@ -211,25 +210,6 @@ class MeasureTests(MeasureCase):
             self.measures.split({"measure": "done"})
         self.assertLess(time.perf_counter() - started, 2)
         self.assertGreaterEqual(found["teams"], 102)
-
-
-class ExampleTests(AppCase):
-    def call(self, method, path):
-        return server.dispatch(self.app, access.LOCAL_PERSON, method, path, {})
-
-    def work(self):
-        while job := self.app.jobs.claim():
-            self.app.jobs.run(job)
-
-    def test_the_example_has_a_past(self):
-        self.call("POST", "/api/example")
-        self.work()
-        shown = {s["measure"]: s["total"] for s in self.app.part("reports").read({"measures": "added,done,days_to_done,issues_open,failed_tests", "scope": "team:personal"})["series"]}
-        self.assertEqual((shown["added"], shown["done"], shown["failed_tests"]), (17, 10, 25))
-        self.assertTrue(shown["days_to_done"] > 1 and shown["issues_open"] >= 4)
-        self.call("DELETE", "/api/example")
-        self.work()
-        self.assertEqual(self.app.db.rows("SELECT * FROM daily_totals WHERE project_id<>''"), [])
 
 
 class EarlyCopyTests(unittest.TestCase):

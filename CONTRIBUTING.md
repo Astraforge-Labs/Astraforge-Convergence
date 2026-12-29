@@ -39,7 +39,7 @@ Thank you for helping.
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |
-| `demo.py` | The example workspace and the first steps |
+| `home.py` | The first page and the first steps |
 | `sandbox.py` | Running code without a network |
 | `lab/` | Attacks against an isolated copy. Not part of the installed app |
 | `modules/` | Parts that can be left out, one folder each. See [docs/MODULES.md](docs/MODULES.md) |
@@ -47,7 +47,7 @@ Thank you for helping.
 | `feedback.py`, `updates.py` | Feedback, unexpected errors, features for some teams, signed releases |
 | `hosts.py`, `grants.py` | GitLab and Azure Repos, sign-in to other services |
 | `issues.py`, `readers.py`, `signing.py` | One record for each security problem, formats of other scanners, signed results |
-| `reviews.py`, `releases.py`, `quality.py`, `proofs.py`, `home.py` | Change review, release control, tests, kept proof of a fix and the first page |
+| `reviews.py`, `releases.py`, `quality.py`, `proofs.py` | Change review, release control, tests and kept proof of a fix |
 | `board.py`, `tickets.py`, `planning.py`, `notices.py` | Board design, the ticket page, sprints, messages and search |
 | `db.py`, `vault.py`, `approvals.py`, `net.py` | Storage, keys, approvals and network safety |
 | `web/` | Interface, one file for each section |

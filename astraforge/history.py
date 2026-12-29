@@ -57,7 +57,6 @@ EVENTS = {
     "provider.removed": "Removed company sign-in", "provider.saved": "Saved company sign-in",
     "feedback.added": "Sent feedback", "feedback.reviewed": "Answered feedback", "feedback.removed": "Removed feedback",
     "feature.switched": "Switched a feature", "update.group": "Chose an update group", "update.known": "Read a signed release list",
-    "example.added": "Added the example", "example.removed": "Removed the example",
     "release.activated": "Switched the release",
     "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
     "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.imported": "Imported tasks",

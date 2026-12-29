@@ -21,9 +21,9 @@ You need a computer with [Python 3.11 or newer](https://www.python.org/downloads
 
 1. Download this repository (Code, then Download ZIP) and extract it.
 2. On Windows, double-click `Start-Astraforge.cmd`. On Linux or macOS, open a terminal in the folder and run `python3 -m astraforge`. Your browser opens.
-3. On the first page, choose **Add the example**. It makes an invented online shop with tickets, two scans and six weeks of history.
-4. Choose **See whether a fix worked**. You see which findings a branch fixed, which one was only silenced, and which are still open.
-5. Look at the board, the security issues and the reports. Then choose **Remove the example** on the first page.
+3. The workspace is empty and yours. The first page lists the first steps.
+
+**Look around with invented data first.** In the folder, run `python docs/demo/shop.py` (on Linux and macOS `python3`). It opens a separate copy with an online shop: a running sprint, two scans and six weeks of history. It never touches your own workspace. [The tour](docs/demo/README.md) shows what to look at.
 
 Keep the black window open while you use AstraForge, and close it to stop.
 

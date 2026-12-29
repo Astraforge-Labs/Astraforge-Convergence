@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, post, recall, remember, scroll, select, setModules, setPlace, toast, turnOn, when} from "./ui.js";
+import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, post, recall, remember, scroll, SECTION, section, select, setModules, setPlace, shortSection, toast, turnOn, when} from "./ui.js";
 import * as home from "./home.js";
 import * as chat from "./chat.js";
 import * as orchestrator from "./orchestrator.js";
@@ -13,7 +13,7 @@ import * as teams from "./teams.js";
 import * as settings from "./settings.js";
 
 const SECTIONS = [["home", "Home", "house", {open: id => may("model.use") ? chat.open(id) : home.open()}, "app.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
-const PLACES = [["Home", "Go to", "home", "house"], ["Feedback", "Settings", "settings/feedback", "message-square"], ["Issues", "Astra Cops", "cops/issues", "shield-alert"], ["Exceptions", "Astra Cops", "cops/exceptions", "clock"], ["Changes to review", "Astra Deploy", "deploy/changes", "git-compare"], ["Releases", "Astra Deploy", "deploy/releases", "rocket"], ["Tests", "Astra Orchestrator", "orchestrator//tests", "list-checks"], ["New conversation", "Home", "home", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
+const PLACES = [["Home", "Go to", "home", "house"], ["Feedback", "Settings", "settings/feedback", "message-square"], ["Issues", "cops", "cops/issues", "shield-alert"], ["Exceptions", "cops", "cops/exceptions", "clock"], ["Changes to review", "deploy", "deploy/changes", "git-compare"], ["Releases", "deploy", "deploy/releases", "rocket"], ["Tests", "orchestrator", "orchestrator//tests", "list-checks"], ["New conversation", "Home", "home", "square-pen"], ["Plan", "orchestrator", "orchestrator//plan", "list-checks"], ["Board", "orchestrator", "orchestrator//board", "kanban"], ["Files", "workbench", "workbench", "code-xml"], ["Findings", "cops", "cops/findings", "shield-alert"], ["Compare branches", "cops", "cops/compare", "git-compare"], ["Pipelines", "deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "deploy", "deploy/policies", "scroll-text"], ["Runs", "deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
 
 /** Pages of modules. Their script and style are loaded when someone opens them. */
 function addPages(modules) {
@@ -25,10 +25,10 @@ function addPages(modules) {
   }
 }
 /** The groups of the wide menu: what people do, and the places for it. A page of a module stands in the group that it names, or in the last one. */
-const GROUPS = [["plan", "Plan", "kanban", [["orchestrator", "Board", "orchestrator//board"], ["orchestrator", "Sprints", "orchestrator//plan"], ["orchestrator", "Tests", "orchestrator//tests"]]],
-  ["build", "Build", "code-xml", [["workbench", "Code", "workbench"], ["applications", "Applications", "applications"]]],
-  ["secure", "Secure", "shield-check", [["cops", "Issues", "cops/issues"], ["cops", "Findings", "cops/findings"], ["cops", "Compare branches", "cops/compare"], ["cops", "Exceptions", "cops/exceptions"]]],
-  ["release", "Release", "rocket", [["deploy", "Releases", "deploy/releases"], ["deploy", "Changes", "deploy/changes"], ["deploy", "Pipelines", "deploy/pipelines"], ["deploy", "Infrastructure", "deploy/infrastructure"], ["deploy", "Runs", "deploy/runs"]]],
+const GROUPS = [["orchestrator", "orchestrator", "kanban", [["orchestrator", "Board", "orchestrator//board"], ["orchestrator", "Sprints", "orchestrator//plan"], ["orchestrator", "Tests", "orchestrator//tests"]]],
+  ["workbench", "workbench", "code-xml", [["workbench", "Code", "workbench"], ["applications", "Applications", "applications"]]],
+  ["cops", "cops", "shield-check", [["cops", "Issues", "cops/issues"], ["cops", "Findings", "cops/findings"], ["cops", "Compare branches", "cops/compare"], ["cops", "Exceptions", "cops/exceptions"]]],
+  ["deploy", "deploy", "rocket", [["deploy", "Releases", "deploy/releases"], ["deploy", "Changes", "deploy/changes"], ["deploy", "Pipelines", "deploy/pipelines"], ["deploy", "Infrastructure", "deploy/infrastructure"], ["deploy", "Runs", "deploy/runs"]]],
   ["insights", "Insights", "chart", []],
   ["setup", "Set up", "plug", [["connections", "Connections", "connections"], ["models", "AI models", "models"], ["teams", "Teams and people", "teams"]]]];
 let open = [], shared = false, bell;
@@ -39,7 +39,7 @@ function rail() {
   const wide = roomy.matches && recall("menu", "wide") !== "icons", kept = new Set(recall("menuOpen", [])), here = id => open.some(s => s[0] === id);
   $("#app").classList.toggle("menu-wide", wide);
   $("#app").classList.toggle("menu-icons", roomy.matches && !wide);
-  const one = ([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, title: roomy.matches && !wide ? label : null, onclick: () => { location.hash = id; }}, icon(symbol), h("span", {}, label));
+  const one = ([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, title: roomy.matches && !wide ? section(SECTION[id] ? id : label) : null, onclick: () => { location.hash = id; }}, icon(symbol), h("span", {}, SECTION[id] ? shortSection(id) : label));
   const size = roomy.matches ? h("button", {type: "button", class: "rail-size", "aria-expanded": String(wide), "aria-label": wide ? "Show only icons" : "Show the whole menu", title: wide ? "Show only icons" : "Show the whole menu", onclick: () => { remember("menu", wide ? "icons" : "wide"); last = ""; rail(); mark(); $(".rail-size").focus(); }}, icon("panel-left")) : null;
   if (!wide) return $("#rail").replaceChildren(...open.map(one), ...(size ? [size] : []));
   const link = ([, label, to]) => h("a", {href: "#" + to, "data-to": to}, label);
@@ -47,7 +47,7 @@ function rail() {
     const shown = places.filter(p => here(p[0]));
     if (!shown.length) return null;
     const list = h("div", {class: "rail-list", id: "menu-" + id, hidden: !kept.has(id)}, shown.map(link));
-    const top = h("button", {type: "button", class: "rail-top", "aria-expanded": String(kept.has(id)), "aria-controls": "menu-" + id, onclick: () => { unfold(top, list.hidden); remember("menuOpen", [...recall("menuOpen", []).filter(x => x !== id), ...(list.hidden ? [] : [id])]); }}, icon(symbol), h("span", {class: "grow"}, label), icon("chevron-right", true));
+    const top = h("button", {type: "button", class: "rail-top", "aria-expanded": String(kept.has(id)), "aria-controls": "menu-" + id, onclick: () => { unfold(top, list.hidden); remember("menuOpen", [...recall("menuOpen", []).filter(x => x !== id), ...(list.hidden ? [] : [id])]); }}, icon(symbol), h("span", {class: "grow"}, section(label)), icon("chevron-right", true));
     return h("div", {class: "rail-group"}, top, list);
   };
   const settings_ = open.find(s => s[0] === "settings");
@@ -111,7 +111,7 @@ async function openNotices() {
 async function jump() {
   if (document.querySelector("dialog[open]")) return;
   const [talks, projects] = await Promise.all([may("model.use") ? get("/conversations") : [], may("work.read") ? get("/projects") : []]).catch(() => [[], []]);
-  const all = [...PLACES.filter(p => open.some(s => s[0] === p[2].split("/")[0])), ...projects.map(p => [p.name, "Project", "orchestrator/" + p.id, "kanban"]), ...talks.map(c => [c.title, "Conversation", "chat/" + c.id, "message-square"])];
+  const all = [...PLACES.filter(p => open.some(s => s[0] === p[2].split("/")[0])).map(p => [p[0], section(p[1]), ...p.slice(2)]), ...projects.map(p => [p.name, "Project", "orchestrator/" + p.id, "kanban"]), ...talks.map(c => [c.title, "Conversation", "chat/" + c.id, "message-square"])];
   let at = 0, shown = [], deep = [];
   const box = h("input", {placeholder: "Search tickets, comments, findings and screens", role: "combobox", "aria-expanded": "true", "aria-controls": "jumpList", "aria-label": "Search", autocomplete: "off"}), list = h("div", {role: "listbox", id: "jumpList", "aria-label": "Results"}), dialog = h("dialog", {class: "palette", "aria-label": "Search or jump to"}, box, list);
   const pick = i => { if (!shown[i]) return; dialog.close(); const next = shown[i][2]; if (location.hash.slice(1) === next) route(); else location.hash = next; };
@@ -141,6 +141,7 @@ $("#themeBtn").before(bell);
 setInterval(() => { if (!document.hidden) notices().catch(() => {}); }, 60000);
 $("#jump").addEventListener("click", jump);
 document.addEventListener("keydown", event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); jump(); } });
+document.addEventListener("sections", () => { rail(); mark(); });
 document.addEventListener("look", () => { const isDark = document.documentElement.dataset.theme === "dark"; $("#themeBtn").replaceChildren(icon(isDark ? "sun" : "moon")); $("#themeBtn").setAttribute("aria-label", `Switch to ${isDark ? "light" : "dark"} theme`); });
 $("#themeBtn").addEventListener("click", () => settings.change({mode: document.documentElement.dataset.theme === "dark" ? "light" : "dark"}).catch(error => toast(error.message)));
 /** An unexpected error is counted by its type and place. Its text stays here. */
@@ -165,4 +166,4 @@ async function teamSwitch() {
   $(".bar-end").prepend(pick);
 }
 document.addEventListener("teams", () => teamSwitch().catch(() => {}));
-get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); setModules(info.modules); addPages(info.modules); rail(); if (shared) await teamSwitch(); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); }).catch(() => {}).then(route);
+get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); setModules(info.modules); addPages(info.modules); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); rail(); if (shared) await teamSwitch(); }).catch(() => {}).then(route);

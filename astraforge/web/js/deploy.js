@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, approve, area, button, dialog, empty, facts, failed, field, get, h, head, icon, input, layout, link, may, panel, post, recall, remember, scroll, select, table, tabs, toast} from "./ui.js";
+import {$, approve, area, button, dialog, empty, facts, failed, field, get, h, head, icon, input, layout, link, may, panel, post, recall, remember, scroll, section, select, table, tabs, toast} from "./ui.js";
 import {branchSelect, chosen, ready, repoForm, where} from "./repo.js";
 import {download} from "./chat.js";
 
@@ -15,11 +15,11 @@ async function useFile(path, text) {
   const saveCopy = () => download(text, path.split("/").at(-1));
   if (!ready()) return dialog("Add to a repository", [h("p", {}, "Connect GitHub and choose a repository on the left to add this file to a draft pull request."), button("Download the file", saveCopy, {symbol: "download"})]);
   const name = input({value: path}), {info} = await branchSelect(() => {}), branch = select(info.branches, chosen.branch);
-  dialog("Add to " + chosen.repo, [field("File path", name), field("Start from branch", branch), h("p", {class: "muted small"}, "This saves a draft in Astra Workbench. You review it there before anything is sent."), button("Download instead", saveCopy, {symbol: "download"})], {label: "Add to Workbench", submit: async () => {
+  dialog("Add to " + chosen.repo, [field("File path", name), field("Start from branch", branch), h("p", {class: "muted small"}, `This saves a draft in ${section("workbench")}. You review it there before anything is sent.`), button("Download instead", saveCopy, {symbol: "download"})], {label: "Add to Workbench", submit: async () => {
     const r = await post("/code/add", {...where(), branch: branch.value, path: name.value.trim(), content: text});
     (await import("./repo.js")).choose({branch: branch.value});
     (await import("./workbench.js")).reset();
-    toast(r.replaces ? "Draft saved. It replaces an existing file, so check the review." : "Draft saved in Astra Workbench");
+    toast(r.replaces ? "Draft saved. It replaces an existing file, so check the review." : `Draft saved in ${section("workbench")}`);
     location.hash = "workbench";
   }});
 }
@@ -79,8 +79,8 @@ async function render(openPanel) {
   const side = tab === "pipelines" ? stagePanel() : tab === "changes" && change ? await changePanel(change, again) : null;
   if (mine !== turn || !location.hash.startsWith("#deploy")) return;
   const group = (title, id, items) => h("section", {class: "group"}, h("h3", {}, title), items.map(s => h("button", {type: "button", class: "item", "aria-current": tab === id && file === s ? "true" : null, onclick: () => { file = s; location.hash = "deploy/" + id; if (tab === id) render(); }}, icon(id === "policies" ? "scroll-text" : "cloud-cog", true), h("span", {class: "truncate"}, s.name))));
-  layout({list: [h("div", {class: "head"}, h("h2", {}, "Astra Deploy")), form, h("div", {class: "scroll"}, group("Infrastructure", "infrastructure", starters.filter(s => s.group === "infrastructure")), group("Policies", "policies", starters.filter(s => s.group === "policies")))], side,
-    main: [head("Astra Deploy", chosen.repo, [], {plain: true, list: true, side: !!side}), tabs("Astra Deploy", TABS, tab, id => { location.hash = "deploy/" + id; }), body]});
+  layout({list: [h("div", {class: "head"}, h("h2", {}, section("deploy"))), form, h("div", {class: "scroll"}, group("Infrastructure", "infrastructure", starters.filter(s => s.group === "infrastructure")), group("Policies", "policies", starters.filter(s => s.group === "policies")))], side,
+    main: [head(section("deploy"), chosen.repo, [], {plain: true, list: true, side: !!side}), tabs(section("deploy"), TABS, tab, id => { location.hash = "deploy/" + id; }), body]});
   document.querySelector(".yaml .lit")?.scrollIntoView({block: "nearest"});
 }
 export async function open(view, id) { if (TABS.some(t => t[0] === view)) tab = view; change = view === "changes" ? id || null : null; release = view === "releases" ? id || null : null; if (!starters.length) starters = await get("/deploy/starters"); await render(); if (change) $("#app").classList.add("side-open"); if (release) $('#main tr[aria-selected="true"]')?.scrollIntoView({block: "center"}); }

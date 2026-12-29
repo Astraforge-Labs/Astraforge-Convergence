@@ -33,7 +33,7 @@ class Page:
     icon: str  # a name from web/icons.svg
     permission: str
     after: str  # the page that stands before it in the menu
-    group: str = "insights"  # its place in the wide menu: plan, build, secure, release, insights or setup
+    group: str = "insights"  # its place in the wide menu: orchestrator, workbench, cops, deploy, insights or setup
     script: str = "page.js"
     style: str = ""
 

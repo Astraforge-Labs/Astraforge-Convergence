@@ -2,7 +2,7 @@
 
 Sign in, then open **Home**. It lists what waits for you. Press Ctrl K anywhere to find a ticket, a finding or a page.
 
-![Home with the example](images/home.png)
+![Home with the demonstration](images/home.png)
 
 ## Developer
 
