@@ -4,7 +4,10 @@ AstraForge is one program with a core and modules. The core holds what everythin
 
 | Module | What it does |
 | --- | --- |
+| `evidence` | The record of each release for auditors, and reviews of access |
+| `improve` | From feedback to a reviewed change with an AI model. Off unless `ASTRAFORGE_IMPROVE=on` |
 | `reports` | Dashboards with totals for teams and projects |
+| `servicenow` | Change requests that hold back a release, and incidents |
 | `sync` | Keeps projects and Jira or Azure Boards the same |
 
 `python -m astraforge modules` lists the modules of your copy. More parts of the core will become modules, see [the list below](#not-a-module-yet).
@@ -12,10 +15,15 @@ AstraForge is one program with a core and modules. The core holds what everythin
 ## Leave a part out
 
 - **Delete it.** Remove `astraforge/modules/<name>` and `tests/modules/<name>`. The menu, the requests, the jobs and the tests of that part are gone. Everything else works, and the tests prove it.
-- **Switch it off for this start.** Set `ASTRAFORGE_WITHOUT=reports,sync` and start again.
+- **Switch it off for this start.** Set `ASTRAFORGE_WITHOUT=reports,sync` and start again. On the server, put it into the settings file.
 - **Switch it off for some teams.** On the server, use **Settings, Updates**. This needs no restart.
 
 The data of the part stays in the database. When the part comes back, so does its data. The server edition then needs `astraforge --config FOLDER server update` once.
+
+What is left behind stays safe:
+
+- An environment that requires a check from a missing part, such as ServiceNow, lets **no** release through. A person who may manage releases can add the part again, or take the check away.
+- Work that was still waiting ends with the reason "not in this copy". Under **Settings, System** it can be started again when the part is back.
 
 ## Replace a part
 
@@ -103,6 +111,13 @@ Then:
 | --- | --- |
 | A page in the menu | `page=Page(...)`, and a script with `open(...parts of the address)` |
 | A tab in each project | `tab=Tab("Sync", "orchestrator", after="rules")`, and a script with `tab({project, people, types, openTask, again})` |
+| A tab in Settings | `tab=Tab("Improve", "settings", after="updates", permission="app.manage")`, and a script with `tab({again})` |
+| Something that holds back a release | A class from `releases.Check` with `problems`, and `app.releases.checks["its id"] = it` in `start`. An environment can then require it. `modules/servicenow` is an example |
+| A button for each release | `release="release.js"`, and a script with `release(r, again)` that returns a button or null |
+| A card on the first page | `app.home_cards.append(function)` in `start`, see `modules/evidence` |
+| A change that a person confirms first | `app.approvals.accept("its name", "the permission", function)`, then `app.approvals.ask(...)` |
+| A command in the terminal | `commands=(Command("name", "What it does", ("file",), function),)` |
+| Hide it until something is set | `ready=function` that returns True or False |
 | Requests | `routes`, each with its permissions |
 | Tables | `changes`. Never edit a released step, add another one |
 | Regular work | `app.jobs.every("notes.clean", 86400, function)` in `start` |
@@ -125,4 +140,4 @@ A module is code with the same rights as the rest of AstraForge. It can read eve
 
 ## Not a module yet
 
-These parts still belong to the core and can only be hidden by taking away their permissions: Chat, Workbench, Cops, Deploy, Evidence, rules, watched repositories, ServiceNow and the improvement pipeline.
+These parts still belong to the core and can only be hidden by taking away their permissions: Chat, Workbench, Cops, Deploy, rules and watched repositories.

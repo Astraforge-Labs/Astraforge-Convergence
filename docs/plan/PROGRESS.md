@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, three more modules, on `feature/modular`
+
+- **Built:** `improve`, `servicenow` and `evidence` as modules. New places for a module: a check that holds back a release, a button for each release, a tab in Settings, a card on the first page, an approval, a command.
+- **Tested:** Both databases, the whole suite without any module, the app without each single module, and data from the commit before. A required check whose module is missing blocks the release. Queued work and approvals of a missing module end with a reason; before, a queued job would have crashed.
+- **Open:** API clients that read `outside` or `needs_change` of a release or environment now read `links` and `checks`. Sending `needs_change` still works.
+- **For the next run:** Watched repositories and rules. Then Cops, Deploy and Workbench, which share the most.
+
 ## 2026-12-29, first modules, on `feature/modular`
 
 - **Built:** `astraforge/modules` with a manifest for each module, their own table steps, menu pages, project tabs, webhooks and a way for the core to tell what happened. `reports` and `sync` moved there.

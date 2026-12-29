@@ -19,23 +19,30 @@ import re
 import time
 from pathlib import Path
 
-from . import __version__, access, context, modules
-from .ai import month
-from .db import Database, new_id
-from .errors import AppError, Forbidden, NotFound
-from .github import apply_edits
-from .history import log
+from ... import __version__, access, context, modules
+from ...ai import month
+from ...db import Database, new_id
+from ...errors import AppError, Forbidden, NotFound
+from ...github import apply_edits
+from ...history import log
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 AREAS = ("home", "chat", "board", "code", "security", "deploy", "reports", "connections", "settings", "other")
 SIZES = ("small", "medium", "large", "unclear")
 PURPOSE, START_LIMIT = "improvement", 300_000
 GONE = "That improvement does not exist any more."
-# These hold the checks themselves. A change here is made by people, from the start.
-PROTECTED = {"__init__", "__main__", "access", "accounts", "ai", "approvals", "builder", "db", "evidence", "grants", "history", "improve", "install", "jobs", "keys", "keyservice", "net", "people", "postgres", "routing", "rowrules", "sandbox", "scim", "signing", "sso", "teamserver", "tokens", "updates", "vault", "web"}
+# These files of the core hold the checks themselves. A change here is made by people, from the start.
+PROTECTED = {"__init__", "__main__", "access", "accounts", "ai", "approvals", "db", "grants", "history", "install", "jobs", "keys", "keyservice", "net", "people", "postgres", "proofs", "releases", "routing", "rowrules", "sandbox", "scim", "signing", "sso", "teamserver", "tokens", "updates", "vault", "web"}
 DAY, WANTED, OPEN_DRAFTS, IDEAS = 86400, 3, 5, 500
 WHO = ("nobody", "developer", "manager", "auditor")
+GUARDED = re.compile(r"(?:astraforge|tests)/modules/(?:improve|evidence)/")  # and these modules, with everything in them
 PLACES = re.compile(r"(?:astraforge/(?:modules/\w+/)?[\w-]+\.py|astraforge/modules/\w+/web/[\w-]+\.(?:js|css)|astraforge/web/(?:js/)?[\w-]+\.(?:js|css)|docs/[\w-]+\.md|tests/(?:modules/\w+/)?test_\w+\.py)")
+
+
+def open_to_change(path: str) -> bool:
+    """Whether a proposed change may touch this file."""
+    name = Path(path).stem.removeprefix("test_")
+    return bool(PLACES.fullmatch(path)) and name not in PROTECTED | {"isolation"} and not GUARDED.match(path)
 
 
 def on() -> bool:
@@ -247,7 +254,7 @@ class Improve:
 
     def files(self) -> list[str]:
         found = [p.relative_to(self.root).as_posix() for folder in ("astraforge", "astraforge/web", "astraforge/web/js", "docs", "tests", *(f"{a}/{n}{b}" for n in modules.names() for a, b in (("astraforge/modules", ""), ("astraforge/modules", "/web"), ("tests/modules", "")))) if (self.root / folder).is_dir() for p in (self.root / folder).iterdir() if p.is_file() and not p.is_symlink()]
-        return sorted(f for f in found if PLACES.fullmatch(f) and Path(f).stem not in PROTECTED and Path(f).stem.removeprefix("test_") not in PROTECTED | {"isolation"})
+        return sorted(f for f in found if open_to_change(f))
 
     # -- 3: the change ------------------------------------------------------------------------------------
     def build(self, item: str, model: str) -> None:

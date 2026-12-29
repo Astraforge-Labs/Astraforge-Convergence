@@ -288,13 +288,9 @@ CREATE TABLE releases(
   problems TEXT NOT NULL, approved TEXT NOT NULL, asked_by TEXT NOT NULL, asked_name TEXT NOT NULL, created REAL NOT NULL, started REAL, finished REAL, url TEXT NOT NULL DEFAULT '',
   reviewed_by TEXT, reviewed_name TEXT NOT NULL DEFAULT '', review TEXT NOT NULL DEFAULT '');
 CREATE INDEX releases_by_place ON releases(environment_id, created);
-CREATE TABLE access_reviews(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, person TEXT NOT NULL, decisions TEXT NOT NULL, created REAL NOT NULL, finished REAL);
 """, """
 ALTER TABLE environments ADD COLUMN needs_change INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE grant_attempts(state_hash TEXT PRIMARY KEY, person_id TEXT NOT NULL, secret_ref TEXT NOT NULL, expires REAL NOT NULL);
-CREATE TABLE outside_changes(
-  id TEXT PRIMARY KEY, team_id TEXT NOT NULL, release_id TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE, connection_id TEXT NOT NULL, number TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL,
-  approval TEXT NOT NULL, checked REAL NOT NULL, UNIQUE(release_id, number));
 """, """
 CREATE INDEX task_moves_by_task ON task_moves(task_id, time);
 CREATE TABLE feedback(
@@ -306,10 +302,7 @@ CREATE TABLE app_errors(
 CREATE TABLE team_groups(team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, name TEXT NOT NULL);
 CREATE TABLE feature_rules(feature TEXT PRIMARY KEY, stage TEXT NOT NULL, before_stage TEXT NOT NULL, since REAL NOT NULL, stopped TEXT NOT NULL);
 """, """
-CREATE TABLE feedback_sorting(feedback_id TEXT PRIMARY KEY REFERENCES feedback(id) ON DELETE CASCADE, area TEXT NOT NULL, size TEXT NOT NULL, same_as TEXT NOT NULL);
-CREATE TABLE improvements(
-  id TEXT PRIMARY KEY, title TEXT NOT NULL, feedback TEXT NOT NULL, spec TEXT NOT NULL, written TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'draft', approved TEXT NOT NULL DEFAULT '', approver TEXT NOT NULL DEFAULT '',
-  files TEXT NOT NULL DEFAULT '[]', change TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '', reviews TEXT NOT NULL DEFAULT '[]', created REAL NOT NULL);
+-- its two tables belong to the module "improve" now
 """, """
 CREATE TABLE code_watches(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, repo TEXT NOT NULL, owner_id TEXT NOT NULL, owner TEXT NOT NULL, secret TEXT NOT NULL,
@@ -317,6 +310,8 @@ CREATE TABLE code_watches(
 CREATE INDEX task_moves_by_time ON task_moves(time);
 """, """
 CREATE TABLE module_versions(module TEXT NOT NULL, number INTEGER NOT NULL, applied REAL NOT NULL, PRIMARY KEY(module, number));
+""", """
+ALTER TABLE environments ADD COLUMN checks TEXT NOT NULL DEFAULT '[]';
 """]
 
 

@@ -127,7 +127,7 @@ Each chart says what it counts and can turn into a table. There are no numbers a
 
 ## Make it your own
 
-**Leave out, replace or add whole parts.** Reports and the Jira and Azure Boards sync are modules: delete the folder and the rest still works. [docs/MODULES.md](docs/MODULES.md) shows how, with a complete example.
+**Leave out, replace or add whole parts.** Reports, evidence, ServiceNow, the Jira and Azure Boards sync, and the improvement pipeline are modules: delete the folder and the rest still works. [docs/MODULES.md](docs/MODULES.md) shows how, with a complete example.
 
 Change the name and colour in **Settings**. Add a service with [one JSON file](docs/CONNECTORS.md), a pipeline starter in `astraforge/starters`, or a scanner rule in `astraforge/rules.py`. [CONTRIBUTING.md](CONTRIBUTING.md) says which file does what. The API is described in [docs/openapi.json](docs/openapi.json).
 

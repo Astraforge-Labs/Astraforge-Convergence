@@ -44,6 +44,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "evidence",
     "parameters": [
      {
       "name": "id",
@@ -2362,6 +2363,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "evidence",
     "parameters": [
      {
       "$ref": "#/components/parameters/Team"
@@ -2393,6 +2395,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "evidence",
     "parameters": [
      {
       "name": "id",
@@ -2432,6 +2435,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "evidence",
     "parameters": [
      {
       "name": "id",
@@ -3653,6 +3657,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "improve",
     "parameters": [
      {
       "$ref": "#/components/parameters/Team"
@@ -5502,6 +5507,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "servicenow",
     "parameters": [
      {
       "name": "id",
@@ -5551,6 +5557,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "servicenow",
     "parameters": [
      {
       "name": "id",
@@ -7151,6 +7158,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "evidence",
     "parameters": [
      {
       "name": "id",

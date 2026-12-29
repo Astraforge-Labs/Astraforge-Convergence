@@ -48,10 +48,9 @@ ROW_RULES = {3: "".join([
 ]), 5: rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
     7: rule("sso_attempts", "current_setting('app.person', true)='system'"),
     19: rule("code_watches", TEAM),
-    18: "".join(rule(t, "current_setting('app.teams', true)='*'") for t in ("feedback_sorting", "improvements")),  # only administrators of the whole organization
     17: rule("app_errors", "current_setting('app.person', true)='system'") + "".join(rule(t, "current_setting('app.person', true)<>''") for t in ("feedback", "feedback_votes", "team_groups")),
-    16: rule("grant_attempts", PERSON) + rule("outside_changes", TEAM),
-    15: "".join(rule(t, TEAM) for t in ("repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews")),
+    16: rule("grant_attempts", PERSON),
+    15: "".join(rule(t, TEAM) for t in ("repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases")),
     14: "".join(rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("sprints", "rules", "rule_runs"))
         + rule("task_needs", "EXISTS(SELECT 1 FROM projects p WHERE p.id IN (project_id, other_project))")
         + "CREATE POLICY from_a_change ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind IN ('rules','channel'));",  # a change by a person may start these

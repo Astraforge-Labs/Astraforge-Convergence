@@ -227,6 +227,7 @@ class ServerTests(PeopleCase):
 class DocumentTests(unittest.TestCase):
     def test_the_list_is_complete_and_its_tests_exist(self):
         text = (ROOT / "docs" / "security" / "ASVS.md").read_text(encoding="utf-8")
+        guide = (ROOT / "docs" / "MODULES.md").read_text(encoding="utf-8")
         rows = re.findall(r"^\| ([\d.]+) \| ([^|]+) \| ([^|]+) \| (.+) \|$", text, re.M)
         self.assertEqual((len(rows), len({r[0] for r in rows})), (253, 253))
         self.assertEqual({r[2] for r in rows}, {"Tested", "Read", "Your setup", "Gap", "Does not apply"})
@@ -235,7 +236,10 @@ class DocumentTests(unittest.TestCase):
         for point, _, state, proof in rows:
             for module, name in re.findall(r"`(\w+)\.(test_\w+)`", proof):
                 with self.subTest(point, test=name):
-                    self.assertIn(f"def {name}(", (ROOT / "tests" / f"test_{module}.py").read_text(encoding="utf-8"))
+                    files = [f for f in (ROOT / "tests" / f"test_{module}.py", ROOT / "tests" / "modules" / module / f"test_{module}.py") if f.is_file()]
+                    if not files and f"| `{module}` |" in guide:
+                        continue  # that module was left out, with its tests
+                    self.assertIn(f"def {name}(", files[0].read_text(encoding="utf-8") if files else "")
             self.assertEqual(state == "Tested", "`" in proof, point)
 
     def test_versions_and_links(self):

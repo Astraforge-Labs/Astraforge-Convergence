@@ -6,22 +6,24 @@ import re
 import time
 from urllib.parse import quote, urlencode
 
-from . import access, net
-from .connector import manifest
-from .db import Database, new_id
-from .errors import AppError, Conflict, NotFound
-from .history import log
+from ... import access, net
+from ...connector import manifest
+from ...db import Database, new_id
+from ...errors import AppError, Conflict, NotFound
+from ...history import log
+from ...releases import Check
 
 FRESH = 600  # an approval is asked for again when it is older than this
 TABLES = {"CHG": "change_request", "INC": "incident"}
 STATES = {"1": "new", "2": "in progress", "3": "on hold", "6": "resolved", "7": "closed", "8": "canceled"}  # what an incident has instead of an approval
 
 
-class Outside:
-    def __init__(self, db: Database, connectors, approvals, releases):
-        self.db, self.connectors, self.approvals, self.releases = db, connectors, approvals, releases
-        releases.outside = self
-        approvals.handlers["outside_change"] = self._create
+class Outside(Check):
+    id, title = "servicenow", "Needs an approved change request in ServiceNow"
+
+    def __init__(self, db: Database, connectors, approvals):
+        self.db, self.connectors, self.approvals = db, connectors, approvals
+        approvals.accept("outside_change", "connection.change", self._create)
 
     def _call(self, row: dict, path: str, data=None, **query):
         values = {**row["config"], **self.connectors.vault.get(row["secret_ref"])}
@@ -102,11 +104,16 @@ class Outside:
             with self.db.write() as db:
                 db.execute("UPDATE outside_changes SET approval=?,checked=? WHERE id=?", (str(found.get("approval") or ""), time.time(), r["id"]))
 
-    @staticmethod
-    def problems(db, release: str | None, needed: bool) -> list[str]:
+    def links(self, where: str, teams: list) -> dict[str, list[dict]]:
+        found: dict[str, list] = {}
+        for r in self.db.rows(f"SELECT release_id,number,url,approval FROM outside_changes WHERE {where} ORDER BY number", *teams):  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+            found.setdefault(r["release_id"], []).append({"label": r["number"], "url": r["url"], "note": r["approval"] or ("no approval" if r["number"].startswith("CHG") else "")})
+        return found
+
+    def problems(self, db, release: str | None, required: bool) -> list[str]:
         rows = db.execute("SELECT number,approval,checked FROM outside_changes WHERE release_id=?", (release or "",)).fetchall()
         asked = [r for r in rows if r["number"].startswith("CHG")]
         found = [f"{r['number']} is not approved in ServiceNow." for r in asked if r["approval"] != "approved"]
         if release and not found and any(r["checked"] < time.time() - FRESH for r in asked):
             found.append("The approval in ServiceNow has to be read again.")
-        return found or ["This environment needs a change request in ServiceNow."] if needed and not asked else found
+        return found or ["This environment needs a change request in ServiceNow."] if required and not asked else found

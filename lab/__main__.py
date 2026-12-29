@@ -20,11 +20,16 @@ def inside(out: str, more: str = "") -> int:
     if why:
         print("The lab does not start, because it could reach something outside. " + why, file=sys.stderr)
         return 2
-    from astraforge.improve import clean_ideas
     from . import attacks
     from .copy import Copy
     try:
-        wanted = clean_ideas(json.loads(Path(more).read_text(encoding="utf-8"))) if more else []
+        wanted = []
+        if more:
+            from astraforge.modules.improve.engine import clean_ideas
+            wanted = clean_ideas(json.loads(Path(more).read_text(encoding="utf-8")))
+    except ImportError:
+        print("Ideas belong to the module improve, and it is not in this copy. Start the lab without them.", file=sys.stderr)
+        return 2
     except (OSError, ValueError):
         print("The file with ideas cannot be read.", file=sys.stderr)
         return 2

@@ -10,12 +10,12 @@ import time
 import zipfile
 from pathlib import Path
 
-from . import __version__, access
-from .db import Database, new_id
-from .errors import AppError, Conflict
-from .history import SEALED, log
-from .signing import Signer, plain
-from .web import Response
+from ... import __version__, access
+from ...db import Database, new_id
+from ...errors import AppError, Conflict
+from ...history import SEALED, log
+from ...signing import Signer
+from ...web import Response
 
 CONTROLS = json.loads(Path(__file__).with_name("controls.json").read_text(encoding="utf-8"))
 README = """Evidence for {title}
@@ -129,23 +129,6 @@ class Evidence:
         where, teams = access.only("history.read", "r.team_id")
         rows = self.db.rows(f"SELECT r.id,r.version,r.repo,r.state,r.emergency,r.created,r.finished,r.reviewed_name,e.name AS place FROM releases r LEFT JOIN environments e ON e.id=r.environment_id WHERE {where} ORDER BY r.created DESC LIMIT 300", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
         return {"releases": rows, "key": self.signer.public_key(), "reviews": self._reviews(None, 50), "note": CONTROLS["about"]}
-
-    # -- proof that a fix worked ---------------------------------------------------------
-    def prove(self, result: dict) -> dict:
-        """Keeps the result of a comparison with its signature."""
-        kept = {k: result[k] for k in ("repo", "before", "after", "complete", "reasons", "totals", "checks", "checks_after")}
-        kept |= {"items": [{"result": i["result"], **{k: (i["before"] or i["after"])[k] for k in ("rule", "title", "path", "line", "severity", "fingerprint")}} for i in result["items"]], "time": _time(time.time()), "by": access.current().name}
-        proof, data = new_id(), plain(kept)
-        signature = self.signer.sign(data)
-        with self.db.write() as db:
-            db.execute("INSERT INTO proofs VALUES(?,?,?,?,?,?)", (proof, result["team"], result["repo"], data.decode(), signature, time.time()))
-            log(db, "proof.kept", f"{result['repo']} {result['before']['branch']} and {result['after']['branch']}", f"{result['totals'].get('fixed', 0)} fixed" if result["complete"] else "not complete", result["team"], proof)
-        return {"id": proof}
-
-    def proof(self, proof: str) -> dict:
-        row = self.db.one("SELECT * FROM proofs WHERE id=?", proof)
-        access.reach(row and row["team_id"], "scan.read", ("scan",), "That result does not exist any more.")
-        return {**json.loads(row["content"]), "id": proof, "signature": row["signature"], "valid": self.signer.valid(row["content"].encode(), row["signature"])}
 
     # -- access reviews ------------------------------------------------------------------
     def _reviews(self, team: str | None, limit: int) -> list[dict]:

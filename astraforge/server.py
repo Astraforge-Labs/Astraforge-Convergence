@@ -31,13 +31,12 @@ from .codework import Watches
 from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
-from .evidence import Evidence
 from .feedback import Errors, Feedback
 from .grants import Grants
 from .history import EVENTS, History, log
-from .improve import Improve, on as improving
 from .issues import Issues
 from .release import Release, system
+from .proofs import Proofs
 from .releases import Releases
 from .reviews import Reviews
 from .signing import Signer
@@ -46,7 +45,6 @@ from .automation import Rules
 from .jobs import Jobs, Worker
 from .people import People
 from .routing import Routes
-from .outside import Outside
 from .planning import Planning
 from .quality import Quality
 
@@ -82,7 +80,6 @@ class App:
         self.reviews = Reviews(self.db, self.applications, self.notices, self.tickets)
         self.quality = Quality(self.db, self.tickets)
         self.releases = Releases(self.db, self.applications, self.github, self.approvals, self.reviews, self.quality, self.notices, self.tickets)
-        self.outside = Outside(self.db, self.connectors, self.approvals, self.releases)
         self.grants = Grants(self.db, self.vault, self.connectors, self.people, self.notices.url)
         self.port = 0  # known when the server starts
         self.watches = Watches(self.db, self.github, self.people, self.jobs, self.tickets, self.vault)
@@ -91,8 +88,8 @@ class App:
         self.updates = Updates(self.db, self.jobs, self.errors, self.people, self.notices)
         self.rules.switch = self.updates
         self.feedback = Feedback(self.db)
-        self.improve = Improve(self.db, self.models, people=self.people, jobs=self.jobs, routes=lambda: [f"{r.method} {r.path} needs {' and '.join(r.permissions)}" for r in ROUTES])
-        self.evidence = Evidence(self.db, self.people, Signer(self.db, self.vault), self.history)
+        self.proofs = Proofs(self.db, Signer(self.db, self.vault))
+        self.home_cards = []  # modules add functions that get `card` and the person, see home.py
         self.release = Release(self.db)
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
@@ -111,6 +108,11 @@ class App:
             # Another server may still be working on a recent one, so only this app's own leftovers or old ones are closed.
             oldest = time.time() - 3600 if self.db.shared else float("inf")
             db.execute("UPDATE approvals SET status='interrupted' WHERE status='running' AND created<?", (oldest,))
+
+    @staticmethod
+    def routes() -> list[str]:
+        """The public list of requests, as text."""
+        return [f"{r.method} {r.path} needs {' and '.join(r.permissions)}" for r in ROUTES]
 
     def part(self, name: str):
         """The service of a module. Only that module, and those that need it, may ask."""
@@ -206,8 +208,8 @@ def status(app, q):
     there = person.within(q["looking_at"]) if q.get("looking_at") else person
     return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
             "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected(),
-            "modules": [{"id": m.id, "name": m.name, "switch": m.switch and m.switch[0], "page": m.page and vars(m.page), "tab": m.tab and vars(m.tab)} for m in modules.active()],
-            "features": app.updates.features() + (["improve"] if improving() else []), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
+            "modules": [modules.shown(m) for m in modules.active()],
+            "features": app.updates.features(), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
 
 
 @route("PUT", "/api/appearance", "app.manage")
@@ -1060,7 +1062,7 @@ def compare(app, q):
     return app.cops.compare(q.get("before", ""), q.get("after", ""))
 
 
-# Home, issues, reviews, tests, releases and evidence
+# Home, issues, reviews, tests and releases
 @route("GET", "/api/home", "app.use")
 def home_page(app, q):
     return {**home.page(app), "start": demo.steps(app)}
@@ -1149,12 +1151,12 @@ def end_exception(app, q, id):
 
 @route("POST", "/api/proofs", "scan.read")
 def keep_proof(app, q):
-    return app.evidence.prove(app.cops.compare(q.get("before", ""), q.get("after", "")))
+    return app.proofs.keep(app.cops.compare(q.get("before", ""), q.get("after", "")))
 
 
 @route("GET", "/api/proofs/<id>", "scan.read")
 def proof(app, q, id):
-    return app.evidence.proof(id)
+    return app.proofs.read(id)
 
 
 @route("GET", "/api/changes", "work.read")
@@ -1264,31 +1266,6 @@ def end_freeze(app, q, id):
     return {}
 
 
-@route("GET", "/api/evidence", "history.read")
-def list_evidence(app, q):
-    return app.evidence.list()
-
-
-@route("GET", "/api/evidence/<id>", "history.read")
-def evidence_of(app, q, id):
-    return app.evidence.show(id)
-
-
-@route("POST", "/api/evidence/<id>/export", "history.read")
-def export_evidence(app, q, id):
-    return app.evidence.package(id)
-
-
-@route("POST", "/api/teams/<id>/access-reviews", "team.manage")
-def start_access_review(app, q, id):
-    return app.evidence.start_review(id)
-
-
-@route("POST", "/api/access-reviews/<id>/finish", "team.manage")
-def finish_access_review(app, q, id):
-    return app.evidence.finish_review(id, q.get("decisions"))
-
-
 # Sign-in to other services, and watched repositories
 @route("GET", "/api/connections/sign-in", "connection.manage")
 def sign_in_services(app, q):
@@ -1334,16 +1311,6 @@ def repository_hook(app, q, id):
 def unwatch_repository(app, q, id):
     app.watches.remove(id)
     return {}
-
-
-@route("POST", "/api/releases/<id>/outside", "pipeline.read", "connection.use")
-def link_outside(app, q, id):
-    return app.outside.link(id, str(q.get("connection") or ""), q.get("number"))
-
-
-@route("POST", "/api/releases/<id>/outside/prepare", "pipeline.read", "connection.change")
-def prepare_outside(app, q, id):
-    return app.outside.prepare(id, str(q.get("connection") or ""), q.get("kind") == "incident")
 
 
 # Feedback, errors and updates
@@ -1411,84 +1378,6 @@ def set_feature(app, q, name):
 @route("POST", "/api/updates/release", "app.manage")
 def known_release(app, q):
     return app.updates.tell(str(q.get("manifest") or ""), str(q.get("signature") or ""))
-
-
-# The optional improvement pipeline. It answers only with ASTRAFORGE_IMPROVE=on
-@route("GET", "/api/improve", "app.manage")
-def improve_page(app, q):
-    return app.improve.page()
-
-
-@route("PUT", "/api/improve/limit", "app.manage")
-def improve_limit(app, q):
-    app.improve.set_limit(q.get("tokens"))
-    return {}
-
-
-@route("PUT", "/api/improve/schedule", "app.manage", "model.use")
-def improve_schedule(app, q):
-    app.improve.set_schedule(q)
-    return {}
-
-
-@route("GET", "/api/lab-ideas", "scan.run")
-def lab_ideas(app, q):
-    return {"ideas": app.improve.ideas()}
-
-
-@route("POST", "/api/improve/sort", "app.manage", "model.use")
-def improve_sort(app, q):
-    return app.improve.sort(q.get("model"))
-
-
-@route("POST", "/api/improve", "app.manage", "model.use")
-def improve_draft(app, q):
-    return app.improve.draft(q.get("feedback"), q.get("model"))
-
-
-@route("PUT", "/api/improve/<id>", "app.manage")
-def improve_save(app, q, id):
-    app.improve.save(id, q)
-    return {}
-
-
-@route("DELETE", "/api/improve/<id>", "app.manage")
-def improve_remove(app, q, id):
-    app.improve.remove(id)
-    return {}
-
-
-@route("POST", "/api/improve/<id>/approve", "app.manage")
-def improve_approve(app, q, id):
-    app.improve.approve(id, str(q.get("seen")), q.get("files"))
-    return {}
-
-
-@route("POST", "/api/improve/<id>/build", "app.manage", "model.use")
-def improve_build(app, q, id):
-    app.improve.build(id, q.get("model"))
-    return {}
-
-
-@route("GET", "/api/improve/<id>/package", "app.manage")
-def improve_package(app, q, id):
-    return app.improve.package(id)
-
-
-@route("POST", "/api/improve/<id>/tested", "app.manage")
-def improve_tested(app, q, id):
-    app.improve.tested(id, str(q.get("text")))
-    return {}
-
-
-@route("POST", "/api/improve/<id>/review", "app.manage")
-def improve_review(app, q, id):
-    return app.improve.review(id, str(q.get("seen")), q.get("yes") is True)
-
-
-@route("GET", "/api/improve/<id>/patch", "app.manage")
-def improve_patch(app, q, id):
-    return app.improve.patch(id)
 
 
 # Deploy

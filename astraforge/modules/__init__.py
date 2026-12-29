@@ -41,11 +41,20 @@ class Page:
 class Tab:
     """A tab inside a page of the core. The script exports `tab(things that the page gives)` and returns what to show."""
     label: str
-    place: str  # the page, today only "orchestrator"
+    place: str  # the page: "orchestrator" or "settings"
     after: str  # the tab that stands before it
     script: str = "tab.js"
     style: str = ""
+    permission: str = ""
 
+
+@dataclass(frozen=True)
+class Command:
+    """A command for the terminal: `astraforge <name> <files>`. `run` gets one path for each argument and returns the exit code."""
+    name: str
+    help: str
+    arguments: tuple[str, ...]
+    run: Callable
 
 @dataclass(frozen=True)
 class Module:
@@ -61,6 +70,9 @@ class Module:
     switch: tuple[str, str, str] | None = None  # id, name and meaning of a switch in Settings, Updates
     page: Page | None = None
     tab: Tab | None = None
+    release: str = ""  # a script for the list of releases. It exports `release(r, again)` and returns a button or null
+    commands: tuple[Command, ...] = ()
+    ready: Callable[[], bool] = lambda: True  # False hides the page, the tab and the buttons
 
 
 def names() -> list[str]:
@@ -106,6 +118,12 @@ def join(routes: Routes, events: dict[str, str], switches: dict[str, tuple[str, 
             switches[m.switch[0]] = m.switch[1:]
 
 
+def shown(m: Module) -> dict:
+    """What the page in the browser has to know."""
+    on = m.ready()
+    return {"id": m.id, "name": m.name, "switch": m.switch and m.switch[0], "page": vars(m.page) if on and m.page else None, "tab": vars(m.tab) if on and m.tab else None, "release": m.release if on else ""}
+
+
 def file(path: str) -> Path | None:
     """The file for an address such as /modules/reports/page.js. Only files in the web folder of an active module."""
     found = re.fullmatch(r"/modules/([a-z][a-z0-9_]{1,30})/([\w-]+\.\w+)", path)
@@ -120,4 +138,6 @@ def command() -> int:
     here = {m.id: m for m in active()}
     for n in names():
         print(f"{n:<14}{'on ' if n in here else 'off'}  {here[n].about if n in here else 'Named in ASTRAFORGE_WITHOUT.'}")
+        for c in here[n].commands if n in here else ():
+            print(f"{'':<19}astraforge {c.name} {' '.join(a.upper() for a in c.arguments)}: {c.help}")
     return 0

@@ -13,9 +13,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import sandbox
-from .errors import AppError
-from .improve import PLACES, PROTECTED, ROOT
+from ... import sandbox
+from ...errors import AppError
+from .engine import ROOT, open_to_change
 
 PARTS = ("astraforge", "tests", "docs", "deploy", "tools", "lab", "editors", ".github")
 
@@ -28,8 +28,7 @@ def check(work: dict, root: Path = ROOT, command: list[str] | None = None) -> di
     except (KeyError, TypeError):
         raise AppError("That is not a file from the improvement page.") from None
     for path, base, _ in files:
-        name = Path(path).stem.removeprefix("test_")
-        if not PLACES.fullmatch(path) or name in PROTECTED or not (root / path).is_file():
+        if not open_to_change(path) or not (root / path).is_file():
             raise AppError(f"{path} may not be changed this way.")
         if hashlib.sha256((root / path).read_bytes().decode("utf-8").encode()).hexdigest() != base:
             raise AppError(f"{path} is not the version that the change was made for. Use the same version of the source.")

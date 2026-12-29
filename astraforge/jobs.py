@@ -102,6 +102,8 @@ class Jobs:
             with self._held(job):
                 if person is None:
                     raise AppError("The person who started this no longer has access.")
+                if job["kind"] not in self.handlers:  # a module was left out. Its work can be started again when it is back
+                    raise AppError("The part of AstraForge that does this is not in this copy.")
                 with access.acting_as(person, tuple(job["needed"].split())):
                     for permission in access.needed():
                         access.require(permission)  # rights may have changed since the job was added

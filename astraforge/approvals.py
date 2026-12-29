@@ -22,6 +22,10 @@ class Approvals:
         self.db = db
         self.handlers: dict[str, Callable[[dict], dict]] = {}
 
+    def accept(self, kind: str, right: str, function: Callable[[dict], dict]) -> None:
+        """For modules: a new kind of change, the permission it needs, and what happens after the person has confirmed it."""
+        access.APPROVAL_RIGHTS[kind], self.handlers[kind] = right, function
+
     def ask(self, kind: str, summary: str, payload: dict, team: str) -> dict:
         if kind not in self.handlers:
             raise AppError("Unknown action.")
@@ -38,6 +42,8 @@ class Approvals:
             row = db.execute("SELECT * FROM approvals WHERE id=? AND person_id=?", (ticket_id, access.current().id)).fetchone()
             if not row or row["status"] != "waiting":
                 raise Conflict("This request was already used. Review the change again.")
+            if row["kind"] not in self.handlers:
+                raise Conflict("The part of AstraForge that does this is not in this copy.")
             right = access.APPROVAL_RIGHTS[row["kind"]]
             access.require(right, row["team_id"])
             if row["expires"] < time.time():

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, loadModule, may, moduleTabs, on, panel, post, PRIORITY, put, recall, remember, say, scroll, select, setSide, table, tabs, toast} from "./ui.js";
+import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, loadModule, may, moduleTabs, on, panel, post, PRIORITY, put, recall, remember, say, scroll, select, setSide, table, tabs, toast, withModules} from "./ui.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 import {planPage} from "./plan.js";
@@ -8,12 +8,7 @@ import {rulesPage} from "./rules.js";
 import {ticketPage, workLines} from "./ticket.js";
 
 const TABS = [["plan", "Plan"], ["board", "Board"], ["tests", "Tests"], ["rules", "Rules"], ["assistant", "Assistant"]];
-/** The tabs of the core that are on, and those of modules after the tab that they name. */
-function shownTabs() {
-  const all = [...TABS];
-  for (const {id, tab: t} of moduleTabs("orchestrator")) { const at = all.findIndex(x => x[0] === t.after); all.splice(at < 0 ? all.length : at + 1, 0, [id, t.label]); }
-  return all.filter(([id]) => id !== "rules" || on("rules"));
-}
+const shownTabs = () => withModules("orchestrator", TABS).filter(([id]) => id !== "rules" || on("rules"));
 let projects = [], project = null, tab = "board", selected = null, people = [], ticketView = null, rulesView = null, filter = "", replies = {};
 
 const go = (id, view = tab) => { location.hash = `orchestrator/${id}/${view}`; };

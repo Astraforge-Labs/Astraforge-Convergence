@@ -1,21 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Issues from scanners, fix verification, exceptions, change review, releases, tests and evidence."""
+"""Issues from scanners, fix verification, exceptions, change review, releases and tests."""
 import datetime
-import hashlib
-import io
 import json
-import re
-import shutil
-import subprocess
-import tempfile
-import time
 import unittest
-import zipfile
-from pathlib import Path
 from unittest.mock import patch
 
-from astraforge import access, evidence, readers, reviews
+from astraforge import access, readers, reviews
 from astraforge.errors import AppError, Conflict, Forbidden, NotFound
+from astraforge.releases import Check
 from tests.test_people import PeopleCase
 
 A, B = "a" * 40, "b" * 40
@@ -339,7 +331,7 @@ class QualityTests(Base):
         self.assertNotEqual(kept[1]["repo"], "")  # without a repository it stands under the name of the connection
 
 
-class ReleaseTests(Base):
+class ReleaseCase(Base):
     def setUp(self):
         super().setUp()
         self.test, self.live = self.place("Test", 0, 0), self.place("Production", 1, 1, needs_tests=True)
@@ -367,6 +359,8 @@ class ReleaseTests(Base):
     def shown(self, release):
         return next(r for r in self.call(self.dev, "GET", "/api/releases")["releases"] if r["id"] == release)
 
+
+class ReleaseTests(ReleaseCase):
     def test_only_an_approved_commit_is_released(self):
         self.good()
         self.ship(self.test)
@@ -395,6 +389,55 @@ class ReleaseTests(Base):
             self.assertEqual(self.shown(release)["state"], result)
         links = self.call(self.dev, "GET", f"/api/tasks/{task}")["links"]
         self.assertEqual({w["label"].split()[1]: w["status"] for w in links if w["kind"] == "deployment"}, {r: r for r in ("done", "failed", "stopped")})
+
+    def test_a_module_can_hold_back_a_release(self):
+        class Quiet(Check):
+            id, title, open, asked = "quiet", "Needs a quiet hour", False, []
+
+            def problems(self, db, release, required):
+                return ["It is not quiet."] if required and not self.open else []
+
+            def refresh(self, release):
+                self.asked.append(release)
+
+            def links(self, where, teams):
+                return {release: [{"label": "Clock", "url": "https://clock.example", "note": "loud"}]}
+        quiet = self.app.releases.checks["quiet"] = Quiet()
+        with self.assertRaisesRegex(NotFound, "not part of this copy"):
+            self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test", "repo": "o/r", "checks": ["nothing"]})
+        release = self.ask(self.test)["id"]  # nobody requires it yet
+        self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test", "repo": "o/r", "checks": ["quiet"]})
+        with self.assertRaisesRegex(Conflict, "It is not quiet"):
+            self.do(self.ops, release, "start")
+        page = self.call(self.dev, "GET", "/api/releases")
+        self.assertIn({"id": "quiet", "title": "Needs a quiet hour"}, page["checks"])
+        self.assertEqual([page["releases"][0]["links"][0]["label"], [p["checks"] for p in page["environments"] if p["id"] == self.test]], ["Clock", [["quiet"]]])
+        quiet.open = True
+        self.do(self.ops, release, "start")
+        self.assertEqual(quiet.asked, [release, release])
+
+    def test_a_missing_check_never_opens_the_gate(self):
+        with patch.dict(self.app.releases.checks, {"quiet": Check()}):
+            self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test", "repo": "o/r", "checks": ["quiet"]})
+        release = self.ask(self.test)
+        self.assertIn("requires the check quiet", release["problems"][0])
+        with self.assertRaisesRegex(Conflict, "requires the check quiet"):
+            self.do(self.ops, release["id"], "start")
+        self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test two", "repo": "o/r", "checks": ["quiet"]})  # other changes stay possible
+        with self.assertRaisesRegex(Conflict, "requires the check quiet"):
+            self.do(self.ops, release["id"], "start")
+        self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test", "repo": "o/r", "checks": []})  # a person with the right decides
+        self.do(self.ops, release["id"], "start")
+
+    def test_the_box_of_older_versions_still_counts(self):
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:
+            db.execute("UPDATE environments SET needs_change=1 WHERE id=?", (self.test,))
+        with patch.dict(self.app.releases.checks, clear=True):
+            self.assertIn("requires the check servicenow", self.ask(self.test)["problems"][0])
+            self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test", "repo": "o/r", "needs_change": True})
+        with access.acting_as(access.SYSTEM):
+            row = self.app.db.one("SELECT checks,needs_change FROM environments WHERE id=?", self.test)
+        self.assertEqual((row["checks"], row["needs_change"]), ('["servicenow"]', 1))  # an older version that still runs sees it too
 
     def test_everything_that_stands_in_the_way(self):
         problems = self.ask(self.live, B)["problems"]
@@ -451,80 +494,6 @@ class ReleaseTests(Base):
         self.assertEqual([r["path"] for r in net.requests if r["method"] == "POST"], ["/repos/o/r/actions/workflows/5/dispatches"])
         self.assertEqual(self.shown(release)["state"], "running")
 
-    def test_evidence_can_be_checked_without_astraforge(self):
-        self.call(self.lead, "POST", "/api/projects", {"name": "Payments", "code": "PAY"})
-        project = self.app.db.one("SELECT id FROM projects")["id"] if not self.app.db.shared else self.call(self.lead, "GET", "/api/projects")[0]["id"]
-        self.call(self.lead, "POST", f"/api/projects/{project}/tasks", {"title": "Faster payments"})
-        self.good()
-        change = self.call(self.dev, "POST", "/api/changes", {"kind": "access", "repo": "o/r", "commit": A, "title": "PAY-1 access", "note": "Omar reads logs"})["id"]
-        self.call(self.lead, "POST", f"/api/changes/{change}/decide", {"yes": True})
-        self.scan(sarif(), commit=A)
-        self.ship(self.test)
-        release = self.ship(self.live)
-        self.assertEqual({p["name"]: p["current"]["version"] for p in self.call(self.dev, "GET", "/api/releases")["environments"]}, {"Test": "1.0", "Production": "1.0"})
-        self.assertEqual([self.shown(release)["mine"], next(r for r in self.call(self.lead, "GET", "/api/releases")["releases"] if r["id"] == release)["mine"]], [False, True])
-        self.app.history.seal()
-        auditor = self.person("Ada", ("auditor", self.red))
-        shown = self.call(auditor, "GET", f"/api/evidence/{release}")
-        missing = {c["id"] for c in shown["controls"] if not c["found"]}
-        self.assertEqual(missing, {"AF-08"})
-        with self.assertRaises(NotFound):
-            self.call(self.other, "GET", f"/api/evidence/{release}")
-        with self.assertRaises(Forbidden):
-            self.call(self.dev, "GET", f"/api/evidence/{release}")
-        package = self.call(auditor, "POST", f"/api/evidence/{release}/export")
-        with tempfile.TemporaryDirectory() as folder, zipfile.ZipFile(io.BytesIO(package.body)) as archive:
-            archive.extractall(folder)
-            for line in (Path(folder) / "SHA256SUMS").read_text().splitlines():
-                digest, name = line.split("  ")
-                self.assertEqual(hashlib.sha256((Path(folder) / name).read_bytes()).hexdigest(), digest)
-            record = json.loads((Path(folder) / "record.json").read_text(encoding="utf-8"))
-            self.assertEqual([(t["ticket"], t["done"]) for t in record["tickets"]], [("PAY-1", False)])
-            self.assertTrue(record["history"] and all(h["hash"] for h in record["history"]))
-            if self.app.db.shared and shutil.which("openssl"):
-                command = ["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", "public-key.pem", "-rawin", "-in", "SHA256SUMS", "-sigfile", "SHA256SUMS.sig"]
-                self.assertEqual(subprocess.run(command, cwd=folder, capture_output=True).returncode, 0)
-                (Path(folder) / "SHA256SUMS").write_text("changed")
-                self.assertNotEqual(subprocess.run(command, cwd=folder, capture_output=True).returncode, 0)
-
-    def test_a_control_is_missing_without_its_proof(self):
-        good = {"release": {"approvals": [{}], "approvals_needed": 1, "emergency": False, "review": ""}, "tickets": [{}], "reviews": [{"state": "approved"}], "tests": [{"passed": 1}], "scans": [{}], "exceptions": [], "access_reviews": [{}], "history": [{"hash": "x"}]}
-        found = lambda **more: {c["id"] for c in self.app.evidence.controls({**good, **more}) if not c["found"]}  # noqa: E731
-        self.assertEqual(found(), set())
-        cases = {"AF-01": {"tickets": []}, "AF-02": {"reviews": [{"state": "asked"}]}, "AF-03": {"tests": [{"passed": 0}]}, "AF-04": {"release": {**good["release"], "approvals": []}}, "AF-05": {"release": {**good["release"], "emergency": True}},
-                 "AF-06": {"scans": []}, "AF-07": {"exceptions": [{"reason": "x", "until": ""}]}, "AF-08": {"access_reviews": []}, "AF-09": {"history": [{"hash": None}]}}
-        for control, more in cases.items():
-            with self.subTest(control):
-                self.assertEqual(found(**more), {control})
-        self.assertEqual(found(release={**good["release"], "approvals": [{}], "approvals_needed": 2}), {"AF-04"})
-
-    def test_the_control_list_uses_our_own_words(self):
-        text = json.dumps(evidence.CONTROLS)
-        self.assertLess(len(text), 6000)
-        self.assertFalse(re.search(r"\bshall\b|the entity|©|COSO", text))
-
-
-class AccessReviewTests(Base):
-    def test_a_review_of_access(self):
-        review = self.call(self.lead, "POST", f"/api/teams/{self.red}/access-reviews")["id"]
-        members = self.app.people.members(self.red)
-        with self.assertRaisesRegex(AppError, "Decide about"):
-            self.call(self.lead, "POST", f"/api/access-reviews/{review}/finish", {"decisions": []})
-        said = [{"person": m["id"], "role": m["role"], "keep": m["id"] != self.ops.id} for m in members]
-        self.assertEqual(self.call(self.lead, "POST", f"/api/access-reviews/{review}/finish", {"decisions": said}), {"removed": 1})
-        self.assertFalse(self.people.actor(self.ops.id).can("work.read", self.red))
-        with self.assertRaises(Conflict):
-            self.call(self.lead, "POST", f"/api/access-reviews/{review}/finish", {"decisions": said})
-        kept = self.call(self.lead, "GET", "/api/evidence")["reviews"][0]
-        self.assertEqual({d["name"] for d in kept["decisions"] if "Own access" in d["note"]}, {next(m["name"] for m in members if m["id"] == self.lead.id)})
-
-    def test_an_auditor_has_an_end_date(self):
-        ada = self.people.add_person("Ada", "ada@example.com")
-        self.people.give(ada, "auditor", self.red, ends=time.time() + 3600)
-        self.call(self.people.actor(ada), "GET", "/api/evidence")
-        with patch("time.time", return_value=time.time() + 7200), self.assertRaises(Forbidden):
-            self.call(self.people.actor(ada), "GET", "/api/evidence")
-
 
 class HomeTests(Base):
     def cards(self, who):
@@ -554,7 +523,7 @@ class HomeTests(Base):
 
     def test_each_role_has_a_first_page(self):
         self.scan(TRIVY)
-        wanted = {"developer": "mine", "qa": "failing", "devops": "changes", "tech_lead": "releases", "app_lead": "sprints", "scrum_master": "sprints", "manager": "totals", "champion": "issues", "appsec_lead": "exceptions", "cloud_reviewer": "changes", "auditor": "evidence", "compliance": "evidence", "platform_admin": None}
+        wanted = {"developer": "mine", "qa": "failing", "devops": "changes", "tech_lead": "releases", "app_lead": "sprints", "scrum_master": "sprints", "manager": "totals", "champion": "issues", "appsec_lead": "exceptions", "cloud_reviewer": "changes", "platform_admin": None}
         for role, card in wanted.items():
             page = self.call(self.person(f"Person {role}", (role, self.red)), "GET", "/api/home")
             with self.subTest(role):

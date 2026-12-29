@@ -25,7 +25,7 @@ SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
             "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/repositories/<id>/run", "POST /api/feedback/link", "POST /api/feedback/<id>/vote", "POST /api/errors"}
-SERVER_ONLY = {"POST /api/example", "DELETE /api/example", "PUT /api/improve/limit", "PUT /api/improve/schedule", "POST /api/improve/sort", "POST /api/improve", "PUT /api/improve/<id>", "DELETE /api/improve/<id>", "POST /api/improve/<id>/approve", "POST /api/improve/<id>/build", "POST /api/improve/<id>/tested", "POST /api/improve/<id>/review", "PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/connections/<id>/repositories", "POST /api/repositories/<id>/hook", "DELETE /api/repositories/<id>", "POST /api/releases/<id>/outside", "POST /api/releases/<id>/outside/prepare", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, test_codework.py, test_updates.py and test_improve.py. The example makes many events, see test_demo.py
+SERVER_ONLY = {"POST /api/example", "DELETE /api/example", "PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/connections/<id>/repositories", "POST /api/repositories/<id>/hook", "DELETE /api/repositories/<id>", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, test_codework.py, and test_updates.py. The example makes many events, see test_demo.py
 
 
 class EveryChangeTests(AppCase):
@@ -141,7 +141,6 @@ class EveryChangeTests(AppCase):
         do("POST /api/releases/<id>/decide", {"yes": True}, id=release)
         do("POST /api/releases/<id>/start", id=release)
         do("POST /api/releases/<id>/finish", {"result": "done"}, id=release)
-        do("POST /api/evidence/<id>/export", id=release)
         urgent = do("POST /api/releases", {"environment": place, "version": "1.1", "commit": "b" * 40, "emergency": True, "reason": WORDS})["id"]
         do("POST /api/releases/<id>/start", id=urgent)
         do("POST /api/releases/<id>/finish", {"result": "failed"}, id=urgent)
@@ -169,7 +168,6 @@ class EveryChangeTests(AppCase):
         with access.acting_as(access.SYSTEM):
             person = self.app.people.add_person("Asha", "asha@example.com")
         do("POST /api/teams/<id>/members", {"person": person, "role": "developer"}, id=team)
-        do("POST /api/access-reviews/<id>/finish", {"decisions": [{"person": person, "role": "developer", "keep": True}]}, id=do("POST /api/teams/<id>/access-reviews", id=team)["id"])
         do("DELETE /api/teams/<id>/members/<person>/<role>", id=team, person=person, role="developer")
         do("POST /api/teams/<id>/invitations", {"name": "Ben", "email": "ben@example.com", "role": "qa"}, id=team)
         do("DELETE /api/invitations/<id>", id=self.app.people.invitations(team)[0]["id"])

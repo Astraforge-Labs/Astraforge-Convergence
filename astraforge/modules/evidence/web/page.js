@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Evidence for auditors, and reviews of access.
-import {button, dialog, empty, facts, get, h, head, icon, input, layout, may, post, scroll, table, tabs, teamHeader, toast, when} from "./ui.js";
+import {button, dialog, empty, facts, get, h, head, icon, input, layout, may, post, scroll, table, tabs, teamHeader, toast, when} from "/js/ui.js";
 
 const TABS = [["releases", "Releases"], ["access", "Access reviews"], ["key", "Signing key"]], RESULT = {done: "Released", failed: "Failed", asked: "Waiting", approved: "Approved", running: "Running", refused: "Refused", stopped: "Stopped"};
 let tab = "releases";

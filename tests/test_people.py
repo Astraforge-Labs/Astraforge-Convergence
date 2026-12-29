@@ -191,8 +191,6 @@ class SeparationTests(PeopleCase):
             self.place = app.releases.save_place({"name": "SECRET place", "repo": "SECRET/repo"})["id"]
             self.freeze = app.releases.freeze({"name": "SECRET freeze", "starts": "2026-01-01", "ends": "2026-12-31"})["id"]
             self.release = app.releases.ask({"environment": self.place, "version": "SECRET 1", "commit": "c" * 40})["id"]
-            with app.db.write() as db:
-                db.execute("INSERT INTO outside_changes VALUES('o1',?,?,?,'CHG0000001','SECRET','https://x','approved',1)", (self.red, self.release, self.connection))
             self.idea = app.feedback.add({"kind": "idea", "title": "SECRET idea"})["id"]
             with app.db.write() as db:
                 db.execute("UPDATE feedback SET hidden=1")
@@ -200,8 +198,7 @@ class SeparationTests(PeopleCase):
             with app.db.write() as db:
                 db.execute("INSERT INTO code_watches(id,team_id,connection_id,repo,owner_id,owner,secret,created) VALUES(?,?,?,'SECRET/repo',?,'Asha','',1)", ("7" * 32, self.red, self.connection, self.asha.id))
             self.watch = "7" * 32
-            self.proof = app.evidence.prove(app.cops.compare(self.scan, self.scan))["id"]
-            self.access_review = app.evidence.start_review(self.red)["id"]
+            self.proof = app.proofs.keep(app.cops.compare(self.scan, self.scan))["id"]
             for f in facts():
                 for name, value in f.sample(self).items():
                     setattr(self, name, value)
@@ -307,7 +304,7 @@ class SeparationTests(PeopleCase):
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_the_database_refuses_when_the_app_forgets_the_team(self):
         import psycopg
-        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews", "outside_changes", "grant_attempts", "code_watches", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs", *(t for f in facts() for t in f.tables))
+        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "grant_attempts", "code_watches", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs", *(t for f in facts() for t in f.tables))
         for table in tables:
             with access.acting_as(self.asha):
                 self.assertTrue(self.app.db.rows(f"SELECT * FROM {table}"), table)

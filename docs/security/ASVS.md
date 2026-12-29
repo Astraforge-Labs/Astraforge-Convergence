@@ -205,7 +205,7 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 11.4.3 | Hashes in signatures | Tested | `review.test_weak_hashes_are_not_used` |
 | 11.4.4 | Keys from passwords | Does not apply | No key is made from a password |
 | 11.5.1 | Random values | Tested | `review.test_secrets_come_from_a_safe_source` |
-| 11.6.1 | Signatures | Tested | `updates.test_a_good_release_passes_and_a_changed_one_is_refused`, `security.test_evidence_can_be_checked_without_astraforge` |
+| 11.6.1 | Signatures | Tested | `updates.test_a_good_release_passes_and_a_changed_one_is_refused`, `evidence.test_evidence_can_be_checked_without_astraforge` |
 | 12.1.1 | TLS versions | Your setup | The proxy files in deploy/. Outgoing requests use the defaults of Python and OpenSSL |
 | 12.1.2 | TLS versions | Your setup | The proxy files in deploy/. Outgoing requests use the defaults of Python and OpenSSL |
 | 12.1.3 | Client certificates | Does not apply | Not used |

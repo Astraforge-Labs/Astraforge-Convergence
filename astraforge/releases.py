@@ -26,9 +26,34 @@ def _moment(value) -> float:
     return (found if found.tzinfo else found.replace(tzinfo=datetime.timezone.utc)).timestamp()
 
 
+class Check:
+    """Something that can hold back a release, and that a module brings. An environment can require it by its id.
+
+    When an environment requires a check that is not here, nothing is released there. A part that was left out never opens a gate.
+    """
+    id = title = ""  # `title` stands beside the box in the form of an environment
+
+    def problems(self, db, release: str | None, required: bool) -> list[str]:
+        """What stands in the way now. Asked when a release is made and right before it starts. `release` is None for a new one."""
+        return []
+
+    def refresh(self, release: str) -> None:
+        """Called right before a start, outside of any write, so it may ask another service."""
+
+    def links(self, where: str, teams: list) -> dict[str, list[dict]]:
+        """For the list: by release, each with label, url and note. `where` limits the team_id to what this person may see."""
+        return {}
+
+
+def required(place) -> set[str]:
+    """The checks that an environment needs. Versions before there were modules had one box, for ServiceNow."""
+    return set(json.loads(place["checks"])) | ({"servicenow"} if place["needs_change"] else set())
+
+
 class Releases:
     def __init__(self, db: Database, applications, github, approvals, reviews, quality, notices, tickets):
-        self.db, self.applications, self.github, self.reviews, self.quality, self.notices, self.tickets, self.approvals, self.outside = db, applications, github, reviews, quality, notices, tickets, approvals, None
+        self.db, self.applications, self.github, self.reviews, self.quality, self.notices, self.tickets, self.approvals = db, applications, github, reviews, quality, notices, tickets, approvals
+        self.checks: dict[str, Check] = {}
         approvals.handlers["release"] = self._dispatch
 
     # -- environments -------------------------------------------------------------------
@@ -47,10 +72,12 @@ class Releases:
             if r["state"] == "done":
                 now[r["environment_id"]] = {"version": r["version"], "commit": r["commit_id"], "finished": r["finished"]}
         names, linked = {p["id"]: p["name"] for p in places}, {}
-        for r in self.db.rows(f"SELECT release_id,number,url,approval FROM outside_changes WHERE {where}", *teams):  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
-            linked.setdefault(r.pop("release_id"), []).append(r)
-        return {"environments": [{**{k: p[k] for k in ("id", "name", "repo", "position", "approvals", "needs_tests", "locked", "locked_by", "connection_id", "workflow", "branch", "needs_change")}, "team": p["team_id"], "current": now.get(p["id"])} for p in places],
-                "freezes": freezes, "releases": [{**self._shape(r, names), "outside": linked.get(r["id"], [])} for r in rows]}
+        for check in self.checks.values():
+            for release, links in check.links(where, teams).items():
+                linked.setdefault(release, []).extend(links)
+        return {"environments": [{**{k: p[k] for k in ("id", "name", "repo", "position", "approvals", "needs_tests", "locked", "locked_by", "connection_id", "workflow", "branch")}, "checks": sorted(required(p)), "team": p["team_id"], "current": now.get(p["id"])} for p in places],
+                "freezes": freezes, "releases": [{**self._shape(r, names), "links": linked.get(r["id"], [])} for r in rows],
+                "checks": [{"id": c.id, "title": c.title} for c in self.checks.values()]}
 
     @staticmethod
     def _shape(r: dict, names: dict) -> dict:
@@ -64,22 +91,26 @@ class Releases:
         if not name or not repo or not 0 <= needed <= 5 or not 0 <= position <= 50:
             raise AppError("An environment needs a name, a repository and 0 to 5 approvals.")
         connection, workflow = data.get("connection") or None, int(data["workflow"]) if data.get("workflow") else None
-        values = {"name": name, "repo": repo, "approvals": needed, "position": position, "needs_tests": int(bool(data.get("needs_tests"))), "connection_id": connection, "workflow": workflow, "branch": str(data.get("branch") or "main").strip()[:200], "needs_change": int(bool(data.get("needs_change")))}
+        values = {"name": name, "repo": repo, "approvals": needed, "position": position, "needs_tests": int(bool(data.get("needs_tests"))), "connection_id": connection, "workflow": workflow, "branch": str(data.get("branch") or "main").strip()[:200]}
+        checks = {str(c) for c in data.get("checks") or []} | ({"servicenow"} if data.get("needs_change") else set())
+        values |= {"checks": json.dumps(sorted(checks)), "needs_change": int("servicenow" in checks)}  # the old column too, because the version before still reads it during an update
         team = None if environment else access.team_for_new("release.manage", data.get("team"))
         with self.db.write() as db:
             if environment:
                 old = self._place(db, environment)
                 team = old["team_id"]
+            if checks - set(self.checks) - (required(old) if environment else set()):
+                raise NotFound("That check is not part of this copy.")
             if connection:
                 row = db.execute("SELECT team_id,connector FROM connections WHERE id=?", (connection,)).fetchone()
                 if not row or row["team_id"] != team or row["connector"] not in ("github", "gitlab", "azure-devops") or not workflow:
                     raise NotFound("Choose a code connection of this team, and a pipeline.")
             if environment:
-                db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,needs_change=? WHERE id=?", (*values.values(), environment))
+                db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,checks=?,needs_change=? WHERE id=?", (*values.values(), environment))
                 log(db, "environment.changed", name, team=team, item=environment, **changes(old, values))
             else:
                 environment = new_id()
-                db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,needs_change,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
+                db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,checks,needs_change,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
                 log(db, "environment.added", name, team=team, item=environment, after=values)
         return {"id": environment}
 
@@ -125,7 +156,10 @@ class Releases:
             found.append(f"{place['name']} is locked by {place['locked_by']}: {place['locked']}")
         for f in db.execute("SELECT name,ends FROM freezes WHERE team_id=? AND (environment_id IS NULL OR environment_id=?) AND starts<=? AND ends>?", (row["team_id"], place["id"], now, now)).fetchall():
             found.append(f"Freeze: {f['name']}.")
-        found += self.outside.problems(db, row.get("id"), bool(place["needs_change"]))
+        needed = required(place)
+        for check in self.checks.values():
+            found += check.problems(db, row.get("id"), check.id in needed)
+        found += [f"{place['name']} requires the check {name}, but that part of AstraForge is not here. Add it again, or change the environment." for name in sorted(needed - set(self.checks))]
         found += self.reviews.open_for(db, row["team_id"], row["repo"], row["commit_id"])
         if place["needs_tests"]:
             found += self.quality.missing(db, row["team_id"], row["repo"], row["commit_id"])
@@ -197,7 +231,8 @@ class Releases:
         """With a pipeline: asks for the last confirmation. Without one: marks the start, and the pipeline reports the end."""
         with self.db.read() as db:
             self._release(db, release, hold=False)
-        self.outside.refresh(release)
+        for check in self.checks.values():
+            check.refresh(release)
         with self.db.write() as db:
             row, place, problems = self._ready(db, release)
             if not place["connection_id"]:

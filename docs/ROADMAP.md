@@ -4,7 +4,7 @@ The order may change. Nothing here is a promise.
 
 1. **Proof with real accounts.** Test each AI provider, sign-in and connection live, and write the result into its file.
 2. **A second pair of eyes.** A review by someone else and a penetration test.
-3. **Parts that you can leave out.** Reports and sync are [modules](MODULES.md) now. The next ones are the improvement pipeline, ServiceNow, evidence, watched repositories and rules, then the larger sections.
+3. **Parts that you can leave out.** Reports, evidence, ServiceNow, sync and the improvement pipeline are [modules](MODULES.md) now. The next ones are watched repositories and rules, then the larger sections.
 4. **Real use.** One team works with it for some weeks. What gets in the way comes first.
 5. **Local tests.** Run a project's tests in an isolated folder and show the results.
 6. **More connections.** Added when someone can test them.

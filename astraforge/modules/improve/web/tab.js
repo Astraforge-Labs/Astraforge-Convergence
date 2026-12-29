@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The optional way from feedback to a reviewed change. Every step waits for a person.
-import {area, button, confirmDialog, del, dialog, empty, field, get, h, icon, input, post, put, select, table, toast} from "./ui.js";
+import {area, button, confirmDialog, del, dialog, empty, field, get, h, icon, input, post, put, select, table, toast} from "/js/ui.js";
 
 const STATE = {draft: ["Draft", "tag"], approved: ["Approved, not built", "tag tag-warning"], built: ["Built, not reviewed", "tag tag-warning"], ready: ["Accepted by two people", "tag tag-success"], stopped: ["Declined", "tag tag-danger"]};
 const save = (name, text) => { const link = h("a", {href: URL.createObjectURL(new Blob([text])), download: name}); link.click(); URL.revokeObjectURL(link.href); };
@@ -36,7 +36,7 @@ function review(item, again) {
   const vote = yes => async () => { const {state} = await post(`/improve/${item.id}/review`, {seen: item.change, yes}); box.close(); toast(state === "ready" ? "Two people accepted it" : yes ? "Accepted. One more person has to look at it" : "Declined"); await again(); };
   const box = dialog("Review the change", [diff(item.diff), item.result ? h("p", {}, item.result.passed ? `${item.result.tests} tests passed.` : "The tests failed.") : h("p", {}, "It was not tested yet."), item.result?.passed ? h("div", {class: "btn-row"}, button("Accept", vote(true), {kind: "primary"}), button("Decline", vote(false), {kind: "danger"})) : null], {wide: true});
 }
-export async function improve(again) {
+export async function tab({again}) {
   const page = await get("/improve"), models = await get("/models"), chosen = new Map(page.feedback.map(f => [f.id, h("input", {type: "checkbox", "aria-label": f.title})]));
   const model = select([["", "Write it myself"], ...models.map(m => [m.id, "Draft with " + m.name])], "", {"aria-label": "How to start"});
   const sort = () => { const pick = select(models.map(m => [m.id, m.name])); dialog("Sort new feedback", models.length ? [field("Model", pick), h("p", {class: "muted small"}, "The model may only choose an area, a size and an entry with the same wish.")] : h("p", {}, "Add a model first."), models.length ? {label: "Sort", submit: async () => { const {sorted} = await post("/improve/sort", {model: pick.value}); toast(`${sorted} sorted`); await again(); }} : {}); };

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, on, post, put, recall, remember, scroll, select, table, tabs, toast, when} from "./ui.js";
+import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, loadModule, may, moduleTabs, post, put, recall, remember, scroll, select, table, tabs, toast, when, withModules} from "./ui.js";
 import {feedback, updates} from "./feedback.js";
-import {improve} from "./improve.js";
 
 const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["improve", "Improve"], ["system", "System"], ["about", "About"]];
+const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
 export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable"};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
@@ -128,12 +127,12 @@ let save;
 async function render() {
   const status = await get("/status");
   let body;
-  const visible = TABS.filter(t => (!["account", "tokens"].includes(t[0]) || status.edition === "server") && (t[0] !== "history" || may("history.read")) && (t[0] !== "improve" || on("improve") && may("app.manage")) && (t[0] !== "updates" || may("app.manage")) && (t[0] !== "system" || status.edition === "server" && may("app.manage")));
+  const extra = moduleTabs("settings").find(m => m.id === tab), visible = withModules("settings", TABS).filter(t => (!["account", "tokens"].includes(t[0]) || status.edition === "server") && (t[0] !== "history" || may("history.read")) && (t[0] !== "updates" || may("app.manage")) && (t[0] !== "system" || status.edition === "server" && may("app.manage")));
   if (tab === "account" && status.edition === "server") body = await account();
   else if (tab === "tokens" && status.edition === "server") body = await tokens();
   else if (tab === "system" && status.edition === "server" && may("app.manage")) body = await system();
   else if (tab === "feedback") body = await feedback(render);
-  else if (tab === "improve" && on("improve") && may("app.manage")) body = await improve(render);
+  else if (extra) body = await (await loadModule(extra.id, extra.tab)).tab({again: render});
   else if (tab === "updates" && may("app.manage")) body = await updates(render, status.edition === "server");
   else if (tab === "notifications") body = await notices(status.edition);
   else if (tab === "history" && may("history.read")) {
@@ -143,4 +142,4 @@ async function render() {
   } else body = general(status);
   if (location.hash.startsWith("#settings")) layout({main: [head("Settings", "", [], {plain: true}), tabs("Settings", visible, tab, id => { location.hash = "settings/" + id; }), scroll("Settings", body)]});
 }
-export async function open(view) { const ask = view === "device" && !codeAsked; if (view === "device") view = "tokens"; tab = TABS.some(t => t[0] === view) ? view : "general"; await render(); if (ask) device(); }
+export async function open(view) { const ask = view === "device" && !codeAsked; if (view === "device") view = "tokens"; tab = withModules("settings", TABS).some(t => t[0] === view) ? view : "general"; await render(); if (ask) device(); }

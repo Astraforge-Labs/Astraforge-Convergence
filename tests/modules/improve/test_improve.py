@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+from tests.modules import need
+need("improve")
+
 import json
 import os
 import re
@@ -8,9 +11,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from astraforge import access, builder, improve, sandbox, server
+from astraforge import access, sandbox, server
 from astraforge.access import EVERYWHERE
 from astraforge.errors import AppError, Forbidden, NotFound
+from astraforge.modules.improve import builder, engine as improve
 from tests.support import openai_reply
 from tests.test_people import PeopleCase
 
@@ -27,7 +31,7 @@ class ImproveCase(PeopleCase):
         for name, text in {"astraforge/__init__.py": "", "astraforge/planning.py": "LIMIT = 5\n", "astraforge/access.py": "OK = 1\n", "astraforge/web/js/home.js": "let a = 1;\n", "tests/__init__.py": "",
                            "tests/test_planning.py": "import unittest\nfrom astraforge.planning import LIMIT\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.assertGreater(LIMIT, 4)\n"}.items():
             (self.source / name).write_text(text)
-        self.app.improve.root = self.source
+        self.app.part("improve").root = self.source
         self.answers, self.asked = [], []
 
         def reply(r):
@@ -36,7 +40,7 @@ class ImproveCase(PeopleCase):
         self.net = self.online(reply)
         self.model = self.add_model(team="*", context=100_000)
         self.admins = [self.person(n, ("platform_admin", EVERYWHERE), ("developer", EVERYWHERE)) for n in ("Ada", "Bob", "Cyd")]
-        self.box = self.app.improve
+        self.box = self.app.part("improve")
         self.idea = self.app.feedback.add({"kind": "idea", "title": "Higher limit", "text": PLANTED})["id"]
 
     def approved(self):
@@ -134,6 +138,9 @@ class ImproveTests(ImproveCase):
                 self.box.approve(item, improve.fingerprint("S"), bad)
         own = {f"astraforge/{name}.py" for name in improve.PROTECTED}
         self.assertTrue(all((improve.ROOT / f).is_file() for f in own))
+        for path in ("astraforge/modules/improve/engine.py", "astraforge/modules/improve/web/tab.js", "astraforge/modules/evidence/record.py", "tests/modules/improve/test_improve.py", "astraforge/modules/__init__.py", "tests/test_access.py", "tests/test_isolation.py", "astraforge/modules/reports/../improve/engine.py"):
+            self.assertFalse(improve.open_to_change(path), path)
+        self.assertTrue(improve.open_to_change("astraforge/modules/reports/measures.py"))
         self.assertFalse(own & set(improve.Improve(self.app.db, self.app.models).files()))
         for reply in ('[{"find": "", "replace": "x"}]', '[{"path": "astraforge/access.py", "text": "x"}]', "I changed access.py", "[]"):
             item = self.approved()
@@ -188,11 +195,19 @@ class ImproveTests(ImproveCase):
                 if r.path.startswith("/api/improve"):
                     with self.subTest(r.path), self.assertRaisesRegex(Forbidden, "token"):
                         server.dispatch(self.app, access.LOCAL_PERSON, r.method, r.path.replace("<id>", "x"), {"seen": "", "text": ""})
-        code = (improve.ROOT / "astraforge" / "improve.py").read_text() + (improve.ROOT / "astraforge" / "builder.py").read_text()
+        code = "".join(Path(m.__file__).read_text(encoding="utf-8") for m in (improve, builder))
         for word in ("import subprocess", "net.", "github.publish", "pull_request(", "approvals", "releases", "vault", "connectors"):
-            self.assertNotIn(word, re.sub(r"PROTECTED = \{.*\}", "", code))
+            self.assertNotIn(word, re.sub(r"(PROTECTED|GUARDED) = .*", "", code))
         with self.assertRaises(Forbidden):
             server.dispatch(self.app, self.person("Dev", ("tech_lead", self.red)), "GET", "/api/improve", {})
+
+    def test_a_team_sees_nothing(self):
+        self.approved()
+        if self.app.db.shared:
+            with access.acting_as(self.person("Lea", ("tech_lead", self.red))):
+                self.assertEqual(self.app.db.rows("SELECT * FROM improvements"), [])  # the database refuses, whatever the app asks
+        with access.acting_as(self.admins[0]):
+            self.assertEqual(len(self.app.db.rows("SELECT * FROM improvements")), 1)
 
     def test_the_spending_limit(self):
         self.box.set_limit(10)

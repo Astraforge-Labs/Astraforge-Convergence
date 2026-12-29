@@ -45,9 +45,8 @@ def page(app) -> dict:
     if person.can("pipeline.run"):
         card("ready", "Releases ready to start or running", "pipeline.run", "r.team_id", "SELECT r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('approved','running') ORDER BY r.created LIMIT 100",
              lambda r: {"text": f"{r['version']} to {r['name']}", "note": "Running" if r["state"] == "running" else "Approved, start it", "to": "deploy/releases"}, "Nothing is ready to release.", to="deploy/releases")
-    if person.can("history.read") and not person.can("work.edit") or person.can("report.read") and person.can("history.read"):
-        card("evidence", "Latest releases for evidence", "history.read", "r.team_id", "SELECT r.id,r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('done','failed') ORDER BY r.finished DESC LIMIT 50",
-             lambda r: {"text": f"{r['version']} to {r['name']}", "note": "Released" if r["state"] == "done" else "Failed", "to": f"evidence/release/{r['id']}"}, "There are no finished releases yet.", to="evidence")
+    for add in app.home_cards:
+        add(card, person)
     if person.can("report.read"):
         where, teams = access.only("report.read", "t.id") if app.db.shared or access.EVERYWHERE not in person.teams("report.read") else ("1=1", [])
         names = {r["id"]: r["name"] for r in db.rows(f"SELECT t.id,t.name FROM teams t WHERE {where}", *teams)}  # astraforge-ignore: python-sql-text the added part is our own text with ? marks

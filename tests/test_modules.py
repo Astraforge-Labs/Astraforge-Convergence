@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from astraforge import access, db, modules, server, web
-from astraforge.errors import NotFound
+from astraforge.errors import Conflict, NotFound
 from astraforge.modules import Change, Module
 from astraforge.routing import Routes
 from astraforge.rowrules import TEAM, rule
@@ -58,7 +58,10 @@ class BorderTests(unittest.TestCase):
                 for name in filter(None, (shown.script, shown.style)):
                     self.assertEqual(web.static(f"/modules/{m.id}/{name}").status, 200)
             if m.tab:
-                self.assertEqual(m.tab.place, "orchestrator")
+                self.assertIn(m.tab.place, ("orchestrator", "settings"))
+                self.assertIn(m.tab.permission, {"", *access.PERMISSIONS})
+            if m.release:
+                self.assertIn(b"export function release", web.static(f"/modules/{m.id}/{m.release}").body)
             if m.page:
                 self.assertIn(f'id="i-{m.page.icon}"', icons)
                 self.assertIn(m.page.permission, access.PERMISSIONS)
@@ -186,6 +189,20 @@ class HookTests(AppCase):
         self.app.tell("test.happened", team="t")
         self.assertEqual(seen, [{"team": "t"}])
 
+    def test_work_that_a_missing_module_left_behind_ends_with_a_reason(self):
+        self.app.jobs.handlers["old.work"] = lambda payload, job: None
+        self.app.approvals.accept("old_change", "connection.change", lambda payload: {})
+        self.addCleanup(access.APPROVAL_RIGHTS.pop, "old_change")
+        with access.acting_as(access.LOCAL_PERSON):
+            ticket = self.app.approvals.ask("old_change", "Change", {}, "personal")["id"]
+            self.app.jobs.add("old.work", {})
+        del self.app.jobs.handlers["old.work"], self.app.approvals.handlers["old_change"]
+        self.app.jobs.run(self.app.jobs.claim())
+        self.assertIn("not in this copy", self.app.jobs.dead()[0]["error"])
+        self.assertEqual(self.app.db.rows("SELECT * FROM app_errors"), [])  # it is not a fault of the program
+        with access.acting_as(access.LOCAL_PERSON), self.assertRaisesRegex(Conflict, "not in this copy"):
+            self.app.approvals.confirm(ticket)
+
     def test_the_page_learns_which_modules_are_here(self):
         shown = server.dispatch(self.app, access.LOCAL_PERSON, "GET", "/api/status", {})["modules"]
         self.assertEqual([m["id"] for m in shown], [m.id for m in modules.active()])
@@ -196,21 +213,25 @@ SMALL = """
 import json, sys, tempfile
 from pathlib import Path
 from astraforge import access, history, server, updates, web
-from astraforge.errors import NotFound
+from astraforge.errors import Conflict, NotFound
 app = server.App(Path(sys.argv[1]))
 ask = lambda method, path, **body: server.dispatch(app, access.LOCAL_PERSON, method, path, body)
 assert ask("GET", "/api/status")["modules"] == [], "no module is shown"
-for path in ("/api/measures", "/api/measures/read", "/api/projects/x/sync"):
+for path in ("/api/measures", "/api/measures/read", "/api/projects/x/sync", "/api/evidence", "/api/improve", "/api/lab-ideas"):
     try: ask("GET", path)
     except NotFound: pass
     else: raise AssertionError(path)
 try: web.static("/modules/reports/page.js")
 except NotFound: pass
 else: raise AssertionError("the script is served")
-assert not {"dashboard.saved", "sync.saved"} & set(history.EVENTS) and set(updates.FEATURES) == {"rules"} and set(app.hooks) == {"code"}
+assert not {"dashboard.saved", "sync.saved", "evidence.exported", "improve.sorted", "release.linked"} & set(history.EVENTS) and set(updates.FEATURES) == {"rules"} and set(app.hooks) == {"code"} and not app.releases.checks and not app.home_cards
 ask("POST", "/api/example"); ask("GET", "/api/home"); ask("DELETE", "/api/example")
 project = ask("POST", "/api/projects", name="Plan")["id"]
 ask("POST", f"/api/projects/{project}/tasks", title="Works without any module")
+place = ask("POST", "/api/environments", name="Live", repo="o/r")["id"]
+release = ask("POST", "/api/releases", environment=place, version="1.0", commit="a" * 40)["id"]
+ask("POST", f"/api/releases/{release}/start"); ask("POST", f"/api/releases/{release}/finish", result="done")
+assert ask("GET", "/api/releases")["releases"][0]["state"] == "done"
 while job := app.jobs.claim(): app.jobs.run(job)
 print(len(app.db.rows("SELECT * FROM jobs WHERE status='dead'")), "failed;", len(server.ROUTES), "routes")
 """
@@ -227,6 +248,15 @@ class WithoutTests(Small):
     def test_the_app_works_when_every_module_is_switched_off(self):
         done = self.run_small(ROOT, ASTRAFORGE_WITHOUT=",".join(modules.names()))
         self.assertEqual((done.returncode, done.stdout[:9]), (0, "0 failed;"), done.stderr[-1500:])
+
+    def test_the_app_works_without_any_single_module(self):
+        """A module may need another one only when it says so."""
+        for name in modules.names():
+            others = [m.id for m in modules.active() if name in m.needs]
+            code = "import sys; from pathlib import Path; from astraforge import access, server; app = server.App(Path(sys.argv[1])); server.dispatch(app, access.LOCAL_PERSON, 'POST', '/api/example', {}); server.dispatch(app, access.LOCAL_PERSON, 'GET', '/api/home', {}); print('ok')"
+            with self.subTest(name):
+                done = self.run_small(ROOT, code, ASTRAFORGE_WITHOUT=",".join([name, *others]))
+                self.assertEqual((done.returncode, done.stdout.strip()), (0, "ok"), done.stderr[-1500:])
 
     def test_the_app_works_when_every_folder_is_deleted(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as copy:

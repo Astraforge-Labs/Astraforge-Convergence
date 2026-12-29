@@ -231,7 +231,16 @@ export function failed(error, retry) { return empty("This could not be loaded", 
 let modules = [];
 const loaded = {};
 export function setModules(list) { modules = list; }
-export const moduleTabs = place => modules.filter(m => m.tab?.place === place && (!m.switch || on(m.switch)));
+export const moduleTabs = place => modules.filter(m => m.tab?.place === place && (!m.switch || on(m.switch)) && (!m.tab.permission || may(m.tab.permission)));
+export const hasModule = id => modules.some(m => m.id === id);
+/** The tabs of a page, with those of modules after the tab that they name. */
+export function withModules(place, list) {
+  const all = [...list];
+  for (const {id, tab} of moduleTabs(place)) { const at = all.findIndex(x => x[0] === tab.after); all.splice(at < 0 ? all.length : at + 1, 0, [id, tab.label]); }
+  return all;
+}
+/** What modules add to each release in the list. */
+export const releaseParts = () => Promise.all(modules.filter(m => m.release).map(m => loadModule(m.id, {script: m.release})));
 export function loadModule(id, {script, style}) {
   const styled = () => new Promise(done => document.head.append(h("link", {rel: "stylesheet", href: `/modules/${id}/${style}`, onload: done, onerror: done})));
   return loaded[id + script] ||= (style ? styled() : Promise.resolve()).then(() => import(`/modules/${id}/${script}`)).catch(error => { delete loaded[id + script]; throw error; });

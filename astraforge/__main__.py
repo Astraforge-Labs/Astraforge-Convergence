@@ -52,21 +52,26 @@ def main(argv: list[str] | None = None) -> int:
     api.add_argument("path")
     api.add_argument("body", nargs="?", help="JSON, or - to read it from the input")
     api.add_argument("--team", help="the id of the team that this is about")
-    change = commands.add_parser("improve", help="test a change from the improvement page, without network and keys")
-    change.add_argument("change", type=Path)
-    change.add_argument("result", type=Path)
     signed = commands.add_parser("release", help="sign a release, or check one before you install it")
     signed.add_argument("action", choices=["key", "sign", "check"])
     signed.add_argument("folder", type=Path)
     commands.add_parser("modules", help="list the parts of this copy that can be left out")
-    args = parser.parse_args(argv)
+    given = sys.argv[1:] if argv is None else list(argv)
+    if given and not given[0].startswith("-") and given[0] not in commands.choices:  # only then, because the settings of a server are read later
+        from .modules import active
+        for m in active():
+            for c in m.commands:
+                own = commands.add_parser(c.name, help=c.help)
+                own.set_defaults(run=c.run, names=c.arguments)
+                for name in c.arguments:
+                    own.add_argument(name, type=Path)
+    args = parser.parse_args(given)
+    if hasattr(args, "run"):
+        return args.run(*(getattr(args, name) for name in args.names))
     if args.command == "modules":
         from .modules import command as list_modules
         return list_modules()
 
-    if args.command == "improve":
-        from .builder import command as build
-        return build(args.change, args.result)
     if args.command == "release":
         from .errors import AppError
         from .updates import command
