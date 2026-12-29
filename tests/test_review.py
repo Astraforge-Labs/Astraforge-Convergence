@@ -242,6 +242,15 @@ class DocumentTests(unittest.TestCase):
                     self.assertIn(f"def {name}(", files[0].read_text(encoding="utf-8") if files else "")
             self.assertEqual(state == "Tested", "`" in proof, point)
 
+    def test_the_tests_that_github_names_exist(self):
+        guide = (ROOT / "docs" / "MODULES.md").read_text(encoding="utf-8")
+        for path in (ROOT / ".github" / "workflows").glob("*.yml"):
+            for name in re.findall(r"\btests(?:\.\w+)+", path.read_text(encoding="utf-8")):
+                module = re.match(r"tests\.modules\.(\w+)\.", name)
+                if module and f"| `{module[1]}` |" in guide and not (ROOT / "tests" / "modules" / module[1]).is_dir():
+                    continue  # that module was left out, with its tests
+                self.assertTrue((ROOT / (name.replace(".", "/") + ".py")).is_file(), f"{path.name}: {name}")
+
     def test_versions_and_links(self):
         from astraforge import __version__
         self.assertIn(f'version = "{__version__}"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))

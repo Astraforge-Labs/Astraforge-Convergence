@@ -153,7 +153,7 @@ jobs:
       - name: Attack an isolated copy
         run: python -m lab found.sarif
       - name: Prove that the lab reaches nothing outside
-        run: python -m unittest -v tests.test_lab tests.test_improve
+        run: python -m unittest -v tests.test_lab tests.modules.improve.test_improve
       - name: Build a release folder with a parts list
         run: python tools/build_release.py release
   editor:

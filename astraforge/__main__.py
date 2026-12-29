@@ -68,9 +68,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(given)
     if hasattr(args, "run"):
         return args.run(*(getattr(args, name) for name in args.names))
-    if args.command == "modules":
-        from .modules import command as list_modules
-        return list_modules()
 
     if args.command == "release":
         from .errors import AppError
@@ -99,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.config:
         from .install import load
         load(Path(args.config), owner=args.command in ("backup", "restore") or args.command == "server" and args.action == "update")
+    if args.command == "modules":  # after the settings file, which may leave some out
+        from .modules import command as list_modules
+        return list_modules()
     if args.command in ("server", "restore", "move"):
         from . import install
         if args.command == "restore":

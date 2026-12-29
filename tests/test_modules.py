@@ -249,6 +249,14 @@ class WithoutTests(Small):
         done = self.run_small(ROOT, ASTRAFORGE_WITHOUT=",".join(modules.names()))
         self.assertEqual((done.returncode, done.stdout[:9]), (0, "0 failed;"), done.stderr[-1500:])
 
+    @unittest.skipUnless(find_spec("psycopg"), "needs the server packages")
+    def test_the_settings_file_of_a_server_counts(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as conf:
+            (Path(conf) / "astraforge.env").write_text(f"ASTRAFORGE_WITHOUT={','.join(modules.names())}\n", encoding="utf-8")
+            kept = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAFORGE_")}
+            done = subprocess.run([sys.executable, "-m", "astraforge", "--config", conf, "modules"], cwd=ROOT, env=kept, capture_output=True, text=True, timeout=60)
+        self.assertEqual([line.split()[1] for line in done.stdout.splitlines()], ["off"] * len(modules.names()), done.stderr)
+
     def test_the_app_works_without_any_single_module(self):
         """A module may need another one only when it says so."""
         for name in modules.names():
