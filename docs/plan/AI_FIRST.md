@@ -71,6 +71,36 @@ Calendar and patching begin as ready-made views, under rule 7 for views.
 - [x] The chat as the first page, with what needs you today. Links to the exact item. A menu in groups. It works without a model
 - [L] The AI reads tickets, epics, issues, changes, releases, tests, applications and the history
 
+## Step 1b: A home page that knows your day
+
+The first page is one day of one person. A line across the top shows meetings, releases and deadlines, and a star marks now. Under it stands one sentence that fits this moment, and the question box. On the left: what you did and made. On the right: your own list.
+
+- [ ] 1a. **The sentence.** AstraForge chooses it by fixed rules from facts, in this order: something just ended (a meeting, a release), something starts soon, a decision waits for you, an unfinished chat, the end of the day, or nothing special. No model writes it, so it costs nothing, is there at once, works without AI and cannot invent anything. It can be turned off
+- [ ] 1b. **After a meeting** it asks how it went, once. It knows the title, the time and what you had open for it, not what was said. Notes and tasks come from what you write or paste
+- [ ] 1c. **Your list.** Own items that stay until they are done. Tickets, decisions and dates can stand in it too: a tick on a ticket asks whether the ticket itself is done
+- [ ] 1d. **Suggestions** from comments that name you, reviews, tickets and invitations, each with its reason. Nothing gets into the list before you add it. One that you refuse does not come back
+- [ ] 1e. **Made with you:** documents, reports and views from your chats, with the newest first and those that you pin. They are private until you share them
+- [ ] 1f. **What the AI remembers** about you is a page where you read, change and delete each line, or turn it off
+- [ ] 1g. **The day line.** Before a calendar is connected (task 28) it shows releases, sprints, freezes and dates from AstraForge
+
+*Tests:* the sentence for each moment and time zone, also at midnight and with two things at once. Nothing private reaches another person, an administrator, a report, the history or a shared view. Two devices of one person. A removed person. An empty first day shows nothing invented.
+*Parts for review:* 1b-i list and suggestions, 1b-ii sentence and day line, 1b-iii documents and pins, 1b-iv memory.
+
+### What is yours, and what belongs to the team
+
+| Only you | The team, by role | Private until you share it |
+| --- | --- | --- |
+| Chats | Projects, boards, sprints, tickets, comments | Documents and reports from a chat |
+| Your list and the suggestions | Repositories, scans, issues, releases | Views and pins |
+| Your calendar. Others see at most "busy" | Applications, tests, evidence | Notes of a meeting |
+| What the AI remembers about you | Team reports and dates | Goals |
+| Settings, notifications, drafts | Connections and models of the team | |
+
+- Private means that the app and the row rules of the database keep it from colleagues, managers and administrators. Chats work like this today, and a test proves it. Someone with full access to the server and its keys can still read the data. The guide has to say this openly.
+- Sharing gives the link, never more rights: a reader sees only the parts that their role allows.
+- The history records that something was made or shared, not its text.
+- When someone leaves, their private things are deleted after a time that the organization sets. Team work stays.
+
 ## Step 2: The AI takes you there
 
 - [ ] 1. Each tab keeps its filter, order and chosen item in its address. Today most filters are lost when the page changes
@@ -160,6 +190,8 @@ Calendar and patching begin as ready-made views, under rule 7 for views.
 | Known and new vulnerabilities, whether a team has updated its app, long open tasks | 11, 20, 24, 27 |
 | Patch management for libraries, databases, operating systems and AstraForge | 27 |
 | Calendar with Outlook and others, reminders | 28 |
+| A home page that changes with the day, own list, suggestions, chat history, things made in a chat | 1a to 1g |
+| Personal things stay personal, team work follows the roles | Table in step 1b. Built for chats, drafts, approvals and notifications |
 | First setup, Linux and Windows apart, own pipeline with placeholders | 30 to 33 |
 | Users and roles | Built in the server edition. A way to it from Settings: 30 |
 | Leave out or replace parts | Built, see [MODULES.md](../MODULES.md) |

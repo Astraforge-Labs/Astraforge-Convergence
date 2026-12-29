@@ -2,6 +2,11 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, plan for the home page, on `feature/ai-first-2-abilities`
+
+- **Built:** Nothing but step 1b of [AI_FIRST.md](AI_FIRST.md): the day line, the sentence that fits the moment, an own list with suggestions, and what is private.
+- **For the next run:** 1b-i, the own list, then the sentence and the day line. After that step 2a.
+
 ## 2026-12-29, Astra names and a clean app, on `feature/ai-first-2-abilities`
 
 - **Built:** The four sections have their Astra names in the menu and can be renamed in Settings. The example shop left the app and is a separate demonstration in `docs/demo`. The plan names each wish of the owner and its task.
