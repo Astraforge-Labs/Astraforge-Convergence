@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, AI first, part 1b, on `feature/ai-first`
+
+- **Built:** Task 6, the menu in groups. Step 1 is complete.
+- **Tested:** Each place in the menu opened in a real browser, with the keyboard, in light and dark, at 390, 900, 1240 and 1440 pixels. This found an older fault: a ticket that was opened after the Tests tab showed a wrong message. It is fixed.
+- **Open:** Windows up to 1240 pixels wide have no groups.
+- **For the next run:** Step 2, setup and installation. It starts with the "Start here" page and the pipeline template.
+
 ## 2026-12-29, AI first, part 1a, on `feature/ai-first`
 
 - **Built:** Tasks 1 to 5 and 7 of [AI_FIRST.md](AI_FIRST.md): the chat as the first page, lookups that only read, and links that cannot be changed into something else.

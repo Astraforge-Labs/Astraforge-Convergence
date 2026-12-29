@@ -218,7 +218,7 @@ export async function open(id, view, ticket) {
   ticketView = null;
   const extra = project && moduleTabs("orchestrator").find(m => m.id === tab);
   if (extra) otherView = await (await loadModule(extra.id, extra.tab)).tab({project, people, types: TYPE, openTask: id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, again: () => open(project.id, extra.id)});
-  if (project && tab === "tests") otherView = await testsPage(project, TYPE, ticket, id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, () => open(project.id, "tests"));
+  if (project && tab === "tests") otherView = await testsPage(project, TYPE, view === "tests" ? ticket : null, id => { location.hash = `orchestrator/${project.id}/ticket/${id}`; }, () => open(project.id, "tests"));
   if (project && view === "ticket") {
     if (project.id !== id) return go(project.id, "board");
     selected = project.tasks.find(t => t.id === ticket) || null;

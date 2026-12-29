@@ -112,7 +112,7 @@ Then:
 
 | Place | How |
 | --- | --- |
-| A page in the menu | `page=Page(...)`, and a script with `open(...parts of the address)` |
+| A page in the menu | `page=Page(...)`, and a script with `open(...parts of the address)`. `group="plan"` puts it into another group of the menu |
 | A tab in each project | `tab=Tab("Sync", "orchestrator", after="rules,tests")`: it stands after the first of these tabs that is there. The script has `tab({project, people, types, openTask, again})` |
 | A tab in Settings | `tab=Tab("Improve", "settings", after="updates", permission="app.manage")`, and a script with `tab({again})` |
 | Something that holds back a release | A class from `releases.Check` with `problems`, and `app.releases.checks["its id"] = it` in `start`. An environment can then require it. `modules/servicenow` is an example |

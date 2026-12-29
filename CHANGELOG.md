@@ -69,6 +69,8 @@
 - Tabs of features that are turned off are hidden.
 - An emergency or a failed release can open an incident in ServiceNow.
 - The improvement pipeline can sort, draft and collect ideas for the security lab on a schedule. The lab tries these ideas.
+- On a wide window the menu has groups that open and close: Plan, Build, Secure, Release, Insights and Set up. It can shrink to icons.
+- Fixed: opening a ticket after the Tests tab said that test results do not exist.
 - The chat is the first page now, with what waits for you under it. It can look up tickets, epics, security issues, changes, releases, tests, applications and the history, and answers with links to the exact items. It sees only what you may see, sends a team's work only to models that this team may use, and cannot change anything. Links are built by AstraForge, never by the model, and are checked again when they are opened.
 - Modules: reports, evidence, ticket rules, watched repositories, ServiceNow, the sync with Jira and Azure Boards, and the improvement pipeline are folders that you can delete, switch off with `ASTRAFORGE_WITHOUT`, or replace. Your own module can add a page, a tab, a part of a connection's page, a reaction to a change of a ticket, requests, tables, regular work, webhooks, commands, and a check that holds back releases. An environment that requires a check from a missing module lets no release through. See `docs/MODULES.md`.
 

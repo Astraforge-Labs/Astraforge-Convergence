@@ -29,7 +29,7 @@ Marks: `[ ]` to do, `[x]` done and tested here, `[L]` built with stand-ins and s
 - [x] 3. Links to the exact item
 - [x] 4. Answers as tables and lists
 - [x] 5. What needs you today, before you type
-- [ ] 6. A menu in groups that opens, closes and shrinks to icons
+- [x] 6. A menu in groups that opens, closes and shrinks to icons
 - [x] 7. The tabs, the first page and the search work without a model
 
 *Tests:* every kind of link opens the right item. The AI never shows what this person cannot see. An invented link stays text. Fixed questions for developers, security people and managers. Small screens and dark mode.
@@ -110,3 +110,8 @@ Marks: `[ ]` to do, `[x]` done and tested here, `[L]` built with stand-ins and s
 - **How it looks things up:** the model writes one line with the name of a look and its filters. This works with every model and needs no special support by a provider.
 - **Results:** see [PROGRESS.md](PROGRESS.md).
 - **Known gaps:** No real model has answered yet, so nobody knows how often one picks the wrong look. Small local models will do this worse. A number leads to the right item, but the sentence around it is still written by the model and can be wrong. A test run has no page of its own and gets no link. Someone who may read the history sees its lines in answers without links. The AI reads no code and no reports yet.
+
+### Part 1b: menu in groups (task 6)
+
+- **Built:** Home, six groups that open and close (the one in use is open; Plan, Build, Secure, Release, Insights, Set up) and Settings. The menu shrinks to icons. It remembers both. A person sees only the places that they may use, and an empty group is not shown. A module can choose its group.
+- **Known gaps:** On windows up to 1240 pixels wide the menu is one row of places as before, without groups. The pages keep their names, such as Astra Cops under Secure.

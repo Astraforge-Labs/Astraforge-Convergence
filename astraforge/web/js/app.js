@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, post, remember, scroll, select, setModules, setPlace, toast, turnOn, when} from "./ui.js";
+import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, post, recall, remember, scroll, select, setModules, setPlace, toast, turnOn, when} from "./ui.js";
 import * as home from "./home.js";
 import * as chat from "./chat.js";
 import * as orchestrator from "./orchestrator.js";
@@ -21,13 +21,50 @@ function addPages(modules) {
     const at = SECTIONS.findIndex(s => s[0] === page.after);
     SECTIONS.splice(at < 0 ? SECTIONS.length - 1 : at + 1, 0, [id, page.label, page.icon, {open: async (...parts) => (await loadModule(id, page)).open(...parts)}, page.permission, feature]);
     PLACES.push([page.label, "Go to", id, page.icon]);
+    (GROUPS.find(g => g[0] === page.group) || GROUPS[4])[3].push([id, page.label, id]);
   }
 }
+/** The groups of the wide menu: what people do, and the places for it. A page of a module stands in the group that it names, or in the last one. */
+const GROUPS = [["plan", "Plan", "kanban", [["orchestrator", "Board", "orchestrator//board"], ["orchestrator", "Sprints", "orchestrator//plan"], ["orchestrator", "Tests", "orchestrator//tests"]]],
+  ["build", "Build", "code-xml", [["workbench", "Code", "workbench"], ["applications", "Applications", "applications"]]],
+  ["secure", "Secure", "shield-check", [["cops", "Issues", "cops/issues"], ["cops", "Findings", "cops/findings"], ["cops", "Compare branches", "cops/compare"], ["cops", "Exceptions", "cops/exceptions"]]],
+  ["release", "Release", "rocket", [["deploy", "Releases", "deploy/releases"], ["deploy", "Changes", "deploy/changes"], ["deploy", "Pipelines", "deploy/pipelines"], ["deploy", "Infrastructure", "deploy/infrastructure"], ["deploy", "Runs", "deploy/runs"]]],
+  ["insights", "Insights", "chart", []],
+  ["setup", "Set up", "plug", [["connections", "Connections", "connections"], ["models", "AI models", "models"], ["teams", "Teams and people", "teams"]]]];
 let open = [], shared = false, bell;
+const roomy = matchMedia("(min-width:1241px)");
+/** The menu: groups that open and close, or only the icons. On a smaller window always one row of places. */
 function rail() {
   open = SECTIONS.filter(s => may(s[4]) && (shared || s[0] !== "teams") && (!s[5] || on(s[5])));
-  $("#rail").replaceChildren(...open.map(([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, onclick: () => { location.hash = id; }}, icon(symbol), label)));
+  const wide = roomy.matches && recall("menu", "wide") !== "icons", kept = new Set(recall("menuOpen", [])), here = id => open.some(s => s[0] === id);
+  $("#app").classList.toggle("menu-wide", wide);
+  $("#app").classList.toggle("menu-icons", roomy.matches && !wide);
+  const one = ([id, label, symbol]) => h("button", {type: "button", class: id === "settings" ? "end" : "", "data-id": id, title: roomy.matches && !wide ? label : null, onclick: () => { location.hash = id; }}, icon(symbol), h("span", {}, label));
+  const size = roomy.matches ? h("button", {type: "button", class: "rail-size", "aria-expanded": String(wide), "aria-label": wide ? "Show only icons" : "Show the whole menu", title: wide ? "Show only icons" : "Show the whole menu", onclick: () => { remember("menu", wide ? "icons" : "wide"); last = ""; rail(); mark(); $(".rail-size").focus(); }}, icon("panel-left")) : null;
+  if (!wide) return $("#rail").replaceChildren(...open.map(one), ...(size ? [size] : []));
+  const link = ([, label, to]) => h("a", {href: "#" + to, "data-to": to}, label);
+  const group = ([id, label, symbol, places]) => {
+    const shown = places.filter(p => here(p[0]));
+    if (!shown.length) return null;
+    const list = h("div", {class: "rail-list", id: "menu-" + id, hidden: !kept.has(id)}, shown.map(link));
+    const top = h("button", {type: "button", class: "rail-top", "aria-expanded": String(kept.has(id)), "aria-controls": "menu-" + id, onclick: () => { unfold(top, list.hidden); remember("menuOpen", [...recall("menuOpen", []).filter(x => x !== id), ...(list.hidden ? [] : [id])]); }}, icon(symbol), h("span", {class: "grow"}, label), icon("chevron-right", true));
+    return h("div", {class: "rail-group"}, top, list);
+  };
+  const settings_ = open.find(s => s[0] === "settings");
+  $("#rail").replaceChildren(...[one(open[0]), ...GROUPS.map(group), h("div", {class: "end rail-foot"}, settings_ && one([...settings_.slice(0, 3)]), size)].filter(Boolean));
 }
+function unfold(top, open) { top.setAttribute("aria-expanded", String(open)); document.getElementById(top.getAttribute("aria-controls")).hidden = !open; }
+let last = "";
+/** Marks where the person is: the exact place when the address names it, and its group in any case. */
+function mark() {
+  const parts = location.hash.slice(1).split("/"), at = parts[0] === "chat" || !open.some(s => s[0] === parts[0]) ? "home" : parts[0], tab = parts[at === "orchestrator" ? 2 : 1];
+  const links = [...document.querySelectorAll("#rail a")], same = links.filter(a => a.dataset.to.split("/")[0] === at), exact = same.find(a => a.dataset.to.split("/")[at === "orchestrator" ? 2 : 1] === (tab === "ticket" ? "board" : tab)) || (same.length === 1 ? same[0] : null);
+  document.querySelectorAll("#rail [data-id]").forEach(b => b.dataset.id === at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  links.forEach(a => a === exact ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll(".rail-group").forEach(g => { const inside = same.some(a => g.contains(a)); g.classList.toggle("here", inside); const top = g.querySelector(".rail-top"); if (last !== at) unfold(top, inside || recall("menuOpen", []).includes(top.getAttribute("aria-controls").slice(5))); });  // the group in use opens by itself, and closes again unless someone opened it
+  if (links.length) last = at;
+}
+roomy.addEventListener("change", () => { last = ""; rail(); mark(); });
 let turn = 0;
 async function route() {
   let parts;
@@ -36,7 +73,7 @@ async function route() {
   if (parts[0] === "open") return follow(parts[1], parts[2], mine);
   const [name, ...rest] = parts, section = open.find(s => s[0] === (name === "chat" ? "home" : name)) || open[0];
   if (!section) return layout({main: [head("No access yet", ""), scroll("No access yet", empty("You have no role yet", "Ask an administrator to give you a role in your team."))]});
-  document.querySelectorAll("#rail button").forEach(b => b.dataset.id === section[0] ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  mark();
   document.querySelectorAll("dialog:not(.palette)").forEach(d => d.close());
   if (section[0] === "home" && rest[0]) remember("conversation", rest[0]);
   try { await section[3].open(...rest); await status(); }

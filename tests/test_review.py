@@ -73,7 +73,7 @@ class CodeTests(unittest.TestCase):
 
     def test_what_the_browser_keeps(self):
         kept = {k for text in PAGE.values() for k in re.findall(r"""remember\("(\w+)""", text)}
-        self.assertLessEqual(kept, {"look", "team", "conversation", "report", "dashboard", "project", "model", "repo", "branch", "connection", "view", "board", "filter", "side", "list", "code", "scan", "place", "pipeline", "steps"}, "look at each new name: it must not hold work or keys")
+        self.assertLessEqual(kept, {"look", "team", "conversation", "report", "dashboard", "project", "model", "repo", "branch", "connection", "view", "board", "filter", "side", "list", "code", "scan", "place", "pipeline", "steps", "menu", "menuOpen"}, "look at each new name: it must not hold work or keys")
 
     def test_password_fields(self):
         for path, text in PAGE.items():
