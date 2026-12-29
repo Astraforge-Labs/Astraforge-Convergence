@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-30, the day, pages in focus and changes with a yes, on `feature/ai-first-2-abilities`
+
+- **Built:** Steps 1b, 2 and 3 of [AI_FIRST.md](AI_FIRST.md): the home page that knows the day, private lists, documents and memory, filters in the address of each page, the chat beside every page, and 17 abilities that wait for a yes and can be undone.
+- **Tested:** Both databases, the personal edition without packages, and a real browser. The AI model was a stand-in that writes fixed lines.
+- **Open:** No real model has been tried.
+- **For the next run:** Step 4, the tools that a company already has.
+
 ## 2026-12-29, plan for the home page, on `feature/ai-first-2-abilities`
 
 - **Built:** Nothing but step 1b of [AI_FIRST.md](AI_FIRST.md): the day line, the sentence that fits the moment, an own list with suggestions, and what is private.

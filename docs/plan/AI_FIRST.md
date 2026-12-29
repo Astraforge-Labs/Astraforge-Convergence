@@ -75,13 +75,13 @@ Calendar and patching begin as ready-made views, under rule 7 for views.
 
 The first page is one day of one person. A line across the top shows meetings, releases and deadlines, and a star marks now. Under it stands one sentence that fits this moment, and the question box. On the left: what you did and made. On the right: your own list.
 
-- [ ] 1a. **The sentence.** AstraForge chooses it by fixed rules from facts, in this order: something just ended (a meeting, a release), something starts soon, a decision waits for you, an unfinished chat, the end of the day, or nothing special. No model writes it, so it costs nothing, is there at once, works without AI and cannot invent anything. It can be turned off
-- [ ] 1b. **After a meeting** it asks how it went, once. It knows the title, the time and what you had open for it, not what was said. Notes and tasks come from what you write or paste
-- [ ] 1c. **Your list.** Own items that stay until they are done. Tickets, decisions and dates can stand in it too: a tick on a ticket asks whether the ticket itself is done
-- [ ] 1d. **Suggestions** from comments that name you, reviews, tickets and invitations, each with its reason. Nothing gets into the list before you add it. One that you refuse does not come back
-- [ ] 1e. **Made with you:** documents, reports and views from your chats, with the newest first and those that you pin. They are private until you share them
-- [ ] 1f. **What the AI remembers** about you is a page where you read, change and delete each line, or turn it off
-- [ ] 1g. **The day line.** Before a calendar is connected (task 28) it shows releases, sprints, freezes and dates from AstraForge
+- [x] 1a. **The sentence.** AstraForge chooses it by fixed rules from facts, in this order: something just ended (a meeting, a release), something starts soon, a decision waits for you, an unfinished chat, the end of the day, or nothing special. No model writes it, so it costs nothing, is there at once, works without AI and cannot invent anything. It can be turned off
+- [x] 1b. **After a meeting** it asks how it went, once. It knows the title, the time and what you had open for it, not what was said. Notes and tasks come from what you write or paste
+- [x] 1c. **Your list.** Own items that stay until they are done. Tickets, decisions and dates can stand in it too: a tick on a ticket asks whether the ticket itself is done
+- [x] 1d. **Suggestions** from comments that name you, reviews, tickets and invitations, each with its reason. Nothing gets into the list before you add it. One that you refuse does not come back
+- [x] 1e. **Made with you:** documents, reports and views from your chats, with the newest first and those that you pin. They are private until you share them
+- [x] 1f. **What the AI remembers** about you is a page where you read, change and delete each line, or turn it off
+- [x] 1g. **The day line.** Before a calendar is connected (task 28) it shows releases, sprints, freezes and dates from AstraForge
 
 *Tests:* the sentence for each moment and time zone, also at midnight and with two things at once. Nothing private reaches another person, an administrator, a report, the history or a shared view. Two devices of one person. A removed person. An empty first day shows nothing invented.
 *Parts for review:* 1b-i list and suggestions, 1b-ii sentence and day line, 1b-iii documents and pins, 1b-iv memory.
@@ -103,28 +103,28 @@ The first page is one day of one person. A line across the top shows meetings, r
 
 ## Step 2: The AI takes you there
 
-- [ ] 1. Each tab keeps its filter, order and chosen item in its address. Today most filters are lost when the page changes
-- [ ] 2. The AI opens a tab in focus. AstraForge builds the address from checked values, as with links to items
-- [ ] 3. A bar on the page says what is shown and why, with "Show everything"
-- [ ] 4. A side chat on every tab. It knows the page, the filter and the open item, and the conversation goes on from page to page
-- [ ] 5. "Show me" opens, everything else offers. Unsaved work is never left
+- [x] 1. Each tab keeps its filter, order and chosen item in its address. Today most filters are lost when the page changes
+- [x] 2. The AI opens a tab in focus. AstraForge builds the address from checked values, as with links to items
+- [x] 3. A bar on the page says what is shown and why, with "Show everything"
+- [x] 4. A side chat on every tab. It knows the page, the filter and the open item, and the conversation goes on from page to page
+- [x] 5. "Show me" opens, everything else offers. Unsaved work is never left
 
 *Tests:* every filter of every tab survives a reload, Back and sharing. A changed address shows a normal page or a clear message, never an error or more than allowed. 40 requests lead to the expected tab and filter. "Assign this" means the open item only.
 *Parts for review:* 2a filters in the address, 2b opening in focus, 2c side chat.
 
 ## Step 3: Abilities, with a yes before each change
 
-- [ ] 6. One form for an ability: name, what it needs, what it changes, whether it can be undone. A module can add its own
-- [ ] 7. Planning by asking: create and change projects, epics, sprints and tickets, assign, move, comment and link, and make a plan with tickets from a goal
-- [ ] 8. The plan before the yes, under rule 2, and conflicts
-- [ ] 9. Many items at once, in the background, with a message at the end: "Close all tickets of this epic"
-- [ ] 10. Undo under rule 3, and a record of who asked, what the AI did and what changed
-- [ ] 11. Security and release: scan, give an issue to its owner, set a deadline, compare branches, ask for a release. The AI never approves
+- [x] 6. One form for an ability: name, what it needs, what it changes, whether it can be undone. A module can add its own
+- [x] 7. Planning by asking: create and change projects, epics, sprints and tickets, assign, move, comment and link, and make a plan with tickets from a goal
+- [x] 8. The plan before the yes, under rule 2, and conflicts
+- [x] 9. Many items at once, in the background, with a message at the end: "Close all tickets of this epic"
+- [x] 10. Undo under rule 3, and a record of who asked, what the AI did and what changed
+- [x] 11. Security and release: scan, give an issue to its owner, set a deadline, compare branches, ask for a release. The AI never approves
 
 *Tests:* nothing changes before the yes. A yes that is used twice, too late, by someone else, or after an item changed. A large epic, blocked tickets and a stop halfway. Hidden instructions in a ticket, a file or a service start nothing.
 *Parts for review:* 3a the form and the yes, 3b tickets, 3c many items, 3d undo, 3e security and release.
 
-**Stop and try it for real.** Before step 4, the owner tries steps 1 to 3 with a real model and a test repository. What goes wrong there is fixed first.
+**Try it for real.** The owner decided on 2026-12-29 to build all steps first. The trial with a real model and a test repository comes right after them, and what goes wrong there is fixed before anything new.
 
 ## Step 4: The tools that a company already has
 
@@ -220,3 +220,10 @@ The first page is one day of one person. A line across the top shows meetings, r
 
 - **Built:** Home, six groups that open and close (the one in use is open) and Settings. The menu shrinks to icons. It remembers both. A person sees only the places that they may use, and an empty group is not shown. A module can choose its group.
 - **Known gaps:** On windows up to 1240 pixels wide the menu is one row of places as before, without groups. The pages keep their names, such as Astra Cops under Secure.
+
+### Steps 1b, 2 and 3: the day, pages in focus, and changes with a yes
+
+- **Built:** `day.py` (own list, suggestions, sentence, line, documents, memory), `focus.py` (the only table of pages and filters that an address may hold), `abilities.py` (17 abilities, plans, the yes, undo). In the browser `home.js`, `made.js`, `agree.js`, and `chat.js`, which now also stands beside every page.
+- **How a change works:** the model writes one line, such as `DO {"do": "ticket.move", "items": [7], "to": "Done"}`. AstraForge turns the numbers into items, builds the exact requests and shows them. The yes runs the same requests as a click, through the same check of rights, and each item must still have the version that was shown.
+- **Tests:** nothing changes before the yes for each ability; a yes twice, too late, by someone else, by a token, by four clicks at once; an item that changed; 62 tickets of one epic in the background; a stop halfway; a server that is switched off in the middle; undo with tickets that people have changed; orders hidden in a ticket; changed addresses; other time zones and midnight; that colleagues and administrators see nothing private, also in the database itself.
+- **Known gaps:** no real model has chosen an ability yet. When AstraForge is switched off in the middle of a change, that one change is reported as uncertain and not repeated. Turning on a type for a board is not taken back by undo. The own calendar is filled by hand until step 7.

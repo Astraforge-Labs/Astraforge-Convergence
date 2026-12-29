@@ -9,7 +9,7 @@ from unittest.mock import patch
 from urllib.parse import quote
 
 from astraforge import access, places, server
-from astraforge.ask import LOOKS, numbers, wanted
+from astraforge.ask import LOOKS, ROUNDS, numbers, wanted
 from astraforge.errors import AppError, Forbidden, NotFound
 from astraforge.people import PERMISSIONS
 from tests.support import openai_reply, sse
@@ -48,8 +48,10 @@ class AskCase(PeopleCase):
         with access.acting_as(self.eve):
             self.foreign = app.projects.create({"name": "FOREIGN plan", "code": "PAY"})["id"]
             self.foreign_task = app.projects.add_task(self.foreign, {"title": "FOREIGN task", "due": late})["id"]
+        with access.acting_as(self.lea):
+            made = app.day.keep({"kind": "document", "title": "Notes", "content": {"text": "x"}})["id"]
         self.items = {"ticket": (self.task, f"orchestrator/{self.project}/ticket/{self.task}"), "project": (self.project, f"orchestrator/{self.project}/board"), "issue": (self.issue, f"cops/issues/{self.issue}"),
-                      "change": (self.change, f"deploy/changes/{self.change}"), "release": (self.release, f"deploy/releases/{self.release}"), "application": (self.shop, f"applications/all/{self.shop}")}
+                      "change": (self.change, f"deploy/changes/{self.change}"), "release": (self.release, f"deploy/releases/{self.release}"), "application": (self.shop, f"applications/all/{self.shop}"), "made": (made, f"made/{made}")}
 
 
 class LinkTests(AskCase):
@@ -160,9 +162,10 @@ class LookTests(AskCase):
                 self.find(self.lea, "tickets", **strange)
 
     def test_only_complete_lines_are_looks(self):
-        self.assertEqual(wanted('LOOK {"what":"tickets"}\nLOOK {"what":"issues"}'), [{"what": "tickets"}, {"what": "issues"}])
-        self.assertEqual(wanted('I will look.\n  LOOK {"what":"tickets"}'), [{"what": "tickets"}])
-        self.assertEqual((wanted("LOOK [1]"), wanted("LOOK {broken}"), wanted("Please LOOK at {this}")), ([], [{}], []))
+        look = {"kind_of_line": "LOOK"}
+        self.assertEqual(wanted('LOOK {"what":"tickets"}\nLOOK {"what":"issues"}'), [{"what": "tickets", **look}, {"what": "issues", **look}])
+        self.assertEqual(wanted('I will look.\n  LOOK {"what":"tickets"}'), [{"what": "tickets", **look}])
+        self.assertEqual((wanted("LOOK [1]"), wanted("LOOK {broken}"), wanted("Please LOOK at {this}")), ([], [look], []))
         self.assertEqual(len(wanted('LOOK {"what":"tickets"}\n' * 9)), 3)
         self.assertEqual(numbers("a [1], b [2, 3] and [x] [12345]"), {1, 2, 3})
 
@@ -275,7 +278,7 @@ class AnswerTests(AskCase):
 
     def test_a_model_that_never_stops_looking_is_stopped(self):
         events, answer = self.ask(*['LOOK {"what": "projects"}'] * 20)
-        self.assertEqual(len([e for e in events if e["type"] == "look"]), 4)
+        self.assertEqual(len([e for e in events if e["type"] == "look"]), ROUNDS)
         self.assertIn("could not finish", answer["content"])
 
     def test_a_small_context_is_never_too_full(self):
@@ -317,4 +320,4 @@ class AnswerTests(AskCase):
         self.assertLess(time.monotonic() - start, 5)
 
 
-del PeopleCase, AskCase
+del PeopleCase

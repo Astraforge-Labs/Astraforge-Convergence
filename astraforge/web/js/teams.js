@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, panel, post, put, say, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
+import {button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, panel, post, put, say, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
 import {permissionBoxes, showOnce} from "./settings.js";
 
 const EVERYWHERE = "*";

@@ -23,15 +23,18 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__, access, connector, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, web
+from .abilities import Plans
 from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
 from .chatgpt import ChatGPTSignIn
 from .cops import Cops
+from .day import Day, clock
 from .db import Database
 from .errors import AppError, NotFound
 from .ask import LOOKS
 from .feedback import Errors, Feedback
+from .focus import Focus
 from .grants import Grants
 from .history import EVENTS, History, log
 from .issues import Issues
@@ -90,6 +93,8 @@ class App:
         self.proofs = Proofs(self.db, Signer(self.db, self.vault))
         self.home_cards = []  # modules add functions that get `card` and the person, see home.py
         self.release = Release(self.db)
+        self.focus, self.plans = Focus(self), Plans(self)  # pages that the AI opens, and changes that wait for a yes
+        self.day = Day(self)  # what belongs to one person: list, calendar, documents and memory
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         if self.db.shared:
@@ -112,6 +117,10 @@ class App:
     def routes() -> list[str]:
         """The public list of requests, as text."""
         return [f"{r.method} {r.path} needs {' and '.join(r.permissions)}" for r in ROUTES]
+
+    def request(self, method: str, path: str, body: dict):
+        """The same door as for a click, with the rights of the person who asks now."""
+        return dispatch(self, access.current(), method, path, body)
 
     def part(self, name: str):
         """The service of a module. Only that module, and those that need it, may ask."""
@@ -610,7 +619,33 @@ def room(app, q):
 
 @route("POST", "/api/conversations/<id>/send", "model.use")
 def send(app, q, id):
-    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")))
+    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""))
+
+
+# Changes that the AI has prepared. Each belongs to the person who asked for it
+@route("GET", "/api/plans/<id>", "app.use")
+def plan(app, q, id):
+    return app.plans.get(id)
+
+
+@route("POST", "/api/plans/<id>/yes", "app.use")
+def plan_yes(app, q, id):
+    return app.plans.yes(id)
+
+
+@route("POST", "/api/plans/<id>/no", "app.use")
+def plan_no(app, q, id):
+    return app.plans.no(id)
+
+
+@route("POST", "/api/plans/<id>/stop", "app.use")
+def plan_stop(app, q, id):
+    return app.plans.stop(id)
+
+
+@route("POST", "/api/plans/<id>/undo", "app.use")
+def plan_undo(app, q, id):
+    return app.plans.undo(id)
 
 
 # Applications
@@ -716,7 +751,7 @@ def update_task(app, q, id):
 
 @route("POST", "/api/tasks/<id>/move", "work.edit")
 def move_task(app, q, id):
-    return app.projects.move_task(id, q.get("stage"), q.get("before"), q.get("state"))
+    return app.projects.move_task(id, q.get("stage"), q.get("before"), q.get("state"), q.get("version"))
 
 
 @route("POST", "/api/tasks/<id>/links", "work.edit")
@@ -935,7 +970,7 @@ def close_sprint(app, q, id):
 
 @route("POST", "/api/tasks/<id>/plan", "work.edit")
 def plan_task(app, q, id):
-    app.planning.place(id, q.get("sprint"), q.get("before"))
+    app.planning.place(id, q.get("sprint"), q.get("before"), q.get("version"))
     return {}
 
 
@@ -1057,6 +1092,127 @@ def home_page(app, q):
     return {**home.page(app), "steps": home.steps(app)}
 
 
+# The day of one person. Everything here belongs to the one who asks, and nobody else can name it
+@route("GET", "/api/day", "app.use")
+def day_page(app, q):
+    return app.day.page(clock(q))
+
+
+@route("PUT", "/api/day/settings", "app.use")
+def day_settings(app, q):
+    return app.day.save_settings(q)
+
+
+@route("POST", "/api/todos", "app.use")
+def add_todo(app, q):
+    return app.day.add(q)
+
+
+@route("PUT", "/api/todos/<id>", "app.use")
+def change_todo(app, q, id):
+    return app.day.change(id, q)
+
+
+@route("DELETE", "/api/todos/<id>", "app.use")
+def remove_todo(app, q, id):
+    app.day.remove(id)
+    return {}
+
+
+@route("POST", "/api/todos/tomorrow", "app.use")
+def todos_tomorrow(app, q):
+    return app.day.tomorrow(clock(q))
+
+
+@route("POST", "/api/suggestions", "app.use")
+def answer_suggestion(app, q):
+    """Adds it to the own list, or refuses it for good."""
+    if q.get("yes"):
+        return app.day.accept(str(q.get("mark") or ""), clock(q))
+    app.day.refuse(q.get("mark"))
+    return {}
+
+
+@route("GET", "/api/events", "app.use")
+def list_events(app, q):
+    try:
+        starts, ends = float(q.get("from") or 0), float(q.get("until") or 0)
+    except ValueError:
+        raise AppError("Enter a time.") from None
+    if not 0 <= ends - starts <= 100 * 86400:
+        raise AppError("Ask for at most 100 days.")
+    return app.day.events(starts, ends)
+
+
+@route("POST", "/api/events", "app.use")
+def add_event(app, q):
+    return app.day.add_event(q)
+
+
+@route("DELETE", "/api/events/<id>", "app.use")
+def remove_event(app, q, id):
+    app.day.remove_event(id)
+    return {}
+
+
+@route("POST", "/api/events/<id>/answer", "app.use")
+def answer_event(app, q, id):
+    return app.day.answer(id, q)
+
+
+@route("GET", "/api/memories", "app.use")
+def list_memories(app, q):
+    return {"on": app.day.settings()["memory"], "items": app.day.memories()}
+
+
+@route("POST", "/api/memories", "app.use")
+def add_memory(app, q):
+    return app.day.remember(q.get("text"))
+
+
+@route("PUT", "/api/memories/<id>", "app.use")
+def change_memory(app, q, id):
+    return app.day.remember(q.get("text"), id)
+
+
+@route("DELETE", "/api/memories/<id>", "app.use")
+def remove_memory(app, q, id):
+    app.day.forget(id)
+    return {}
+
+
+@route("GET", "/api/made", "app.use")
+def list_made(app, q):
+    return {"own": app.day.made(), "shared": app.day.shared()}
+
+
+@route("POST", "/api/made", "app.use")
+def keep_made(app, q):
+    return app.day.keep(q)
+
+
+@route("GET", "/api/made/<id>", "app.use")
+def open_made(app, q, id):
+    return app.day.open(id)
+
+
+@route("PUT", "/api/made/<id>", "app.use")
+def change_made(app, q, id):
+    return app.day.rewrite(id, q)
+
+
+@route("POST", "/api/made/<id>/share", "app.use")
+def share_made(app, q, id):
+    app.day.share(id, str(q.get("team") or "") or None)
+    return {}
+
+
+@route("DELETE", "/api/made/<id>", "app.use")
+def remove_made(app, q, id):
+    app.day.discard(id)
+    return {}
+
+
 @route("GET", "/api/issues", "scan.read")
 def list_issues(app, q):
     return app.issues.list(q)
@@ -1081,7 +1237,7 @@ def mark_issue(app, q, id):
 
 @route("POST", "/api/issues/<id>/task", "work.edit", "scan.read")
 def issue_to_task(app, q, id):
-    return app.issues.to_task(id, str(q.get("project") or ""))
+    return app.issues.to_task(id, str(q.get("project") or ""), str(q.get("owner") or ""), q.get("due"))
 
 
 @route("POST", "/api/issues/<id>/exceptions", "work.edit", "scan.read")

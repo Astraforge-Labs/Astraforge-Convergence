@@ -3,7 +3,7 @@ import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconBut
 import {feedback, updates} from "./feedback.js";
 
 const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
+const TABS = [["general", "General"], ["day", "Your day"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
 export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable", sections: {}};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
@@ -39,6 +39,19 @@ function general(status) {
   return h("div", {class: "page-narrow"}, h("section", {class: "setting-group"}, h("h2", {}, "Appearance"), setting("Theme", "Follow your system, or choose one.", segment("Theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]], look.mode, mode => change({mode}))), setting("Density", "Compact fits more rows on screen.", segment("Density", [["comfortable", "Comfortable"], ["compact", "Compact"]], look.density, density => change({density})))),
     may("app.manage") && h("section", {class: "setting-group"}, h("h2", {}, "Organization branding"), setting("Product name", "Shown in the top bar and window title.", name), names.map(([usual, box]) => setting(usual, "The name of this section in the menu and on its pages. Leave it empty for the usual name.", box)), setting("Brand colour", "Shades are adjusted so text stays readable.", h("div", {class: "swatches"}, COLOURS.map(([title, colour]) => h("button", {type: "button", class: "swatch", title, "aria-label": title, "aria-pressed": String(look.brand === colour), vars: {"--swatch": colour}, onclick: async () => { await change({brand: colour}); render(); }})), custom))),
     status.edition === "server" ? null : h("section", {class: "setting-group"}, h("h2", {}, "Your data"), setting("Location", "Conversations, projects, drafts and scans are stored in this folder.", h("code", {class: "small"}, status.folder)), setting("Saved keys", status.keys === "windows-account" ? "Encrypted for your Windows account on this PC." : "Protected by file permissions only on this system. Use full-disk encryption.", h("span", {class: "tag"}, status.keys === "windows-account" ? "Encrypted" : "File permissions"))));
+}
+/** What belongs to this person alone: the first page, and what the AI may remember. */
+async function yourDay() {
+  const [{settings: s}, {items}] = await Promise.all([get("/day"), get("/memories")]);
+  const on = (key, title, text) => setting(title, text, segment(title, [["yes", "On"], ["no", "Off"]], s[key] ? "yes" : "no", v => put("/day/settings", {[key]: v === "yes"})));
+  const hours = key => select(Array.from({length: 25}, (_, n) => [n, `${String(n).padStart(2, "0")}:00`]), s[key], {class: "select select-auto", "aria-label": key === "from" ? "Your day starts at" : "Your day ends at", onchange: async e => { try { await put("/day/settings", {[key]: Number(e.target.value)}); toast("Saved"); } catch (error) { toast(error.message); render(); } }});
+  const change = m => { const text = input({value: m?.text || "", maxlength: 300}); dialog(m ? "Change" : "Tell the AI something about you", field("What it should remember", text, "For example: I work from Pune. I prefer tables. My team is Payments."), {submit: async () => { await (m ? put("/memories/" + m.id, {text: text.value}) : post("/memories", {text: text.value})); render(); }}); };
+  return h("div", {class: "page-narrow"}, h("section", {class: "setting-group"}, h("h2", {}, "The first page"), on("sentence", "Message of the moment", "A sentence that fits your day. Fixed rules choose it from facts, and no AI model is asked."), on("suggestions", "Suggested tasks", "From comments that name you, decisions, dates and meetings. Nothing enters your list by itself."),
+      setting("Your day", "What the line on the first page shows at least.", h("div", {class: "row"}, hours("from"), "to", hours("to")))),
+    h("section", {class: "setting-group"}, h("h2", {}, "What the AI remembers about you"), on("memory", "Use it in chats", "These lines go with each question to the model that you chose. Nobody else sees them."),
+      items.length ? h("ul", {class: "files"}, items.map(m => h("li", {}, h("div", {class: "grow"}, m.text), iconButton("pencil", "Change: " + m.text, () => change(m)), iconButton("trash-2", "Delete: " + m.text, async () => { await del("/memories/" + m.id); render(); })))) : h("p", {class: "muted"}, "Nothing yet. It never remembers something by itself."),
+      h("div", {class: "btn-row"}, button("Add a line", () => change(), {symbol: "plus"}), items.length ? button("Delete all", async () => { await del("/memories/all"); render(); }, {kind: "danger"}) : null)),
+    h("section", {class: "setting-group"}, h("h2", {}, "Who can see this"), h("p", {class: "muted"}, "Your list, calendar, chats, documents and this page belong to you. Colleagues, managers and administrators do not see them in AstraForge. Someone who runs the server and holds its keys could still read the data.")));
 }
 async function account() {
   const mine = await get("/account");
@@ -130,7 +143,8 @@ async function render() {
   const status = await get("/status");
   let body;
   const extra = moduleTabs("settings").find(m => m.id === tab), visible = withModules("settings", TABS).filter(t => (!["account", "tokens"].includes(t[0]) || status.edition === "server") && (t[0] !== "history" || may("history.read")) && (t[0] !== "updates" || may("app.manage")) && (t[0] !== "system" || status.edition === "server" && may("app.manage")));
-  if (tab === "account" && status.edition === "server") body = await account();
+  if (tab === "day") body = await yourDay();
+  else if (tab === "account" && status.edition === "server") body = await account();
   else if (tab === "tokens" && status.edition === "server") body = await tokens();
   else if (tab === "system" && status.edition === "server" && may("app.manage")) body = await system();
   else if (tab === "feedback") body = await feedback(render);

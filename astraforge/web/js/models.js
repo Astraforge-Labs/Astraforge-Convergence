@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, logo, may, panel, place, post, put, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
+import {button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, logo, may, panel, place, post, put, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
 
 let models = [], providers = [], signedIn = false, selected = null;
 const provider = id => providers.find(p => p.id === id);

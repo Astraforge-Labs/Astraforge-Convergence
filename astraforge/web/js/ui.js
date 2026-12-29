@@ -180,6 +180,53 @@ export const section = id => renamed[id] || SECTION[id] || id;
 export const shortSection = id => section(id).replace(/^Astra /, "");
 export function recall(key, fallback) { try { return JSON.parse(localStorage.getItem("astraforge." + key)) ?? fallback; } catch { return fallback; } }
 
+/** Minutes from UTC to the time of this person. */
+export const offset = () => -new Date().getTimezoneOffset();
+/** The chat beside a page. On a window that is not wide enough for both, it takes the place of the details. */
+export function showTalk(parts) {
+  const box = $("#talk");
+  box.replaceChildren(...[parts].flat().filter(Boolean));
+  box.hidden = !parts;
+  $("#app").classList.toggle("talking", !!parts);
+  if (!parts) $("#app").classList.remove("side-first");
+  $("#askBtn")?.setAttribute("aria-pressed", String(!!parts));
+}
+
+/** What the address asks a page to show, such as cops/issues?severity=4. A page keeps it there, so it survives a reload, Back and sharing. */
+export const asked = () => new URLSearchParams(location.hash.split("?")[1] || "");
+const filled = values => { const all = new URLSearchParams(Object.entries(values).filter(([, v]) => v !== "" && v !== null && v !== undefined && v !== false && v !== 0).map(([k, v]) => [k, v === true ? "1" : v])).toString(); return all ? "?" + all : ""; };
+export const path = () => location.hash.slice(1).split("?")[0];
+export const address = (place, values) => place + filled(values);
+/** The same filters at another place, for example when an item of the list is opened. */
+export const alongside = place => { const query = asked().toString(); return query ? place + "?" + query : place; };
+/** Says which filter is on, and one button takes it away. `parts` are the words for it. */
+export function filterBar(parts, found, clear) {
+  const words = parts.filter(Boolean);
+  if (!words.length) return null;
+  const text = words.join(", ");
+  return h("div", {class: "filter-on", role: "status"}, h("div", {class: "grow"}, h("strong", {}, text[0].toUpperCase() + text.slice(1)), h("div", {class: "small"}, asked().get("by") === "ai" ? "The AI chose this for your question. " : "", found)), button("Show everything", clear));
+}
+/** A box and a choice of states above a table, both kept in the address. `parts` gets the rows that fit. */
+export function askedList(base, all, {words, states, state: stateOf}) {
+  let {text = "", state = "", by = ""} = Object.fromEntries(asked());
+  if (state && !(states && Object.hasOwn(states, state))) state = "";
+  const bar = h("div"), search = input({placeholder: "Filter", "aria-label": "Filter", value: text}), pick = states ? select([["", "Every state"], ...Object.entries(states)], state, {class: "pick", "aria-label": "State"}) : null, box = h("tbody");
+  const fits = () => all.filter(x => (!state || stateOf(x) === state) && text.toLowerCase().split(/\s+/).every(w => words(x).toLowerCase().includes(w)));
+  let draw = () => {};
+  const fill = () => {
+    const shown = fits();
+    keepAsked({text, state, by: text || state ? by : ""}, base);
+    const line = filterBar([state ? states[state].toLowerCase() : "", text && `with “${text}”`], `${shown.length} of ${all.length}`, () => { text = state = search.value = ""; if (pick) pick.value = ""; fill(); });
+    bar.replaceChildren(...(line ? [line] : []));
+    box.replaceChildren(...draw(shown));
+  };
+  search.addEventListener("input", () => { text = search.value; fill(); });
+  pick?.addEventListener("change", () => { state = pick.value; fill(); });
+  return {bar, tools: [h("span", {class: "input-icon"}, icon("search", true), search), pick], table: (heads, rows) => { draw = rows; fill(); return h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, heads.map(t => h("th", {scope: "col"}, t)))), box); }};
+}
+/** Writes the filters into the address, without a new step for Back. */
+export function keepAsked(values, base = "") { if (!path().startsWith(base)) return; const next = "#" + address(path(), values); if (location.hash !== next) history.replaceState(null, "", next); document.dispatchEvent(new Event("asked")); }
+
 /** Fills the three regions of the shell. */
 export function layout({list, main, side}) {
   const app = $("#app");
@@ -194,11 +241,14 @@ export function setSide(side, open) {
   const app = $("#app");
   $("#side").replaceChildren(...[side].flat().filter(Boolean));
   app.dataset.side = side ? "yes" : "";
-  if (open) { remember("side", true); app.classList.add("side-open"); }
+  if (open) { remember("side", true); app.classList.add("side-open", "side-first"); }
+  if (!side) app.classList.remove("side-first");
   if (!side) app.classList.remove("side-open");
   app.classList.toggle("no-side", !side || !recall("side", true));
   syncToggles();
 }
+/** After someone has picked an item: its details come to the front, unless the item was opened from the chat. */
+export function detailsFirst() { $("#app").classList.add("side-open"); if (!$("#talk").contains(document.activeElement)) $("#app").classList.add("side-first"); }
 function syncToggles() {
   const app = $("#app"), small = matchMedia("(max-width:1240px)").matches;
   document.querySelectorAll("[data-side-toggle]").forEach(b => b.setAttribute("aria-pressed", String(!!app.dataset.side && (small ? app.classList.contains("side-open") : !app.classList.contains("no-side")))));
@@ -206,6 +256,7 @@ function syncToggles() {
 export function toggleSide() {
   const app = $("#app");
   if (matchMedia("(max-width:1240px)").matches) app.classList.toggle("side-open");
+  else if (app.classList.contains("talking") && matchMedia("(max-width:1499px)").matches) { app.classList.toggle("side-first"); app.classList.remove("no-side"); remember("side", true); }
   else { remember("side", app.classList.contains("no-side")); app.classList.toggle("no-side"); }
   syncToggles();
 }

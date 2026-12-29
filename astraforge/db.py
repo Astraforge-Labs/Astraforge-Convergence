@@ -303,6 +303,29 @@ CREATE TABLE module_versions(module TEXT NOT NULL, number INTEGER NOT NULL, appl
 ALTER TABLE environments ADD COLUMN checks TEXT NOT NULL DEFAULT '[]';
 """, """
 ALTER TABLE messages ADD COLUMN work TEXT NOT NULL DEFAULT '';
+""", """
+CREATE TABLE todos(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, text TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', due TEXT, kind TEXT NOT NULL DEFAULT '', record TEXT NOT NULL DEFAULT '',
+  mark TEXT NOT NULL DEFAULT '', done REAL, created REAL NOT NULL);
+CREATE INDEX todos_by_person ON todos(person_id, done);
+CREATE TABLE todo_refused(person_id TEXT NOT NULL, mark TEXT NOT NULL, time REAL NOT NULL, PRIMARY KEY(person_id, mark));
+CREATE TABLE memories(id TEXT PRIMARY KEY, person_id TEXT NOT NULL, text TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX memories_by_person ON memories(person_id, created);
+CREATE TABLE person_settings(person_id TEXT PRIMARY KEY, data TEXT NOT NULL);
+CREATE TABLE made(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, author TEXT NOT NULL, team_id TEXT NOT NULL DEFAULT '', shared INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL,
+  conversation_id TEXT, pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1, opened REAL NOT NULL, created REAL NOT NULL, updated REAL NOT NULL);
+CREATE INDEX made_by_person ON made(person_id, updated);
+CREATE TABLE events(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, source TEXT NOT NULL DEFAULT '', outside_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, starts REAL NOT NULL, ends REAL NOT NULL, all_day INTEGER NOT NULL DEFAULT 0,
+  place TEXT NOT NULL DEFAULT '', people TEXT NOT NULL DEFAULT '[]', answered REAL, ask_after REAL NOT NULL DEFAULT 0, told INTEGER NOT NULL DEFAULT 0, UNIQUE(person_id, source, outside_id));
+CREATE INDEX events_by_time ON events(person_id, starts);
+CREATE TABLE leavers(person_id TEXT PRIMARY KEY, since REAL NOT NULL);
+""", """
+CREATE TABLE plans(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, conversation_id TEXT, title TEXT NOT NULL, label TEXT NOT NULL, undo TEXT NOT NULL, steps TEXT NOT NULL, status TEXT NOT NULL,
+  slow INTEGER NOT NULL DEFAULT 0, stop INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', created REAL NOT NULL, expires REAL NOT NULL, finished REAL);
+CREATE INDEX plans_by_person ON plans(person_id, status);
 """]
 
 

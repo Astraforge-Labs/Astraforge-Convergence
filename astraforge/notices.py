@@ -21,7 +21,7 @@ from .errors import AppError, ServiceError
 from .history import log
 from .vault import Vault
 
-KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you"}
+KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you"}
 START = {"email": ["assigned", "mentioned", "waiting", "decided"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
 KEEP = 90 * 86400
 CHANNELS = {"slack": re.compile(r"hooks\.slack\.com"), "teams": re.compile(r"[\w.-]+\.(webhook\.office\.com|logic\.azure\.com|environment\.api\.powerplatform\.com)")}
@@ -47,7 +47,7 @@ class Notices:
     def say(self, db, team: str, people: set, kind: str, title: str, place: str, text: str = "", once: str = "", right: str = "work.read") -> int:
         me, told, may = access.current(), 0, {p["id"] for p in self.people.who_can(right, team, db)} if people else set()
         for person in sorted(filter(None, people)):
-            if person not in may or person == me.id and kind != "due":
+            if person not in may or person == me.id and kind not in ("due", "ready"):
                 continue
             told += db.execute("INSERT INTO notifications(id,person_id,team_id,kind,title,note,by_person,place,created,once) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                                (new_id(), person, team, kind, title[:300], text[:500], me.name, place, time.time(), f"{once}:{person}" if once else None)).rowcount
@@ -134,7 +134,7 @@ class Notices:
             to = self.db.one("SELECT email FROM people WHERE id=? AND status='active'", row["person_id"])
             items = [n for n in waiting if person and n["kind"] in settings["email"] and person.can("work.read", n["team_id"])]
             if mail["host"] and to and items:
-                lines = [f"{n['by_person'] + ' ' if n['kind'] != 'due' else ''}{KINDS[n['kind']]}: {n['title']}\n{self.url}/#{n['place']}" for n in items]
+                lines = [f"{n['by_person'] + ' ' if n['kind'] not in ('due', 'ready') else ''}{KINDS[n['kind']]}: {n['title']}\n{self.url}/#{n['place']}" for n in items]
                 self.email(to["email"], items[0]["title"] if len(items) == 1 else f"{len(items)} updates", "\n\n".join(lines) + "\n\nChange what you receive in Settings, Notifications.")
                 sent += 1
             with self.db.write() as db:

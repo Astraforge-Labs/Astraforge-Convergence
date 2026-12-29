@@ -122,6 +122,23 @@ def through_token() -> bool:
     return _token.get()
 
 
+_through: ContextVar[str] = ContextVar("astraforge_through", default="")
+
+
+@contextmanager
+def through(what: str) -> Iterator[None]:
+    """Marks what a person does with the help of something, such as a plan of the AI. The history says so."""
+    mark = _through.set(what)
+    try:
+        yield
+    finally:
+        _through.reset(mark)
+
+
+def helped_by() -> str:
+    return _through.get()
+
+
 def current() -> Actor:
     person = _actor.get()
     if person is None:

@@ -75,6 +75,12 @@
 - Fixed: opening a ticket after the Tests tab said that test results do not exist.
 - The chat is the first page now, with what waits for you under it. It can look up tickets, epics, security issues, changes, releases, tests, applications and the history, and answers with links to the exact items. It sees only what you may see, sends a team's work only to models that this team may use, and cannot change anything. Links are built by AstraForge, never by the model, and are checked again when they are opened.
 - Modules: reports, evidence, ticket rules, watched repositories, ServiceNow, the sync with Jira and Azure Boards, and the improvement pipeline are folders that you can delete, switch off with `ASTRAFORGE_WITHOUT`, or replace. Your own module can add a page, a tab, a part of a connection's page, a reaction to a change of a ticket, requests, tables, regular work, webhooks, commands, and a check that holds back releases. An environment that requires a check from a missing module lets no release through. See `docs/MODULES.md`.
+- Home knows your day: a line with meetings, releases and deadlines, a sentence that fits the moment, an own to-do list with suggestions, recent chats, and documents that you made. All of it is private to each person. No AI model is asked for it.
+- What the AI may remember about you is a page where you read, change and delete each line. It never remembers something by itself.
+- The AI opens the right page with the right filter, and a bar says what is shown. Each page keeps its filter in the address, so Back, a reload and a shared link keep it.
+- The chat can stand beside every page and knows the page, the filter and the open item.
+- The AI can prepare changes: projects, epics, tickets, sprints, comments, tickets for security issues, exceptions, scans and release requests. It shows the exact old and new values, and nothing happens before you say yes. Large changes run in the background, and most can be undone.
+- `POST /api/tasks/<id>/move` and `/plan` accept a `version`, and `POST /api/issues/<id>/task` accepts an owner and a date.
 
 ## 0.1.0
 

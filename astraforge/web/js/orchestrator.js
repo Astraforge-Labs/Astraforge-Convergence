@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, level, link, loadModule, may, moduleTabs, panel, post, PRIORITY, put, recall, remember, say, scroll, section, select, setSide, table, tabs, toast, withModules} from "./ui.js";
+import {$, area, asked, button, confirmDialog, del, dialog, empty, field, get, h, head, filterBar, icon, iconButton, input, keepAsked, layout, level, link, loadModule, may, moduleTabs, panel, path, post, PRIORITY, put, recall, remember, say, scroll, section, select, setSide, tabs, toast, withModules} from "./ui.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 import {planPage} from "./plan.js";
@@ -10,9 +10,9 @@ const TABS = [["plan", "Plan"], ["board", "Board"], ["tests", "Tests"], ["assist
 const shownTabs = () => withModules("orchestrator", TABS);
 let projects = [], project = null, tab = "board", selected = null, people = [], ticketView = null, otherView = null, filter = "", replies = {};
 
-const go = (id, view = tab) => { location.hash = `orchestrator/${id}/${view}`; };
+const boards = {};  // the filter of each board, for the way back from a ticket
+const go = (id, view = tab) => { location.hash = `orchestrator/${id}/${view}${view === "board" ? boards[id] || "" : ""}`; };
 const initials = name => name.split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const isLate = t => t.due && t.stage < 3 && t.due < new Date().toLocaleDateString("en-CA");
 
 function listView() {
@@ -41,7 +41,6 @@ async function teamChannel(p) {
 }
 async function reload() {
   if (ticketView) return open(project.id, "ticket", selected.id);
-  const at = $(".scroll[aria-label=Plan]")?.scrollTop;
   projects = await get("/projects");
   project = await get("/projects/" + project.id);
   selected = project.tasks.find(t => t.id === selected?.id) || null;
@@ -49,7 +48,6 @@ async function reload() {
 }
 
 const TYPE = {epic: "Epic", feature: "Feature", story: "Story", task: "Task", bug: "Bug", finding: "Finding"}, LEVEL = {epic: 0, feature: 1, story: 2, task: 3, bug: 3, finding: 3};
-const stateOf = t => project.design.states.find(s => s.id === t.state) || project.design.states[0];
 const own = (t, f) => { const v = t.fields?.[f.id]; return v === undefined ? "" : f.kind === "checkbox" ? (v ? "Yes" : "No") : String(v); };
 function card(task) {
   const show = new Set(project.design.card), parent = show.has("parent") && project.tasks.find(t => t.id === task.parent_id), extra = project.design.fields.filter(f => show.has(f.id) && own(task, f));
@@ -64,9 +62,9 @@ function pick(task) {
   setSide(taskPanel(), true);
 }
 const LANES = [["", "No swimlanes"], ["owner", "By owner"], ["priority", "By priority"], ["type", "By type"], ["parent", "By parent"]];
-let lanes = "", kinds = "", sprintOnly = false;
+let lanes = "", kinds = "", sprintOnly = false, late = false, owner = "", by = "";
 const running = () => project.sprints.find(s => s.state === "active");
-function matches(t) { const q = filter.toLowerCase(); return (!kinds || t.type === kinds) && (!sprintOnly || t.sprint_id === running()?.id) && (t.title + t.owner + "#" + t.number + project.design.fields.map(f => own(t, f)).join(" ")).toLowerCase().includes(q); }
+function matches(t) { const q = filter.toLowerCase(); return (!late || isLate(t)) && (!owner || (t.owner || "").toLowerCase().includes(owner.toLowerCase())) && (!kinds || t.type === kinds) && (!sprintOnly || t.sprint_id === running()?.id) && (t.title + t.owner + "#" + t.number + project.design.fields.map(f => own(t, f)).join(" ")).toLowerCase().includes(q); }
 function group(t) {
   if (lanes === "owner") return t.owner || "Unassigned";
   if (lanes === "priority") return PRIORITY[t.priority];
@@ -75,12 +73,16 @@ function group(t) {
   return parent ? parent.title : "No parent";
 }
 function boardView() {
-  const {states, types} = project.design, search = input({placeholder: "Filter tasks", "aria-label": "Filter tasks", value: filter}), board = h("div", {class: "board", id: "board", vars: {"--columns": states.length}});
+  const {states, types} = project.design, bar = h("div"), search = input({placeholder: "Filter tasks", "aria-label": "Filter tasks", value: filter}), board = h("div", {class: "board", id: "board", vars: {"--columns": states.length}});
   const lane = (state, tasks, all, row, first) => { const count = all.filter(t => t.state === state.id).length, mine = tasks.filter(t => t.state === state.id).sort((a, b) => a.position - b.position); return h("section", {class: "lane" + (state.limit && count >= state.limit ? " full" : ""), "data-state": state.id, "data-row": row, "aria-label": state.name + (row ? ", " + row : "")}, first ? h("header", {}, h("span", {class: "truncate"}, state.name), h("span", {class: "num", title: state.limit ? `Limit ${state.limit}` : ""}, state.limit ? `${count} of ${state.limit}` : mine.length)) : null, h("div", {class: "lane-cards"}, mine.map(card)),
     first && may("work.edit") && h("button", {type: "button", class: "lane-add", onclick: () => addTask(state.id)}, icon("plus", true), "Add task")); };
+  const again = () => redraw();
   const fill = () => {
     filter = search.value;
-    const shown = project.tasks.filter(matches);
+    const shown = project.tasks.filter(matches), any = filter || kinds || sprintOnly || late || owner;
+    if (path() === `orchestrator/${project.id}/board`) { keepAsked({text: filter, type: kinds, lanes, running_sprint: sprintOnly, late, owner, by: any ? by : ""}); boards[project.id] = location.hash.includes("?") ? "?" + location.hash.split("?")[1] : ""; }
+    const line = filterBar([late && "late", owner && "owner " + owner, kinds && TYPE[kinds].toLowerCase(), sprintOnly && "in " + (running()?.name || "the running sprint"), filter && `with “${filter}”`], `${shown.length} of ${project.tasks.length} tickets`, () => { filter = kinds = owner = by = ""; sprintOnly = late = false; again(); });
+    bar.replaceChildren(...(line ? [line] : []));
     if (!lanes) return board.replaceChildren(...states.map(s => lane(s, shown, project.tasks, "", true)));
     const names = [...new Set(shown.map(group))].sort((a, b) => lanes === "priority" ? PRIORITY.indexOf(b) - PRIORITY.indexOf(a) : a.localeCompare(b));
     board.replaceChildren(...states.map(s => h("div", {class: "lane-head"}, h("span", {class: "truncate"}, s.name), h("span", {class: "num"}, s.limit ? `${project.tasks.filter(t => t.state === s.id).length} of ${s.limit}` : shown.filter(t => t.state === s.id).length))), ...names.flatMap(n => { const mine = shown.filter(t => group(t) === n); return [h("h2", {class: "swim"}, n, h("span", {class: "num muted"}, mine.length)), ...states.map(s => lane(s, mine, project.tasks, n, false))]; }));
@@ -88,15 +90,15 @@ function boardView() {
   search.addEventListener("input", fill);
   fill();
   if (may("work.edit")) enableDrag(board, move);
-  const again = () => redraw();
   const saved = h("select", {class: "pick", "aria-label": "Saved view", onchange: async event => {
     const v = project.views.find(x => x.id === event.target.value);
     if (event.target.value === "save") { event.target.value = ""; return saveView(); }
     if (event.target.value === "remove") { event.target.value = ""; return removeViews(); }
     ({filter = "", lanes = "", kinds = ""} = v?.settings || {});
+    [late, owner, sprintOnly] = [false, "", false];
     again();
   }}, h("option", {value: ""}, "Views"), project.views.map(v => h("option", {value: v.id}, v.name + (v.own ? "" : " (team)"))), h("option", {value: "save"}, "Save this view"), project.views.length ? h("option", {value: "remove"}, "Remove a view") : null);
-  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), select(LANES, lanes, {class: "pick", "aria-label": "Swimlanes", onchange: e => { lanes = e.target.value; again(); }}), types.length > 1 ? select([["", "All types"], ...types.map(t => [t, TYPE[t]])], kinds, {class: "pick", "aria-label": "Type", onchange: e => { kinds = e.target.value; again(); }}) : null, running() ? select([["", "All tickets"], ["1", running().name]], sprintOnly ? "1" : "", {class: "pick", "aria-label": "Sprint", onchange: e => { sprintOnly = !!e.target.value; again(); }}) : null, saved, h("span", {class: "grow"}), may("work.manage") && iconButton("settings", "Board design", async () => (await import("./design.js")).designBoard(project, reload)), may("work.edit") && button("Import", importTasks, {symbol: "plug"}), may("work.edit") && button("Add task", () => addTask(states[0].id), {kind: "primary", symbol: "plus"})),
+  return h("div", {class: "view"}, bar, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), select(LANES, lanes, {class: "pick", "aria-label": "Swimlanes", onchange: e => { lanes = e.target.value; again(); }}), types.length > 1 ? select([["", "All types"], ...types.map(t => [t, TYPE[t]])], kinds, {class: "pick", "aria-label": "Type", onchange: e => { kinds = e.target.value; again(); }}) : null, running() ? select([["", "All tickets"], ["1", running().name]], sprintOnly ? "1" : "", {class: "pick", "aria-label": "Sprint", onchange: e => { sprintOnly = !!e.target.value; again(); }}) : null, saved, h("span", {class: "grow"}), may("work.manage") && iconButton("settings", "Board design", async () => (await import("./design.js")).designBoard(project, reload)), may("work.edit") && button("Import", importTasks, {symbol: "plug"}), may("work.edit") && button("Add task", () => addTask(states[0].id), {kind: "primary", symbol: "plus"})),
     h("p", {class: "sr-only", id: "dragHelp"}, "Hold Ctrl and press an arrow key to move this card."),
     scroll("Board", board));
 }
@@ -165,7 +167,6 @@ function taskPanel(whole) {
     may("work.edit") && button("Delete task", () => confirmDialog("Delete this task?", task.title, "Delete task", async () => { await del("/tasks/" + task.id); selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
 }
 const planView = () => planPage(project, people, {card, add: () => addTask(project.design.states[0].id), reload});
-const toggleOpen = () => setSide(taskPanel(), true);
 function assistantView() {
   const log = h("div", {class: "thread"}), box = h("textarea", {rows: 2, placeholder: "Ask about this project", "aria-label": "Ask about this project"});
   const past = replies[project.id] ||= [];
@@ -213,6 +214,10 @@ export async function open(id, view, ticket) {
   tab = shownTabs().some(t => t[0] === view) ? view : shownTabs().some(t => t[0] === tab) ? tab : "board";
   if (project?.id !== wanted?.id) { selected = null; filter = lanes = kinds = ""; }
   project = wanted ? await get("/projects/" + wanted.id) : null;
+  if (project && tab === "board" && view !== "ticket") {
+    const q = Object.fromEntries(asked());
+    [filter, kinds, lanes, sprintOnly, late, owner, by] = [q.text || "", Object.hasOwn(TYPE, q.type || "") ? q.type : "", LANES.some(l => l[0] === q.lanes) ? q.lanes || "" : "", !!q.running_sprint && !!running(), !!q.late, q.owner || "", q.by || ""];
+  }
   if (project) { remember("project", project.id); selected = project.tasks.find(t => t.id === selected?.id) || null; }
   people = project ? await get(`/projects/${project.id}/people`) : [];
   ticketView = null;

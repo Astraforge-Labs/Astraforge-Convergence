@@ -419,7 +419,8 @@ dialog::backdrop{background:var(--scrim)}
 }
 @media(max-width:600px){
   .app,.app.no-side,.app.no-list,.app.no-list.no-side{grid-template:var(--bar-h) minmax(0,1fr) 60px/0 0 minmax(0,1fr) 0;grid-template-areas:"bar bar bar bar" ". . main ." "rail rail rail rail"}
-  .status,.jump span,.jump kbd,.brand-name,.steps{display:none}
+  .jump span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .status,.jump kbd,.brand-name,.steps{display:none}
   .jump{width:40px;justify-content:center;justify-self:end}
   .rail{flex-direction:row;justify-content:space-around;padding:6px;border-right:0;border-top:1px solid var(--line)}
   .rail .end{margin-top:0}

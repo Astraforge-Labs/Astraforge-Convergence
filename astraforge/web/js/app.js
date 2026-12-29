@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, post, recall, remember, scroll, SECTION, section, select, setModules, setPlace, shortSection, toast, turnOn, when} from "./ui.js";
+import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, path, post, recall, remember, scroll, SECTION, section, select, setModules, setPlace, shortSection, toast, turnOn, when} from "./ui.js";
 import * as home from "./home.js";
 import * as chat from "./chat.js";
+import * as made from "./made.js";
 import * as orchestrator from "./orchestrator.js";
 import * as workbench from "./workbench.js";
 import * as cops from "./cops.js";
@@ -12,7 +13,7 @@ import * as models from "./models.js";
 import * as teams from "./teams.js";
 import * as settings from "./settings.js";
 
-const SECTIONS = [["home", "Home", "house", {open: id => may("model.use") ? chat.open(id) : home.open()}, "app.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
+const SECTIONS = [["home", "Home", "house", {open: id => may("model.use") ? chat.open(id) : home.open()}, "app.use"], ["made", "Documents", "file-text", made, "app.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
 const PLACES = [["Home", "Go to", "home", "house"], ["Feedback", "Settings", "settings/feedback", "message-square"], ["Issues", "cops", "cops/issues", "shield-alert"], ["Exceptions", "cops", "cops/exceptions", "clock"], ["Changes to review", "deploy", "deploy/changes", "git-compare"], ["Releases", "deploy", "deploy/releases", "rocket"], ["Tests", "orchestrator", "orchestrator//tests", "list-checks"], ["New conversation", "Home", "home", "square-pen"], ["Plan", "orchestrator", "orchestrator//plan", "list-checks"], ["Board", "orchestrator", "orchestrator//board", "kanban"], ["Files", "workbench", "workbench", "code-xml"], ["Findings", "cops", "cops/findings", "shield-alert"], ["Compare branches", "cops", "cops/compare", "git-compare"], ["Pipelines", "deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "deploy", "deploy/policies", "scroll-text"], ["Runs", "deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
 
 /** Pages of modules. Their script and style are loaded when someone opens them. */
@@ -29,7 +30,7 @@ const GROUPS = [["orchestrator", "orchestrator", "kanban", [["orchestrator", "Bo
   ["workbench", "workbench", "code-xml", [["workbench", "Code", "workbench"], ["applications", "Applications", "applications"]]],
   ["cops", "cops", "shield-check", [["cops", "Issues", "cops/issues"], ["cops", "Findings", "cops/findings"], ["cops", "Compare branches", "cops/compare"], ["cops", "Exceptions", "cops/exceptions"]]],
   ["deploy", "deploy", "rocket", [["deploy", "Releases", "deploy/releases"], ["deploy", "Changes", "deploy/changes"], ["deploy", "Pipelines", "deploy/pipelines"], ["deploy", "Infrastructure", "deploy/infrastructure"], ["deploy", "Runs", "deploy/runs"]]],
-  ["insights", "Insights", "chart", []],
+  ["insights", "Insights", "chart", [["made", "Documents and views", "made"]]],
   ["setup", "Set up", "plug", [["connections", "Connections", "connections"], ["models", "AI models", "models"], ["teams", "Teams and people", "teams"]]]];
 let open = [], shared = false, bell;
 const roomy = matchMedia("(min-width:1241px)");
@@ -57,7 +58,7 @@ function unfold(top, open) { top.setAttribute("aria-expanded", String(open)); do
 let last = "";
 /** Marks where the person is: the exact place when the address names it, and its group in any case. */
 function mark() {
-  const parts = location.hash.slice(1).split("/"), at = parts[0] === "chat" || !open.some(s => s[0] === parts[0]) ? "home" : parts[0], tab = parts[at === "orchestrator" ? 2 : 1];
+  const parts = path().split("/"), at = parts[0] === "chat" || !open.some(s => s[0] === parts[0]) ? "home" : parts[0], tab = parts[at === "orchestrator" ? 2 : 1];
   const links = [...document.querySelectorAll("#rail a")], same = links.filter(a => a.dataset.to.split("/")[0] === at), exact = same.find(a => a.dataset.to.split("/")[at === "orchestrator" ? 2 : 1] === (tab === "ticket" ? "board" : tab)) || (same.length === 1 ? same[0] : null);
   document.querySelectorAll("#rail [data-id]").forEach(b => b.dataset.id === at ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   links.forEach(a => a === exact ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -68,15 +69,18 @@ roomy.addEventListener("change", () => { last = ""; rail(); mark(); });
 let turn = 0;
 async function route() {
   let parts;
-  try { parts = location.hash.slice(1).split("/").map(decodeURIComponent); } catch { parts = []; }
+  try { parts = path().split("/").map(decodeURIComponent); } catch { parts = []; }
   const mine = ++turn;
   if (parts[0] === "open") return follow(parts[1], parts[2], mine);
   const [name, ...rest] = parts, section = open.find(s => s[0] === (name === "chat" ? "home" : name)) || open[0];
   if (!section) return layout({main: [head("No access yet", ""), scroll("No access yet", empty("You have no role yet", "Ask an administrator to give you a role in your team."))]});
   mark();
+  $("#app").classList.remove("side-first");
+  $("#askBtn").hidden = !may("model.use") || section[0] === "home";
+  if (section[0] === "home") chat.closeSide(true);
   document.querySelectorAll("dialog:not(.palette)").forEach(d => d.close());
   if (section[0] === "home" && rest[0]) remember("conversation", rest[0]);
-  try { await section[3].open(...rest); await status(); }
+  try { await section[3].open(...rest); if (mine === turn && section[0] !== "home") chat.follow().catch(() => {}); await status(); }
   catch (error) { if (mine === turn) layout({main: [head(section[1], ""), scroll(section[1], failed(error, route))]}); }
 }
 /** Opens a link to one item. The server says where it is, and only to someone who may see it now. */
@@ -138,6 +142,12 @@ async function jump() {
 }
 bell = h("button", {type: "button", class: "icon-btn bell", id: "bell", "aria-label": "Notifications", onclick: () => openNotices().catch(e => toast(e.message))}, icon("bell"));
 $("#themeBtn").before(bell);
+bell.before(h("button", {type: "button", class: "ask-btn", id: "askBtn", hidden: true, "aria-pressed": "false", onclick: () => {
+  if ($("#app").classList.contains("side-first") && !$("#talk").hidden) return $("#app").classList.remove("side-first");
+  if ($("#talk").hidden) chat.openSide().catch(e => toast(e.message)); else chat.closeSide();
+}}, icon("message-square", true), h("span", {}, "Ask")));
+document.addEventListener("moved", () => mark());
+document.addEventListener("work", () => { if (!document.querySelector("dialog[open]") && path().split("/")[0] !== "chat" && !/^(home)?$/.test(path())) route(); });  // something was changed by a plan, so the page beside the chat is read again
 setInterval(() => { if (!document.hidden) notices().catch(() => {}); }, 60000);
 $("#jump").addEventListener("click", jump);
 document.addEventListener("keydown", event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); jump(); } });

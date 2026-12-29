@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, approve, area, button, dialog, empty, facts, failed, field, get, h, head, icon, input, layout, link, may, panel, post, recall, remember, scroll, section, select, table, tabs, toast} from "./ui.js";
+import {$, alongside, approve, area, button, detailsFirst, dialog, empty, facts, failed, field, get, h, head, icon, input, layout, link, may, panel, post, recall, remember, scroll, section, select, table, tabs, toast} from "./ui.js";
 import {branchSelect, chosen, ready, repoForm, where} from "./repo.js";
 import {download} from "./chat.js";
 
@@ -75,7 +75,7 @@ let turn = 0;
 async function render(openPanel) {
   const mine = ++turn, form = await repoForm(() => render());
   const again = () => render();
-  const body = tab === "releases" ? await releasesView(again, release) : tab === "changes" ? await changesView(change, id => { location.hash = "deploy/changes/" + id; }, again) : tab === "pipelines" ? await pipelinesView() : tab === "runs" ? await runsView() : tab === "infrastructure" ? starterView("infrastructure", "infra", "Starting points with safe defaults. Check them against your own rules. AstraForge never applies infrastructure itself.") : starterView("policies", "policies", "Policies for Open Policy Agent. Each comes with tests. Run them with: opa test policies");
+  const body = tab === "releases" ? await releasesView(again, release) : tab === "changes" ? await changesView(change, id => { location.hash = alongside("deploy/changes/" + id); }, again) : tab === "pipelines" ? await pipelinesView() : tab === "runs" ? await runsView() : tab === "infrastructure" ? starterView("infrastructure", "infra", "Starting points with safe defaults. Check them against your own rules. AstraForge never applies infrastructure itself.") : starterView("policies", "policies", "Policies for Open Policy Agent. Each comes with tests. Run them with: opa test policies");
   const side = tab === "pipelines" ? stagePanel() : tab === "changes" && change ? await changePanel(change, again) : null;
   if (mine !== turn || !location.hash.startsWith("#deploy")) return;
   const group = (title, id, items) => h("section", {class: "group"}, h("h3", {}, title), items.map(s => h("button", {type: "button", class: "item", "aria-current": tab === id && file === s ? "true" : null, onclick: () => { file = s; location.hash = "deploy/" + id; if (tab === id) render(); }}, icon(id === "policies" ? "scroll-text" : "cloud-cog", true), h("span", {class: "truncate"}, s.name))));
@@ -83,4 +83,4 @@ async function render(openPanel) {
     main: [head(section("deploy"), chosen.repo, [], {plain: true, list: true, side: !!side}), tabs(section("deploy"), TABS, tab, id => { location.hash = "deploy/" + id; }), body]});
   document.querySelector(".yaml .lit")?.scrollIntoView({block: "nearest"});
 }
-export async function open(view, id) { if (TABS.some(t => t[0] === view)) tab = view; change = view === "changes" ? id || null : null; release = view === "releases" ? id || null : null; if (!starters.length) starters = await get("/deploy/starters"); await render(); if (change) $("#app").classList.add("side-open"); if (release) $('#main tr[aria-selected="true"]')?.scrollIntoView({block: "center"}); }
+export async function open(view, id) { if (TABS.some(t => t[0] === view)) tab = view; change = view === "changes" ? id || null : null; release = view === "releases" ? id || null : null; if (!starters.length) starters = await get("/deploy/starters"); await render(); if (change) detailsFirst(); if (release) $('#main tr[aria-selected="true"]')?.scrollIntoView({block: "center"}); }

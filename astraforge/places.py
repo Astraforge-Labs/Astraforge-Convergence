@@ -23,6 +23,7 @@ class Kind(NamedTuple):
     place: tuple[str, ...]  # parts of the address. A name that starts with ":" is a column that holds an id
     label: Callable[[dict], str]  # short, for the link
     title: Callable[[dict], str]
+    may: Callable[[dict], bool] | None = None  # for what belongs to a person and not to a team. It replaces the check of the right in the team
 
 
 APPLICATION = "coalesce((SELECT a.sensitivity FROM applications a WHERE a.id={}),'unknown') AS level"
@@ -36,6 +37,8 @@ KINDS = {
     "release": Kind("pipeline.read", f"SELECT r.id,r.version,r.team_id,(SELECT e.name FROM environments e WHERE e.id=r.environment_id) AS environment,{REPOSITORY.format('r')} FROM releases r WHERE r.id=?",  # astraforge-ignore: python-sql-text both parts are fixed text in this file
                     ("deploy", "releases", ":id"), lambda r: r["version"], lambda r: f"{r['version']} to {r['environment']}"),
     "application": Kind("application.read", "SELECT a.id,a.name,a.team_id,a.sensitivity AS level FROM applications a WHERE a.id=?", ("applications", "all", ":id"), lambda r: r["name"], lambda r: r["name"]),
+    "made": Kind("app.use", "SELECT m.id,m.title,m.kind,m.person_id,m.shared,m.team_id,'unknown' AS level FROM made m WHERE m.id=?", ("made", ":id"), lambda r: "View" if r["kind"] == "view" else "Document", lambda r: r["title"],
+                 lambda r: r["person_id"] == access.current().id or bool(r["shared"]) and access.current().can("work.read", r["team_id"])),
 }
 
 
@@ -47,7 +50,7 @@ class Places:
         """The same answer for a wrong link, a removed record and one that this person may not see."""
         found = self.kinds.get(kind)
         row = self.db.one(found.query, record) if found and ID.fullmatch(record) else None
-        if not row or not access.current().can(found.right, row["team_id"]):
+        if not row or not (found.may(row) if found.may else access.current().can(found.right, row["team_id"])):
             raise NotFound(GONE)
         parts = [row[p[1:]] if p.startswith(":") else p for p in found.place]
         if not all(ID.fullmatch(str(v)) for v, p in zip(parts, found.place) if p.startswith(":")):

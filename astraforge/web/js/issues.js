@@ -1,24 +1,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Issues with deadlines, and exceptions.
-import {area, button, dialog, empty, facts, field, get, h, icon, input, levelLabel, may, panel, post, put, recall, scroll, section, select, table, tabs, toast, when} from "./ui.js";
+import {area, asked, askedList, button, dialog, empty, facts, field, filterBar, get, h, icon, input, keepAsked, levelLabel, may, panel, post, put, recall, scroll, section, select, SEVERITY, table, toast, when} from "./ui.js";
 
 const STATE = {open: "Open", accepted: "Accepted for now", fixed: "Fixed", wrong: "Not a problem"}, ASKED = {asked: ["Waiting", "tag-warning"], approved: ["Approved", "tag-success"], refused: ["Refused", ""], ended: ["Ended", ""]};
 const place = i => `${i.path}${i.line ? ":" + i.line : ""}`;
-let state = "open", level = 0, words = "", list = [];
+let list = [];
 
 export async function issuesView(pick, chosen) {
+  let {state = "open", severity = 0, level = 0, late = "", text: words = "", owner = "", repository = ""} = Object.fromEntries(asked());
+  const by = asked().get("by");
+  if (!Object.hasOwn(STATE, state)) state = "open";
+  [severity, level] = [severity, level].map(n => [1, 2, 3, 4].includes(Number(n)) ? Number(n) : 0);
   list = (await get("/issues?state=" + state)).issues;
+  const keep = () => keepAsked({state: state === "open" ? "" : state, severity, level, late, text: words, owner, repository, by: severity || level || late || words || owner || repository || state !== "open" ? by : ""}, "cops/issues"), bar = h("div");
   const search = input({placeholder: "Filter issues", "aria-label": "Filter issues", value: words}), rows = h("tbody"), count = h("span", {class: "muted small"}), levels = h("div", {class: "levels", role: "group", "aria-label": "Filter by severity"});
   const fill = () => {
-    words = search.value;
-    const q = words.toLowerCase(), shown = list.filter(i => (!level || i.severity === level) && `${i.title} ${i.repo} ${i.path} ${i.owner || ""} ${i.tool}`.toLowerCase().includes(q)), late = shown.filter(i => i.late).length;
-    count.textContent = `${shown.length} issues${late ? `, ${late} past the deadline` : ""}`;
+    const has = (text, want) => want.toLowerCase().split(/\s+/).every(w => (text || "").toLowerCase().includes(w)), shown = list.filter(i => (!level || i.severity === level) && i.severity >= severity && (!late || i.late) && has(i.owner, owner) && has(i.repo, repository) && has(`${i.title} ${i.repo} ${i.path} ${i.owner || ""} ${i.tool}`, words)), over = shown.filter(i => i.late).length;
+    keep();
+    count.textContent = `${shown.length} ${shown.length === 1 ? "issue" : "issues"}${over ? `, ${over} past the deadline` : ""}`;
+    const line = filterBar([severity ? SEVERITY[severity].toLowerCase() + (severity < 4 ? " and higher" : "") : "", level ? SEVERITY[level].toLowerCase() : "", late ? "past the deadline" : "", owner && "owner " + owner, repository, words && `with “${words}”`, state !== "open" ? STATE[state].toLowerCase() : ""], `${shown.length} of ${list.length} issues`, () => { [severity, level, late, owner, repository, words, search.value] = [0, 0, "", "", "", "", ""]; if (state !== "open") { state = "open"; keep(); return pick(null); } fill(); });
+    bar.replaceChildren(...(line ? [line] : []));
     levels.replaceChildren(...[4, 3, 2, 1].map(n => h("button", {type: "button", "aria-pressed": String(level === n), onclick: () => { level = level === n ? 0 : n; fill(); }}, h("strong", {}, list.filter(i => i.severity === n).length), levelLabel(n))));
     rows.replaceChildren(...shown.slice(0, 1000).map(i => h("tr", {"aria-selected": i.id === chosen ? "true" : null}, h("td", {}, levelLabel(i.severity)), h("td", {}, h("button", {type: "button", class: "link truncate", onclick: () => pick(i.id)}, i.title), i.also.length ? h("span", {class: "muted small"}, ` and ${i.also.length} joined`) : null), h("td", {class: "truncate"}, i.repo), h("td", {}, i.owner || h("span", {class: "muted"}, "No owner")), h("td", {}, state === "fixed" ? when(i.fixed_at) : h("span", {class: i.late ? "tag tag-danger" : ""}, i.due)))));
   };
-  search.addEventListener("input", fill);
+  search.addEventListener("input", () => { words = search.value; fill(); });
   fill();
-  return h("div", {class: "view"}, levels, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), select(Object.entries(STATE), state, {class: "pick", "aria-label": "State", onchange: e => { state = e.target.value; pick(null); }}), h("span", {class: "grow"}), count, button("Main branches", branches, {symbol: "git-branch"}), may("application.manage") && button("Deadlines", deadlines, {symbol: "clock"})),
+  return h("div", {class: "view"}, bar, levels, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), select(Object.entries(STATE), state, {class: "pick", "aria-label": "State", onchange: e => { state = e.target.value; keep(); pick(null); }}), h("span", {class: "grow"}), count, button("Main branches", branches, {symbol: "git-branch"}), may("application.manage") && button("Deadlines", deadlines, {symbol: "clock"})),
     scroll("Issues", list.length ? h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, ["Severity", "Issue", "Repository", "Owner", state === "fixed" ? "Fixed" : "Deadline"].map(t => h("th", {scope: "col"}, t)))), rows) : empty(state === "open" ? "No open issues" : "Nothing here", "Issues come from scans of the main branch of each repository. The same problem stays one issue, however often it is found.")));
 }
 async function branches() {
@@ -41,8 +48,8 @@ export async function issuePanel(id, again) {
       may("risk.approve") && ["open", "wrong"].includes(i.state) ? button(i.state === "open" ? "Not a problem" : "Open it again", async () => { await post(`/issues/${id}/mark`, {wrong: i.state === "open"}); await again(); }) : null));
 }
 export async function exceptionsView(again) {
-  const all = await get("/exceptions");
+  const all = await get("/exceptions"), names = Object.fromEntries(Object.entries(ASKED).map(([k, v]) => [k, v[0]])), kept = askedList("cops/exceptions", all, {words: e => `${e.title} ${e.reason} ${e.asked_name}`, states: names, state: e => e.state});
   const decide = (e, yes) => { const note = area({rows: 3}); dialog(yes ? "Approve this exception?" : "Refuse this exception?", [h("strong", {}, e.title), h("p", {}, e.reason), h("p", {class: "muted"}, `Until ${e.until}. Asked by ${e.asked_name}.`), field("Note", note)], {label: yes ? "Approve" : "Refuse", kind: yes ? "primary" : "danger", submit: async () => { await post(`/exceptions/${e.id}/decide`, {yes, note: note.value}); await again(); }}); };
-  return scroll("Exceptions", all.length ? table(["Issue", "Reason", "Until", "Asked by", "State", "Action"], all.map(e => h("tr", {}, h("td", {}, h("a", {href: `#cops/issues/${e.issue_id}`}, e.title), h("div", {class: "muted small"}, levelLabel(e.severity))), h("td", {class: "wrap"}, e.reason, e.note ? h("div", {class: "muted small"}, `${e.decided_name}: ${e.note}`) : null), h("td", {}, e.until), h("td", {}, e.asked_name), h("td", {}, h("span", {class: "tag " + ASKED[e.state][1]}, ASKED[e.state][0])),
-    h("td", {}, e.state === "asked" && may("risk.approve") ? h("div", {class: "btn-row"}, button("Approve", () => decide(e, true), {kind: "primary"}), button("Refuse", () => decide(e, false))) : ["asked", "approved"].includes(e.state) && (e.own || may("risk.approve")) ? button("End now", async () => { await post(`/exceptions/${e.id}/end`); await again(); }) : null)))) : empty("No exceptions", "When an issue cannot be fixed in time, someone can ask to accept it until a date. Someone else decides."));
+  return h("div", {class: "view"}, kept.bar, all.length ? h("div", {class: "toolbar"}, kept.tools) : null, scroll("Exceptions", all.length ? kept.table(["Issue", "Reason", "Until", "Asked by", "State", "Action"], shown => shown.map(e => h("tr", {}, h("td", {}, h("a", {href: `#cops/issues/${e.issue_id}`}, e.title), h("div", {class: "muted small"}, levelLabel(e.severity))), h("td", {class: "wrap"}, e.reason, e.note ? h("div", {class: "muted small"}, `${e.decided_name}: ${e.note}`) : null), h("td", {}, e.until), h("td", {}, e.asked_name), h("td", {}, h("span", {class: "tag " + ASKED[e.state][1]}, ASKED[e.state][0])),
+    h("td", {}, e.state === "asked" && may("risk.approve") ? h("div", {class: "btn-row"}, button("Approve", () => decide(e, true), {kind: "primary"}), button("Refuse", () => decide(e, false))) : ["asked", "approved"].includes(e.state) && (e.own || may("risk.approve")) ? button("End now", async () => { await post(`/exceptions/${e.id}/end`); await again(); }) : null)))) : empty("No exceptions", "When an issue cannot be fixed in time, someone can ask to accept it until a date. Someone else decides.")));
 }

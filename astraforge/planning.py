@@ -9,6 +9,7 @@ from . import access
 from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound
 from .history import changes, log
+from .projects import same_version
 
 SHARES = {"nothing": "Nothing", "state": "Only how far it is", "title": "Its title, date and how far it is"}
 STAGES = ("Not started", "In progress", "In review", "Done")
@@ -116,11 +117,12 @@ class Planning:
             log(db, "sprint.closed", old["name"], f"{len(done)} of {len(tickets)} tickets done", old["team_id"], old["project_id"])
         return report
 
-    def place(self, task_id: str, sprint: str | None, before: str | None) -> None:
+    def place(self, task_id: str, sprint: str | None, before: str | None, version: int | None = None) -> None:
         """Puts a ticket into a sprint or the backlog, above `before` or at the end."""
         with self.db.write() as db:
             task = self.projects._task(db, task_id)
             self.db.lock(db, "projects", task["project_id"])
+            same_version(db, task_id, version)
             name = "Backlog"
             if sprint:
                 row = db.execute("SELECT name,state FROM sprints WHERE id=? AND project_id=?", (sprint, task["project_id"])).fetchone()

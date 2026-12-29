@@ -44,6 +44,11 @@ def _link(value) -> str | None:
     return value[:2000] if value.startswith(("https://", "http://")) else None
 
 
+def same_version(db, task_id: str, version: int | None) -> None:
+    if version is not None and db.execute("SELECT version FROM tasks WHERE id=?", (task_id,)).fetchone()["version"] != version:
+        raise Conflict("This task changed somewhere else. Reload to see the latest version.")
+
+
 class Projects:
     def __init__(self, db: Database, people, notices):
         self.db, self.people, self.notices, self.planning = db, people, notices, None
@@ -336,11 +341,12 @@ class Projects:
             log(db, "task.changed", values["title"], team=old["team_id"], item=task_id, **changes({**dict(old), **{f["name"]: json.loads(old["fields"]).get(f["id"]) for f in design["fields"]}}, {**values, "type": kind, "parent_id": parent, **{f["name"]: fields.get(f["id"]) for f in design["fields"]}}))
         return {"version": data["version"] + 1}
 
-    def move_task(self, task_id: str, stage, before: str | None, state: str | None = None) -> dict:
-        """Places a task in a column, above the task `before`, or at the end."""
+    def move_task(self, task_id: str, stage, before: str | None, state: str | None = None, version: int | None = None) -> dict:
+        """Places a task in a column, above the task `before`, or at the end. With `version` only when nobody has changed it since."""
         with self.db.write() as db:
             task = self._task(db, task_id)
             self.db.lock(db, "projects", task["project_id"])  # so that two moves cannot use the same place
+            same_version(db, task_id, version)
             design = board.read(task["design"])
             start, target = board.state_of(design, task["state"], task["stage"]), self._target(design, {"state": state, "stage": stage})
             if start["id"] != target["id"]:

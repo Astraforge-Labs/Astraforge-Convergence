@@ -200,7 +200,7 @@ class Issues:
             db.execute("UPDATE issues SET state=? WHERE id=?", ("wrong" if wrong else "open", issue))
             log(db, "issue.marked", row["title"], "not a problem" if wrong else "open", row["team_id"], issue)
 
-    def to_task(self, issue: str, project: str) -> dict:
+    def to_task(self, issue: str, project: str, owner: str = "", due: str | None = None) -> dict:
         with self.db.read() as db:
             row = dict(self._row(db, issue))
         target = self.db.one("SELECT team_id FROM projects WHERE id=?", project)
@@ -208,7 +208,7 @@ class Issues:
             raise NotFound("That project no longer exists.")
         design = self.projects.get(project)["design"]
         place = f"{row['path']}{':' + str(row['line']) if row['line'] else ''}"
-        made = self.projects.add_task(project, {"title": f"Fix: {row['title']}", "description": f"{row['repo']} {place}\n\n{row['advice']}\n\nRule: {row['rule']}", "priority": row["severity"], "due": row["due"], "type": "finding" if "finding" in design["types"] else None})
+        made = self.projects.add_task(project, {"title": f"Fix: {row['title']}", "description": f"{row['repo']} {place}\n\n{row['advice']}\n\nRule: {row['rule']}", "priority": row["severity"], "owner": owner, "due": due or row["due"], "type": "finding" if "finding" in design["types"] else None})
         with self.db.write() as db:
             db.execute("UPDATE issues SET task_id=? WHERE id=?", (made["id"], issue))
         return {**made, "project": project}

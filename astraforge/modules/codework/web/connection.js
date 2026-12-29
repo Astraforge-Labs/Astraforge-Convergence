@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The list of watched repositories on the page of a code host.
 import {showOnce} from "/js/settings.js";
-import {button, confirmDialog, del, dialog, field, get, h, icon, input, link, may, place, post, toast, when} from "/js/ui.js";
+import {button, confirmDialog, del, dialog, field, get, h, icon, input, may, place, post, toast, when} from "/js/ui.js";
 
 const HOSTS = ["github", "gitlab", "azure-devops"], SAMPLE = {github: "organization/repository", gitlab: "group/project", "azure-devops": "project/repository"};
 /** Repositories whose branches, pull requests, commits and runs find their tickets by themselves. */

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The design of a board: types, states, limits, moves, own fields and what a card shows.
-import {button, dialog, field, h, icon, iconButton, input, put, select, toast} from "./ui.js";
+import {button, dialog, h, icon, iconButton, input, put, select, toast} from "./ui.js";
 
 const CATEGORY = [["0", "Proposed"], ["1", "In progress"], ["2", "Resolved"], ["3", "Completed"]], KIND = [["text", "Text"], ["number", "Number"], ["date", "Date"], ["choice", "Choice"], ["checkbox", "Yes or no"]];
 const TYPES = [["epic", "Epic"], ["feature", "Feature"], ["story", "Story"], ["task", "Task"], ["bug", "Bug"], ["finding", "Finding"]];

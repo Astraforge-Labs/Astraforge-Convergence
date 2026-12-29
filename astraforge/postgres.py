@@ -33,7 +33,8 @@ CREATE TRIGGER {name}_no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON {name} FO
 """
 
 # Row rules, added after the migration with that number. Each transaction names its person and teams (see `_session`).
-ROW_RULES = {3: "".join([
+ROW_RULES = {24: rule("plans", PERSON), 23: "".join(rule(t, PERSON) for t in ("todos", "todo_refused", "memories", "person_settings", "events")) + rule("leavers", "current_setting('app.person', true)='system'")
+        + f"ALTER TABLE made ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON made USING ({PERSON}) WITH CHECK ({PERSON}); CREATE POLICY shared ON made FOR SELECT USING (shared=1 AND {TEAM});", 3: "".join([
     *(rule(t, TEAM) for t in ("projects", "models", "connections", "scans")),
     *(rule(t, PERSON) for t in ("conversations", "drafts", "approvals", "jobs")),
     rule("tasks", "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)"),  # the parent's own rule applies inside

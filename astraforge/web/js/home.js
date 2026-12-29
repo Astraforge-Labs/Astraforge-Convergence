@@ -1,20 +1,95 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The first page: what waits for this person.
-import {button, get, h, head, icon, layout, level, recall, remember, scroll, SEVERITY} from "./ui.js";
+// The first page: the day of one person. The AI stands in the middle, what was made on the left, the own list on the right.
+import {$, area, button, del, dialog, field, get, h, icon, iconButton, input, layout, level, offset, post, put, recall, remember, say, scroll, SEVERITY, toast} from "./ui.js";
+import {planCard} from "./agree.js";
 
 const SYMBOL = {exceptions: "shield-alert", changes: "git-compare", releases: "rocket", mine: "list-checks", failing: "circle-alert", sprints: "kanban", unowned: "clock", issues: "shield-alert", ready: "rocket", totals: "users", system: "settings"};
 const line = i => h("li", {}, h("a", {href: "#" + i.to, class: "home-line"}, i.severity ? h("span", {class: "level-label"}, level(i.severity), h("span", {class: "sr-only"}, SEVERITY[i.severity])) : null, h("span", {class: "grow"}, h("span", {class: "home-text"}, i.text), i.note ? h("span", {class: "muted small"}, i.note) : null), i.due ? h("span", {class: i.late ? "tag tag-danger" : "tag"}, i.late ? `Late, ${i.due}` : i.due) : i.late ? h("span", {class: "tag tag-danger"}, "Urgent") : null));
 /** The first steps with one's own work, until they are done or someone hides them. */
-function start(steps, open) {
+function start(steps, again) {
   if (steps.every(x => x.done) || recall("steps", false)) return null;
-  return h("section", {class: "home-card home-start", "aria-label": "First steps"}, h("header", {}, icon("list-checks", true), h("h2", {class: "grow"}, "First steps"), button("Hide", () => { remember("steps", true); return open(); })),
+  return h("section", {class: "home-card home-start", "aria-label": "First steps"}, h("header", {}, icon("list-checks", true), h("h2", {class: "grow"}, "First steps"), button("Hide", () => { remember("steps", true); return again(); })),
     h("ul", {}, steps.map(x => h("li", {}, h("a", {href: "#" + x.to, class: "home-line"}, icon(x.done ? "circle-check" : "square", true), h("span", {class: "grow"}, h("span", {class: "home-text"}, x.title, h("span", {class: "sr-only"}, x.done ? ", done" : ", not done")), h("span", {class: "muted small"}, x.text)))))));
 }
-/** The cards, for the page with the chat and for the page of someone who may not use a model. */
-export async function view(again = open) {
-  const {name, cards, steps} = await get("/home"), full = cards.filter(c => c.count), rest = cards.filter(c => !c.count);
-  return h("div", {class: "home"}, h("p", {class: "home-hello"}, full.length ? `${name === "You" ? "Here is" : name + ", here is"} what waits for you.` : "Nothing waits for you right now."), start(steps, again),
-    full.map(c => h("section", {class: "home-card", "aria-label": c.title}, h("header", {}, icon(SYMBOL[c.id] || "file-text", true), h("h2", {class: "grow"}, c.title), h("span", {class: "num"}, c.count)), h("ul", {}, c.items.map(line)), c.count > c.items.length ? c.to ? h("a", {class: "home-more", href: "#" + c.to}, `Show all ${c.count}`) : h("p", {class: "muted small home-more"}, `${c.count - c.items.length} more`) : null)),
-    rest.length ? h("section", {class: "home-quiet"}, h("h2", {}, "All clear"), h("ul", {}, rest.map(c => h("li", {}, icon("check", true), c.empty)))) : null);
+/** Everything that waits, by what this person may do. */
+function waits({cards, steps}, again) {
+  const full = cards.filter(c => c.count), rest = cards.filter(c => !c.count);
+  return h("section", {class: "home", "aria-label": "What waits for you"}, h("h2", {class: "home-hello"}, full.length ? "What waits for you" : "Nothing waits for you right now"), start(steps, again),
+    full.map(c => h("section", {class: "home-card", "aria-label": c.title}, h("header", {}, icon(SYMBOL[c.id] || "file-text", true), h("h3", {class: "grow"}, c.title), h("span", {class: "num"}, c.count)), h("ul", {}, c.items.map(line)), c.count > c.items.length ? c.to ? h("a", {class: "home-more", href: "#" + c.to}, `Show all ${c.count}`) : h("p", {class: "muted small home-more"}, `${c.count - c.items.length} more`) : null)),
+    rest.length ? h("section", {class: "home-quiet"}, h("h3", {}, "All clear"), h("ul", {}, rest.map(c => h("li", {}, icon("check", true), c.empty)))) : null);
 }
-export async function open() { layout({main: [head("Home", "", [], {plain: true}), scroll("Home", await view())]}); }
+
+// -- the line of the day ---------------------------------------------------------------
+const star = () => { const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", "M12 1.5 14.2 9.8 22.5 12 14.2 14.2 12 22.5 9.8 14.2 1.5 12 9.8 9.8z"); svg.append(path); return svg; };
+function dayLine({events, settings}, again) {
+  const timed = events.filter(e => !e.all_day), whole = events.filter(e => e.all_day), now = settings.now;
+  const from = Math.max(0, Math.floor(Math.min(settings.from, now, ...timed.map(e => Math.max(0, e.from))))), until = Math.min(24, Math.ceil(Math.max(settings.to, now + 0.5, ...timed.map(e => Math.min(24, e.from + 1)))));
+  const at = x => Math.max(0, Math.min(100, (x - from) / (until - from) * 100)), ends = [-99, -99, -99];
+  const marks = [...timed.map(e => ({x: at(e.from), e})), {x: at(now)}].sort((a, b) => a.x - b.x || (a.e ? 1 : -1));
+  for (const m of marks) { const row = m.e ? ends.findIndex(x => m.x - x > 13) : 0; m.row = row < 0 ? 2 : row; ends[m.row] = m.x; }
+  const item = ({x, e, row}) => e ? h("li", {class: `day-mark${e.ended || e.from <= now ? " past" : ""}`, "data-row": row, "data-edge": x > 86 ? "end" : null, vars: {"--at": x.toFixed(2) + "%"}}, e.own ? h("button", {type: "button", onclick: () => eventDialog(e, again)}, h("span", {class: "muted"}, e.at), h("strong", {}, e.title)) : h("a", {href: "#" + e.to}, h("span", {class: "muted"}, e.at), h("strong", {}, e.title)))
+    : h("li", {class: "day-now", "aria-current": "time", "data-edge": x > 94 ? "end" : null, vars: {"--at": x.toFixed(2) + "%"}}, star(), h("strong", {}, settings.clock), h("span", {class: "muted"}, "Now"));
+  return h("section", {class: "day", "aria-label": "Your day"}, h("ol", {class: "day-line", "data-rows": Math.max(...marks.map(m => m.row)) + 1, vars: {"--now": at(now).toFixed(2) + "%"}}, marks.map(item)),
+    h("div", {class: "day-whole"}, whole.map(e => e.own ? h("button", {type: "button", class: "chip", onclick: () => eventDialog(e, again)}, e.title) : h("a", {class: "chip", href: "#" + e.to}, e.title)), button("Add to your day", () => addEvent(settings.date, again), {symbol: "plus", kind: "quiet"})));
+}
+export function addEvent(day, again) {
+  const title = input({maxlength: 200}), date = input({type: "date", value: day}), starts = input({type: "time", value: "10:00"}), ends = input({type: "time", value: "10:30"}), people = input({placeholder: "Names of people"}), place = input({maxlength: 300});
+  dialog("Add to your day", [field("Title", title), h("div", {class: "form-row"}, field("Date", date), h("div", {class: "form-row"}, field("From", starts), field("To", ends))), field("With", people, "Names, with commas between them. Nobody gets an invitation from here."), field("Place or link", place)], {label: "Add", submit: async () => {
+    const time = box => new Date(`${date.value}T${box.value || "00:00"}`).getTime() / 1000;
+    await post("/events", {title: title.value, starts: time(starts), ends: time(ends), people: people.value.split(",").map(p => p.trim()).filter(Boolean), place: place.value});
+    await again();
+  }});
+}
+function eventDialog(e, again) {
+  const box = dialog(e.title, [h("p", {class: "muted"}, [e.at, e.place, e.people.length ? "With " + e.people.join(", ") : ""].filter(Boolean).join(". ")), h("div", {class: "btn-row"}, button("Write notes", () => { box.close(); notes(e.id, e.title, again); }), e.outside ? null : button("Remove", async () => { await del("/events/" + e.id); box.close(); await again(); }, {kind: "danger"})), e.outside ? h("p", {class: "muted small"}, "From your connected calendar.") : null]);
+}
+function notes(id, title, again) {
+  const text = area({rows: 10, maxlength: 100000, placeholder: "What was said and decided"});
+  dialog(`Notes: ${title}`, [field("Notes", text), h("p", {class: "muted small"}, "Only you see them, until you share them.")], {label: "Keep", wide: true, submit: async () => { await post(`/events/${id}/answer`, {answer: "notes", text: text.value}); toast("Kept under Made with you"); await again(); }});
+}
+
+// -- the own list -----------------------------------------------------------------------
+function todoLine(t, again) {
+  const box = h("input", {type: "checkbox", checked: t.done, id: "todo-" + t.id});
+  box.addEventListener("change", async () => {
+    try {
+      const {ticket} = await put("/todos/" + t.id, {done: box.checked});
+      if (ticket) dialog("Is the ticket done too?", h("p", {}, `${t.link.label} ${t.link.title}`), {label: "Move it to done", submit: async () => { await post(`/tasks/${ticket}/move`, {stage: 3}); toast("The ticket is done"); }}).addEventListener("close", again);
+      else await again();
+    } catch (error) { box.checked = !box.checked; toast(error.message); }
+  });
+  const edit = () => { const text = input({value: t.text, maxlength: 500}), due = input({type: "date", value: t.due || ""}); dialog("Change", [field("What", text), field("Until", due)], {submit: async () => { await put("/todos/" + t.id, {text: text.value, due: due.value}); await again(); }}); };
+  return h("li", {class: t.done ? "done" : ""}, box, h("div", {class: "grow"}, h("label", {for: box.id}, t.text), t.due || t.note || t.link ? h("div", {class: "small muted"}, t.due ? h("span", {class: t.late ? "late" : ""}, t.late ? `Late since ${t.due}. ` : `Until ${t.due}. `) : null, t.link ? h("a", {href: `#open/${t.link.kind}/${t.link.id}`}, t.link.label) : null, t.link && t.note ? " " : null, t.note) : null),
+    h("div", {class: "todo-tools"}, iconButton("pencil", "Change " + t.text, edit), iconButton("x", "Remove " + t.text, async () => { await del("/todos/" + t.id); await again(); })));
+}
+function list({todos, suggestions}, again) {
+  const text = input({placeholder: "Add something", "aria-label": "Add to your list", maxlength: 500});
+  const form = h("form", {class: "todo-add", onsubmit: async event => { event.preventDefault(); if (!text.value.trim()) return; try { await post("/todos", {text: text.value}); await again(); $(".todo-add input")?.focus(); } catch (error) { toast(error.message); } }}, text, h("button", {class: "icon-btn", "aria-label": "Add"}, icon("plus")));
+  const answer = (s, yes) => async () => { await post("/suggestions", {mark: s.mark, yes, offset: offset()}); say(yes ? "Added to your list" : "Removed"); await again(); };
+  return h("section", {class: "day-list", "aria-label": "To do"}, h("h2", {}, "To do"), todos.length ? h("ul", {class: "todos"}, todos.map(t => todoLine(t, again))) : null, form,
+    suggestions.length ? [h("h2", {}, "Suggested for you"), h("ul", {class: "suggests"}, suggestions.map(s => h("li", {}, h("div", {class: "grow"}, s.kind ? h("a", {href: `#open/${s.kind}/${s.record}`}, s.text) : s.text, h("div", {class: "small muted"}, s.why)), iconButton("plus", "Add to your list: " + s.text, answer(s, true)), iconButton("x", "Do not suggest again: " + s.text, answer(s, false)))))] : null,
+    h("p", {class: "small muted"}, "Only you see this list."));
+}
+
+// -- what was done and made here ----------------------------------------------------------
+const MADE = {document: "file-text", view: "chart"}, ago = seconds => new Date(seconds * 1000).toLocaleString([], {weekday: "short", hour: "2-digit", minute: "2-digit"});
+const pin = (symbol, title, note, to) => h("li", {}, h("a", {href: "#" + to, class: "made"}, h("span", {class: "made-icon"}, icon(symbol)), h("span", {class: "grow"}, h("strong", {}, title), h("span", {class: "small muted"}, note))));
+function left({talks, made, running}) {
+  return h("div", {class: "day-left"}, talks.length ? h("section", {}, h("h2", {}, "Go on where you stopped"), h("ul", {}, talks.slice(0, 3).map(t => h("li", {}, h("a", {href: "#chat/" + t.id, class: "talk-line"}, h("span", {}, t.title), h("span", {class: "small muted"}, `Chat, ${ago(t.updated)}`))))), h("a", {class: "small", href: "#chat/list"}, "All chats")) : h("section", {}, h("h2", {}, "Go on where you stopped"), h("p", {class: "small muted"}, "Your chats will stand here.")),
+    h("section", {}, h("h2", {}, "Made with you"), made.length ? h("ul", {}, made.map(m => pin(MADE[m.kind], m.title, `${m.kind === "view" ? "View" : "Document"}${m.pinned ? ", pinned" : ""}${m.shared ? ", shared" : ""}`, "made/" + m.id))) : h("p", {class: "small muted"}, "Documents and views that you make here will stand here."), h("a", {class: "small", href: "#made"}, made.length ? "Everything you made" : "Write a document")),
+    running.length ? h("section", {}, h("h2", {}, "Running for you"), h("ul", {}, running.map(r => pin(r.symbol || "workflow", r.text, r.note, r.to)))) : null);
+}
+
+function centre(day, {box, again, ask, write, missing, models}) {
+  const s = day.sentence, id = s.about;
+  const run = a => a.ask ? () => ask(a.ask) : a.to ? () => { location.hash = a.to; } : {notes: () => models ? write("") || $("#message").focus() : notes(id, s.title, again), nothing: async () => { await post(`/events/${id}/answer`, {answer: "nothing"}); await again(); }, later: async () => { await post(`/events/${id}/answer`, {answer: "later"}); await again(); },
+    tomorrow: async () => { const {moved} = await post("/todos/tomorrow", {offset: offset()}); toast(`${moved} moved to tomorrow`); await again(); }}[a.do];
+  return h("div", {class: "day-centre"}, h("div", {}, h("h1", {class: "day-title"}, s.title), s.text ? h("p", {class: "day-text"}, s.text) : null), day.plans?.length ? h("div", {}, day.plans.map(p => planCard(p))) : null, missing, box, s.actions.length ? h("div", {class: "btn-row"}, s.actions.map(a => button(a.label, run(a)))) : null);
+}
+
+export const load = () => get("/day?offset=" + offset());
+export function show(day, parts) {
+  layout({main: scroll("Home", dayLine(day, parts.again), h("div", {class: "day-grid"}, left(day), centre(day, parts), list(day, parts.again)), waits(day, parts.again))});
+}
+/** For someone who may not use a model. */
+export async function open() { show(await load(), {again: open}); }

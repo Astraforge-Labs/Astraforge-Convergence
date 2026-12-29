@@ -34,6 +34,8 @@ EVENTS = {
     "connection.added": "Added connection", "connection.removed": "Removed connection",
     "conversation.created": "Started a conversation", "conversation.deleted": "Deleted a conversation", "conversation.renamed": "Renamed a conversation",
     "data.moved": "Moved work in",
+    "plan.agreed": "Said yes to a plan of the AI", "plan.finished": "Finished a plan of the AI", "plan.undone": "Took back a plan of the AI",
+    "made.shared": "Shared something they made",
     "device.allowed": "Allowed a device",
     "division.created": "Added division", "draft.discarded": "Discarded a draft", "draft.saved": "Saved a draft",
     "board.designed": "Changed the board design", "view.removed": "Removed a board view", "view.saved": "Saved a board view",
@@ -83,7 +85,7 @@ def log(db, event: str, target: str, result: str = "done", team: str = "", item:
     """Record what happened. Never pass keys, prompts or file contents here."""
     person = access.nobody_or_current()
     db.execute("INSERT INTO activity(time,event,action,target,result,team_id,person_id,person,item,old_values,new_values) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-               (time.time(), event, EVENTS[event], target[:300], result[:300], team, person.id, person.name, item, _safe(before), _safe(after)))
+               (time.time(), event, EVENTS[event], target[:300], (f"{result[:200]}. {access.helped_by()}" if access.helped_by() else result)[:300], team, person.id, person.name, item, _safe(before), _safe(after)))
 
 
 class History:

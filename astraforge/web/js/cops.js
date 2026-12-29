@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, dialog, empty, facts, field, get, h, head, icon, input, layout, levelLabel, may, panel, place, post, scroll, section, select, setSide, settle, table, tabs, when} from "./ui.js";
+import {alongside, asked, button, detailsFirst, dialog, empty, facts, field, filterBar, get, h, head, icon, input, keepAsked, layout, levelLabel, may, panel, place, post, scroll, section, select, setSide, SEVERITY, settle, tabs, when} from "./ui.js";
 import {chosen, ready, repoForm, where, branchSelect, choose} from "./repo.js";
 import {linkTask, taskFromFinding} from "./orchestrator.js";
 
@@ -30,21 +30,27 @@ function importScan() {
   }});
 }
 function findingsView() {
+  const q0 = Object.fromEntries(asked());
+  if ("text" in q0 || "severity" in q0) { filter = q0.text || ""; only = 0; }
+  let least = [1, 2, 3, 4].includes(Number(q0.severity)) ? Number(q0.severity) : 0;
   const mine = scans.filter(s => s.repo === repo);
   if (!scan) return scroll("Findings", empty("Find problems before they ship", "Scan a branch for risky code, stored secrets, open infrastructure, pipeline mistakes and vulnerable packages.", may("scan.run") && button("Scan a repository", newScan, {kind: "primary"}), may("scan.run") && button("Import results", importScan)));
   const visible = scan.findings.filter(f => !f.suppressed), search = input({placeholder: "Filter findings", "aria-label": "Filter findings", value: filter}), rows = h("tbody"), count = h("span", {class: "muted small"});
-  const levels = h("div", {class: "levels", role: "group", "aria-label": "Filter by severity"});
+  const levels = h("div", {class: "levels", role: "group", "aria-label": "Filter by severity"}), bar = h("div");
   const fill = () => {
     filter = search.value;
-    const q = filter.toLowerCase(), shown = visible.filter(f => (!only || f.severity === only) && (f.title + f.type + f.path + f.rule).toLowerCase().includes(q));
+    const q = filter.toLowerCase(), shown = visible.filter(f => (!only || f.severity === only) && f.severity >= least && (f.title + f.type + f.path + f.rule).toLowerCase().includes(q));
     count.textContent = `${shown.length} of ${visible.length} findings`;
+    keepAsked({text: filter, severity: least, by: least || filter ? q0.by : ""}, "cops/findings");
+    const line = filterBar([least ? SEVERITY[least].toLowerCase() + (least < 4 ? " and higher" : "") : "", only ? SEVERITY[only].toLowerCase() : "", filter && `with “${filter}”`], `${shown.length} of ${visible.length} findings`, () => { least = only = 0; search.value = ""; fill(); });
+    bar.replaceChildren(...(line ? [line] : []));
     levels.replaceChildren(...[4, 3, 2, 1].map(n => h("button", {type: "button", "aria-pressed": String(only === n), onclick: () => { only = only === n ? 0 : n; fill(); }}, h("strong", {}, visible.filter(f => f.severity === n).length), levelLabel(n))));
     rows.replaceChildren(...shown.slice(0, 1000).map(f => h("tr", {"aria-selected": f === finding ? "true" : null}, h("td", {}, levelLabel(f.severity)), h("td", {}, h("button", {type: "button", class: "link truncate", onclick: () => { finding = f; fill(); setSide(findingPanel(), true); }}, f.title)), h("td", {}, f.type), h("td", {class: "muted mono"}, `${f.path}${f.line ? ":" + f.line : ""}`))));
   };
   search.addEventListener("input", fill);
   fill();
   const hidden = scan.findings.length - visible.length, picker = select(mine.map(s => [s.id, label(s)]), scan.id, {class: "pick", "aria-label": "Scan", onchange: async e => { scan = await get("/scans/" + e.target.value); finding = null; render(); }});
-  return h("div", {class: "view"}, scan.problems.length ? h("div", {class: "pad"}, h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, h("strong", {}, "This scan is not complete. "), scan.problems.slice(0, 5).join(" ")))) : null, levels,
+  return h("div", {class: "view"}, scan.problems.length ? h("div", {class: "pad"}, h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, h("strong", {}, "This scan is not complete. "), scan.problems.slice(0, 5).join(" ")))) : null, bar, levels,
     h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search), picker, h("span", {class: "grow"}), hidden ? h("span", {class: "muted small"}, `${hidden} ignored in code`) : null, count),
     scroll("Findings", visible.length ? h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, ["Severity", "Finding", "Type", "Location"].map(t => h("th", {scope: "col"}, t)))), rows) : empty(`No findings in ${scan.paths.toLocaleString()} files checked`, "These checks find common mistakes. They do not prove that the code is safe.")));
 }
@@ -78,7 +84,7 @@ function resultPanel() {
 }
 async function render() {
   const again = () => render();
-  const views = {issues: () => issuesView(id => { issue = id; location.hash = id ? "cops/issues/" + id : "cops/issues"; if (!id) render(); }, issue), findings: findingsView, compare: compareView, exceptions: () => exceptionsView(again)};
+  const views = {issues: () => issuesView(id => { issue = id; const next = alongside(id ? "cops/issues/" + id : "cops/issues"); if (location.hash === "#" + next) render(); else location.hash = next; }, issue), findings: findingsView, compare: compareView, exceptions: () => exceptionsView(again)};
   const body = await views[tab](), list = await listView(), side = tab === "issues" ? issue && await issuePanel(issue, again) : tab === "findings" ? finding && findingPanel() : tab === "compare" ? result?.checks && resultPanel() : null;
   layout({list, side, main: [head(["issues", "exceptions"].includes(tab) ? section("cops") : repo || section("cops"), scan && tab === "findings" ? `Scanned ${when(scan.created)}` : "", [may("scan.run") && button("Import results", importScan, {symbol: "upload"}), may("scan.run") && button("Scan", newScan, {symbol: "scan-search", kind: "primary"})], {plain: true, list: true, side: !!side}), tabs(section("cops"), TABS, tab, id => { location.hash = "cops/" + id; }), body]});
 }
@@ -94,5 +100,5 @@ export async function open(view, first, second) {
   issue = view === "issues" ? first || null : null;
   if (view === "findings" && second) { scans = await get("/scans"); const wanted = scans.find(s => s.repo === first && s.branch === second); if (wanted) { repo = first; scan = await get("/scans/" + wanted.id); finding = null; } }
   await load();
-  if (issue) document.querySelector("#app").classList.add("side-open");
+  if (issue) detailsFirst();
 }

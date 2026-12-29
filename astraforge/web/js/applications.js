@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, level, levelLabel, link, may, panel, post, put, scroll, select, setSide, table, tabs, when} from "./ui.js";
+import {askedList, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, may, panel, post, put, scroll, select, setSide, table, tabs, when} from "./ui.js";
 
 const TABS = [["all", "All"], ["open", "Needs attention"]];
 export const SENSITIVITY = [["unknown", "Not set"], ["public", "Public"], ["internal", "Internal"], ["confidential", "Confidential"], ["restricted", "Restricted"]];
 const STAGE = [["", "Not set"], ["experimental", "Experimental"], ["production", "Production"], ["deprecated", "Deprecated"]], IMPORTANCE = ["", "Low", "Normal", "High", "Critical"];
 const word = (list, id) => list.find(x => x[0] === id)?.[1] || id;
-let tab = "all", data = {applications: [], without_application: []}, current = null, filter = "";
+let tab = "all", data = {applications: [], without_application: []}, current = null;
 
 const missing = a => [!a.owner && "No owner", !a.repositories.length && "No repository", !a.reviewers.length && "No reviewers", a.sensitivity === "unknown" && "Data sensitivity not set"].filter(Boolean);
 function edit(existing, start = {}) {
@@ -37,15 +37,9 @@ function sidePanel() {
     may("application.manage") ? h("div", {class: "btn-row"}, button("Edit", () => edit(a), {symbol: "pencil"}), button("Remove", () => confirmDialog("Remove this application?", `${a.name} leaves the catalogue. Its scans, projects and pull requests stay.`, "Remove", async () => { await del("/applications/" + a.id); await load(); }), {kind: "danger"})) : null);
 }
 function allView() {
-  const search = input({placeholder: "Filter applications", "aria-label": "Filter applications", value: filter}), rows = h("tbody");
-  const fill = () => {
-    filter = search.value;
-    const q = filter.toLowerCase();
-    rows.replaceChildren(...data.applications.filter(a => (a.name + a.owner + a.repositories.join(" ")).toLowerCase().includes(q)).map(a => h("tr", {"aria-selected": a.id === current?.id ? "true" : null}, h("td", {}, h("button", {type: "button", class: "link truncate", onclick: () => pick(a.id)}, a.name)), h("td", {}, a.owner || h("span", {class: "tag tag-warning"}, "No owner")), h("td", {}, IMPORTANCE[a.importance]), h("td", {}, word(SENSITIVITY, a.sensitivity)), h("td", {class: "muted"}, a.repositories.length === 1 ? a.repositories[0] : a.repositories.length || "None"))));
-  };
-  search.addEventListener("input", fill);
-  fill();
-  return h("div", {class: "view"}, h("div", {class: "toolbar"}, h("span", {class: "input-icon"}, icon("search", true), search)), scroll("Applications", data.applications.length ? h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, ["Name", "Owner", "Importance", "Data sensitivity", "Repositories"].map(t => h("th", {scope: "col"}, t)))), rows)
+  const kept = askedList("applications", data.applications, {words: a => `${a.name} ${a.owner} ${a.repositories.join(" ")}`});
+  const row = a => h("tr", {"aria-selected": a.id === current?.id ? "true" : null}, h("td", {}, h("button", {type: "button", class: "link truncate", onclick: () => pick(a.id)}, a.name)), h("td", {}, a.owner || h("span", {class: "tag tag-warning"}, "No owner")), h("td", {}, IMPORTANCE[a.importance]), h("td", {}, word(SENSITIVITY, a.sensitivity)), h("td", {class: "muted"}, a.repositories.length === 1 ? a.repositories[0] : a.repositories.length || "None"));
+  return h("div", {class: "view"}, kept.bar, h("div", {class: "toolbar"}, kept.tools), scroll("Applications", data.applications.length ? kept.table(["Name", "Owner", "Importance", "Data sensitivity", "Repositories"], shown => shown.map(row))
     : empty("Know what you run", "List each application with its owner and repositories. Scans, projects and pull requests then lead to the right people.", may("application.manage") && button("Add application", () => edit(), {kind: "primary"}), may("application.manage") && button("Import from Backstage", importFile))));
 }
 function openView() {
