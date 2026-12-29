@@ -8,6 +8,7 @@ from ... import access
 from ...routing import Routes
 from ...rowrules import PERSON, TEAM, rule
 from .. import Change, Module, Page
+from . import blocks
 from .measures import Measures
 
 routes = Routes()
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS dashboards(id TEXT PRIMARY KEY, person_id TEXT NOT NU
 def start(app) -> Measures:
     measures = Measures(app.db, app.jobs)
     measures.allowed = lambda: app.updates.allowed("dashboards")
+    blocks.add(app.views, measures)
     return measures
 
 

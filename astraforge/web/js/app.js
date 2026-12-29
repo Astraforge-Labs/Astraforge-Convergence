@@ -32,7 +32,7 @@ const GROUPS = [["orchestrator", "orchestrator", "kanban", [["orchestrator", "Bo
   ["deploy", "deploy", "rocket", [["deploy", "Releases", "deploy/releases"], ["deploy", "Changes", "deploy/changes"], ["deploy", "Pipelines", "deploy/pipelines"], ["deploy", "Infrastructure", "deploy/infrastructure"], ["deploy", "Runs", "deploy/runs"]]],
   ["insights", "Insights", "chart", [["made", "Documents and views", "made"]]],
   ["setup", "Set up", "plug", [["connections", "Connections", "connections"], ["models", "AI models", "models"], ["teams", "Teams and people", "teams"]]]];
-let open = [], shared = false, bell;
+let open = [], shared = false, pinned = [], bell;
 const roomy = matchMedia("(min-width:1241px)");
 /** The menu: groups that open and close, or only the icons. On a smaller window always one row of places. */
 function rail() {
@@ -45,7 +45,7 @@ function rail() {
   if (!wide) return $("#rail").replaceChildren(...open.map(one), ...(size ? [size] : []));
   const link = ([, label, to]) => h("a", {href: "#" + to, "data-to": to}, label);
   const group = ([id, label, symbol, places]) => {
-    const shown = places.filter(p => here(p[0]));
+    const shown = [...places, ...(id === "insights" ? pinned : [])].filter(p => here(p[0]));
     if (!shown.length) return null;
     const list = h("div", {class: "rail-list", id: "menu-" + id, hidden: !kept.has(id)}, shown.map(link));
     const top = h("button", {type: "button", class: "rail-top", "aria-expanded": String(kept.has(id)), "aria-controls": "menu-" + id, onclick: () => { unfold(top, list.hidden); remember("menuOpen", [...recall("menuOpen", []).filter(x => x !== id), ...(list.hidden ? [] : [id])]); }}, icon(symbol), h("span", {class: "grow"}, section(label)), icon("chevron-right", true));
@@ -54,6 +54,9 @@ function rail() {
   const settings_ = open.find(s => s[0] === "settings");
   $("#rail").replaceChildren(...[one(open[0]), ...GROUPS.map(group), h("div", {class: "end rail-foot"}, settings_ && one([...settings_.slice(0, 3)]), size)].filter(Boolean));
 }
+/** Documents and views that this person has pinned stand in the menu. */
+async function pins() { pinned = (await get("/made")).own.filter(m => m.pinned).slice(0, 12).map(m => ["made", m.title, "made/" + m.id]); last = ""; rail(); mark(); }
+document.addEventListener("pins", () => pins().catch(() => {}));
 function unfold(top, open) { top.setAttribute("aria-expanded", String(open)); document.getElementById(top.getAttribute("aria-controls")).hidden = !open; }
 let last = "";
 /** Marks where the person is: the exact place when the address names it, and its group in any case. */
@@ -176,4 +179,4 @@ async function teamSwitch() {
   $(".bar-end").prepend(pick);
 }
 document.addEventListener("teams", () => teamSwitch().catch(() => {}));
-get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); setModules(info.modules); addPages(info.modules); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); rail(); if (shared) await teamSwitch(); }).catch(() => {}).then(route);
+get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); setModules(info.modules); addPages(info.modules); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); rail(); pins().catch(() => {}); if (shared) await teamSwitch(); }).catch(() => {}).then(route);

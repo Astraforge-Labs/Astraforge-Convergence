@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-30, views and reports, on `feature/ai-first-2-abilities`
+
+- **Built:** Step 6 of [AI_FIRST.md](AI_FIRST.md): views put together by the AI or by hand, five ready-made ones, a burndown with a forecast, reports, and pinned items in the menu.
+- **Tested:** Both databases, with numbers counted by hand, and a real browser in light, dark and at 390 pixels. The AI model was a stand-in.
+- **Open:** The forecast has only seen invented work.
+- **For the next run:** Step 7, code questions, patching and the calendar.
+
 ## 2026-12-30, connected tools and goals, on `feature/ai-first-2-abilities`
 
 - **Built:** Steps 4 and 5 of [AI_FIRST.md](AI_FIRST.md): the AI reads from the connected tools and prepares changes there, other assistants can use AstraForge, and goals that go on for days up to the approval of a release.

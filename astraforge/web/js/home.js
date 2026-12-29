@@ -25,12 +25,14 @@ function dayLine({events, settings}, again) {
   const timed = events.filter(e => !e.all_day), whole = events.filter(e => e.all_day), now = settings.now;
   const from = Math.max(0, Math.floor(Math.min(settings.from, now, ...timed.map(e => Math.max(0, e.from))))), until = Math.min(24, Math.ceil(Math.max(settings.to, now + 0.5, ...timed.map(e => Math.min(24, e.from + 1)))));
   const at = x => Math.max(0, Math.min(100, (x - from) / (until - from) * 100)), ends = [-99, -99, -99];
-  const marks = [...timed.map(e => ({x: at(e.from), e})), {x: at(now)}].sort((a, b) => a.x - b.x || (a.e ? 1 : -1));
-  for (const m of marks) { const row = m.e ? ends.findIndex(x => m.x - x > 13) : 0; m.row = row < 0 ? 2 : row; ends[m.row] = m.x; }
+  const all = [...timed.map(e => ({x: at(e.from), e})), {x: at(now)}].sort((a, b) => a.x - b.x || (a.e ? 1 : -1));
+  for (const m of all) { m.row = m.e ? ends.findIndex(x => m.x - x > 13) : 0; if (m.row >= 0) ends[m.row] = m.x; }
+  const marks = all.filter(m => m.row >= 0);  // three rows hold what fits, and the rest stands below with its time
+  whole.push(...all.filter(m => m.row < 0).map(m => ({...m.e, label: `${m.e.at} ${m.e.title}`})));
   const item = ({x, e, row}) => e ? h("li", {class: `day-mark${e.ended || e.from <= now ? " past" : ""}`, "data-row": row, "data-edge": x > 86 ? "end" : null, vars: {"--at": x.toFixed(2) + "%"}}, e.own ? h("button", {type: "button", onclick: () => eventDialog(e, again)}, h("span", {class: "muted"}, e.at), h("strong", {}, e.title)) : h("a", {href: "#" + e.to}, h("span", {class: "muted"}, e.at), h("strong", {}, e.title)))
     : h("li", {class: "day-now", "aria-current": "time", "data-edge": x > 94 ? "end" : null, vars: {"--at": x.toFixed(2) + "%"}}, star(), h("strong", {}, settings.clock), h("span", {class: "muted"}, "Now"));
   return h("section", {class: "day", "aria-label": "Your day"}, h("ol", {class: "day-line", "data-rows": Math.max(...marks.map(m => m.row)) + 1, vars: {"--now": at(now).toFixed(2) + "%"}}, marks.map(item)),
-    h("div", {class: "day-whole"}, whole.map(e => e.own ? h("button", {type: "button", class: "chip", onclick: () => eventDialog(e, again)}, e.title) : h("a", {class: "chip", href: "#" + e.to}, e.title)), button("Add to your day", () => addEvent(settings.date, again), {symbol: "plus", kind: "quiet"})));
+    h("div", {class: "day-whole"}, whole.map(e => e.own ? h("button", {type: "button", class: "chip", onclick: () => eventDialog(e, again)}, e.label || e.title) : h("a", {class: "chip", href: "#" + e.to}, e.label || e.title)), button("Add to your day", () => addEvent(settings.date, again), {symbol: "plus", kind: "quiet"})));
 }
 export function addEvent(day, again) {
   const title = input({maxlength: 200}), date = input({type: "date", value: day}), starts = input({type: "time", value: "10:00"}), ends = input({type: "time", value: "10:30"}), people = input({placeholder: "Names of people"}), place = input({maxlength: 300});

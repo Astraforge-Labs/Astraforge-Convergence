@@ -7,19 +7,6 @@
 .measure footer{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4);align-items:baseline}
 .measure details{flex-basis:100%}
 .measure summary{cursor:pointer;color:var(--muted);font-size:var(--text-sm);min-height:24px}
-.chart-box{position:relative;border-radius:var(--r-control)}
-.chart{display:block;width:100%;height:auto}
-.chart-grid{stroke:var(--line)} .chart-base{stroke:var(--line-control)}
-.chart-text{fill:var(--muted);font:11px var(--font-ui);font-variant-numeric:tabular-nums}
-.chart-bar{fill:var(--accent)}
-.chart-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
-.chart-dot{fill:var(--accent);stroke:var(--surface);stroke-width:2}
-.chart-cross{stroke:var(--line-control);stroke-dasharray:3 3}
-.chart-tip{position:absolute;top:0;left:var(--at);margin-left:var(--s2);display:grid;padding:var(--s1) var(--s2);border:1px solid var(--line);border-radius:var(--r-control);background:var(--surface);font-size:var(--text-sm);pointer-events:none;white-space:nowrap}
-.chart-tip[hidden]{display:none}
-.chart-tip.left{transform:translateX(calc(-100% - 16px))}
-.chart-table{max-height:240px;overflow:auto}
-.chart-none{display:grid;place-items:center;min-height:120px;margin:0}
 .team-bar{display:flex;align-items:center;gap:var(--s2)}
 .team-fill{flex:none;width:calc(var(--part)*200px);height:12px;border-radius:0 4px 4px 0;background:var(--accent)}
 .report-bar .select,.report-bar select{width:auto;max-width:100%;flex:none}

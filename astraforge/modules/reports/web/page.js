@@ -1,62 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Dashboards. One chart for each measure, always with its definition and a table.
 import {button, chosenTeam, confirmDialog, del, dialog, empty, field, get, h, head, iconButton, input, layout, may, on, post, put, recall, remember, scroll, select, table, toast} from "/js/ui.js";
+import {amount, chart, chartTable} from "/js/chart.js";
 
-const NS = "http://www.w3.org/2000/svg", W = 420, H = 150, LEFT = 38, BOTTOM = 22, TOP = 8;
-function s(tag, props, ...children) { const node = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) node.setAttribute(k, v); node.append(...children); return node; }
-const UNIT = {share: "%", average: " days"};
-const text = (measure, value) => value === null ? "No data" : value.toLocaleString([], {maximumFractionDigits: 1}) + (UNIT[measure.kind] || "");
-const short = at => new Date(at + "T00:00:00Z").toLocaleDateString([], {day: "numeric", month: "short", timeZone: "UTC"});
-function ceiling(top) { if (top <= 4) return 4; const step = 10 ** Math.floor(Math.log10(top)); return [1, 2, 2.5, 4, 5, 10].map(n => n * step).find(n => n >= top && Number.isInteger(n / 4 * 2)) || 10 * step; }
-/** Bars for things that add up, a line for a state or a rate. One colour, because there is one measure. */
-function chart(measure, points) {
-  const values = points.map(p => p.value).filter(v => v !== null);
-  if (!values.length) return h("p", {class: "muted chart-none"}, "No data in this period.");
-  const top = measure.kind === "share" ? 100 : ceiling(Math.max(...values)), slot = (W - LEFT) / points.length, x = i => LEFT + slot * (i + .5), y = v => TOP + (H - TOP - BOTTOM) * (1 - v / top);
-  const svg = s("svg", {viewBox: `0 0 ${W} ${H}`, class: "chart", "aria-hidden": "true"});
-  for (const part of [0, .5, 1]) { svg.append(s("line", {x1: LEFT, x2: W, y1: y(top * part), y2: y(top * part), class: part ? "chart-grid" : "chart-base"})); const label = s("text", {x: LEFT - 6, y: y(top * part) + 4, class: "chart-text", "text-anchor": "end"}); label.textContent = (top * part).toLocaleString([], {notation: "compact"}); svg.append(label); }
-  const every = Math.ceil(points.length / 5);
-  points.forEach((p, i) => { if (i % every === 0 && (i === 0 || W - x(i) > 24)) { const label = s("text", {x: i ? x(i) : LEFT, y: H - 5, class: "chart-text", "text-anchor": i ? "middle" : "start"}); label.textContent = short(p.at); svg.append(label); } });
-  if (measure.kind === "flow") {
-    const wide = Math.max(1, Math.min(24, slot - 2));
-    points.forEach((p, i) => { if (!p.value) return; const a = x(i) - wide / 2, b = a + wide, t = y(p.value), r = Math.min(4, wide / 2, y(0) - t); svg.append(s("path", {class: "chart-bar", d: `M${a} ${y(0)}V${t + r}Q${a} ${t} ${a + r} ${t}H${b - r}Q${b} ${t} ${b} ${t + r}V${y(0)}Z`})); });
-  } else {
-    let d = "", pen = false;
-    points.forEach((p, i) => { if (p.value === null) { pen = false; return; } const alone = !pen && (points[i + 1]?.value ?? null) === null; d += `${pen ? "L" : "M"}${x(i)} ${y(p.value)}`; pen = true; if (alone) svg.append(s("circle", {cx: x(i), cy: y(p.value), r: 4, class: "chart-dot"})); });
-    svg.append(s("path", {class: "chart-line", d}));
-    const end = points.findLastIndex(p => p.value !== null);
-    svg.append(s("circle", {cx: x(end), cy: y(points[end].value), r: 4, class: "chart-dot"}));
-  }
-  const mark = s("line", {y1: TOP, y2: H - BOTTOM, class: "chart-cross", visibility: "hidden"}), spot = s("circle", {r: 5, class: "chart-dot", visibility: "hidden"}), tip = h("div", {class: "chart-tip", role: "status", hidden: true});
-  svg.append(mark, spot);
-  let now = -1;
-  const show = i => {
-    now = Math.max(0, Math.min(points.length - 1, i));
-    const p = points[now];
-    mark.setAttribute("x1", x(now)); mark.setAttribute("x2", x(now)); mark.setAttribute("visibility", "visible");
-    if (p.value !== null) { spot.setAttribute("cx", x(now)); spot.setAttribute("cy", y(p.value)); }
-    spot.setAttribute("visibility", p.value === null || measure.kind === "flow" ? "hidden" : "visible");
-    tip.hidden = false;
-    tip.replaceChildren(h("strong", {}, text(measure, p.value)), h("span", {}, `from ${short(p.at)}`));
-    tip.style.setProperty("--at", `${x(now) / W * 100}%`);
-    tip.classList.toggle("left", x(now) > W * .6);
-  };
-  const hide = () => { tip.hidden = true; mark.setAttribute("visibility", "hidden"); spot.setAttribute("visibility", "hidden"); };
-  return h("div", {class: "chart-box", tabindex: "0", role: "group", "aria-label": `${measure.name}, ${points.length} values. Use the arrow keys to read them.`, onblur: hide, onpointerleave: hide,
-    onpointermove: e => { const box = svg.getBoundingClientRect(); show(Math.floor(((e.clientX - box.left) / box.width * W - LEFT) / slot)); },
-    onkeydown: e => { const step = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (step) { e.preventDefault(); show(now < 0 ? points.length - 1 : now + step); } }}, svg, tip);
-}
-const values = (measure, points) => table(["From", measure.name], points.map(p => h("tr", {}, h("td", {}, short(p.at)), h("td", {class: "num"}, text(measure, p.value)))));
 async function compare(measure, query) {
   const {rows, hidden} = await get("/measures/split?" + new URLSearchParams({...query, measure: measure.id})), top = Math.max(1, ...rows.map(r => r.value || 0));
-  dialog(`${measure.name} by team`, h("div", {class: "dialog-scroll", tabindex: "0"}, rows.length ? table(["Team", measure.name], rows.map(r => h("tr", {}, h("td", {}, r.team), h("td", {}, h("span", {class: "team-bar"}, h("span", {class: "team-fill", "aria-hidden": "true", vars: {"--part": (r.value || 0) / top}}), h("span", {class: "num"}, text(measure, r.value))))))) : h("p", {}, "No team to show."), hidden ? h("p", {class: "muted small"}, `${hidden} ${hidden === 1 ? "team is" : "teams are"} too small to be shown.`) : null), {wide: true});
+  dialog(`${measure.name} by team`, h("div", {class: "dialog-scroll", tabindex: "0"}, rows.length ? table(["Team", measure.name], rows.map(r => h("tr", {}, h("td", {}, r.team), h("td", {}, h("span", {class: "team-bar"}, h("span", {class: "team-fill", "aria-hidden": "true", vars: {"--part": (r.value || 0) / top}}), h("span", {class: "num"}, amount(measure, r.value))))))) : h("p", {}, "No team to show."), hidden ? h("p", {class: "muted small"}, `${hidden} ${hidden === 1 ? "team is" : "teams are"} too small to be shown.`) : null), {wide: true});
 }
 function card(measure, found, query, teams) {
-  const box = h("div", {}), draw = asTable => { box.replaceChildren(asTable ? h("div", {class: "chart-table", tabindex: "0", role: "region", "aria-label": `Values of ${measure.name}`}, values(measure, found.points)) : chart(measure, found.points)); };
+  const box = h("div", {}), draw = asTable => { box.replaceChildren(asTable ? h("div", {class: "chart-table", tabindex: "0", role: "region", "aria-label": `Values of ${measure.name}`}, chartTable(measure, found.points)) : chart(measure, found.points)); };
   let asTable = false;
   draw(false);
   const change = h("button", {type: "button", class: "link-btn", "aria-pressed": "false", onclick: () => { asTable = !asTable; change.setAttribute("aria-pressed", String(asTable)); draw(asTable); }}, "Table");
-  return h("section", {class: "measure", "aria-label": measure.name}, h("header", {}, h("h2", {}, measure.name), h("p", {class: "measure-total"}, text(measure, found.total), measure.kind === "stock" ? h("span", {class: "muted small"}, "at the end") : null)), box,
+  return h("section", {class: "measure", "aria-label": measure.name}, h("header", {}, h("h2", {}, measure.name), h("p", {class: "measure-total"}, amount(measure, found.total), measure.kind === "stock" ? h("span", {class: "muted small"}, "at the end") : null)), box,
     h("footer", {}, change, teams > 1 ? button("Compare teams", () => compare(measure, query), {class: "link-btn"}) : null, h("details", {}, h("summary", {}, "What this counts"), h("p", {class: "muted small"}, measure.definition))));
 }
 function editor(info, board, again) {

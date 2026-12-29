@@ -135,6 +135,7 @@ Then:
 | A link to an item of the module | `app.places.kinds["note"] = Kind(permission, query, place, label, title)` from `places.py` |
 | Something that the AI can prepare | `app.plans.abilities["note.add"] = Ability(title, permission, form, function, undo)` from `abilities.py`. The function gets a draft and the values, and adds requests with `draft.add(...)`. They run after the yes, with the rights of the person |
 | A page that the AI can open with a filter | `app.focus.pages["notes"] = Page(title, permission, place, filters)` from `focus.py`. The script reads the filters with `asked()` |
+| A block for views | `app.views.blocks["notes"] = Block(title, form, permission, check, read, parts)` from `views.py`. `check` returns only what may be kept, and `read` runs with the rights of the person who looks. `app.views.ready` holds the ready-made views |
 | Something that runs for a person, on the first page | `app.day.running.append(function)`, and `app.day.lines.append(function)` for marks on the line of the day |
 | Another module | Name it in `needs`, then `app.part("its name")` |
 | A switch for some teams | `switch=("id", "Name", "Meaning")`. Your service asks `app.updates.need("id", team)` |

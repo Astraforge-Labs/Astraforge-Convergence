@@ -341,16 +341,24 @@ class FocusTests(PlanCase):
                     self.assertIsNone(tell(place)[1])
 
 
-class ChatTests(PlanCase):
-    def ask(self, who, *replies, page="", text="Please", **more):
+class TalkCase(PlanCase):
+    def ask(self, who, *replies, page="", text="Please", again=False, **more):
+        """One question in a new conversation, or `again` in the last one. The replies are what the model writes."""
+        if again:
+            said = list(replies)
+            self.fake = self.online(lambda r: (200, openai_reply(said.pop(0) if said else "End.")))
+            with access.acting_as(who):
+                return list(self.app.chat.send(self.talk, self.model, text, 330, page))
         with access.acting_as(self.lea):
             model = self.app.models.add({"provider": "custom", "name": "M", "base_url": "https://ai.example.com/v1", "key": "k", "model": "m", "context": 32000, "max_output": 2000, "team": self.red, **more})["id"]
         said = list(replies)
         self.fake = self.online(lambda r: (200, openai_reply(said.pop(0) if said else "End.")))
         with access.acting_as(who):
-            self.talk = self.app.chat.create(model)["id"]
+            self.talk, self.model = self.app.chat.create(model)["id"], model
             return list(self.app.chat.send(self.talk, model, text, 330, page))
 
+
+class ChatTests(TalkCase):
     def test_the_ai_prepares_and_the_person_sees_the_card(self):
         events = self.ask(self.ben, 'LOOK {"what": "tickets", "late": true}', 'DO {"do": "ticket.close", "items": [1]}', "I prepared one change [1].")
         plan = next(e["plan"] for e in events if e["type"] == "plan")

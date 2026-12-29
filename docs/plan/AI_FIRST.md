@@ -147,13 +147,15 @@ The first page is one day of one person. A line across the top shows meetings, r
 
 ## Step 6: Built views
 
-- [ ] 21. The blocks, their sources and the recipe
-- [ ] 22. The AI builds a view, and changes it by asking: "only the last month", "as a table"
-- [ ] 23. Pin, name, share and remove. "My views" in the menu
-- [ ] 24. Ready-made views for each team: throughput, velocity, cycle time, and a burndown that stands beside the deadline, with a forecast of the day when the work ends and what changed it (work added, people away). It says when there is too little data. Also the risk of each application
-- [ ] 25. A written report from a view, for managers
+- [x] 21. The blocks, their sources and the recipe
+- [x] 22. The AI builds a view, and changes it by asking: "only the last month", "as a table"
+- [x] 23. Pin, name, share and remove. "My views" in the menu
+- [x] 24. Ready-made views for each team: throughput, velocity, cycle time, and a burndown that stands beside the deadline, with a forecast of the day when the work ends and what changed it (work added, people away). It says when there is too little data. Also the risk of each application
+- [x] 25. A written report from a view, for managers
 
 *Tests:* the numbers equal examples counted by hand and the same number in the tabs. Two people with different rights. 20 blocks on one page stay fast. No model call when a view is opened again.
+
+**Notes.** `views.py` holds the blocks, `web/js/views.js` and `chart.js` draw them, and the module `reports` adds its measures. A recipe keeps only names from tables, so it cannot name a query or an address. Views can also be put together by hand, so nobody needs a model for them. The burndown plays the coming days 400 times with the working days of the last four weeks and names the middle and the late end. The people who are away count from step 7 on, when there is a calendar. One change of a view can be taken back. A report is a document with the numbers of that moment, and the AI can then rewrite it. No view counts what a single person has finished.
 
 ## Step 7: More abilities
 

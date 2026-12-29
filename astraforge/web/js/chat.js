@@ -220,7 +220,7 @@ export function download(text, name) {
 /** "Show me" opens the page, and the conversation goes along beside it. Unsaved work is never left. */
 async function goThere(place) {
   if (document.querySelector("dialog[open]") || document.querySelector("[data-unsaved]")) return;
-  if (location.hash.slice(1) === place) return;
+  if (location.hash.slice(1) === place) return void window.dispatchEvent(new HashChangeEvent("hashchange"));  // the same page, perhaps with a changed view
   if (where !== "side") { where = "side"; remember("talk", true); }
   location.hash = place;
 }

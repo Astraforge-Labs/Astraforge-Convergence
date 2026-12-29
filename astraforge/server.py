@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, access, connector, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, web
+from . import __version__, access, connector, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, views, web
 from .abilities import Plans
 from .approvals import Approvals
 from .catalog import Catalog
@@ -32,7 +32,7 @@ from .cops import Cops
 from .day import Day, clock
 from .db import Database
 from .errors import AppError, NotFound
-from .ask import LOOKS
+from .ask import LOOKS, Look
 from .feedback import Errors, Feedback
 from .focus import Focus
 from .grants import Grants
@@ -44,6 +44,7 @@ from .releases import Releases
 from .reviews import Reviews
 from .signing import Signer
 from .updates import FEATURES, Updates
+from .views import Views
 from .jobs import Jobs, Worker
 from .people import People
 from .routing import Routes
@@ -94,6 +95,9 @@ class App:
         self.home_cards = []  # modules add functions that get `card` and the person, see home.py
         self.release = Release(self.db)
         self.focus, self.plans = Focus(self), Plans(self)  # pages that the AI opens, and changes that wait for a yes
+        self.views = Views(self)  # pages put together from blocks
+        self.looks["view"] = Look("Views", "app.use", "text (words of the title). When one is found, what it shows comes too", views.look)
+        self.looks["view_help"] = Look("How to build a view", "app.use", "", views.manual)
         self.day = Day(self)  # what belongs to one person: list, calendar, documents and memory
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
@@ -1199,6 +1203,26 @@ def open_made(app, q, id):
 @route("PUT", "/api/made/<id>", "app.use")
 def change_made(app, q, id):
     return app.day.rewrite(id, q)
+
+
+@route("GET", "/api/made/<id>/read", "app.use")
+def read_view(app, q, id):
+    return {"blocks": app.views.read(app.day.open(id)["content"])}
+
+
+@route("POST", "/api/made/<id>/report", "app.use")
+def report_view(app, q, id):
+    return app.views.report(id)
+
+
+@route("GET", "/api/views", "app.use")
+def list_views(app, q):
+    return app.views.catalog()
+
+
+@route("POST", "/api/views/<name>", "app.use")
+def make_view(app, q, name):
+    return app.views.make(name, str(q.get("project") or ""))
 
 
 @route("POST", "/api/made/<id>/share", "app.use")

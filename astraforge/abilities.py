@@ -83,7 +83,7 @@ class Draft:
         return list(dict.fromkeys(found))
 
     def project(self, value) -> dict:
-        return self.app.projects.get(self.app.focus._project({"project": value}, self.known))
+        return self.app.projects.get(self.app.focus.project({"project": value}, self.known))
 
     def ticket(self, record: str) -> dict:
         row = self.app.db.one("SELECT t.*,p.team_id,p.code,p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", record)

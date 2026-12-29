@@ -365,20 +365,21 @@ class Day:
     # -- made here: documents and views ----------------------------------------------------
     def made(self) -> list[dict]:
         """Pinned first, then the newest."""
-        rows = self.db.rows("SELECT id,kind,title,shared,team_id AS team,pinned,updated FROM made WHERE person_id=? ORDER BY pinned DESC,updated DESC LIMIT 200", self.me())
-        return [{**r, "shared": bool(r["shared"]), "pinned": bool(r["pinned"]), "own": True} for r in rows]
+        rows = self.db.rows("SELECT id,kind,title,shared,team_id AS team,pinned,updated,opened FROM made WHERE person_id=? ORDER BY pinned DESC,updated DESC LIMIT 200", self.me())
+        return [{**r, "shared": bool(r["shared"]), "pinned": bool(r["pinned"]), "own": True, "stale": r["kind"] == "view" and not r["pinned"] and not r["shared"] and time.time() - r["opened"] > 90 * 86400} for r in rows]
 
     def shared(self) -> list[dict]:
         where, teams = access.only("work.read")
         rows = self.db.rows(f"SELECT id,kind,title,author,team_id AS team,updated FROM made WHERE shared=1 AND person_id<>? AND {where} ORDER BY updated DESC LIMIT 200", self.me(), *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
         return [{**r, "shared": True, "pinned": False, "own": False} for r in rows]
 
-    @staticmethod
-    def _content(kind: str, content) -> str:
+    def _content(self, kind: str, content) -> str:
         if kind not in KINDS or not isinstance(content, dict):
             raise AppError("This cannot be kept.")
         if kind == "document" and not isinstance(content.get("text"), str):
             raise AppError("Write something first.")
+        if kind == "view":
+            content = self.app.views.check(content)  # only what the table of blocks knows is kept
         text = json.dumps(content, ensure_ascii=False)
         if len(text) > SIZE:
             raise AppError("This is too long to keep.")
@@ -415,6 +416,9 @@ class Day:
             title = _text(data["title"], 160, "Enter a title.") if "title" in data else row["title"]
             content = self._content(row["kind"], data["content"]) if "content" in data else row["content"]
             changed = title != row["title"] or content != row["content"]
+            if row["kind"] == "view" and content != row["content"]:  # one step back
+                before = {k: v for k, v in json.loads(row["content"]).items() if k != "before"}
+                content = json.dumps({**json.loads(content), "before": before}, ensure_ascii=False)
             db.execute("UPDATE made SET title=?,content=?,pinned=?,version=version+?,updated=? WHERE id=?", (title, content, int(bool(data["pinned"])) if "pinned" in data else row["pinned"], int(changed), time.time() if changed else row["updated"], item))
         return {"version": row["version"] + changed}
 

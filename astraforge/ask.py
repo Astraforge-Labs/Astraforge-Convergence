@@ -24,6 +24,16 @@ LEVELS = {4: "critical", 3: "high", 2: "medium", 1: "low"}
 STAGES = ("to do", "in progress", "resolved", "done")
 
 
+def _lately(q: dict, column: str) -> list[tuple[str, list]]:
+    """The filter "days": only what is not older than that."""
+    if not q.get("days"):
+        return []
+    try:
+        return [(f" AND {column}>=?", [time.time() - max(1, min(1100, int(q["days"]))) * 86400])]
+    except (TypeError, ValueError):
+        raise AppError("Days is a number.") from None
+
+
 class Item(NamedTuple):
     text: str
     kind: str = ""  # with `id` a link. Without, only text
@@ -31,11 +41,20 @@ class Item(NamedTuple):
     web: tuple = ()  # address, label and title of something in another tool
 
 
+class Rows(NamedTuple):
+    """The records behind a look. A view counts and groups the same ones, so its numbers are those of the look and of the tab."""
+    right: str
+    team: str
+    source: str
+    parts: list
+
+
 class Look(NamedTuple):
     title: str
     right: str
     filters: str  # what the model is told
     find: Callable  # (app, filters) -> items and how many there are in all
+    rows: Callable | None = None  # (filters) -> Rows
 
 
 def _words(value, *columns: str) -> tuple[str, list[str]]:
@@ -44,14 +63,19 @@ def _words(value, *columns: str) -> tuple[str, list[str]]:
     return each, ["%" + re.sub(r"([\\%_])", r"\\\1", w[:60]) + "%" for w in words for _ in columns]
 
 
-def _list(app, right: str, team: str, select: str, source: str, order: str, parts: list[tuple[str, list]], shape: Callable, most: int = SHOWN) -> tuple[list[Item], int]:
-    where, values = access.only(right, team)
-    where, values = where + "".join(p[0] for p in parts), [*values, *(v for p in parts for v in p[1])]
+def limits(rows: Rows) -> tuple[str, list]:
+    """The condition of these records, always with what this person may see."""
+    where, values = access.only(rows.right, rows.team)
+    return where + "".join(p[0] for p in rows.parts), [*values, *(v for p in rows.parts for v in p[1])]
+
+
+def _list(app, rows: Rows, select: str, order: str, shape: Callable, most: int = SHOWN) -> tuple[list[Item], int]:
+    (where, values), source = limits(rows), rows.source
     total = app.db.one(f"SELECT count(*) AS n FROM {source} WHERE {where}", *values)["n"]  # astraforge-ignore: python-sql-text every part is our own text with ? marks
     return [shape(r) for r in app.db.rows(f"SELECT {select} FROM {source} WHERE {where} ORDER BY {order} LIMIT {int(most)}", *values)], total  # astraforge-ignore: python-sql-text every part is our own text with ? marks
 
 
-def _tickets(app, q: dict) -> tuple[list[Item], int]:
+def _ticket_rows(q: dict) -> Rows:
     today, me = datetime.date.today().isoformat(), access.current().id
     parts = [_words(q.get("text"), "t.title", "t.description"), _words(q.get("project"), "p.name", "p.code"), _words(q.get("owner"), "t.owner")]
     state = str(q.get("state") or "open")
@@ -64,15 +88,25 @@ def _tickets(app, q: dict) -> tuple[list[Item], int]:
         parts.append((" AND t.owner=''", []))
     if q.get("type"):
         parts.append((" AND t.type=?", [str(q["type"]).lower()[:20]]))
+    if q.get("running_sprint"):
+        parts.append((" AND t.sprint_id IN (SELECT id FROM sprints WHERE state='active')", []))
+    if q.get("project_id"):
+        parts.append((" AND t.project_id=?", [str(q["project_id"])[:32]]))
+    parts += _lately(q, "t.updated")
     if q.get("under"):
         code, number = _key(q["under"])
         parts.append((" AND t.id IN (WITH RECURSIVE below(id) AS (SELECT c.id FROM tasks c JOIN tasks e ON c.parent_id=e.id JOIN projects ep ON ep.id=e.project_id WHERE ep.code=? AND e.number=? UNION SELECT c.id FROM tasks c JOIN below b ON c.parent_id=b.id) SELECT id FROM below)", [code, number]))
+    return Rows("work.read", "p.team_id", "tasks t JOIN projects p ON p.id=t.project_id", parts)
+
+
+def _tickets(app, q: dict) -> tuple[list[Item], int]:
+    today = datetime.date.today().isoformat()
 
     def shape(r: dict) -> Item:
         due = f", due {r['due']}{' (late)' if r['due'] < today and r['stage'] < 3 else ''}" if r["due"] else ""
         return Item(f"{r['code']}-{r['number']} {r['title']} | {r['type']} in {r['project']} | {STAGES[r['stage']]} | owner {r['owner'] or 'nobody'} | priority {r['priority']} of 4{due}", "ticket", r["id"])
-    return _list(app, "work.read", "p.team_id", "t.id,t.number,t.title,t.type,t.stage,t.owner,t.priority,t.due,p.code,p.name AS project", "tasks t JOIN projects p ON p.id=t.project_id",
-                 "CASE WHEN t.due IS NULL THEN 1 ELSE 0 END,t.due,t.priority DESC,t.number", parts, shape, q.get("most", SHOWN))
+    return _list(app, _ticket_rows(q), "t.id,t.number,t.title,t.type,t.stage,t.owner,t.priority,t.due,p.code,p.name AS project",
+                 "CASE WHEN t.due IS NULL THEN 1 ELSE 0 END,t.due,t.priority DESC,t.number", shape, q.get("most", SHOWN))
 
 
 def _key(value) -> tuple[str, int]:
@@ -94,7 +128,7 @@ def _ticket(app, q: dict) -> tuple[list[Item], int]:
     return out, len(out)
 
 
-def _issues(app, q: dict) -> tuple[list[Item], int]:
+def _issue_rows(q: dict) -> Rows:
     today, state = datetime.date.today().isoformat(), str(q.get("state") or "open")
     parts = [(" AND i.joined_to IS NULL", []), _words(q.get("text"), "i.title", "i.path", "i.package", "i.rule", "i.numbers"), _words(q.get("repository"), "i.repo"), _words(q.get("owner"), "a.owner")]
     if state != "all":
@@ -106,38 +140,60 @@ def _issues(app, q: dict) -> tuple[list[Item], int]:
         parts.append((" AND i.severity>=?", [least]))
     if q.get("late"):
         parts.append((" AND i.state='open' AND i.due<?", [today]))
+    parts += _lately(q, "i.first_seen")
+    return Rows("scan.read", "i.team_id", "issues i LEFT JOIN applications a ON a.id=i.application_id", parts)
+
+
+def _issues(app, q: dict) -> tuple[list[Item], int]:
+    today = datetime.date.today().isoformat()
 
     def shape(r: dict) -> Item:
         when = f"fixed {time.strftime('%Y-%m-%d', time.gmtime(r['fixed_at']))}" if r["fixed_at"] and r["state"] == "fixed" else f"due {r['due']}{' (late)' if r['state'] == 'open' and r['due'] < today else ''}"
         return Item(f"{r['title']} | {LEVELS.get(r['severity'], 'info')} | {r['state']} | {r['repo']} {r['path']} | {('owner of ' + r['application'] + ': ' + (r['owner'] or 'nobody')) if r['application'] else 'no application'} | {when}", "issue", r["id"])
-    return _list(app, "scan.read", "i.team_id", "i.*,a.name AS application,a.owner", "issues i LEFT JOIN applications a ON a.id=i.application_id", "i.severity DESC,i.due,i.id", parts, shape, q.get("most", SHOWN))
+    return _list(app, _issue_rows(q), "i.*,a.name AS application,a.owner", "i.severity DESC,i.due,i.id", shape, q.get("most", SHOWN))
+
+
+def _release_rows(q: dict) -> Rows:
+    parts = [_words(q.get("text"), "r.version", "r.repo"), _words(q.get("environment"), "e.name"), *_lately(q, "r.created")]
+    if q.get("state"):
+        parts.append((" AND r.state=?", [str(q["state"])[:20]]))
+    return Rows("pipeline.read", "r.team_id", "releases r JOIN environments e ON e.id=r.environment_id", parts)
 
 
 def _releases(app, q: dict) -> tuple[list[Item], int]:
-    parts = [_words(q.get("text"), "r.version", "r.repo"), _words(q.get("environment"), "e.name")]
-    if q.get("state"):
-        parts.append((" AND r.state=?", [str(q["state"])[:20]]))
-    return _list(app, "pipeline.read", "r.team_id", "r.*,e.name AS environment,e.approvals", "releases r JOIN environments e ON e.id=r.environment_id", "r.created DESC", parts, lambda r: Item(
+    return _list(app, _release_rows(q), "r.*,e.name AS environment,e.approvals", "r.created DESC", lambda r: Item(
         f"{r['version']} of {r['repo']} to {r['environment']} | {r['state']} | asked by {r['asked_name']} on {time.strftime('%Y-%m-%d', time.gmtime(r['created']))} | {len(json.loads(r['approved']))} of {r['approvals']} approvals | in the way when it was asked: {'; '.join(str(p) for p in json.loads(r['problems'])) or 'nothing'}", "release", r["id"]))
 
 
+def _change_rows(q: dict) -> Rows:
+    parts = [_words(q.get("text"), "c.title", "c.repo"), *_lately(q, "c.created")] + ([(" AND c.state=?", [str(q["state"])[:20]])] if q.get("state") else [])
+    return Rows("work.read", "c.team_id", "changes c", parts)
+
+
 def _changes(app, q: dict) -> tuple[list[Item], int]:
-    parts = [_words(q.get("text"), "c.title", "c.repo")] + ([(" AND c.state=?", [str(q["state"])[:20]])] if q.get("state") else [])
-    return _list(app, "work.read", "c.team_id", "c.*", "changes c", "c.created DESC", parts, lambda r: Item(f"{r['title']} | {r['kind']} change in {r['repo']} | {r['state']} | asked by {r['asked_name']}", "change", r["id"]))
+    return _list(app, _change_rows(q), "c.*", "c.created DESC", lambda r: Item(f"{r['title']} | {r['kind']} change in {r['repo']} | {r['state']} | asked by {r['asked_name']}", "change", r["id"]))
 
 
 def _projects(app, q: dict) -> tuple[list[Item], int]:
-    return _list(app, "work.read", "p.team_id", "p.id,p.name,p.code,(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.stage<3) AS open,(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.stage=3) AS done,(SELECT s.name || ', ends ' || coalesce(s.ends,'without a date') FROM sprints s WHERE s.project_id=p.id AND s.state='active' LIMIT 1) AS sprint",
-                 "projects p", "lower(p.name)", [_words(q.get("text"), "p.name", "p.code")], lambda r: Item(f"{r['name']} ({r['code']}) | {r['open']} open tickets, {r['done']} done | running sprint: {r['sprint'] or 'none'}", "project", r["id"]))
+    return _list(app, Rows("work.read", "p.team_id", "projects p", [_words(q.get("text"), "p.name", "p.code")]), "p.id,p.name,p.code,(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.stage<3) AS open,(SELECT count(*) FROM tasks t WHERE t.project_id=p.id AND t.stage=3) AS done,(SELECT s.name || ', ends ' || coalesce(s.ends,'without a date') FROM sprints s WHERE s.project_id=p.id AND s.state='active' LIMIT 1) AS sprint",
+                 "lower(p.name)", lambda r: Item(f"{r['name']} ({r['code']}) | {r['open']} open tickets, {r['done']} done | running sprint: {r['sprint'] or 'none'}", "project", r["id"]))
+
+
+def _application_rows(q: dict) -> Rows:
+    return Rows("application.read", "a.team_id", "applications a", [_words(q.get("text"), "a.name", "a.description")])
 
 
 def _applications(app, q: dict) -> tuple[list[Item], int]:
-    return _list(app, "application.read", "a.team_id", "a.*", "applications a", "lower(a.name)", [_words(q.get("text"), "a.name", "a.description")],
+    return _list(app, _application_rows(q), "a.*", "lower(a.name)",
                  lambda r: Item(f"{r['name']} | owner {r['owner'] or 'nobody'} | importance {r['importance']} of 4 | {r['stage']} | {r['description'][:200]}", "application", r["id"]))
 
 
+def _test_rows(q: dict) -> Rows:
+    return Rows("work.read", "r.team_id", "test_runs r", [_words(q.get("text"), "r.name", "r.repo", "r.branch"), *_lately(q, "r.created")] + ([(" AND r.failed>0", [])] if q.get("failed") else []))
+
+
 def _tests(app, q: dict) -> tuple[list[Item], int]:
-    return _list(app, "work.read", "r.team_id", "r.*", "test_runs r", "r.created DESC", [_words(q.get("text"), "r.name", "r.repo", "r.branch")] + ([(" AND r.failed>0", [])] if q.get("failed") else []),
+    return _list(app, _test_rows(q), "r.*", "r.created DESC",
                  lambda r: Item(f"{r['name']} in {r['repo']} {r['branch']} at {r['commit_id'][:8]} | {r['passed']} passed, {r['failed']} failed, {r['skipped']} skipped | {time.strftime('%Y-%m-%d %H:%M', time.gmtime(r['created']))} UTC"))
 
 
@@ -178,14 +234,14 @@ def _documents(app, q: dict) -> tuple[list[Item], int]:
 
 LOOKS = {
     "today": Look("What waits for you", "app.use", "no filters. What waits for this person: decisions, own tickets, late work", _today),
-    "tickets": Look("Tickets", "work.read", 'text, project, owner, mine (true), type (epic, feature, story, task, bug, finding), state (open, done, all), late (true), no_owner (true), under (key of an epic or other parent, such as "PAY-3")', _tickets),
+    "tickets": Look("Tickets", "work.read", 'text, project, owner, mine (true), type (epic, feature, story, task, bug, finding), state (open, done, all), late (true), no_owner (true), running_sprint (true), under (key of an epic or other parent, such as "PAY-3"), days (changed in the last days)', _tickets, _ticket_rows),
     "ticket": Look("One ticket", "work.read", 'key (such as "PAY-12"). Gives the description, comments and linked work', _ticket),
     "projects": Look("Projects", "work.read", "text", _projects),
-    "issues": Look("Security issues", "scan.read", "text (also a CVE number or a package), repository, owner, severity (the lowest to show: critical, high, medium, low), state (open, fixed, accepted, wrong, all), late (true)", _issues),
-    "releases": Look("Releases", "pipeline.read", "text, environment, state (asked, approved, running, done, failed, refused, stopped)", _releases),
-    "changes": Look("Changes to review", "work.read", "text, state (asked, approved, refused)", _changes),
-    "tests": Look("Test runs", "work.read", "text, failed (true)", _tests),
-    "applications": Look("Applications", "application.read", "text", _applications),
+    "issues": Look("Security issues", "scan.read", "text (also a CVE number or a package), repository, owner, severity (the lowest to show: critical, high, medium, low), state (open, fixed, accepted, wrong, all), late (true), days (found in the last days)", _issues, _issue_rows),
+    "releases": Look("Releases", "pipeline.read", "text, environment, state (asked, approved, running, done, failed, refused, stopped), days (asked in the last days)", _releases, _release_rows),
+    "changes": Look("Changes to review", "work.read", "text, state (asked, approved, refused), days", _changes, _change_rows),
+    "tests": Look("Test runs", "work.read", "text, failed (true), days", _tests, _test_rows),
+    "applications": Look("Applications", "application.read", "text", _applications, _application_rows),
     "services": Look("Connected tools", "connection.use", "no filters. The tools of the company that are connected, and what each can be asked for", outside.services),
     "service": Look("A connected tool", "connection.use", "connection (its name), read (a request from the look services), params (its values), text (words that must be in a result)", outside.service),
     "my_list": Look("Your list", "app.use", "done (true, to see what was done today too). The own to-do list of this person", _list_of_mine),
@@ -222,6 +278,7 @@ class Desk:
         self.levels: set[str] = set()
         self.plans: list[str] = []
         self.shows: list[dict] = []
+        self.kept: set[int] = set()  # numbers that stay known although the answer does not name them
         self.conversation: str | None = None
         self.page = ""  # what the person looks at while they ask
 
@@ -235,7 +292,7 @@ class Desk:
 
     def system(self) -> str:
         person = self.person()
-        looks, known = [f"- {name}: {look.filters}" for name, look in self.app.looks.items() if person.can(look.right)], self.app.day.known()
+        looks, known = [f"- {name}: {look.filters}" for name, look in self.app.looks.items() if look.filters and person.can(look.right)], self.app.day.known()
         here, able = clock({"offset": self.offset}).here, [f"- {name}: {a.form}" for name, a in self.app.plans.abilities.items() if person.can(a.right)]
         with access.acting_as(person):
             tools = outside.connected(self.app)
@@ -257,6 +314,7 @@ To show a page of AstraForge with a filter, write a line like this. AstraForge m
 SHOW {{"tab": "issues", "severity": "critical", "late": true, "open": true}}
 Use "open": true only when the person asked to see or open something. These pages exist, with these filters:
 {chr(10).join(pages)}
+{self._views(person)}
 
 To change something, prepare it with a line like this, on one line of valid JSON:
 DO {{"do": "ticket.move", "items": [7, 8], "to": "Done"}}
@@ -268,6 +326,39 @@ Do not say that something is done. Say that it is prepared.
 {self.page}
 Answer first, in short sentences. Use a table when you compare several items."""
 
+    def _views(self, person: access.Actor) -> str:
+        """How to put a view together, and the recipe of the last one, so that "only the last month" changes it."""
+        views = self.app.views
+        said = "\nWhen no page fits, or the person asks for a view, a dashboard, a chart or a burndown, put a view together, on one line of valid JSON"
+        if self.model["context"] < 12000:  # a small model asks for the rest when it needs it
+            said += '. To see how, write LOOK {"what": "view_help"} first.'
+        else:
+            said += ":\n" + views.manual(person)
+        last = max((n for n, r in self.refs.items() if r[0] == "made" and r[2] == "View"), default=0)
+        if last:
+            try:
+                found = self.app.day.open(self.refs[last][1])
+            except NotFound:
+                return said
+            recipe = NUMBER.sub(r"(\1)", json.dumps({"title": found["title"], "blocks": found["content"]["blocks"]}, ensure_ascii=False))
+            if found["own"] and len(recipe) < 6000:
+                said += f"\nThe view [{last}] has this recipe now: {recipe}\nTo change it, write SHOW with the whole new recipe" + f' and "change": {last}, beside "view".'
+        return said
+
+    def _view(self, data: dict) -> tuple[str, dict]:
+        change = self.refs.get(data["change"]) if isinstance(data.get("change"), int) else None
+        made = self.app.views.show(data["view"], self.refs, change[1] if change and change[0] == "made" else None)
+        number = next((n for n, r in self.refs.items() if r[:2] == ["made", made["id"]]), None)
+        if not number:
+            number, self.next = self.next, self.next + 1
+        self.refs[number] = ["made", made["id"], "View", made["title"]]
+        self.kept.add(number)
+        blocks = self.app.views.read(self.app.day.open(made["id"])["content"])
+        found = {"place": "made/" + made["id"], "title": made["title"], "note": f"{'Changed view' if made['changed'] else 'New view'} with {len(blocks)} {'block' if len(blocks) == 1 else 'blocks'}"}
+        self.shows.append(found)
+        nothing = "".join(f" The block {b['title']} shows: {b['none']}" for b in blocks if "none" in b)
+        return f"The view [{number}] is {'changed' if made['changed'] else 'ready, and only this person sees it'}. It {'opens' if data.get('open') is True else 'is offered as a link'}.{nothing} Say in one or two short sentences what it shows, without numbers that you did not look up.", {"type": "show", **found, "open": data.get("open") is True}
+
     def handle(self, data: dict, room: int) -> tuple[str, dict]:
         """One line of the model: a look, a page or a change to prepare. The answer goes to the model, and the second part to the person."""
         kind = data.pop("kind_of_line", "LOOK")
@@ -277,6 +368,8 @@ Answer first, in short sentences. Use a table when you compare several items."""
             return result, {"type": "look", **shown}
         try:
             with access.acting_as(self.person(), access.needed()):
+                if kind == "SHOW" and isinstance(data.get("view"), dict):
+                    return self._view(data)
                 if kind == "SHOW":
                     found = self.app.focus.place(data, self.refs)
                     self.shows.append(found)
@@ -355,4 +448,4 @@ Answer first, in short sentences. Use a table when you compare several items."""
 
     def work(self, answer: str) -> dict:
         """Kept with the answer: the links that it uses, what was looked up, and how sensitive that was."""
-        return {"refs": {str(n): self.refs[n] for n in sorted(numbers(answer)) if n in self.refs}, "looks": self.looked, "levels": sorted(self.levels), **({"plans": self.plans} if self.plans else {}), **({"shows": self.shows} if self.shows else {})}
+        return {"refs": {str(n): self.refs[n] for n in sorted(numbers(answer) | self.kept) if n in self.refs}, "looks": self.looked, "levels": sorted(self.levels), **({"plans": self.plans} if self.plans else {}), **({"shows": self.shows} if self.shows else {})}

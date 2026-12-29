@@ -10,7 +10,8 @@ let all = null;
 function rows(title, items, chosen) {
   return items.length ? h("section", {class: "group"}, h("h3", {}, title), items.map(m => h("a", {class: "item", href: "#made/" + m.id, "aria-current": m.id === chosen ? "true" : null}, icon(SYMBOL[m.kind], true), h("span", {class: "truncate grow"}, m.title), m.pinned ? h("span", {class: "sr-only"}, ", pinned") : null))) : null;
 }
-const listing = chosen => [h("div", {class: "head"}, h("h2", {class: "grow"}, "Made with you"), iconButton("square-pen", "New document", write)), h("div", {class: "scroll"}, rows("Pinned", all.own.filter(m => m.pinned), chosen), rows("Yours", all.own.filter(m => !m.pinned), chosen), rows("Shared with you", all.shared, chosen))];
+const listing = chosen => [h("div", {class: "head"}, h("h2", {class: "grow"}, "Made with you"), iconButton("chart", "New view", view), iconButton("square-pen", "New document", write)), h("div", {class: "scroll"}, rows("Pinned", all.own.filter(m => m.pinned), chosen), rows("Yours", all.own.filter(m => !m.pinned), chosen), rows("Shared with you", all.shared, chosen))];
+const view = async () => (await import("./views.js")).create();
 export function write() {
   const title = input({maxlength: 160}), text = area({rows: 12, maxlength: 300000});
   dialog("New document", [field("Title", title), field("Text", text, "You can use Markdown: # for a heading, - for a list, ** for bold.")], {label: "Keep", wide: true, submit: async () => { const made = await post("/made", {kind: "document", title: title.value, content: {text: text.value}}); location.hash = "made/" + made.id; }});
@@ -26,13 +27,14 @@ function edit(m) {
 }
 export async function open(id) {
   all = await get("/made");
-  if (!id) return layout({list: listing(), main: [head("Made with you", "", [button("New document", write, {symbol: "plus"})], {list: true}), scroll("Made with you", all.own.length || all.shared.length ? h("ul", {class: "made-grid"}, [...all.own, ...all.shared].map(m => h("li", {}, h("a", {class: "made", href: "#made/" + m.id}, h("span", {class: "made-icon"}, icon(SYMBOL[m.kind])), h("span", {class: "grow"}, h("strong", {}, m.title), h("span", {class: "small muted"}, `${NAME[m.kind]}${m.own ? "" : " by " + m.author}, ${when(m.updated)}${m.shared && m.own ? ", shared" : ""}`))))))
-    : empty("Nothing here yet", "Keep an answer from a chat, write notes after a meeting, or write a document yourself.", button("Write a document", write)))]});
+  const stale = all.own.filter(m => m.stale), clear = () => confirmDialog("Delete these views?", stale.map(m => m.title).join(", "), "Delete", async () => { for (const m of stale) await del("/made/" + m.id); await open(); });
+  if (!id) return layout({list: listing(), main: [head("Made with you", "", [button("New view", view, {symbol: "chart"}), button("New document", write, {symbol: "plus"})], {list: true}), scroll("Made with you", stale.length ? h("p", {class: "note pad-note"}, `${stale.length === 1 ? "One view was" : `${stale.length} views were`} not opened for 90 days. `, button("Delete", clear, {class: "link-btn"})) : null, all.own.length || all.shared.length ? h("ul", {class: "made-grid"}, [...all.own, ...all.shared].map(m => h("li", {}, h("a", {class: "made", href: "#made/" + m.id}, h("span", {class: "made-icon"}, icon(SYMBOL[m.kind])), h("span", {class: "grow"}, h("strong", {}, m.title), h("span", {class: "small muted"}, `${NAME[m.kind]}${m.own ? "" : " by " + m.author}, ${when(m.updated)}${m.shared && m.own ? ", shared" : ""}`))))))
+    : empty("Nothing here yet", "Keep an answer from a chat, write notes after a meeting, put a view together from your numbers, or write a document yourself.", button("Make a view", view, {kind: "primary"}), button("Write a document", write)))]});
   const m = await get("/made/" + id);
-  const remove = () => confirmDialog("Delete this?", "It cannot be brought back.", "Delete", async () => { await del("/made/" + id); location.hash = "made"; });
+  const remove = () => confirmDialog("Delete this?", "It cannot be brought back.", "Delete", async () => { await del("/made/" + id); location.hash = "made"; document.dispatchEvent(new Event("pins")); });
   const tools = m.own ? [button(m.pinned ? "Unpin" : "Pin", async () => { await put("/made/" + id, {pinned: !m.pinned}); await open(id); document.dispatchEvent(new Event("pins")); }), button("Share", () => share(m)), iconButton("pencil", "Change", () => edit(m)), iconButton("trash-2", "Delete", remove)] : [];
   let body, more = [];
   if (m.kind === "view") { const views = await import("./views.js"); [body, more] = await views.parts(m, () => open(id)); }
   else { body = h("article", {class: "prose document"}, markdown(m.content.text, {links: false})); more = [iconButton("download", "Save as Markdown", () => download(`# ${m.title}\n\n${m.content.text}`, m.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) + ".md"))]; }
-  layout({list: listing(id), main: [head(m.title, m.own ? m.shared ? "Shared with your team" : "Only you see this" : `By ${m.author}`, [...more, ...tools], {list: true}), scroll(m.title, body)]});
+  layout({list: listing(id), main: [head(m.title, m.own ? m.shared ? "Shared with your team" : "Only you see this" : `By ${m.author}`, h("div", {class: "btn-row head-tools"}, more, tools), {list: true}), scroll(m.title, body)]});
 }

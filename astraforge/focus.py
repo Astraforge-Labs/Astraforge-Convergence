@@ -72,7 +72,7 @@ class Focus:
                 found[name] = LEVELS.get(value, value) if form == tuple(LEVELS) else value
         return found
 
-    def _project(self, given: dict, known: dict) -> str:
+    def project(self, given: dict, known: dict) -> str:
         """By the number of an item, or by its name or short name. Without one, the only project that there is."""
         wanted = given.get("project")
         if str(wanted).isdigit() and int(wanted) in known:
@@ -87,20 +87,20 @@ class Focus:
             raise AppError("Name the project. There are: " + (", ".join(r["name"] for r in found[:20] or rows[:20]) or "none") + ".")
         return found[0]["id"]
 
-    def place(self, given: dict, known: dict | None = None) -> dict:
+    def place(self, given: dict, known: dict | None = None, count: bool = True) -> dict:
         """The address for a page with its filters, and a line that says what it shows."""
         page = self.pages.get(str(given.get("tab") or "").lower())
         if not page or not access.current().can(page.right):
             raise NotFound("That page does not exist, or this person may not open it.")
         filters, place, where = self._filters(page, given), page.place, ""
         if "{project}" in place:
-            project = self._project(given, known or {})
+            project = self.project(given, known or {})
             where, place = self.app.places.open("project", project)["label"], place.replace("{project}", project)
         note = ", ".join(filter(None, [where, *(self._word(n, v) for n, v in filters.items())])) or "Everything"
-        if page.look and filters:
-            look, words = self.app.looks[page.look], {n: v for n, v in given.items() if n in page.filters and n != "running_sprint"}
-            count = look.find(self.app, {**words, **({"project": where} if where else {})})[1]
-            note += f". {count} found"
+        if count and page.look and filters:
+            look, words = self.app.looks[page.look], {n: v for n, v in given.items() if n in page.filters}
+            found = look.find(self.app, {**words, **({"project": where} if where else {})})[1]
+            note += f". {found} found"
         return {"place": place + ("?" + urlencode({**filters, "by": "ai"}) if filters else ""), "title": page.title, "note": note}
 
     @staticmethod
