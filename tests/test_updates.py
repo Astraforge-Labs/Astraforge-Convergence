@@ -121,14 +121,13 @@ class RolloutTests(PeopleCase):
                 self.assertEqual([self.updates.on("rules", t) for t in (self.red, "another", self.blue)], [bool(x) for x in (red, green, blue)])
                 may = self.updates.allowed("rules")
                 self.assertEqual([may(t) for t in (self.red, "another", self.blue)], [bool(x) for x in (red, green, blue)])
-        self.stage("sync", "off")
-        with access.acting_as(self.dev):
-            self.assertEqual(self.updates.features(), ["rules", "dashboards"])
-            with self.assertRaisesRegex(Forbidden, "not turned on"):
-                self.updates.need("sync", self.red)
-        self.stage("dashboards", "off")
-        with access.acting_as(self.dev):
-            self.assertEqual(self.app.measures.scopes()["teams"], [])
+        with patch.dict(updates.FEATURES, {"extra": ("Extra", "Of a module")}):
+            self.stage("extra", "off")
+            with access.acting_as(self.dev):
+                self.assertNotIn("extra", self.updates.features())
+                self.assertIn("rules", self.updates.features())
+                with self.assertRaisesRegex(Forbidden, "Extra is not turned on"):
+                    self.updates.need("extra", self.red)
 
     def errors(self, count, hours_ago):
         with access.acting_as(access.SYSTEM), self.app.db.write() as db:

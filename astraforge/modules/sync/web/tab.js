@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The sync of a project with Jira or Azure Boards.
-import {showOnce} from "./settings.js";
-import {button, confirmDialog, del, dialog, empty, field, get, h, icon, input, may, post, put, scroll, select, table, toast, when} from "./ui.js";
+import {showOnce} from "/js/settings.js";
+import {button, confirmDialog, del, dialog, empty, field, get, h, icon, input, may, post, put, scroll, select, table, toast, when} from "/js/ui.js";
 
 const FIELD = {title: "Title", description: "Description", state: "State", type: "Type", priority: "Priority", owner: "Owner", due: "Due", points: "Points", parent: "Parent", sprint: "Sprint"}, OWNER = [["both", "Both, a person decides conflicts"], ["here", "AstraForge wins"], ["there", "The other side wins"], ["off", "Do not sync"]];
 const guess = (name, list) => { const n = name.toLowerCase().replace(/[^a-z]/g, ""); return list.find(([, label]) => label.toLowerCase().replace(/[^a-z]/g, "") === n)?.[0]; };
@@ -33,7 +33,7 @@ function settle(project, item, again) {
   const picks = Object.entries(item.conflict).map(([f, v]) => [f, v, select([["here", "Keep AstraForge"], ["there", "Keep the other side"]], "here", {"aria-label": label(f)})]), show = v => v === null || v === "" ? "empty" : String(v);
   dialog("Both sides changed this", table(["Field", "AstraForge", "Other side", "Keep"], picks.map(([f, v, box]) => h("tr", {}, h("td", {}, label(f)), h("td", {class: "wrap"}, show(v.here)), h("td", {class: "wrap"}, show(v.there)), h("td", {}, box)))), {wide: true, submit: async () => { await post(`/sync-items/${item.id}/settle`, {choice: Object.fromEntries(picks.map(([f, , box]) => [f, box.value]))}); toast("Settled"); await again(); }});
 }
-export async function syncPage(project, people, types, openTask, again) {
+export async function tab({project, people, types, openTask, again}) {
   const {sync, problems} = await get(`/projects/${project.id}/sync`), all = may("connection.read") ? (await get("/connections")).filter(c => ["jira", "azure-devops"].includes(c.connector)) : [], manage = may("work.manage") && may("connection.use");
   const start = () => all.length ? setUp(project, people, types, sync, all, again) : dialog("Sync", h("p", {}, "Add a Jira or Azure DevOps connection first."));
   if (!sync) return scroll("Sync", empty("Keep this project and Jira or Azure Boards the same", "Tickets, states and comments move in both directions. When both sides change the same field, a person decides.", manage && button("Set up a sync", start, {kind: "primary"})));

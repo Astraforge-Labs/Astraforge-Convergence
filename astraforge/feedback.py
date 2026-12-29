@@ -19,7 +19,7 @@ from .history import log
 KINDS = ("idea", "problem", "praise")
 STATES = ("new", "planned", "working", "done", "declined")
 PROJECT = "https://github.com/Astraforge-Labs/Astraforge-Convergence/issues/new"
-SCRIPTS = {p.name for p in (Path(__file__).parent / "web").rglob("*.js")}
+SCRIPTS = {p.name for p in Path(__file__).parent.rglob("web/**/*.js")}
 GONE = "That feedback does not exist any more."
 BROWSER_TYPES = {"Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "AggregateError", "DOMException", "ApiError"}
 KEEP, GROUPS, BY_PERSON = 30 * 86400, 500, 20

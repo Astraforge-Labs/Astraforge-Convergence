@@ -58,7 +58,11 @@ def main(argv: list[str] | None = None) -> int:
     signed = commands.add_parser("release", help="sign a release, or check one before you install it")
     signed.add_argument("action", choices=["key", "sign", "check"])
     signed.add_argument("folder", type=Path)
+    commands.add_parser("modules", help="list the parts of this copy that can be left out")
     args = parser.parse_args(argv)
+    if args.command == "modules":
+        from .modules import command as list_modules
+        return list_modules()
 
     if args.command == "improve":
         from .builder import command as build

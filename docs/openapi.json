@@ -1852,6 +1852,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "reports",
     "parameters": [
      {
       "$ref": "#/components/parameters/Team"
@@ -1892,6 +1893,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "reports",
     "parameters": [
      {
       "name": "id",
@@ -1938,6 +1940,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "reports",
     "parameters": [
      {
       "name": "id",
@@ -3734,7 +3737,7 @@
     "tags": [
      "measures"
     ],
-    "summary": "Measures page",
+    "summary": "Page",
     "description": "Permissions: app.use",
     "x-permissions": [
      "app.use"
@@ -3752,6 +3755,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "reports",
     "parameters": [
      {
       "$ref": "#/components/parameters/Team"
@@ -3765,7 +3769,7 @@
     "tags": [
      "measures"
     ],
-    "summary": "Read measures",
+    "summary": "Read",
     "description": "Permissions: app.use",
     "x-permissions": [
      "app.use"
@@ -3783,6 +3787,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "reports",
     "parameters": [
      {
       "$ref": "#/components/parameters/Team"
@@ -3796,7 +3801,7 @@
     "tags": [
      "measures"
     ],
-    "summary": "Split measure",
+    "summary": "Split",
     "description": "Permissions: app.use",
     "x-permissions": [
      "app.use"
@@ -3814,6 +3819,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "reports",
     "parameters": [
      {
       "$ref": "#/components/parameters/Team"
@@ -4996,6 +5002,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "sync",
     "parameters": [
      {
       "name": "id",
@@ -5034,6 +5041,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "sync",
     "parameters": [
      {
       "name": "id",
@@ -6439,6 +6447,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "sync",
     "parameters": [
      {
       "name": "id",
@@ -6487,6 +6496,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "sync",
     "parameters": [
      {
       "$ref": "#/components/parameters/Team"
@@ -6527,6 +6537,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "sync",
     "parameters": [
      {
       "name": "id",
@@ -6575,6 +6586,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "sync",
     "parameters": [
      {
       "name": "id",
@@ -6623,6 +6635,7 @@
       "$ref": "#/components/responses/Problem"
      }
     },
+    "x-module": "sync",
     "parameters": [
      {
       "name": "id",

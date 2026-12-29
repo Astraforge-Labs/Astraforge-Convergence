@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Totals are compared with a second, simple calculation in Python over the same invented data."""
+from tests.modules import need
+need("reports")
+
 import datetime
 import random
+import sqlite3
+import tempfile
 import time
+import unittest
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import patch
 
-from astraforge import access
+from astraforge import access, db, modules, server
 from astraforge.access import EVERYWHERE
 from astraforge.db import new_id
 from astraforge.errors import AppError, NotFound
-from astraforge.measures import DAY, MEASURES
+from astraforge.modules.reports.measures import DAY, MEASURES
+from tests.support import AppCase
 from tests.test_people import PeopleCase
 
 NOW = 1798000000.0  # a fixed day, so that nothing depends on the clock
@@ -19,7 +29,7 @@ class MeasureCase(PeopleCase):
     def setUp(self):
         super().setUp()
         self.dice = random.Random(7)
-        self.measures = self.app.measures
+        self.measures = self.app.part("reports")
 
     def fill(self, team, tasks=30, days=60):
         """A team with tickets, issues, releases and test results, straight into the tables."""
@@ -180,6 +190,11 @@ class MeasureTests(MeasureCase):
         with access.acting_as(other):
             self.assertEqual(self.measures.dashboards(), [])
 
+    def test_the_switch_and_the_example(self):
+        self.app.updates.set_feature("dashboards", "off")
+        with access.acting_as(self.person("Ina", ("developer", self.red))):
+            self.assertEqual(self.measures.scopes()["teams"], [])
+
     def test_a_hundred_teams_load_in_under_two_seconds(self):
         with access.acting_as(access.SYSTEM), self.app.db.write() as db:
             day = int(NOW // DAY)
@@ -196,3 +211,34 @@ class MeasureTests(MeasureCase):
             self.measures.split({"measure": "done"})
         self.assertLess(time.perf_counter() - started, 2)
         self.assertGreaterEqual(found["teams"], 102)
+
+
+class ExampleTests(AppCase):
+    def call(self, method, path):
+        return server.dispatch(self.app, access.LOCAL_PERSON, method, path, {})
+
+    def work(self):
+        while job := self.app.jobs.claim():
+            self.app.jobs.run(job)
+
+    def test_the_example_has_a_past(self):
+        self.call("POST", "/api/example")
+        self.work()
+        shown = {s["measure"]: s["total"] for s in self.app.part("reports").read({"measures": "added,done,days_to_done,issues_open,failed_tests", "scope": "team:personal"})["series"]}
+        self.assertEqual((shown["added"], shown["done"], shown["failed_tests"]), (17, 10, 25))
+        self.assertTrue(shown["days_to_done"] > 1 and shown["issues_open"] >= 4)
+        self.call("DELETE", "/api/example")
+        self.work()
+        self.assertEqual(self.app.db.rows("SELECT * FROM daily_totals WHERE project_id<>''"), [])
+
+
+class EarlyCopyTests(unittest.TestCase):
+    def test_tables_from_an_early_copy_keep_their_rows(self):
+        """Before there were modules, the core made these tables."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            with patch.object(modules, "active", lambda: ()):
+                db.Database(Path(folder))
+            with closing(sqlite3.connect(Path(folder) / "astraforge.sqlite3")) as old:
+                old.executescript("CREATE TABLE daily_totals(day INTEGER NOT NULL, team_id TEXT NOT NULL, project_id TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(team_id, measure, day, project_id)); CREATE INDEX daily_totals_by_day ON daily_totals(day);"
+                                  "CREATE TABLE dashboards(id TEXT PRIMARY KEY, person_id TEXT NOT NULL, team_id TEXT NOT NULL, name TEXT NOT NULL, items TEXT NOT NULL, created REAL NOT NULL); INSERT INTO dashboards VALUES('d','local','','Old board','[]',1);")
+            self.assertEqual(db.Database(Path(folder)).one("SELECT name FROM dashboards")["name"], "Old board")

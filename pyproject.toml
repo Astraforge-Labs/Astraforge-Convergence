@@ -19,8 +19,9 @@ server = ["waitress>=3", "psycopg[binary,pool]>=3.2", "cryptography>=44", "PyJWT
 [project.scripts]
 astraforge = "astraforge.__main__:main"
 
-[tool.setuptools]
-packages = ["astraforge"]
+[tool.setuptools.packages.find]
+include = ["astraforge", "astraforge.modules*"]
 
 [tool.setuptools.package-data]
 astraforge = ["controls.json", "connectors/*.json", "starters/**/*", "web/**/*"]
+"astraforge.modules" = ["*/web/*"]

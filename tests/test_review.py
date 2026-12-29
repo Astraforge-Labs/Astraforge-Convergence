@@ -20,7 +20,7 @@ from tests.test_people import PeopleCase
 
 ROOT = Path(__file__).resolve().parent.parent
 CODE = {p: p.read_text(encoding="utf-8") for p in sorted((ROOT / "astraforge").glob("*.py"))}
-PAGE = {p: p.read_text(encoding="utf-8") for p in sorted((ROOT / "astraforge" / "web").rglob("*.js"))}
+PAGE = {p: p.read_text(encoding="utf-8") for p in sorted((ROOT / "astraforge").rglob("web/**/*.js"))}
 
 
 class CodeTests(unittest.TestCase):
@@ -67,7 +67,7 @@ class CodeTests(unittest.TestCase):
                 self.assertNotIn(word, text, path.name)
 
     def test_the_page_loads_nothing_from_elsewhere(self):
-        for path in (ROOT / "astraforge" / "web").rglob("*"):
+        for path in (ROOT / "astraforge").rglob("web/**/*"):
             if path.suffix in (".html", ".css", ".js"):
                 self.assertFalse(re.findall(r"""(?:src|href|url|import|from)\s*[=(]?\s*["']?(?:https?:)?//""", path.read_text(encoding="utf-8")), path.name)
 

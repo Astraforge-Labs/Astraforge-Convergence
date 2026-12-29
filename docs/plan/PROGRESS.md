@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, first modules, on `feature/modular`
+
+- **Built:** `astraforge/modules` with a manifest for each module, their own table steps, menu pages, project tabs, webhooks and a way for the core to tell what happened. `reports` and `sync` moved there.
+- **Tested:** Both databases, the whole suite on a copy without any module folder, and the example in the guide. Data from the commit before opens with nothing lost.
+- **Open:** Most sections are still in the core. A module is trusted code; there is no sandbox for it.
+- **For the next run:** Improvement pipeline, ServiceNow and evidence as modules. Evidence and ServiceNow need a way for a module to add a check to a release.
+
 ## 2026-12-29, depth pass after the 56 items
 
 - **Built:** `codework.py` watches repositories. The sync moves parents, sprints, own fields and files from Azure. `measures.py` counts all days at once. Screens for watched repositories, main branches, own fields in the sync, and the schedule of the improvement pipeline. Incidents in ServiceNow. Ideas from a model for the security lab.

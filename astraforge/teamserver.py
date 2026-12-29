@@ -104,11 +104,12 @@ class TeamGate:
             request.token = True  # from here on the cookie is ignored
         if request.path == "/scim" or request.path.startswith("/scim/"):
             return self.provision(request)
-        if request.path.startswith(("/hooks/sync/", "/hooks/code/")) and request.method == "POST":
+        hook = request.path.split("/")
+        if len(hook) == 4 and hook[1] == "hooks" and hook[2] in self.app.hooks and request.method == "POST":
             size = request.headers.get("content-length") or "0"
             if not size.isdigit() or int(size) > 5_000_000:
                 raise AppError("That is too large.")
-            rung = (self.app.syncs if request.path.startswith("/hooks/sync/") else self.app.watches).rung(request.path.rsplit("/", 1)[-1], request.read(int(size)), request.headers)
+            rung = self.app.hooks[hook[2]](hook[3], request.read(int(size)), request.headers)
             return web.json_response(200 if rung else 401, {} if rung else {"error": "The signature is missing or wrong."})
         if request.path == "/auth/connect" and request.method == "GET":
             return web.carry_on(request.query)

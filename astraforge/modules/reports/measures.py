@@ -9,10 +9,10 @@ import datetime
 import json
 import time
 
-from . import access
-from .db import Database, new_id
-from .errors import AppError, NotFound
-from .history import log
+from ... import access
+from ...db import Database, new_id
+from ...errors import AppError, NotFound
+from ...history import log
 
 SMALL = 4  # a team needs this many active members before others see its numbers
 DAY = 86400
@@ -57,8 +57,16 @@ def day_of(text) -> datetime.date:
 
 class Measures:
     def __init__(self, db: Database, jobs):
-        self.db, self.allowed = db, lambda: lambda team: True
+        self.db, self.jobs, self.allowed = db, jobs, lambda: lambda team: True
         jobs.every("measures.count", 3600, lambda payload, job: self.count(again=bool(payload.get("again"))))
+
+    def example(self, team: str, project: str, removed: bool) -> None:
+        """The example has an invented past, so its days are counted again."""
+        with access.acting_as(access.SYSTEM):
+            if removed:
+                with self.db.write() as db:
+                    db.execute("DELETE FROM daily_totals WHERE team_id=? AND project_id=?", (team, project))
+            self.jobs.add("measures.count", {"again": True}, once=f"measures.example:{project}:{removed}")
 
     # -- counting -----------------------------------------------------------------------
     def count(self, now: float | None = None, again: bool = False) -> dict:

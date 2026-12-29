@@ -21,6 +21,7 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from . import access
 from .db import MIGRATIONS, Database, checked, default_folder
 from .errors import AppError, ServiceError
+from .rowrules import PERSON, TEAM, rule
 
 MIGRATION_LOCK = 0x4173747261  # any fixed number, so that two starts wait for each other
 TYPES = (("INTEGER PRIMARY KEY", "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"), ("REAL", "DOUBLE PRECISION"), ("BLOB", "BYTEA"))
@@ -32,44 +33,34 @@ CREATE TRIGGER {name}_no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON {name} FO
 """
 
 # Row rules, added after the migration with that number. Each transaction names its person and teams (see `_session`).
-TEAM = "(current_setting('app.teams', true)='*' OR team_id = ANY(string_to_array(current_setting('app.teams', true), ',')))"
-PERSON = "(current_setting('app.person', true)='system' OR person_id = current_setting('app.person', true))"
-
-
-def _rule(table: str, condition: str) -> str:
-    return f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON {table} USING ({condition}) WITH CHECK ({condition});"
-
-
 ROW_RULES = {3: "".join([
-    *(_rule(t, TEAM) for t in ("projects", "models", "connections", "scans")),
-    *(_rule(t, PERSON) for t in ("conversations", "drafts", "approvals", "jobs")),
-    _rule("tasks", "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)"),  # the parent's own rule applies inside
-    _rule("task_links", "EXISTS(SELECT 1 FROM tasks t WHERE t.id=task_id)"),
-    _rule("findings", "EXISTS(SELECT 1 FROM scans s WHERE s.id=scan_id)"),
-    _rule("messages", "EXISTS(SELECT 1 FROM conversations c WHERE c.id=conversation_id)"),
+    *(rule(t, TEAM) for t in ("projects", "models", "connections", "scans")),
+    *(rule(t, PERSON) for t in ("conversations", "drafts", "approvals", "jobs")),
+    rule("tasks", "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)"),  # the parent's own rule applies inside
+    rule("task_links", "EXISTS(SELECT 1 FROM tasks t WHERE t.id=task_id)"),
+    rule("findings", "EXISTS(SELECT 1 FROM scans s WHERE s.id=scan_id)"),
+    rule("messages", "EXISTS(SELECT 1 FROM conversations c WHERE c.id=conversation_id)"),
     f"ALTER TABLE activity ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON activity FOR SELECT USING ({TEAM} OR {PERSON}); "
     "CREATE POLICY add ON activity FOR INSERT WITH CHECK (true);",
 ]), 4: "".join([
-    *(_rule(t, PERSON) for t in ("credentials", "recovery_codes", "sessions")),
-    *(_rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
-]), 5: _rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(_rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
-    7: _rule("sso_attempts", "current_setting('app.person', true)='system'"),
-    19: _rule("code_watches", TEAM),
-    18: "".join(_rule(t, "current_setting('app.teams', true)='*'") for t in ("feedback_sorting", "improvements")),  # only administrators of the whole organization
-    17: _rule("daily_totals", TEAM) + _rule("app_errors", "current_setting('app.person', true)='system'") + "".join(_rule(t, "current_setting('app.person', true)<>''") for t in ("feedback", "feedback_votes", "team_groups"))
-        + f"ALTER TABLE dashboards ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON dashboards USING ({PERSON}); CREATE POLICY shared ON dashboards FOR SELECT USING (team_id<>'' AND ({TEAM} OR team_id='*'));",
-    16: _rule("grant_attempts", PERSON) + _rule("outside_changes", TEAM) + "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("syncs", "sync_items", "sync_sending", "sync_comments"))
-        + "CREATE POLICY sync_now ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind='sync');",
-    15: "".join(_rule(t, TEAM) for t in ("repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews")),
-    14: "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("sprints", "rules", "rule_runs"))
-        + _rule("task_needs", "EXISTS(SELECT 1 FROM projects p WHERE p.id IN (project_id, other_project))")
+    *(rule(t, PERSON) for t in ("credentials", "recovery_codes", "sessions")),
+    *(rule(t, "current_setting('app.person', true)='system'") for t in ("attempts", "resets", "enrolments")),
+]), 5: rule("seals", "current_setting('app.person', true)='system'"), 6: "".join(rule(t, TEAM) for t in ("applications", "application_repos", "pull_requests")),
+    7: rule("sso_attempts", "current_setting('app.person', true)='system'"),
+    19: rule("code_watches", TEAM),
+    18: "".join(rule(t, "current_setting('app.teams', true)='*'") for t in ("feedback_sorting", "improvements")),  # only administrators of the whole organization
+    17: rule("app_errors", "current_setting('app.person', true)='system'") + "".join(rule(t, "current_setting('app.person', true)<>''") for t in ("feedback", "feedback_votes", "team_groups")),
+    16: rule("grant_attempts", PERSON) + rule("outside_changes", TEAM),
+    15: "".join(rule(t, TEAM) for t in ("repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews")),
+    14: "".join(rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("sprints", "rules", "rule_runs"))
+        + rule("task_needs", "EXISTS(SELECT 1 FROM projects p WHERE p.id IN (project_id, other_project))")
         + "CREATE POLICY from_a_change ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind IN ('rules','channel'));",  # a change by a person may start these
-    13: "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("comments", "watchers", "attachments", "linked_work", "project_channels")) + _rule("notice_settings", PERSON)
+    13: "".join(rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("comments", "watchers", "attachments", "linked_work", "project_channels")) + rule("notice_settings", PERSON)
         + f"ALTER TABLE notifications ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON notifications USING ({PERSON}); CREATE POLICY add ON notifications FOR INSERT WITH CHECK (true);",
-    12: "".join(_rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("task_moves", "project_views")),
-    10: _rule("ai_usage", TEAM) + "CREATE POLICY shared ON models FOR SELECT USING (team_id='*' AND current_setting('app.teams', true)<>'');",
-    9: _rule("api_tokens", PERSON) + _rule("device_codes", "current_setting('app.person', true)='system'"),
-    8: _rule("scim_tokens", "current_setting('app.person', true)='system'")}
+    12: "".join(rule(t, "EXISTS(SELECT 1 FROM projects p WHERE p.id=project_id)") for t in ("task_moves", "project_views")),
+    10: rule("ai_usage", TEAM) + "CREATE POLICY shared ON models FOR SELECT USING (team_id='*' AND current_setting('app.teams', true)<>'');",
+    9: rule("api_tokens", PERSON) + rule("device_codes", "current_setting('app.person', true)='system'"),
+    8: rule("scim_tokens", "current_setting('app.person', true)='system'")}
 
 
 def translate(script: str) -> str:
@@ -158,7 +149,8 @@ class PostgresDatabase(Database):
                                  "Use the owner account only in ASTRAFORGE_DATABASE_OWNER.")
             exists = db.execute("SELECT to_regclass('public.schema_version') IS NOT NULL").fetchone()[0]
             version = db.execute("SELECT max(number) FROM schema_version").fetchone()[0] if exists else 0
-        if version < len(MIGRATIONS):
+            behind = version < len(MIGRATIONS) or self._module_steps(db)
+        if behind:
             raise SystemExit("The database is older than this version. Run: astraforge --config FOLDER server update")
 
     @contextmanager
@@ -202,12 +194,19 @@ def migrate(owner: str, app_user: str) -> None:
                         db.execute(HISTORY_RULE.format(name=name))
                 db.execute(ROW_RULES.get(number, "SELECT 1"))
                 db.execute("INSERT INTO schema_version VALUES(%s,%s)", (number, time.time()))
+        with db.cursor(row_factory=_row_factory) as rows:
+            steps = Database._module_steps(rows)
+        for name, number, change in steps:
+            with db.transaction():
+                db.execute(translate(change.script))
+                db.execute(change.rules or "SELECT 1")
+                db.execute("INSERT INTO module_versions VALUES(%s,%s,%s)", (name, number, time.time()))
         if app_user:
             user = sql.Identifier(app_user)
             with db.transaction():
                 db.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(user))
                 db.execute(sql.SQL("GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO {}").format(user))
-                db.execute(sql.SQL("REVOKE INSERT,UPDATE,DELETE ON schema_version FROM {}").format(user))
+                db.execute(sql.SQL("REVOKE INSERT,UPDATE,DELETE ON schema_version,module_versions FROM {}").format(user))
                 for name in ADD_ONLY:
                     db.execute(sql.SQL("REVOKE UPDATE,DELETE ON {} FROM {}").format(sql.Identifier(name), user))
         # Closing the connection releases the lock.

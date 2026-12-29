@@ -23,6 +23,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from . import access
 from .db import MIGRATIONS, Database
 from .errors import AppError
+from .modules import active
 from .history import History, log
 from .keys import Envelope, FileKeys, KeyProblem
 from .postgres import PostgresDatabase, migrate
@@ -256,7 +257,7 @@ def restore(file: Path) -> int:
 
 
 # What moves, in an order that respects the links between tables. Numbers that the database gives are left out.
-MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "models", "connections", "scans", "findings", "repo_branches", "issues", "issue_deadlines", "exceptions", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "outside_changes", "syncs", "sync_items", "sync_sending", "sync_comments", "code_watches", "conversations", "messages",
+MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "models", "connections", "scans", "findings", "repo_branches", "issues", "issue_deadlines", "exceptions", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "outside_changes", "code_watches", "conversations", "messages",
          "drafts", "pull_requests", "activity")
 
 
@@ -288,8 +289,8 @@ def _copy(old: Database, db: Database, keys: Vault, seal: Envelope, team: str, e
             raise SystemExit(f"{who['name']} is not a member of {into['name']}.")
     counts = {}
     with access.acting_as(access.Actor(who["id"], who["name"], {into["id"]: frozenset(access.PERMISSIONS)})), db.write() as target:
-        for table in MOVED:
-            rows = old.rows(f"SELECT * FROM {table}" + (" WHERE provider<>'chatgpt'" if table == "models" else " ORDER BY id" if table in ("messages", "activity") else ""))  # astraforge-ignore: python-sql-text table names come from MOVED
+        for table in (*MOVED, *(t for m in active() for t in m.moves)):
+            rows = old.rows(f"SELECT * FROM {table}" + (" WHERE provider<>'chatgpt'" if table == "models" else " ORDER BY id" if table in ("messages", "activity") else ""))  # astraforge-ignore: python-sql-text table names come from MOVED and the modules
             for row in rows:
                 if table in ("messages", "activity", "findings"):
                     row.pop("id", None)

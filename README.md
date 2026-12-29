@@ -127,6 +127,8 @@ Each chart says what it counts and can turn into a table. There are no numbers a
 
 ## Make it your own
 
+**Leave out, replace or add whole parts.** Reports and the Jira and Azure Boards sync are modules: delete the folder and the rest still works. [docs/MODULES.md](docs/MODULES.md) shows how, with a complete example.
+
 Change the name and colour in **Settings**. Add a service with [one JSON file](docs/CONNECTORS.md), a pipeline starter in `astraforge/starters`, or a scanner rule in `astraforge/rules.py`. [CONTRIBUTING.md](CONTRIBUTING.md) says which file does what. The API is described in [docs/openapi.json](docs/openapi.json).
 
 Two parts are optional and off: [the security lab](lab/README.md), and [the way from feedback to a change with an AI model](docs/IMPROVE.md).
@@ -149,6 +151,7 @@ Start with a test project. The full list is in [docs/launch/KNOWN_GAPS.md](docs/
 | [Server](docs/SERVER.md), [Azure](docs/AZURE.md), [provisioning](docs/PROVISIONING.md), [running it over time](docs/OPERATING.md) | Whoever runs the server |
 | [Connections](docs/CONNECTORS.md), [sync, code hosts and pipelines](docs/INTEGRATIONS.md) | Whoever connects services |
 | [Threat model](docs/security/THREAT_MODEL.md), [security review](docs/security/ASVS.md) | Security |
+| [Modules](docs/MODULES.md) | Whoever changes the app |
 | [Versions and support](docs/SUPPORT.md), [roadmap](docs/ROADMAP.md) | Whoever decides to use it |
 
 ## Licence

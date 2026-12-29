@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Callable, Iterator, Mapping, Protocol
 from urllib.parse import parse_qsl, quote
 
-from . import access, monitor
+from . import access, modules, monitor
 from .errors import AppError, Forbidden, NotFound
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -162,6 +162,9 @@ def own_body(gate: Gate, request: Request) -> dict:
 
 
 def static(path: str) -> Response:
+    extra = modules.file(path)
+    if extra and extra.suffix in TYPES:
+        return Response(200, extra.read_bytes(), TYPES[extra.suffix])
     file = (WEB / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
     if not file.is_relative_to(WEB) or not file.is_file() or file.suffix not in TYPES:
         raise NotFound("Not found.")

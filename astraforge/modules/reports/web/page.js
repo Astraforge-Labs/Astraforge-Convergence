@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Dashboards. One chart for each measure, always with its definition and a table.
-import {button, chosenTeam, confirmDialog, del, dialog, empty, field, get, h, head, iconButton, input, layout, may, on, post, put, recall, remember, scroll, select, table, toast} from "./ui.js";
+import {button, chosenTeam, confirmDialog, del, dialog, empty, field, get, h, head, iconButton, input, layout, may, on, post, put, recall, remember, scroll, select, table, toast} from "/js/ui.js";
 
 const NS = "http://www.w3.org/2000/svg", W = 420, H = 150, LEFT = 38, BOTTOM = 22, TOP = 8;
 function s(tag, props, ...children) { const node = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) node.setAttribute(k, v); node.append(...children); return node; }

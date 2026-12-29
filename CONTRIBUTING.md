@@ -42,9 +42,9 @@ Thank you for helping.
 | `demo.py` | The example workspace and the first steps |
 | `improve.py`, `builder.py`, `sandbox.py` | The optional pipeline from feedback to a change, and running code without a network |
 | `lab/` | Attacks against an isolated copy. Not part of the installed app |
-| `measures.py` | Daily totals, and what each number means |
+| `modules/` | Parts that can be left out, one folder each. See [docs/MODULES.md](docs/MODULES.md) |
+| `routing.py`, `rowrules.py` | What the core and the modules share: requests with their permissions, and row rules |
 | `feedback.py`, `updates.py` | Feedback, unexpected errors, features for some teams, signed releases |
-| `sync.py`, `trackers.py` | Two-way sync, and the formats of Jira and Azure Boards |
 | `codework.py` | Watches repositories and links work to tickets |
 | `hosts.py`, `grants.py`, `outside.py` | GitLab and Azure Repos, sign-in to other services, ServiceNow |
 | `issues.py`, `readers.py`, `signing.py` | One record for each security problem, formats of other scanners, signed results |

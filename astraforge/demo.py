@@ -84,8 +84,7 @@ def add(app) -> dict:
         db.execute("UPDATE issues SET first_seen=? WHERE team_id=? AND repo=?", (now - 6 * DAY, team, REPO))
         db.execute("INSERT INTO settings VALUES(?,?)", (key(team), json.dumps({"project": project, "application": shop, "scans": scans, "test": tests})))
         log(db, "example.added", NAME, team=team, item=project)
-    with access.acting_as(access.SYSTEM):
-        app.jobs.add("measures.count", {"again": True}, once=f"measures.example:{project}")
+    app.tell("example.changed", team=team, project=project, removed=False)
     return {"project": project, "before": scans[0], "after": scans[1]}
 
 
@@ -106,10 +105,8 @@ def remove(app) -> None:
         db.execute("DELETE FROM application_repos WHERE application_id=?", (kept["application"],))
         db.execute("DELETE FROM applications WHERE id=? AND team_id=?", (kept["application"], team))
         db.execute("DELETE FROM settings WHERE key=?", (key(team),))
-        db.execute("DELETE FROM daily_totals WHERE team_id=? AND project_id=?", (team, kept["project"]))
         log(db, "example.removed", NAME, team=team)
-    with access.acting_as(access.SYSTEM):
-        app.jobs.add("measures.count", {"again": True}, once=f"measures.example:{kept['project']}:removed")
+    app.tell("example.changed", team=team, project=kept["project"], removed=True)
 
 
 def steps(app) -> dict:

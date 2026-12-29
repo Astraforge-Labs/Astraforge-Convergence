@@ -227,3 +227,12 @@ export function tabs(label, items, current, choose) {
 }
 export function scroll(label, ...body) { return h("div", {class: "scroll", tabindex: "0", role: "region", "aria-label": label}, body); }
 export function failed(error, retry) { return empty("This could not be loaded", error.message, button("Try again", retry)); }
+/** The modules of this copy, and their files. Nothing of a module is loaded before someone opens it. */
+let modules = [];
+const loaded = {};
+export function setModules(list) { modules = list; }
+export const moduleTabs = place => modules.filter(m => m.tab?.place === place && (!m.switch || on(m.switch)));
+export function loadModule(id, {script, style}) {
+  const styled = () => new Promise(done => document.head.append(h("link", {rel: "stylesheet", href: `/modules/${id}/${style}`, onload: done, onerror: done})));
+  return loaded[id + script] ||= (style ? styled() : Promise.resolve()).then(() => import(`/modules/${id}/${script}`)).catch(error => { delete loaded[id + script]; throw error; });
+}

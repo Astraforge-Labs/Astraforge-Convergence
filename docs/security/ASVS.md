@@ -163,10 +163,10 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 9.2.2 | Signed tokens | Tested | `sso.test_wrong_tokens_are_refused`, `sso.test_a_token_signed_by_someone_else_is_refused` |
 | 9.2.3 | Signed tokens | Tested | `sso.test_wrong_tokens_are_refused`, `sso.test_a_token_signed_by_someone_else_is_refused` |
 | 9.2.4 | Signed tokens | Tested | `sso.test_wrong_tokens_are_refused`, `sso.test_a_token_signed_by_someone_else_is_refused` |
-| 10.1.1 | Where tokens go | Tested | `sync.test_the_whole_way` |
-| 10.1.2 | Sign-in to other services | Tested | `sso.test_state_belongs_to_one_browser_and_one_try`, `sync.test_the_whole_way` |
-| 10.2.1 | Sign-in to other services | Tested | `sso.test_state_belongs_to_one_browser_and_one_try`, `sync.test_the_whole_way` |
-| 10.2.2 | Sign-in to other services | Tested | `sso.test_state_belongs_to_one_browser_and_one_try`, `sync.test_the_whole_way` |
+| 10.1.1 | Where tokens go | Tested | `grants.test_the_whole_way` |
+| 10.1.2 | Sign-in to other services | Tested | `sso.test_state_belongs_to_one_browser_and_one_try`, `grants.test_the_whole_way` |
+| 10.2.1 | Sign-in to other services | Tested | `sso.test_state_belongs_to_one_browser_and_one_try`, `grants.test_the_whole_way` |
+| 10.2.2 | Sign-in to other services | Tested | `sso.test_state_belongs_to_one_browser_and_one_try`, `grants.test_the_whole_way` |
 | 10.3.1 | Tokens for this API | Tested | `tokens.test_a_token_does_what_its_owner_may_do_within_its_scope`, `tokens.test_wrong_ended_and_revoked_tokens` |
 | 10.3.2 | Tokens for this API | Tested | `tokens.test_a_token_does_what_its_owner_may_do_within_its_scope`, `tokens.test_wrong_ended_and_revoked_tokens` |
 | 10.3.3 | Tokens for this API | Tested | `tokens.test_a_token_does_what_its_owner_may_do_within_its_scope`, `tokens.test_wrong_ended_and_revoked_tokens` |

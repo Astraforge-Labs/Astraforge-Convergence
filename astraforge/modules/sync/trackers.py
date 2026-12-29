@@ -11,9 +11,9 @@ import html
 import re
 from urllib.parse import quote, urlencode
 
-from . import net
-from .errors import AppError, ServiceError
-from .hosts import moment
+from ... import net
+from ...errors import AppError, ServiceError
+from ...hosts import moment
 
 FIELDS = ("title", "description", "state", "type", "priority", "owner", "due", "points", "parent", "sprint")
 FIELD_KINDS = ("text", "number", "date", "choice")
@@ -81,7 +81,7 @@ class Jira(Tracker):
         if config.get("cloud"):
             base, headers = f"https://api.atlassian.com/ex/jira/{config['cloud']}", {"Authorization": "Bearer " + self.connectors.grants.token(self.row)}
         else:
-            from .connector import manifest
+            from ...connector import manifest
             base = f"https://{config['site']}.atlassian.net"
             headers = self.connectors._auth(self.row, manifest("jira"), {**config, **self.connectors.vault.get(self.row["secret_ref"])})
         url = base + api + path + ("?" + urlencode(query) if query else "")
@@ -253,7 +253,7 @@ class AzureBoards(Tracker):
     MAP = {"title": "System.Title", "description": "System.Description", "state": "System.State", "priority": "Microsoft.VSTS.Common.Priority", "owner": "System.AssignedTo", "due": "Microsoft.VSTS.Scheduling.DueDate", "points": "Microsoft.VSTS.Scheduling.StoryPoints"}
 
     def _call(self, path: str, data=None, method: str | None = None, kind: str = "", version: str = "7.1", raw: int = 0, **query):
-        from .connector import manifest
+        from ...connector import manifest
         config = self.row["config"]
         headers = self.connectors._auth(self.row, manifest("azure-devops"), {**config, **self.connectors.vault.get(self.row["secret_ref"])})
         if kind:

@@ -8,6 +8,8 @@ import unittest
 from astraforge import access, server
 from astraforge.access import Actor
 from astraforge.errors import Forbidden
+from astraforge.routing import Route
+from tests.modules import facts
 from tests.support import AppCase
 
 # The reviewed list. A new or changed route must be changed here too, so that someone looks at it.
@@ -28,13 +30,6 @@ EXPECTED = {
     "POST /api/improve/<id>/tested": "app.manage",
     "POST /api/improve/<id>/review": "app.manage",
     "GET /api/improve/<id>/patch": "app.manage",
-    "GET /api/measures": "app.use",
-    "GET /api/measures/read": "app.use",
-    "GET /api/measures/split": "app.use",
-    "POST /api/measures/count": "app.manage",
-    "POST /api/dashboards": "app.use",
-    "PUT /api/dashboards/<id>": "app.use",
-    "DELETE /api/dashboards/<id>": "app.use",
     "GET /api/feedback": "app.use",
     "POST /api/feedback": "app.use",
     "POST /api/feedback/link": "app.manage",
@@ -51,13 +46,6 @@ EXPECTED = {
     "POST /api/connections/sign-in": "connection.manage",
     "POST /api/connections/sign-in/finish": "connection.manage",
     "POST /api/connections/github-app": "connection.manage",
-    "GET /api/projects/<id>/sync": "work.read",
-    "PUT /api/projects/<id>/sync": "work.manage connection.use",
-    "POST /api/syncs/look": "connection.use",
-    "POST /api/syncs/<id>/run": "work.edit",
-    "POST /api/syncs/<id>/hook": "work.manage",
-    "DELETE /api/syncs/<id>": "work.manage",
-    "POST /api/sync-items/<id>/settle": "work.edit",
     "POST /api/releases/<id>/outside": "pipeline.read connection.use",
     "POST /api/releases/<id>/outside/prepare": "pipeline.read connection.change",
     "GET /api/home": "app.use",
@@ -200,11 +188,11 @@ class ActorTests(unittest.TestCase):
 
 class RouteTests(AppCase):
     def test_every_route_is_on_the_reviewed_list(self):
-        self.assertEqual({f"{r.method} {r.path}": " ".join(r.permissions) for r in server.ROUTES}, EXPECTED)
+        self.assertEqual({f"{r.method} {r.path}": " ".join(r.permissions) for r in server.ROUTES}, EXPECTED | {k: v for f in facts() for k, v in f.routes.items()})
 
     def test_a_route_without_a_known_permission_stops_the_start(self):
         for permissions in ((), ("made.up",)):
-            added = server.Route("GET", "/api/new", permissions, lambda app, q: {})
+            added = Route("GET", "/api/new", permissions, lambda app, q: {})
             server.ROUTES.append(added)
             try:
                 with self.assertRaisesRegex(RuntimeError, "GET /api/new"):

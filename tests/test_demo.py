@@ -29,11 +29,6 @@ class DemoTests(AppCase):
         totals = self.app.cops.compare(made["before"], made["after"])["totals"]
         self.assertEqual({k: v for k, v in totals.items() if v}, {"fixed": 2, "suppressed": 1, "removed": 1, "open": totals["open"]})
         self.assertGreater(totals["open"], 0)
-        with access.acting_as(access.SYSTEM):
-            self.app.measures.count(again=True)
-        shown = {s["measure"]: s["total"] for s in self.app.measures.read({"measures": "added,done,days_to_done,issues_open,failed_tests", "scope": "team:personal"})["series"]}
-        self.assertEqual((shown["added"], shown["done"], shown["failed_tests"]), (18, 10, 25))
-        self.assertTrue(shown["days_to_done"] > 1 and shown["issues_open"] >= 4)
         board = self.app.projects.get(made["project"])
         self.assertEqual(len(board["tasks"]), len(demo.TICKETS))
         self.assertEqual([s["state"] for s in board["sprints"]], ["active"])

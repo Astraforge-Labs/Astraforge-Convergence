@@ -9,6 +9,7 @@ import unittest
 from astraforge import access, people, server
 from astraforge.access import EVERYWHERE, PERMISSIONS, Actor
 from astraforge.errors import AppError, Conflict, Forbidden, NotFound
+from tests.modules import facts
 from tests.support import AppCase
 
 CAN = {  # the reviewed table: what each role may do, beyond opening the app and seeing the team
@@ -192,21 +193,18 @@ class SeparationTests(PeopleCase):
             self.release = app.releases.ask({"environment": self.place, "version": "SECRET 1", "commit": "c" * 40})["id"]
             with app.db.write() as db:
                 db.execute("INSERT INTO outside_changes VALUES('o1',?,?,?,'CHG0000001','SECRET','https://x','approved',1)", (self.red, self.release, self.connection))
-                db.execute("INSERT INTO syncs(id,project_id,connection_id,kind,settings,active,cursor,owner_id,owner,secret,created) VALUES(?,?,?,'jira','{\"project\": \"SECRET\"}',1,0,?,'Asha','',1)", ("5" * 32, self.project, self.connection, self.asha.id))
-                db.execute("INSERT INTO sync_items(id,sync_id,project_id,task_id,remote_id,key,url,state,detail,conflict,base,version,local,checked) VALUES(?,?,?,?,'1','SECRET-1','https://x','conflict','SECRET','{\"title\": {\"here\": \"SECRET\", \"there\": \"x\"}}','{}','',1,1)", ("6" * 32, "5" * 32, self.project, self.task))
-                db.execute("INSERT INTO sync_sending VALUES(?,?,?,NULL,1)", ("5" * 32, self.project, self.task))
-                db.execute("INSERT INTO sync_comments VALUES(?,?,'1','x')", ("6" * 32, self.project))
-                db.execute("INSERT INTO daily_totals VALUES(1,?,'','done',5,0)", (self.red,))
-            self.board = app.measures.save_dashboard({"name": "SECRET board", "items": ["done"]})["id"]
             self.idea = app.feedback.add({"kind": "idea", "title": "SECRET idea"})["id"]
             with app.db.write() as db:
                 db.execute("UPDATE feedback SET hidden=1")
                 db.execute("INSERT INTO grant_attempts VALUES('h',?,'SECRET',1)", (self.asha.id,))
             with app.db.write() as db:
                 db.execute("INSERT INTO code_watches(id,team_id,connection_id,repo,owner_id,owner,secret,created) VALUES(?,?,?,'SECRET/repo',?,'Asha','',1)", ("7" * 32, self.red, self.connection, self.asha.id))
-            self.sync, self.sync_item, self.watch = "5" * 32, "6" * 32, "7" * 32
+            self.watch = "7" * 32
             self.proof = app.evidence.prove(app.cops.compare(self.scan, self.scan))["id"]
             self.access_review = app.evidence.start_review(self.red)["id"]
+            for f in facts():
+                for name, value in f.sample(self).items():
+                    setattr(self, name, value)
 
     def test_new_records_belong_to_the_only_team(self):
         for table in ("applications", "projects", "models", "connections", "scans", "approvals"):
@@ -309,7 +307,7 @@ class SeparationTests(PeopleCase):
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_the_database_refuses_when_the_app_forgets_the_team(self):
         import psycopg
-        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews", "outside_changes", "grant_attempts", "daily_totals", "dashboards", "syncs", "sync_items", "sync_sending", "sync_comments", "code_watches", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs")
+        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "rules", "rule_runs", "repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "access_reviews", "outside_changes", "grant_attempts", "code_watches", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs", *(t for f in facts() for t in f.tables))
         for table in tables:
             with access.acting_as(self.asha):
                 self.assertTrue(self.app.db.rows(f"SELECT * FROM {table}"), table)

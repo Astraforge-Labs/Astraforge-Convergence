@@ -20,10 +20,9 @@ import zipfile
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Callable, NamedTuple
 from urllib.parse import urlsplit
 
-from . import __version__, access, connector, demo, deploy, github, home, monitor, notices, projects, providers, tickets, vault, web
+from . import __version__, access, connector, demo, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, web
 from .approvals import Approvals
 from .catalog import Catalog
 from .chat import Chat, Models
@@ -35,19 +34,18 @@ from .errors import AppError, NotFound
 from .evidence import Evidence
 from .feedback import Errors, Feedback
 from .grants import Grants
-from .history import History, log
+from .history import EVENTS, History, log
 from .improve import Improve, on as improving
 from .issues import Issues
-from .measures import Measures
 from .release import Release, system
 from .releases import Releases
 from .reviews import Reviews
 from .signing import Signer
-from .sync import Syncs
-from .updates import Updates
+from .updates import FEATURES, Updates
 from .automation import Rules
 from .jobs import Jobs, Worker
 from .people import People
+from .routing import Routes
 from .outside import Outside
 from .planning import Planning
 from .quality import Quality
@@ -88,13 +86,10 @@ class App:
         self.grants = Grants(self.db, self.vault, self.connectors, self.people, self.notices.url)
         self.port = 0  # known when the server starts
         self.watches = Watches(self.db, self.github, self.people, self.jobs, self.tickets, self.vault)
-        self.syncs = Syncs(self.db, self.connectors, self.people, self.jobs, self.projects, self.tickets, self.vault)
         self.errors = Errors(self.db, self.jobs)
         self.jobs.failed = self.errors.add
         self.updates = Updates(self.db, self.jobs, self.errors, self.people, self.notices)
-        self.measures = Measures(self.db, self.jobs)
-        self.measures.allowed = lambda: self.updates.allowed("dashboards")
-        self.syncs.switch = self.rules.switch = self.updates
+        self.rules.switch = self.updates
         self.feedback = Feedback(self.db)
         self.improve = Improve(self.db, self.models, people=self.people, jobs=self.jobs, routes=lambda: [f"{r.method} {r.path} needs {' and '.join(r.permissions)}" for r in ROUTES])
         self.evidence = Evidence(self.db, self.people, Signer(self.db, self.vault), self.history)
@@ -103,6 +98,11 @@ class App:
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         if self.db.shared:
             self.add_team_services(os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
+        self._listeners: dict[str, list] = {}
+        self.hooks = {"code": self.watches.rung}  # who answers /hooks/<name>/<id>, with an own secret for each id
+        self.parts: dict[str, object] = {}
+        for m in modules.active():
+            self.parts[m.id] = m.start(self)
         self.key = ""  # only the personal edition is unlocked by a launcher key
         if not self.db.shared:
             self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
@@ -111,6 +111,18 @@ class App:
             # Another server may still be working on a recent one, so only this app's own leftovers or old ones are closed.
             oldest = time.time() - 3600 if self.db.shared else float("inf")
             db.execute("UPDATE approvals SET status='interrupted' WHERE status='running' AND created<?", (oldest,))
+
+    def part(self, name: str):
+        """The service of a module. Only that module, and those that need it, may ask."""
+        return self.parts[name]
+
+    def listen(self, name: str, function) -> None:
+        self._listeners.setdefault(name, []).append(function)
+
+    def tell(self, name: str, **facts) -> None:
+        """Says that something has happened, after it was saved. The core does not know who listens."""
+        for function in self._listeners.get(name, ()):
+            function(**facts)
 
     def add_team_services(self, url: str) -> None:
         """Accounts, company sign-in, provisioning and tokens. They need the packages of the server edition."""
@@ -127,26 +139,7 @@ class App:
             self.jobs.every(name, seconds, lambda payload, job, service=service: service.clean())
 
 
-class Route(NamedTuple):
-    method: str
-    path: str
-    permissions: tuple[str, ...]
-    function: Callable
-
-    def match(self, method: str, path: str) -> dict | None:
-        found = re.fullmatch(re.sub(r"<(\w+)>", r"(?P<\1>[^/]+)", self.path), path) if method == self.method else None
-        return found.groupdict() if found else None
-
-
-ROUTES: list[Route] = []
-
-
-def route(method: str, path: str, *permissions: str):
-    """Every permission named here is needed. Checks for one team belong in the service, which knows the record."""
-    def add(function):
-        ROUTES.append(Route(method, path, permissions, function))
-        return function
-    return add
+ROUTES = route = Routes()  # the routes of the core, and after `join` those of the modules
 
 
 def check_routes() -> None:
@@ -213,6 +206,7 @@ def status(app, q):
     there = person.within(q["looking_at"]) if q.get("looking_at") else person
     return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
             "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected(),
+            "modules": [{"id": m.id, "name": m.name, "switch": m.switch and m.switch[0], "page": m.page and vars(m.page), "tab": m.tab and vars(m.tab)} for m in modules.active()],
             "features": app.updates.features() + (["improve"] if improving() else []), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
 
 
@@ -1295,7 +1289,7 @@ def finish_access_review(app, q, id):
     return app.evidence.finish_review(id, q.get("decisions"))
 
 
-# Sign-in to other services, and sync
+# Sign-in to other services, and watched repositories
 @route("GET", "/api/connections/sign-in", "connection.manage")
 def sign_in_services(app, q):
     return app.grants.services(app.port)
@@ -1314,37 +1308,6 @@ def finish_sign_in(app, q):
 @route("POST", "/api/connections/github-app", "connection.manage")
 def add_github_app(app, q):
     return app.grants.github_app(q)
-
-
-@route("GET", "/api/projects/<id>/sync", "work.read")
-def sync_of(app, q, id):
-    return app.syncs.of(id)
-
-
-@route("PUT", "/api/projects/<id>/sync", "work.manage", "connection.use")
-def save_sync(app, q, id):
-    return app.syncs.save(id, q)
-
-
-@route("POST", "/api/syncs/look", "connection.use")
-def look_at_tracker(app, q):
-    return app.syncs.look(q["connection"], q.get("project"))
-
-
-@route("POST", "/api/syncs/<id>/run", "work.edit")
-def run_sync(app, q, id):
-    return app.syncs.ask(id)
-
-
-@route("POST", "/api/syncs/<id>/hook", "work.manage")
-def sync_hook(app, q, id):
-    return app.syncs.hook(id)
-
-
-@route("DELETE", "/api/syncs/<id>", "work.manage")
-def remove_sync(app, q, id):
-    app.syncs.remove(id)
-    return {}
 
 
 @route("GET", "/api/connections/<id>/repositories", "connection.read")
@@ -1373,12 +1336,6 @@ def unwatch_repository(app, q, id):
     return {}
 
 
-@route("POST", "/api/sync-items/<id>/settle", "work.edit")
-def settle_sync(app, q, id):
-    app.syncs.settle(id, q.get("choice") or {})
-    return {}
-
-
 @route("POST", "/api/releases/<id>/outside", "pipeline.read", "connection.use")
 def link_outside(app, q, id):
     return app.outside.link(id, str(q.get("connection") or ""), q.get("number"))
@@ -1387,45 +1344,6 @@ def link_outside(app, q, id):
 @route("POST", "/api/releases/<id>/outside/prepare", "pipeline.read", "connection.change")
 def prepare_outside(app, q, id):
     return app.outside.prepare(id, str(q.get("connection") or ""), q.get("kind") == "incident")
-
-
-# Measures and dashboards
-@route("GET", "/api/measures", "app.use")
-def measures_page(app, q):
-    return app.measures.scopes()
-
-
-@route("GET", "/api/measures/read", "app.use")
-def read_measures(app, q):
-    return app.measures.read(q)
-
-
-@route("GET", "/api/measures/split", "app.use")
-def split_measure(app, q):
-    return app.measures.split(q)
-
-
-@route("POST", "/api/measures/count", "app.manage")
-def count_measures(app, q):
-    with access.acting_as(access.SYSTEM):
-        app.jobs.add("measures.count", {"again": True}, once=f"measures.again:{int(time.time() // 60)}")
-    return {}
-
-
-@route("POST", "/api/dashboards", "app.use")
-def add_dashboard(app, q):
-    return app.measures.save_dashboard(q)
-
-
-@route("PUT", "/api/dashboards/<id>", "app.use")
-def save_dashboard(app, q, id):
-    return app.measures.save_dashboard(q, id)
-
-
-@route("DELETE", "/api/dashboards/<id>", "app.use")
-def remove_dashboard(app, q, id):
-    app.measures.remove_dashboard(id)
-    return {}
 
 
 # Feedback, errors and updates
@@ -1594,6 +1512,10 @@ def prepare_run(app, q):
     return app.github.prepare_run(q["connection"], q["repo"], int(q["workflow"]), q["branch"])
 
 
+# From here on the routes of the modules are part of the list.
+modules.join(ROUTES, EVENTS, FEATURES)
+
+
 def source_zip() -> bytes:
     """The exact source of the running copy, so every user can get it as the AGPL asks."""
     buffer = io.BytesIO()
@@ -1602,7 +1524,7 @@ def source_zip() -> bytes:
         for path in sorted(ROOT.rglob("*")):
             if path.is_file() and "__pycache__" not in path.parts:
                 archive.write(path, "astraforge-source/astraforge/" + path.relative_to(ROOT).as_posix())
-        for pattern in ("LICENSE", "*.md", "pyproject.toml", "Start-Astraforge.cmd", "tests/*.py", "docs/**/*.md", "docs/images/*.png", "docs/openapi.json", "requirements-server.*", "deploy/**/*", "editors/**/*", "lab/*", "tools/*", ".github/**/*.yml"):
+        for pattern in ("LICENSE", "*.md", "pyproject.toml", "Start-Astraforge.cmd", "tests/**/*.py", "docs/**/*.md", "docs/images/*.png", "docs/openapi.json", "requirements-server.*", "deploy/**/*", "editors/**/*", "lab/*", "tools/*", ".github/**/*.yml"):
             for path in sorted(project.glob(pattern)):
                 if path.is_file():
                     archive.write(path, "astraforge-source/" + path.relative_to(project).as_posix())

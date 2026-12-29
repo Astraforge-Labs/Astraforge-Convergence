@@ -9,10 +9,11 @@ import unittest
 from importlib.util import find_spec
 
 from astraforge import access, people, server, web
+from tests.modules import facts
 from tests.test_people import SeparationTests as Records
 
 HOST = "a.example.com"
-KIND = {"dashboards": "board", "feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "syncs": "sync", "sync-items": "sync_item", "repositories": "watch", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "evidence": "release", "proofs": "proof", "access-reviews": "access_review", "sprints": "sprint", "needs": "need", "rules": "rule", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
+KIND = {"feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "repositories": "watch", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "evidence": "release", "proofs": "proof", "access-reviews": "access_review", "sprints": "sprint", "needs": "need", "rules": "rule", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
         "jobs": "job", "tickets": "key", "approvals": "ticket", "teams": "red", "invitations": "invitation", "people": "who", "roles": "own_role"}
 OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history/check", "POST /api/chatgpt/start", "POST /api/example", "DELETE /api/example"}  # only about the person who asks or, for the last two, without any record. The example belongs to the own team and answers differently the second time; test_demo.py tries another team
 
@@ -63,13 +64,14 @@ class IsolationTests(Records):
     def test_every_role_with_every_request(self):
         before, routes = self.red_data(), [r for r in server.ROUTES if f"{r.method} {r.path}" not in OPEN]
         compared, seen, self.made = 0, {}, 0
+        ids = {**KIND, **{k: v for f in facts() for k, v in f.ids.items()}}
         for role in people.BUILT_IN:
             person = self.member(role)
             for r, named in ((r, named) for r in routes for named in (True, False)):
                 kind = r.path.split("/")[2]
 
                 def fill(of, kind=kind, r=r, named=named):
-                    path = re.sub("<id>|<key>", of(KIND.get(kind, "project")), r.path).replace("<person>", of("who")).replace("<role>", "developer").replace("<name>", "rules")
+                    path = re.sub("<id>|<key>", of(ids.get(kind, "project")), r.path).replace("<person>", of("who")).replace("<role>", "developer").replace("<name>", "rules")
                     self.made += 1
                     return path, {k: v for k, v in self.body(of).items() if named or k not in ("team", "team_id")}
                 answers = []

@@ -23,9 +23,7 @@ from .history import log
 GROUPS = ("early", "standard", "stable")
 STAGES = ("off", *GROUPS)
 FEATURES = {
-    "sync": ("Two-way sync", "Jira and Azure Boards"),
     "rules": ("Rules", "Small steps that run by themselves"),
-    "dashboards": ("Dashboards", "Totals for projects and teams"),
 }
 WATCH, RISE, LEAST = 86400, 3.0, 6.0  # how long a new step is watched, and which rise of errors in an hour stops it
 

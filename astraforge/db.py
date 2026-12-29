@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import sys
+import time
 import uuid
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -291,24 +292,11 @@ CREATE TABLE access_reviews(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEX
 """, """
 ALTER TABLE environments ADD COLUMN needs_change INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE grant_attempts(state_hash TEXT PRIMARY KEY, person_id TEXT NOT NULL, secret_ref TEXT NOT NULL, expires REAL NOT NULL);
-CREATE TABLE syncs(
-  id TEXT PRIMARY KEY, project_id TEXT NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE, connection_id TEXT NOT NULL, kind TEXT NOT NULL, settings TEXT NOT NULL, active INTEGER NOT NULL,
-  cursor REAL NOT NULL, held REAL NOT NULL DEFAULT 0, ran REAL, error TEXT NOT NULL DEFAULT '', owner_id TEXT NOT NULL, owner TEXT NOT NULL, secret TEXT NOT NULL, created REAL NOT NULL);
-CREATE TABLE sync_items(
-  id TEXT PRIMARY KEY, sync_id TEXT NOT NULL REFERENCES syncs(id) ON DELETE CASCADE, project_id TEXT NOT NULL, task_id TEXT, remote_id TEXT NOT NULL, key TEXT NOT NULL, url TEXT NOT NULL,
-  state TEXT NOT NULL, detail TEXT NOT NULL, conflict TEXT NOT NULL DEFAULT '', base TEXT NOT NULL, version TEXT NOT NULL, local INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, checked REAL NOT NULL, UNIQUE(sync_id, remote_id));
-CREATE INDEX sync_items_by_task ON sync_items(task_id);
-CREATE TABLE sync_sending(sync_id TEXT NOT NULL REFERENCES syncs(id) ON DELETE CASCADE, project_id TEXT NOT NULL, task_id TEXT NOT NULL, remote_id TEXT, created REAL NOT NULL, PRIMARY KEY(sync_id, task_id));
-CREATE TABLE sync_comments(item_id TEXT NOT NULL REFERENCES sync_items(id) ON DELETE CASCADE, project_id TEXT NOT NULL, remote_id TEXT NOT NULL, comment_id TEXT NOT NULL, PRIMARY KEY(item_id, remote_id));
-CREATE INDEX sync_comments_by_comment ON sync_comments(comment_id);
 CREATE TABLE outside_changes(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, release_id TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE, connection_id TEXT NOT NULL, number TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL,
   approval TEXT NOT NULL, checked REAL NOT NULL, UNIQUE(release_id, number));
 """, """
-CREATE TABLE daily_totals(day INTEGER NOT NULL, team_id TEXT NOT NULL, project_id TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(team_id, measure, day, project_id));
-CREATE INDEX daily_totals_by_day ON daily_totals(day);
 CREATE INDEX task_moves_by_task ON task_moves(task_id, time);
-CREATE TABLE dashboards(id TEXT PRIMARY KEY, person_id TEXT NOT NULL, team_id TEXT NOT NULL, name TEXT NOT NULL, items TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE feedback(
   id TEXT PRIMARY KEY, person_id TEXT NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, version TEXT NOT NULL,
   state TEXT NOT NULL DEFAULT 'new', answer TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
@@ -327,6 +315,8 @@ CREATE TABLE code_watches(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, repo TEXT NOT NULL, owner_id TEXT NOT NULL, owner TEXT NOT NULL, secret TEXT NOT NULL,
   cursor REAL NOT NULL DEFAULT 0, held REAL NOT NULL DEFAULT 0, ran REAL, error TEXT NOT NULL DEFAULT '', found INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL, UNIQUE(team_id, repo));
 CREATE INDEX task_moves_by_time ON task_moves(time);
+""", """
+CREATE TABLE module_versions(module TEXT NOT NULL, number INTEGER NOT NULL, applied REAL NOT NULL, PRIMARY KEY(module, number));
 """]
 
 
@@ -395,8 +385,21 @@ class Database:
                 raise SystemExit("This data was made by a newer version of AstraForge. Update the app first.")
             for number, script in enumerate(MIGRATIONS[version:], version + 1):
                 db.executescript(f"BEGIN IMMEDIATE;{script};PRAGMA user_version={number};COMMIT;")
+            for name, number, change in self._module_steps(db):
+                db.executescript(f"BEGIN IMMEDIATE;{change.script};INSERT INTO module_versions VALUES('{name}',{number},{time.time()});COMMIT;")
         if sys.platform != "win32":
             self.path.chmod(0o600)
+
+    @staticmethod
+    def _module_steps(db) -> list[tuple]:
+        """What the modules of this copy still have to do. Tables of a module that was left out stay as they are."""
+        from .modules import active
+        done, steps = {r["module"]: r["n"] for r in db.execute("SELECT module,max(number) AS n FROM module_versions GROUP BY module").fetchall()}, []
+        for m in active():
+            if done.get(m.id, 0) > len(m.changes):
+                raise SystemExit(f"This data was made by a newer version of the module {m.id}. Update it first.")
+            steps += [(m.id, number, change) for number, change in enumerate(m.changes, 1) if number > done.get(m.id, 0)]
+        return steps
 
     @contextmanager
     def read(self) -> Iterator[sqlite3.Connection]:

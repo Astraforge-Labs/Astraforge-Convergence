@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlencode
 
-from astraforge import access, client, server, web
+from astraforge import access, client, modules, server, web
 from astraforge.errors import AppError
 from astraforge.openapi import describe
 from tests.support import AppCase
@@ -20,6 +20,8 @@ from tests.support import AppCase
 class ApiFileTests(unittest.TestCase):
     def test_the_published_file_matches_the_routes(self):
         published = json.loads((Path(__file__).parents[1] / "docs/openapi.json").read_text(encoding="utf-8"))
+        here = {m.id for m in modules.active()}
+        published["paths"] = {p: kept for p, methods in published["paths"].items() if (kept := {k: v for k, v in methods.items() if v.get("x-module") in (None, *here)})}
         self.assertEqual(published, json.loads(json.dumps(describe(server.ROUTES))), "run: python -m tests.test_tokens")
 
     def test_every_path_leads_to_a_route_and_has_its_own_name(self):

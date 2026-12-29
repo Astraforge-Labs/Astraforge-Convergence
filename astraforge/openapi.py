@@ -21,6 +21,9 @@ def describe(routes) -> dict:
         item: dict = {"operationId": f"{r.method.lower()}_{re.sub(r'[^a-z0-9]+', '_', path.lower()).strip('_')}", "tags": [r.path.split("/")[2]], "summary": words[0].upper() + words[1:],
                       "description": (note + " " if note else "") + "Permissions: " + ", ".join(r.permissions), "x-permissions": list(r.permissions),
                       "responses": {"200": {"description": "Done", "content": {"application/json": {"schema": {}}}}, "default": {"$ref": "#/components/responses/Problem"}}}
+        owner = re.match(r"astraforge\.modules\.(\w+)", r.function.__module__)
+        if owner:
+            item["x-module"] = owner[1]  # missing when that module was left out
         named = re.findall(r"<(\w+)>", r.path)
         item["parameters"] = [{"name": n, "in": "path", "required": True, "schema": {"type": "string"}} for n in named] + [{"$ref": "#/components/parameters/Team"}]
         if r.method != "GET":

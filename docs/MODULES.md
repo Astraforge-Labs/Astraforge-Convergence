@@ -1,0 +1,128 @@
+# Leave out, replace or add a part
+
+AstraForge is one program with a core and modules. The core holds what everything needs: people and rights, tickets, connections, code, scans, releases, jobs and the history. A module is a folder that can go away.
+
+| Module | What it does |
+| --- | --- |
+| `reports` | Dashboards with totals for teams and projects |
+| `sync` | Keeps projects and Jira or Azure Boards the same |
+
+`python -m astraforge modules` lists the modules of your copy. More parts of the core will become modules, see [the list below](#not-a-module-yet).
+
+## Leave a part out
+
+- **Delete it.** Remove `astraforge/modules/<name>` and `tests/modules/<name>`. The menu, the requests, the jobs and the tests of that part are gone. Everything else works, and the tests prove it.
+- **Switch it off for this start.** Set `ASTRAFORGE_WITHOUT=reports,sync` and start again.
+- **Switch it off for some teams.** On the server, use **Settings, Updates**. This needs no restart.
+
+The data of the part stays in the database. When the part comes back, so does its data. The server edition then needs `astraforge --config FOLDER server update` once.
+
+## Replace a part
+
+Leave it out, and add your own module with another name. For example, delete `reports` and add a module whose page opens your own reporting tool. A tracker other than Jira or Azure Boards needs no new module: add a class to `astraforge/modules/sync/trackers.py` and its connector file.
+
+## Add a part
+
+This is a whole module: a page where each team keeps notes. The tests of AstraForge run exactly this text.
+
+`astraforge/modules/notes/__init__.py`
+
+```python
+"""Notes: short texts that a team shares."""
+import time
+
+from ... import access
+from ...db import new_id
+from ...errors import AppError
+from ...history import log
+from ...routing import Routes
+from ...rowrules import TEAM, rule
+from .. import Change, Module, Page
+
+routes = Routes()
+
+
+class Notes:
+    def __init__(self, db):
+        self.db = db
+
+    def list(self):
+        where, teams = access.only("work.read")  # only the teams where this person may read work
+        return self.db.rows(f"SELECT id,text,person,created FROM notes WHERE {where} ORDER BY created DESC LIMIT 100", *teams)
+
+    def add(self, data):
+        text = str(data.get("text") or "").strip()[:2000]
+        if not text:
+            raise AppError("Write something first.")
+        team, note = access.team_for_new("work.edit", data.get("team")), new_id()
+        with self.db.write() as db:
+            db.execute("INSERT INTO notes VALUES(?,?,?,?,?)", (note, team, text, access.current().name, time.time()))
+            log(db, "note.added", "A note", team=team, item=note)
+        return {"id": note}
+
+
+@routes("GET", "/api/notes", "work.read")
+def list_notes(app, q):
+    return app.part("notes").list()
+
+
+@routes("POST", "/api/notes", "work.edit")
+def add_note(app, q):
+    return app.part("notes").add(q)
+
+
+module = Module(
+    id="notes", name="Notes", about="Short texts that a team shares.",
+    start=lambda app: Notes(app.db), routes=routes,
+    changes=(Change("CREATE TABLE notes(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, text TEXT NOT NULL, person TEXT NOT NULL, created REAL NOT NULL);", rule("notes", TEAM)),),
+    events={"note.added": "Added a note"},
+    page=Page("Notes", "file-text", "work.read", after="orchestrator"))
+```
+
+`astraforge/modules/notes/web/page.js`
+
+```js
+import {button, field, get, h, head, input, layout, post, scroll} from "/js/ui.js";
+
+export async function open() {
+  const notes = await get("/notes"), text = input({maxlength: 2000});
+  const add = button("Add", async () => { await post("/notes", {text: text.value}); await open(); }, {kind: "primary"});
+  layout({main: [head("Notes", "", [], {plain: true}), scroll("Notes", h("div", {class: "pad stack"}, field("New note", text), h("div", {class: "btn-row"}, add), notes.map(n => h("p", {}, n.text, " ", h("span", {class: "muted small"}, n.person)))))]});
+}
+```
+
+Then:
+
+1. Add `tests/modules/notes/__init__.py` with the `facts` of your module, as `tests/modules/reports` does. The shared tests then try each of your requests as every role from another team. A module without facts fails the tests on purpose.
+2. Run `python -m tests.test_tokens` to write your requests into `docs/openapi.json`.
+3. Run the tests.
+
+## What a module can use
+
+| Place | How |
+| --- | --- |
+| A page in the menu | `page=Page(...)`, and a script with `open(...parts of the address)` |
+| A tab in each project | `tab=Tab("Sync", "orchestrator", after="rules")`, and a script with `tab({project, people, types, openTask, again})` |
+| Requests | `routes`, each with its permissions |
+| Tables | `changes`. Never edit a released step, add another one |
+| Regular work | `app.jobs.every("notes.clean", 86400, function)` in `start` |
+| Messages from other services | `app.hooks["notes"] = function(id, body, headers)` answers `/hooks/notes/<id>` on the server. Check the secret yourself and return True or False |
+| Something that happened in the core | `app.listen("example.changed", function)`. The core sends only this one today. Add `app.tell("name", ...)` where you need another |
+| Services of the core | `app.projects`, `app.tickets`, `app.connectors`, `app.models` and the others in `astraforge/server.py` |
+| Another module | Name it in `needs`, then `app.part("its name")` |
+| A switch for some teams | `switch=("id", "Name", "Meaning")`. Your service asks `app.updates.need("id", team)` |
+
+Rules that the tests check:
+
+- The core never names a module.
+- A module uses the core and the modules in `needs`, nothing else.
+- Each table with records of a team, project or person has a row rule.
+- Each request that changes something writes one event in the history.
+
+## Security
+
+A module is code with the same rights as the rest of AstraForge. It can read every team's data. There is no sandbox. Read a module before you add it, as you would read any change to the program.
+
+## Not a module yet
+
+These parts still belong to the core and can only be hidden by taking away their permissions: Chat, Workbench, Cops, Deploy, Evidence, rules, watched repositories, ServiceNow and the improvement pipeline.
