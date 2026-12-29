@@ -30,6 +30,7 @@ from .chatgpt import ChatGPTSignIn
 from .cops import Cops
 from .db import Database
 from .errors import AppError, NotFound
+from .ask import LOOKS
 from .feedback import Errors, Feedback
 from .grants import Grants
 from .history import EVENTS, History, log
@@ -43,6 +44,7 @@ from .updates import FEATURES, Updates
 from .jobs import Jobs, Worker
 from .people import People
 from .routing import Routes
+from .places import Places
 from .planning import Planning
 from .quality import Quality
 
@@ -69,7 +71,8 @@ class App:
         self.tickets.tell = self.projects._tell
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
         self.models = Models(self.db, self.vault, self.chatgpt)
-        self.chat = Chat(self.db, self.models)
+        self.places, self.looks = Places(self.db), dict(LOOKS)  # what a link can open, and what the AI may look up. A module may add its own
+        self.chat = Chat(self)
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
         self.applications = Catalog(self.db)
         self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications, self.tickets)
@@ -1037,6 +1040,13 @@ def compare(app, q):
 
 
 # Home, issues, reviews, tests and releases
+@route("GET", "/api/open/<kind>/<id>", "app.use")
+def open_place(app, q, kind, id):
+    """Where a link leads. The place checks the permission that this kind of record needs, each time."""
+    found = app.places.open(kind, id)
+    return {k: found[k] for k in ("place", "title", "team")}
+
+
 @route("GET", "/api/home", "app.use")
 def home_page(app, q):
     return {**home.page(app), "start": demo.steps(app)}

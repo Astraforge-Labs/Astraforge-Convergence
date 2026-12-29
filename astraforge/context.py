@@ -34,9 +34,9 @@ def _shorten(text: str, budget: int, factor: float) -> str:
     return text[: keep // 3] + CUT + text[-(keep - keep // 3):]
 
 
-def plan(history: list[dict], message: str, context: int, max_output: int, factor: float = 1.0) -> Plan:
+def plan(history: list[dict], message: str, context: int, max_output: int, factor: float = 1.0, system: str = SYSTEM) -> Plan:
     room = context - max_output
-    used = estimate(SYSTEM, factor) + estimate(message, factor)
+    used = estimate(system, factor) + estimate(message, factor)
     if room <= 0:
         raise AppError("The longest answer is as large as the context window. Lower it in Models.")
     if used > room:

@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {$, api, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, may, panel, post, put, recall, remember, say, scroll, select, teamHeader, toast} from "./ui.js";
+import * as home from "./home.js";
 import {markdown} from "./markdown.js";
 
-const STARTERS = [["file-text", "Review a document", "Review the attached document and list its findings, method and limits."],
-  ["workflow", "Design a system", "Help me design a system. Ask me for the requirements first."],
-  ["book-open", "Explain a concept", "Explain this concept with a practical example: "],
-  ["scale", "Challenge an idea", "Challenge this idea and say what evidence would test it: "]];
+const STARTERS = [["list-checks", "What needs me today?", "app.use"], ["clock", "Which tickets are late, and who owns them?", "work.read"], ["shield-alert", "What are our worst open security issues, and who owns them?", "scan.read"], ["rocket", "What stands in the way of the next release?", "pipeline.read"]];
 const MAX_ATTACHMENT = 400_000;
-let models = [], conversations = [], current = null, files = [], stopper = null, draft = "", filter = "";
+let models = [], conversations = [], current = null, files = [], stopper = null, draft = "", filter = "", today = null;
 
 function group(seconds) {
   const day = new Date(seconds * 1000).setHours(0, 0, 0, 0), today = new Date().setHours(0, 0, 0, 0), gap = Math.round((today - day) / 86400000);
@@ -24,24 +22,26 @@ function listView() {
   };
   search.addEventListener("input", fill);
   fill();
-  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Chat"), iconButton("square-pen", "New conversation", () => { location.hash = "chat"; if (current) open(); })),
+  return [h("div", {class: "head"}, h("h2", {class: "grow"}, "Chat"), iconButton("square-pen", "New conversation", () => { location.hash = "home"; if (current) open(); })),
     h("div", {class: "list-filter"}, h("span", {class: "input-icon"}, icon("search", true), search)), box];
 }
-function answer(message, last) {
-  const body = h("div", {class: "prose"}, markdown(message.content));
+const looks = list => h("div", {class: "looks small muted"}, icon("search", true), h("span", {}, "Looked at: " + list.map(([title, count]) => `${title} (${count})`).join(", ")));
+/** Items that the answer names by a number which AstraForge did not give out. */
+const unknown = m => m.work?.looks?.length ? [...m.content.replace(/`[^`]*`/g, "").matchAll(/\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\](?!\()/g)].flatMap(x => x[1].split(",")).filter(n => !m.work.refs?.[n.trim()]).length : 0;
+function answer(message, last, links) {
+  const body = h("div", {class: "prose"}, markdown(message.content, {refs: message.work?.refs, links})), wrong = unknown(message);
   const notes = {length: "This answer was cut off.", stopped: "You stopped this answer.", filtered: "The provider blocked part of this answer."};
   const actions = h("div", {class: "msg-actions"}, iconButton("copy", "Copy answer", async () => { await navigator.clipboard.writeText(message.content); toast("Copied"); }));
   if (last && ["length", "stopped"].includes(message.finish)) actions.append(button("Continue", () => send("Continue exactly where your last answer stopped. Do not repeat anything.")));
-  return h("article", {class: "msg-ai"}, body, notes[message.finish] && h("p", {class: "muted small"}, notes[message.finish]), actions);
+  return h("article", {class: "msg-ai"}, message.work?.looks?.length ? looks(message.work.looks) : null, body, wrong ? h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, "This answer names something that AstraForge did not look up. Check it before you rely on it.")) : null, notes[message.finish] && h("p", {class: "muted small"}, notes[message.finish]), actions);
 }
 function render() {
-  const items = current?.messages || [], thread = h("div", {class: "thread", id: "thread"}, items.map((m, i) => m.role === "user" ? h("div", {class: "msg-user"}, m.content) : answer(m, i === items.length - 1)));
-  const start = h("div", {class: "start start-full"}, h("h1", {}, "What are you working on?"), h("div", {class: "start-list"}, STARTERS.map(([symbol, label, text]) =>
-    h("button", {type: "button", onclick: () => { $("#message").value = text; $("#message").focus(); measure(); }}, icon(symbol), label))));
-  const noModel = empty("Add an AI model to start", "Use your own API key, your ChatGPT plan, or a free model on this PC.", may("model.manage") && button("Add a model", () => { location.hash = "models"; }, {kind: "primary"}));
-  const body = h("div", {class: "scroll", id: "chatScroll", tabindex: "0", role: "region", "aria-label": "Conversation"}, !models.length && !items.length ? noModel : items.length ? thread : start);
+  const items = current?.messages || [], links = !items.some(m => m.work?.looks?.length), thread = h("div", {class: "thread", id: "thread"}, items.map((m, i) => m.role === "user" ? h("div", {class: "msg-user"}, m.content) : answer(m, i === items.length - 1, links)));
+  const start = h("div", {class: "ask-start"}, models.length ? h("div", {class: "ask-ideas"}, STARTERS.filter(x => may(x[2])).map(([symbol, text]) => h("button", {type: "button", class: "btn", onclick: () => send(text)}, icon(symbol, true), text)))
+    : h("div", {class: "home-try ask-model"}, h("p", {}, h("strong", {}, "Add an AI model, then ask for what you need here."), " Use your own API key, your ChatGPT plan, or a free model on this PC."), may("model.manage") && button("Add a model", () => { location.hash = "models"; }, {kind: "primary"})), today);
+  const body = h("div", {class: "scroll", id: "chatScroll", tabindex: "0", role: "region", "aria-label": "Conversation"}, items.length ? thread : start);
   const chosen = models.some(m => m.id === (current?.model_id || recall("model"))) ? current?.model_id || recall("model") : models[0]?.id;
-  const box = h("textarea", {id: "message", rows: 2, placeholder: "Ask anything", "aria-label": "Message", value: draft});
+  const box = h("textarea", {id: "message", rows: 2, placeholder: "What do you need?", "aria-label": "Message", value: draft});
   const picker = h("input", {type: "file", multiple: true, hidden: true, onchange: event => attach([...event.target.files]).then(() => { event.target.value = ""; })});
   const composer = h("form", {class: "composer", id: "composer", onsubmit: event => { event.preventDefault(); send(); }}, h("div", {class: "chips", id: "chips", hidden: true}), box,
     h("div", {class: "composer-tools"}, iconButton("paperclip", "Attach a text file", () => picker.click()), iconButton("plug", "Add data from a connection", addData), picker,
@@ -50,10 +50,10 @@ function render() {
   box.addEventListener("input", measure);
   box.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!$("#send").disabled) composer.requestSubmit(); } });
   layout({list: listView(), side: current ? details() : null, main: [
-    head(current?.title || "New conversation", "", current ? [iconButton("pencil", "Rename", rename), iconButton("download", "Export as Markdown", save)] : [], {list: true, side: !!current}),
-    body, h("div", {class: "composer-wrap"}, h("div", {id: "chatNote"}), composer, h("div", {class: "composer-foot"}, h("span", {}, "Check important answers before you use them."), h("span", {class: "num", id: "room"})))]});
+    head(current?.title || "Home", "", current ? [iconButton("pencil", "Rename", rename), iconButton("download", "Export as Markdown", save)] : [], {list: true, side: !!current}),
+    body, h("div", {class: "composer-wrap", hidden: !models.length}, h("div", {id: "chatNote"}), composer, h("div", {class: "composer-foot"}, h("span", {}, "Check important answers before you use them."), h("span", {class: "num", id: "room"})))]});
   chips();
-  body.scrollTop = body.scrollHeight;
+  body.scrollTop = items.length ? body.scrollHeight : 0;
   measure();
 }
 function details() {
@@ -61,7 +61,7 @@ function details() {
   return panel("Details", facts([["Model", model?.name || "Not chosen"], ["Messages", current.messages.length]]),
     h("div", {class: "stack stack-tight"}, h("div", {class: "row small"}, h("strong", {class: "grow"}, "Context used"), h("span", {class: "num", id: "percent"})), h("div", {class: "meter", id: "meter"}, h("i")),
       h("p", {class: "muted small"}, "Older messages are left out when this is full. You will be told when that happens.")),
-    button("Delete conversation", () => confirmDialog("Delete this conversation?", "This cannot be undone.", "Delete", async () => { await del("/conversations/" + current.id); current = null; location.hash = "chat"; await open(); }), {kind: "danger", symbol: "trash-2"}));
+    button("Delete conversation", () => confirmDialog("Delete this conversation?", "This cannot be undone.", "Delete", async () => { await del("/conversations/" + current.id); current = null; location.hash = "home"; await open(); }), {kind: "danger", symbol: "trash-2"}));
 }
 function fullText(text = $("#message")?.value || "") { return [text.trim(), ...files.map(f => `--- Attached: ${f.name} ---\n${f.text}\n--- End of ${f.name} ---`)].filter(Boolean).join("\n\n"); }
 let measureTimer, measureCount = 0;
@@ -125,7 +125,7 @@ async function send(forced) {
     current.model_id = model;
     if (!forced) { files = []; draft = ""; }
     render();
-    const live = h("div", {class: "prose"}, h("p", {class: "thinking"}, "Thinking")), scroller = $("#chatScroll");
+    const live = h("div", {class: "prose"}, h("p", {class: "thinking"}, "Thinking")), seen = [], scroller = $("#chatScroll");
     $("#thread").append(h("article", {class: "msg-ai"}, live));
     const stop = h("button", {type: "button", class: "send", id: "stop", "aria-label": "Stop answer", onclick: () => stopper?.abort()}, icon("square"));
     $("#send").replaceWith(stop);
@@ -135,11 +135,13 @@ async function send(forced) {
     started = true;
     let reply = "", rest = "", painted = 0, warning = "";
     const reader = response.body.getReader(), decoder = new TextDecoder();
-    const paint = () => { const follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; live.replaceChildren(...markdown(reply)); if (follow) scroller.scrollTop = scroller.scrollHeight; painted = performance.now(); };
+    const paint = () => { const follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; live.replaceChildren(...(seen.length ? [looks(seen)] : []), ...markdown(reply, {links: false})); if (follow) scroller.scrollTop = scroller.scrollHeight; painted = performance.now(); };
     const take = line => {
       if (!line.trim()) return;
       const event = JSON.parse(line);
       if (event.type === "text") { reply += event.text; if (performance.now() - painted > 60) paint(); }
+      if (event.type === "again") { reply = ""; live.replaceChildren(h("p", {class: "thinking"}, "Looking it up")); }
+      if (event.type === "look") { seen.push([event.title, event.count]); live.replaceChildren(looks(seen), h("p", {class: "thinking"}, "Reading")); }
       if (event.type === "start" && (event.omitted || event.shortened)) warning = event.omitted ? `${event.omitted} older messages were left out to make room.` : "An earlier message was shortened to make room.";
       if (event.type === "error") throw new Error(event.error);
     };
@@ -167,14 +169,14 @@ async function refresh() {
   stopper = null;
   conversations = await get("/conversations");
   if (current) current = await get("/conversations/" + current.id);
-  if (location.hash.startsWith("#chat") || !location.hash) render();
+  if (/^#(chat|home)?(\/|$)/.test(location.hash) || !location.hash) render();
 }
 function rename() {
   const name = input({value: current.title, maxlength: 120});
   dialog("Rename conversation", field("Name", name), {submit: async () => { await put("/conversations/" + current.id, {title: name.value}); await refresh(); }});
 }
 function save() {
-  const text = `# ${current.title}\n\n` + current.messages.map(m => `## ${m.role === "user" ? "You" : m.model || "Assistant"}\n\n${m.content}\n`).join("\n");
+  const text = `# ${current.title}\n\n` + current.messages.map(m => `## ${m.role === "user" ? "You" : m.model || "Assistant"}\n\n${m.content.replace(/\[(\d{1,4})\](?!\()/g, (all, n) => m.work?.refs?.[n] ? `(${m.work.refs[n][3]})` : all)}\n`).join("\n");
   download(text, current.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) + ".md");
 }
 export function download(text, name) {
@@ -186,6 +188,6 @@ export async function open(id) {
   if (stopper) { if (id !== current?.id) stopper.abort(); else return; }
   if (id !== current?.id) { files = []; draft = ""; }
   [models, conversations] = await Promise.all([get("/models"), get("/conversations")]);
-  current = id ? await get("/conversations/" + id) : null;
+  [current, today] = await Promise.all([id ? get("/conversations/" + id) : null, id ? null : home.view(() => open())]);
   render();
 }

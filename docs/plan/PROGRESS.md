@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-29, AI first, part 1a, on `feature/ai-first`
+
+- **Built:** Tasks 1 to 5 and 7 of [AI_FIRST.md](AI_FIRST.md): the chat as the first page, lookups that only read, and links that cannot be changed into something else.
+- **Tested:** Both databases. 30 lookups with their expected items, 27 changed links such as `../../etc/passwd` that never reach the database, each kind of link opened in a real browser, work of another team, a model of another team, sensitive data, a ticket with hidden orders, and 20,000 tickets. The model was a stand-in.
+- **Open:** No real model has been tried.
+- **For the next run:** Task 6, the menu in groups.
+
 ## 2026-12-29, rules and watched repositories, on `feature/modular`
 
 - **Built:** `rules` and `codework` as modules. New places for a module: what happens to a ticket, told inside the same write, and a part of the page of a connection.

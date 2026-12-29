@@ -12,8 +12,8 @@ import * as models from "./models.js";
 import * as teams from "./teams.js";
 import * as settings from "./settings.js";
 
-const SECTIONS = [["home", "Home", "house", home, "app.use"], ["chat", "Chat", "message-square", chat, "model.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
-const PLACES = [["Home", "Go to", "home", "house"], ["Feedback", "Settings", "settings/feedback", "message-square"], ["Issues", "Astra Cops", "cops/issues", "shield-alert"], ["Exceptions", "Astra Cops", "cops/exceptions", "clock"], ["Changes to review", "Astra Deploy", "deploy/changes", "git-compare"], ["Releases", "Astra Deploy", "deploy/releases", "rocket"], ["Tests", "Astra Orchestrator", "orchestrator//tests", "list-checks"], ["New conversation", "Chat", "chat", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
+const SECTIONS = [["home", "Home", "house", {open: id => may("model.use") ? chat.open(id) : home.open()}, "app.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["settings", "Settings", "settings", settings, "app.use"]];
+const PLACES = [["Home", "Go to", "home", "house"], ["Feedback", "Settings", "settings/feedback", "message-square"], ["Issues", "Astra Cops", "cops/issues", "shield-alert"], ["Exceptions", "Astra Cops", "cops/exceptions", "clock"], ["Changes to review", "Astra Deploy", "deploy/changes", "git-compare"], ["Releases", "Astra Deploy", "deploy/releases", "rocket"], ["Tests", "Astra Orchestrator", "orchestrator//tests", "list-checks"], ["New conversation", "Home", "home", "square-pen"], ["Plan", "Astra Orchestrator", "orchestrator//plan", "list-checks"], ["Board", "Astra Orchestrator", "orchestrator//board", "kanban"], ["Files", "Astra Workbench", "workbench", "code-xml"], ["Findings", "Astra Cops", "cops/findings", "shield-alert"], ["Compare branches", "Astra Cops", "cops/compare", "git-compare"], ["Pipelines", "Astra Deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "Astra Deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "Astra Deploy", "deploy/policies", "scroll-text"], ["Runs", "Astra Deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Settings", "Go to", "settings", "settings"], ["History", "Settings", "settings/history", "list-checks"]];
 
 /** Pages of modules. Their script and style are loaded when someone opens them. */
 function addPages(modules) {
@@ -30,13 +30,26 @@ function rail() {
 }
 let turn = 0;
 async function route() {
-  const [name, ...rest] = location.hash.slice(1).split("/").map(decodeURIComponent), section = open.find(s => s[0] === name) || open[0], mine = ++turn;
+  let parts;
+  try { parts = location.hash.slice(1).split("/").map(decodeURIComponent); } catch { parts = []; }
+  const mine = ++turn;
+  if (parts[0] === "open") return follow(parts[1], parts[2], mine);
+  const [name, ...rest] = parts, section = open.find(s => s[0] === (name === "chat" ? "home" : name)) || open[0];
   if (!section) return layout({main: [head("No access yet", ""), scroll("No access yet", empty("You have no role yet", "Ask an administrator to give you a role in your team."))]});
   document.querySelectorAll("#rail button").forEach(b => b.dataset.id === section[0] ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   document.querySelectorAll("dialog:not(.palette)").forEach(d => d.close());
-  if (section[0] === "chat" && rest[0]) remember("conversation", rest[0]);
+  if (section[0] === "home" && rest[0]) remember("conversation", rest[0]);
   try { await section[3].open(...rest); await status(); }
   catch (error) { if (mine === turn) layout({main: [head(section[1], ""), scroll(section[1], failed(error, route))]}); }
+}
+/** Opens a link to one item. The server says where it is, and only to someone who may see it now. */
+async function follow(kind, id, mine) {
+  try {
+    const found = await get(`/open/${encodeURIComponent(kind || "-")}/${encodeURIComponent(id || "-")}`);
+    if (mine !== turn) return;
+    if (chosenTeam() && chosenTeam() !== found.team) chooseTeam("");
+    location.replace("#" + found.place);
+  } catch (error) { if (mine === turn) layout({main: [head("Not found", "", [], {plain: true}), scroll("Not found", empty("This cannot be opened", error.message, button("Go back", () => history.back())))]}); }
 }
 async function status() {
   const [info, list, linked] = await Promise.all([get("/status"), may("model.read") ? get("/models") : [], may("connection.read") ? get("/connections") : []]);

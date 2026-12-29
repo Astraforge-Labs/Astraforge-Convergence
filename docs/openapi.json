@@ -4273,6 +4273,53 @@
     }
    }
   },
+  "/api/v1/open/{kind}/{id}": {
+   "get": {
+    "operationId": "get_api_v1_open_kind_id",
+    "tags": [
+     "open"
+    ],
+    "summary": "Open place",
+    "description": "Where a link leads. The place checks the permission that this kind of record needs, each time. Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/openapi.json": {
    "get": {
     "operationId": "get_api_v1_openapi_json",

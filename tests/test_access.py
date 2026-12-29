@@ -33,6 +33,7 @@ EXPECTED = {
     "POST /api/connections/sign-in/finish": "connection.manage",
     "POST /api/connections/github-app": "connection.manage",
     "GET /api/home": "app.use",
+    "GET /api/open/<kind>/<id>": "app.use",
     "GET /api/issues": "scan.read",
     "GET /api/issues/<id>": "scan.read",
     "POST /api/issues/<id>/split": "scan.run",

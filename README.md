@@ -7,7 +7,7 @@ An open-source workspace for planning, building, checking and releasing software
 | Section | What it does |
 | --- | --- |
 | **Home** | What waits for you today, by what you may do |
-| **Chat** | Talk to any AI model you added. Attach text files, or data from a connected service |
+| **Home** | Ask an AI model you added about your tickets, security issues, releases and tests. It answers with links to the exact items, and sees only what you may see. Below it stands what waits for you. This part works without AI |
 | **Astra Orchestrator** | Backlog, sprints and a drag-and-drop board with your own states, fields and rules. Two-way sync with Jira and Azure Boards |
 | **Astra Workbench** | Edit files of a repository, ask AI for a change, review it, and create a draft pull request |
 | **Astra Cops** | Scan a branch, import results of other scanners, follow each issue to its deadline, and prove that a fix worked |

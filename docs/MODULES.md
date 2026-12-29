@@ -129,6 +129,8 @@ Then:
 | Something that happened to a ticket | `app.projects.listeners.append(function)`. It is called as `(db, task, event, more)` inside the write, for `added`, `moved`, `changed`, `commented` and `linked`. An error there undoes the change, so do long work in a job. `modules/rules` is an example |
 | Something else that happened in the core | `app.listen("example.changed", function)`. The core sends only this one today. Add `app.tell("name", ...)` where you need another |
 | Services of the core | `app.projects`, `app.tickets`, `app.connectors`, `app.models` and the others in `astraforge/server.py` |
+| Something that the AI can look up | `app.looks["notes"] = Look(title, permission, filters, function)` from `ask.py`. The function gets the app and the filters, and returns items and how many there are. It must ask `access.only` for the teams, as every list does |
+| A link to an item of the module | `app.places.kinds["note"] = Kind(permission, query, place, label, title)` from `places.py` |
 | Another module | Name it in `needs`, then `app.part("its name")` |
 | A switch for some teams | `switch=("id", "Name", "Meaning")`. Your service asks `app.updates.need("id", team)` |
 

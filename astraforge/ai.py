@@ -80,6 +80,9 @@ class AiControl:
             if limit["tokens"] and used["tokens"] >= limit["tokens"] or limit["cost"] and used["cost"] >= limit["cost"]:
                 raise Forbidden("Your team has reached its AI limit for this month. An administrator can raise it.")
 
+    def may_see(self, model: dict, sensitivity: str) -> bool:
+        return LEVEL[self.policy()["unknown_as"] if sensitivity == "unknown" else sensitivity] <= LEVEL[model["max_sensitivity"]]
+
     def record(self, model: dict, team: str, purpose: str, tokens_in: int, tokens_out: int) -> None:
         """Size and cost only, never the text."""
         cost = (tokens_in * (model["price_in"] or 0) + tokens_out * (model["price_out"] or 0)) / 1_000_000

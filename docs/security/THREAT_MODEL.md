@@ -23,7 +23,8 @@ What AstraForge protects, from whom, and how. Read it with [the point-by-point r
 | A stolen token or pipeline key | Approve, change an account, make more tokens | Tokens cannot do these at all. They have scopes and an end date |
 | Someone with a copy of the database | Read keys, sign in | Keys are encrypted with a master key that is kept elsewhere. Passwords use Argon2id |
 | Someone with the database and the master key | Everything | **Not stopped.** Use a key vault and keep the two apart |
-| Text in tickets, code, feedback or service replies | Give orders to an AI model | A model has no tools. Its answer is text, or a change that a person looks at first |
+| Text in tickets, code, feedback or service replies | Give orders to an AI model | A model can only name one of a few fixed lookups, which read and never change anything, with the rights of the person who asks. Its answer is text, or a change that a person looks at first. Addresses that it writes are not links |
+| A changed link, such as `../../etc/passwd` in place of an id | Open a file, another page or someone else's item | A link is a kind from a fixed list and an id of 32 characters. Anything else is refused before the database or a file is asked. The right to see the item is checked each time |
 | A connected service that was taken over | Send wrong data, lead the server to an inner address | Addresses are checked, redirects stop, answers have a size limit and are read as data |
 | A changed release of AstraForge | Run other code on your server | Signed releases that are checked before installation, packages pinned by hash |
 

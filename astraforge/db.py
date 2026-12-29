@@ -301,6 +301,8 @@ CREATE INDEX task_moves_by_time ON task_moves(time);
 CREATE TABLE module_versions(module TEXT NOT NULL, number INTEGER NOT NULL, applied REAL NOT NULL, PRIMARY KEY(module, number));
 """, """
 ALTER TABLE environments ADD COLUMN checks TEXT NOT NULL DEFAULT '[]';
+""", """
+ALTER TABLE messages ADD COLUMN work TEXT NOT NULL DEFAULT '';
 """]
 
 

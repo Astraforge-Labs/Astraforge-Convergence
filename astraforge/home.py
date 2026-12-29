@@ -18,18 +18,18 @@ def page(app) -> dict:
         where, teams = access.only(permission, column)
         rows = db.rows(query.format(where=where), *teams, *values)
         cards.append({"id": name, "title": title, "count": len(rows), "items": [shape(r) for r in rows[:8]], "empty": empty, "to": to})
-    ticket = lambda r: {"text": f"#{r['number']} {r['title']}", "note": r["name"], "due": r["due"], "late": bool(r["due"] and r["due"] < today), "to": f"orchestrator/{r['project_id']}/ticket/{r['id']}"}  # noqa: E731
+    ticket = lambda r: {"text": f"#{r['number']} {r['title']}", "note": r["name"], "due": r["due"], "late": bool(r["due"] and r["due"] < today), "to": f"orchestrator/{r['project_id']}/ticket/{r['id']}", "ref": ("ticket", r["id"])}  # noqa: E731
     who = "local" if person.id == access.LOCAL_PERSON.id else person.id
 
     if person.can("risk.approve"):
-        card("exceptions", "Exceptions to decide", "risk.approve", "e.team_id", "SELECT e.id,i.title,i.severity,e.until,e.asked_name FROM exceptions e JOIN issues i ON i.id=e.issue_id WHERE {where} AND e.state='asked' AND (e.asked_by<>? OR ?='local') ORDER BY i.severity DESC,e.created LIMIT 200",
-             lambda r: {"text": r["title"], "note": f"{r['asked_name']} asks until {r['until']}", "severity": r["severity"], "to": "cops/exceptions"}, "Nobody waits for a decision about an exception.", who, who, to="cops/exceptions")
+        card("exceptions", "Exceptions to decide", "risk.approve", "e.team_id", "SELECT e.id,e.issue_id,i.title,i.severity,e.until,e.asked_name FROM exceptions e JOIN issues i ON i.id=e.issue_id WHERE {where} AND e.state='asked' AND (e.asked_by<>? OR ?='local') ORDER BY i.severity DESC,e.created LIMIT 200",
+             lambda r: {"text": r["title"], "note": f"{r['asked_name']} asks until {r['until']}", "severity": r["severity"], "to": "cops/exceptions", "ref": ("issue", r["issue_id"])}, "Nobody waits for a decision about an exception.", who, who, to="cops/exceptions")
     if person.can("change.review"):
         card("changes", "Changes to review", "change.review", "team_id", "SELECT id,title,repo,asked_name,reviewers FROM changes WHERE {where} AND state='asked' AND (asked_by<>? OR ?='local') ORDER BY created LIMIT 200",
-             lambda r: {"text": r["title"], "note": f"{r['asked_name']}, {r['repo']}", "to": f"deploy/changes/{r['id']}"}, "No change waits for a review.", who, who, to="deploy/changes")
+             lambda r: {"text": r["title"], "note": f"{r['asked_name']}, {r['repo']}", "to": f"deploy/changes/{r['id']}", "ref": ("change", r["id"])}, "No change waits for a review.", who, who, to="deploy/changes")
     if person.can("release.approve"):
         card("releases", "Releases to decide", "release.approve", "r.team_id", "SELECT r.id,r.version,r.emergency,r.state,r.asked_name,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND (r.state='asked' OR r.emergency=1 AND r.state IN ('done','failed') AND r.reviewed_name='') AND (r.asked_by<>? OR ?='local') ORDER BY r.emergency DESC,r.created LIMIT 200",
-             lambda r: {"text": f"{r['version']} to {r['name']}", "note": f"Emergency by {r['asked_name']}, review it" if r["emergency"] else f"Asked by {r['asked_name']}", "late": bool(r["emergency"]), "to": "deploy/releases"}, "No release waits for you.", who, who, to="deploy/releases")
+             lambda r: {"text": f"{r['version']} to {r['name']}", "note": f"Emergency by {r['asked_name']}, review it" if r["emergency"] else f"Asked by {r['asked_name']}", "late": bool(r["emergency"]), "to": f"deploy/releases/{r['id']}", "ref": ("release", r["id"])}, "No release waits for you.", who, who, to="deploy/releases")
     if person.can("work.edit"):
         card("mine", "Your tickets", "work.read", "p.team_id", "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage<3 AND (t.owner_id=? OR ?='local' AND lower(t.owner) IN ('you','me')) ORDER BY t.stage DESC,CASE WHEN t.due IS NULL THEN 1 ELSE 0 END,t.due,t.priority DESC LIMIT 200",
              ticket, "No open ticket has your name.", who, who, to="orchestrator")
@@ -37,14 +37,14 @@ def page(app) -> dict:
              lambda r: {**ticket(r), "note": f"{r['label']}: {r['status']}"}, "No linked test or run has failed in the last two weeks.", time.time() - 14 * 86400)
     if person.can("work.manage"):
         card("sprints", "Running sprints", "work.manage", "p.team_id", "SELECT s.name,s.ends,p.name AS project,p.id,(SELECT count(*) FROM tasks t WHERE t.sprint_id=s.id) AS total,(SELECT count(*) FROM tasks t WHERE t.sprint_id=s.id AND t.stage=3) AS done FROM sprints s JOIN projects p ON p.id=s.project_id WHERE {where} AND s.state='active' ORDER BY s.ends LIMIT 100",
-             lambda r: {"text": f"{r['project']}: {r['name']}", "note": f"{r['done']} of {r['total']} tickets done", "due": r["ends"], "late": bool(r["ends"] and r["ends"] < today), "to": f"orchestrator/{r['id']}/plan"}, "No sprint is running.")
+             lambda r: {"text": f"{r['project']}: {r['name']}", "note": f"{r['done']} of {r['total']} tickets done", "due": r["ends"], "late": bool(r["ends"] and r["ends"] < today), "to": f"orchestrator/{r['id']}/plan", "ref": ("project", r["id"])}, "No sprint is running.")
         card("unowned", "Late or without an owner", "work.manage", "p.team_id", "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage IN (0,1,2) AND (t.due<? OR t.stage>0 AND t.owner='') ORDER BY t.due LIMIT 200", ticket, "Every running ticket has an owner and is on time.", today)
     if person.can("scan.run") or person.can("risk.approve") or person.can("change.review"):
         card("issues", "Security issues past their deadline or soon", "scan.read", "team_id", "SELECT id,title,severity,repo,due FROM issues WHERE {where} AND state='open' AND joined_to IS NULL AND due<=? ORDER BY severity DESC,due LIMIT 200",
-             lambda r: {"text": r["title"], "note": r["repo"], "severity": r["severity"], "due": r["due"], "late": r["due"] < today, "to": f"cops/issues/{r['id']}"}, "No issue is due within a week.", (datetime.date.today() + datetime.timedelta(days=7)).isoformat(), to="cops/issues")
+             lambda r: {"text": r["title"], "note": r["repo"], "severity": r["severity"], "due": r["due"], "late": r["due"] < today, "to": f"cops/issues/{r['id']}", "ref": ("issue", r["id"])}, "No issue is due within a week.", (datetime.date.today() + datetime.timedelta(days=7)).isoformat(), to="cops/issues")
     if person.can("pipeline.run"):
-        card("ready", "Releases ready to start or running", "pipeline.run", "r.team_id", "SELECT r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('approved','running') ORDER BY r.created LIMIT 100",
-             lambda r: {"text": f"{r['version']} to {r['name']}", "note": "Running" if r["state"] == "running" else "Approved, start it", "to": "deploy/releases"}, "Nothing is ready to release.", to="deploy/releases")
+        card("ready", "Releases ready to start or running", "pipeline.run", "r.team_id", "SELECT r.id,r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('approved','running') ORDER BY r.created LIMIT 100",
+             lambda r: {"text": f"{r['version']} to {r['name']}", "note": "Running" if r["state"] == "running" else "Approved, start it", "to": f"deploy/releases/{r['id']}", "ref": ("release", r["id"])}, "Nothing is ready to release.", to="deploy/releases")
     for add in app.home_cards:
         add(card, person)
     if person.can("report.read"):

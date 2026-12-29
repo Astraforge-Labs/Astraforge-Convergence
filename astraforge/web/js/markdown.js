@@ -2,15 +2,21 @@
 // Renders a safe subset of Markdown by building DOM nodes. HTML in the text stays text.
 import {h, link} from "./ui.js";
 
+/** What the text belongs to: `refs` are the items that AstraForge looked up, by number, and `links` is false when a model may have read other people's text. */
+let refs = {}, links = true;
+/** The app makes these links, never the model. Opening one asks the server again who may see the item. */
+export const refLink = ([kind, id, label, title]) => h("a", {class: "ref", href: `#open/${kind}/${id}`, title, "aria-label": title.includes(label) ? title : `${label}: ${title}`}, label);
+
 function inline(text) {
-  const out = [], pattern = /(`+)([\s\S]+?)\1|\*\*([^*\n]+)\*\*|(?<![\w*])\*([^*\s][^*\n]*)\*(?!\w)|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  const out = [], pattern = /(`+)([\s\S]+?)\1|\*\*([^*\n]+)\*\*|(?<![\w*])\*([^*\s][^*\n]*)\*(?!\w)|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\](?!\()/g;
   let last = 0;
   for (const m of text.matchAll(pattern)) {
     if (m.index > last) out.push(text.slice(last, m.index));
     if (m[1]) out.push(h("code", {}, m[2].trim()));
     else if (m[3]) out.push(h("strong", {}, inline(m[3])));
     else if (m[4]) out.push(h("em", {}, inline(m[4])));
-    else out.push(link(m[6], m[5]));
+    else if (m[7]) { const known = m[7].split(",").map(n => refs[n.trim()]).filter(Boolean); out.push(...(known.length ? known.flatMap(k => [refLink(k), " "]).slice(0, -1) : [m[0]])); }
+    else out.push(links ? link(m[6], m[5]) : `${m[5]} (${m[6]})`);
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push(text.slice(last));
@@ -34,7 +40,12 @@ function list(lines, start) {
   return [node, i];
 }
 
-export function markdown(text) {
+export function markdown(text, options) {
+  if (!options) return blocks(text);
+  [refs, links] = [options.refs || {}, options.links !== false];
+  try { return blocks(text); } finally { [refs, links] = [{}, true]; }
+}
+function blocks(text) {
   const lines = text.replaceAll("\r\n", "\n").split("\n"), out = [];
   let i = 0;
   while (i < lines.length) {
@@ -61,7 +72,7 @@ export function markdown(text) {
     if (line.startsWith(">")) {
       const quote = [];
       for (; i < lines.length && lines[i].startsWith(">"); i++) quote.push(lines[i].replace(/^>\s?/, ""));
-      out.push(h("blockquote", {}, markdown(quote.join("\n"))));
+      out.push(h("blockquote", {}, blocks(quote.join("\n"))));
       continue;
     }
     const words = [];
