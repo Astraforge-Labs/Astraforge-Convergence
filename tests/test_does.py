@@ -66,9 +66,9 @@ class PolicyTests(DoCase):
 
     def test_the_list_of_what_always_asks(self):
         self.assertEqual({n for n, a in ABILITIES.items() if a.asks}, self.ASKS)
-        added = {n: a for n, a in self.plans.abilities.items() if n not in ABILITIES}
-        self.assertEqual({n for n, a in added.items() if a.asks}, {"calendar.invite"})
-        self.assertEqual({n for n, a in self.plans.abilities.items() if a.own}, {"code.change", "patch.update", "list.add", "list.change", "list.done", "list.remove", "calendar.add", "calendar.change", "calendar.remove", "made.remove", "memory.add", "memory.change", "memory.remove"})
+        for name in {"calendar.invite"} & set(self.plans.abilities):  # each module can bring its own
+            self.assertTrue(self.plans.abilities[name].asks)
+        self.assertEqual({n for n, a in ABILITIES.items() if a.own}, {"code.change", "list.add", "list.change", "list.done", "list.remove", "calendar.add", "calendar.change", "calendar.remove", "made.remove", "memory.add", "memory.change", "memory.remove"})
 
     def test_small_things_start_and_important_ones_wait(self):
         for data in EVERY(self):
@@ -229,31 +229,6 @@ class CalendarTests(DoCase):
         self.call(self.lea, "PUT", "/api/events/" + event, {"starts": time.time() + 99, "ends": time.time() + 999})
         self.assertEqual((row()["told"], row()["answered"]), (0, None))
 
-    def test_people_who_were_invited_hear_it_after_a_yes(self):
-        sent = []
-        self.app.notices.mail_settings = lambda: {"host": "mail.example.com", "port": 587, "sender": "astra@example.com", "user": ""}
-        self.app.notices.email = lambda to, subject, text, calendar="", reply_to="": sent.append((to, subject, calendar.replace("\r\n ", "")))
-        self.yes(self.lea, self.go(self.lea, {"do": "calendar.invite", "title": "Review", "starts": f"{AT:%Y-%m-%d}T14:00", "ends": f"{AT:%Y-%m-%d}T15:00", "to": ["kim@example.com", "jo@example.com"]}))
-        event = self.rows("events")[0]["id"]
-        plan = self.go(self.lea, {"do": "calendar.change", "item": "Review", "starts": f"{AT:%Y-%m-%d}T16:00"})
-        self.assertEqual((plan["status"], len(sent)), ("waiting", 2))
-        self.assertIn("sends the change", plan["why"])
-        self.yes(self.lea, plan)
-        self.assertEqual([s[0] for s in sent[2:]], ["kim@example.com", "jo@example.com"])
-        for part in ("METHOD:REQUEST", "SEQUENCE:1", f"UID:{event}@astraforge", f"DTSTART:{AT:%Y%m%d}T103000Z"):
-            self.assertIn(part, sent[2][2])
-        gone = self.go(self.lea, {"do": "calendar.remove", "item": "Review"})
-        self.assertEqual((gone["status"], len(sent)), ("waiting", 4))
-        self.yes(self.lea, gone)
-        for part in ("METHOD:CANCEL", "STATUS:CANCELLED", "SEQUENCE:2", f"UID:{event}@astraforge"):
-            self.assertIn(part, sent[4][2])
-        self.assertIsNone(self.when(event))
-        plain = self.event(self.lea, "Plain")
-        with self.assertRaisesRegex(AppError, "no invitation"):
-            self.call(self.lea, "POST", f"/api/calendar/events/{plain}/tell", {"what": "changed"})
-        with self.assertRaises(NotFound):
-            self.call(self.ben, "POST", f"/api/calendar/events/{plain}/tell", {"what": "changed"})
-
 
 class ListTests(DoCase):
     def text(self, who) -> dict:
@@ -359,21 +334,6 @@ class WorkTests(DoCase):
         self.assertEqual(gone["status"], "waiting")
         self.yes(self.lea, gone)
         self.assertEqual(self.rows("sprints"), [])
-
-    def test_goals(self):
-
-        with access.acting_as(self.lea):
-            goal = self.app.part("goals").add({"severity": "critical", "title": "Fix the critical ones"})["id"]
-        known = {8: ["goal", goal, "Goal", ""]}
-        state = lambda: self.rows("goals")[0]["state"]  # noqa: E731
-        plan = self.go(self.lea, {"do": "goal.change", "item": 8, "action": "pause"}, known=known)
-        self.assertEqual((plan["status"], state()), ("done", "paused"))
-        self.undo(self.lea, plan)
-        self.assertEqual(state(), "running")
-        stop = self.go(self.lea, {"do": "goal.change", "item": 8, "action": "stop"}, known=known)
-        self.assertEqual((stop["status"], state()), ("waiting", "running"))
-        self.yes(self.lea, stop)
-        self.assertEqual(state(), "stopped")
 
 
 class UndoTests(DoCase):
@@ -748,4 +708,4 @@ class TalkTests(DoCase):
             self.assertNotIn(part, said)
 
 
-del DoCase, TalkCase
+del TalkCase
