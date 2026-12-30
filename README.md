@@ -47,6 +47,8 @@ Keep the black window open while you use AstraForge, and close it to stop.
 
 Work from a PC can move into a team later.
 
+![A file in the chat, and the table that came back](docs/images/files.png)
+
 ![The planning board](docs/images/board.png)
 
 ## Use your own AI model

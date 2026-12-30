@@ -420,7 +420,8 @@ class Chat:
                             yield {"type": "text", "text": new}
                     else:
                         finish = event["done"]
-                        self._learn(model, used, event["input"])
+                        if not any(m.get("media") for m in messages):  # what a picture costs is only a guess, and says nothing about text
+                            self._learn(model, used, event["input"])
                     event = next(events, None)
                 looks = wanted(reply)
                 if not looks:
@@ -527,7 +528,7 @@ class Reading:
         order, left = sorted(there, key=lambda f: f["letters"]), room
         for place, f in enumerate(order):
             self.desk.given.add(f["id"])
-            number = self.desk.number(["upload", f["id"], "File", f["name"]])
+            number = self.desk.number(["upload", f["id"], f["name"][:60], f["name"]])
             if f["type"].startswith("image/") or f["type"] == "application/pdf" and not f["letters"]:
                 yield (*self._seen(f, number, new), 0)
                 continue
