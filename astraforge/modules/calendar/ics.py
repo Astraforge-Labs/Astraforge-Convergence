@@ -250,9 +250,9 @@ def _text(value: str) -> str:
     return re.sub(r"([\\;,])", r"\\\1", " ".join(value.split()))
 
 
-def write(uid: str, title: str, starts: float, ends: float, *, place: str = "", text: str = "", sender: str = "", to: list[str] | None = None, stamp: float = 0) -> str:
-    """An invitation that Outlook, Google and others can open. The same `uid` never becomes a second event."""
+def write(uid: str, title: str, starts: float, ends: float, *, place: str = "", text: str = "", sender: str = "", to: list[str] | None = None, stamp: float = 0, sequence: int = 0, cancelled: bool = False) -> str:
+    """An invitation that Outlook, Google and others can open. The same `uid` never becomes a second event, and a higher `sequence` replaces what was sent before."""
     at = lambda t: datetime.datetime.fromtimestamp(t, UTC).strftime("%Y%m%dT%H%M%SZ")  # noqa: E731
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Astraforge Labs//AstraForge//EN", "METHOD:REQUEST" if sender else "METHOD:PUBLISH", "BEGIN:VEVENT", f"UID:{uid}@astraforge", f"DTSTAMP:{at(stamp or starts)}", f"DTSTART:{at(starts)}", f"DTEND:{at(ends)}", "SUMMARY:" + _text(title),
-             *(["LOCATION:" + _text(place)] if place else []), *(["DESCRIPTION:" + _text(text)] if text else []), *([f"ORGANIZER:mailto:{sender}"] if sender else []), *(f"ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{a}" for a in to or []), "SEQUENCE:0", "END:VEVENT", "END:VCALENDAR"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Astraforge Labs//AstraForge//EN", "METHOD:CANCEL" if cancelled else "METHOD:REQUEST" if sender else "METHOD:PUBLISH", "BEGIN:VEVENT", f"UID:{uid}@astraforge", f"DTSTAMP:{at(stamp or starts)}", f"DTSTART:{at(starts)}", f"DTEND:{at(ends)}", "SUMMARY:" + _text(title),
+             *(["LOCATION:" + _text(place)] if place else []), *(["DESCRIPTION:" + _text(text)] if text else []), *([f"ORGANIZER:mailto:{sender}"] if sender else []), *(f"ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{a}" for a in to or []), f"SEQUENCE:{sequence}", *(["STATUS:CANCELLED"] if cancelled else []), "END:VEVENT", "END:VCALENDAR"]
     return "\r\n".join(_fold(x) for x in lines) + "\r\n"

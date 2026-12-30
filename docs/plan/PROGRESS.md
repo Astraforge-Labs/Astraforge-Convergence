@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-30, small changes at once and a bin, on `feature/ai-first-2-abilities`
+
+- **Built:** Rules in code that decide what the AI does at once and what waits for a yes, new abilities to change and delete, a bin for 30 days, undo in the chat with conflicts, and changed or cancelled invitations.
+- **Tested:** Both databases and a real browser in light and dark, with hidden orders in titles, tickets and attached files. The AI model and the mail server were stand-ins.
+- **Open:** No real model and no real mail program has been tried. After a list of titles, the check of what the person asked for knows English words only. In another language the AI asks more often.
+- **For the next run:** A list from Excel in the chat, and connections that are set up from the chat.
+
 ## 2026-12-30, setup, kits and attacks, on `feature/ai-first-2-abilities`
 
 - **Built:** Step 8 of [AI_FIRST.md](AI_FIRST.md): first setup and users in Settings, a guide for each way to install, a pipeline template, the demonstration with teams, and attacks against the AI.

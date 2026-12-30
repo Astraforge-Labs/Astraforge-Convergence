@@ -47,6 +47,7 @@ PAGES = {
     "models": Page("AI models", "model.read", "models", {}),
     "teams": Page("Teams and people", "team.read", "teams", {}),
     "documents": Page("Made with you", "app.use", "made", {}, "", "made"),
+    "bin": Page("Bin", "app.use", "settings/bin", {}),
     "home": Page("Home", "app.use", "home", {}),
 }
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The first page: the day of one person. The AI stands in the middle, what was made on the left, the own list on the right.
-import {$, area, button, del, dialog, field, get, h, icon, iconButton, input, layout, level, offset, post, put, recall, remember, say, scroll, SEVERITY, toast, together} from "./ui.js";
+import {$, area, bin, button, dialog, field, get, h, icon, iconButton, input, layout, level, offset, post, put, recall, remember, say, scroll, SEVERITY, toast, together} from "./ui.js";
 import {planCard} from "./agree.js";
 
 const SYMBOL = {exceptions: "shield-alert", changes: "git-compare", releases: "rocket", mine: "list-checks", failing: "circle-alert", sprints: "kanban", unowned: "clock", issues: "shield-alert", ready: "rocket", totals: "users", system: "settings"};
@@ -60,17 +60,33 @@ function dayLine({events, settings}, again) {
   return h("section", {class: "day", "aria-label": "Your day"}, h("div", {class: "day-sky", vars: {"--high": high.toFixed(0) + "px"}}, arc(["way", 0, 100], ["gone", 0, at(now)], ...(free ? [["quiet", at(free[0]), at(free[1])]] : [])), h("ol", {class: "day-line"}, marks.map(item))),
     h("div", {class: "day-whole"}, free ? h("p", {class: "day-quiet"}, h("strong", {}, long(free[1] - free[0])), ` without a meeting, from ${clock(free[0])} to ${clock(free[1])}`) : null, whole.map(e => e.own ? h("button", {type: "button", class: "chip", onclick: () => eventDialog(e, again)}, e.label || e.title) : h("a", {class: "chip", href: "#" + e.to}, e.label || e.title)), button("Add to your day", () => addEvent(settings.date, again), {symbol: "plus", kind: "quiet"})));
 }
-export function addEvent(day, again) {
-  const title = input({maxlength: 200}), date = input({type: "date", value: day}), starts = input({type: "time", value: "10:00"}), ends = input({type: "time", value: "10:30"}), people = input({placeholder: "Names of people"}), place = input({maxlength: 300});
+const two = n => String(n).padStart(2, "0"), dayOf = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+/** Adds an event, or changes the one that is given as `old`. */
+export function addEvent(day, again, old) {
+  const from = old && new Date(old.starts * 1000), to = old && new Date(old.ends * 1000), hour = d => `${two(d.getHours())}:${two(d.getMinutes())}`;
+  const title = input({maxlength: 200, value: old?.title || ""}), date = input({type: "date", value: old ? dayOf(from) : day}), starts = input({type: "time", value: old ? hour(from) : "10:00"}), ends = input({type: "time", value: old ? hour(to) : "10:30"}), people = input({placeholder: "Names of people", value: old?.people.join(", ") || ""}), place = input({maxlength: 300, value: old?.place || ""});
   together(starts, ends);
-  dialog("Add to your day", [field("Title", title), h("div", {class: "form-row"}, field("Date", date), h("div", {class: "form-row"}, field("From", starts), field("To", ends))), field("With", people, "Names, with commas between them. Nobody gets an invitation from here."), field("Place or link", place)], {label: "Add", submit: async () => {
-    const time = box => new Date(`${date.value}T${box.value || "00:00"}`).getTime() / 1000;
-    await post("/events", {title: title.value, starts: time(starts), ends: time(ends), people: people.value.split(",").map(p => p.trim()).filter(Boolean), place: place.value});
+  dialog(old ? "Change the event" : "Add to your day", [field("Title", title), h("div", {class: "form-row"}, field("Date", date), h("div", {class: "form-row"}, field("From", starts), field("To", ends))), field("With", people, "Names, with commas between them. Nobody gets an invitation from here."), field("Place or link", place)], {label: old ? "Save" : "Add", submit: async () => {
+    const time = (box, days = 0) => { const at = new Date(`${date.value}T${box.value || "00:00"}`); at.setDate(at.getDate() + days); return at.getTime() / 1000; };
+    const over = old ? Math.round((new Date(dayOf(to)) - new Date(dayOf(from))) / 86400000) : 0;  // one that goes over midnight stays as long
+    const data = {title: title.value, starts: time(starts), ends: time(ends, over), people: people.value.split(",").map(p => p.trim()).filter(Boolean), place: place.value};
+    const {invited} = await (old ? put("/events/" + old.id, data) : post("/events", data));
     await again();
+    if (invited) dialog("Tell the people who were invited?", h("p", {}, "They get a message with the new details."), {label: "Send it", submit: () => tell(old.id, "changed")});
   }});
 }
+/** People who got an invitation from here hear about a change only when the person wants that. */
+const tell = async (id, what) => { const {sent} = await post(`/calendar/events/${id}/tell`, {what}); toast(`Sent to ${sent} ${sent === 1 ? "person" : "people"}`); };
+/** Opens an event of the own calendar for a change. */
+export async function changeEvent(id, again) { addEvent("", again, await get("/events/" + id)); }
+/** Takes an event out of the calendar. It goes to the bin. */
+export async function removeEvent(id, again) {
+  const e = await get("/events/" + id), gone = () => bin("/events/" + id, again);
+  if (!e.invited) return gone();
+  const box = dialog("Remove this meeting?", [h("p", {}, `${e.people.length} ${e.people.length === 1 ? "person was" : "people were"} invited. They can get a message that it does not take place.`), button("Remove it without telling them", async () => { box.close(); await gone(); })], {label: "Tell them and remove it", kind: "danger", submit: async () => { await tell(id, "cancelled"); await gone(); }});
+}
 function eventDialog(e, again) {
-  const box = dialog(e.title, [h("p", {class: "muted"}, [e.at, e.place, e.people.length ? "With " + e.people.join(", ") : ""].filter(Boolean).join(". ")), h("div", {class: "btn-row"}, button("Write notes", () => { box.close(); notes(e.id, e.title, again); }), e.outside ? null : button("Remove", async () => { await del("/events/" + e.id); box.close(); await again(); }, {kind: "danger"})), e.outside ? h("p", {class: "muted small"}, "From your connected calendar.") : null]);
+  const box = dialog(e.title, [h("p", {class: "muted"}, [e.at, e.place, e.people.length ? "With " + e.people.join(", ") : ""].filter(Boolean).join(". ")), h("div", {class: "btn-row"}, button("Write notes", () => { box.close(); notes(e.id, e.title, again); }), e.outside ? null : button("Change", async () => { box.close(); await changeEvent(e.id, again); }, {symbol: "pencil"}), e.outside ? null : button("Remove", async () => { box.close(); await removeEvent(e.id, again); }, {kind: "danger"})), e.outside ? h("p", {class: "muted small"}, "From your connected calendar.") : null]);
 }
 function notes(id, title, again) {
   const text = area({rows: 10, maxlength: 100000, placeholder: "What was said and decided"});
@@ -89,7 +105,7 @@ function todoLine(t, again) {
   });
   const edit = () => { const text = input({value: t.text, maxlength: 500}), due = input({type: "date", value: t.due || ""}); dialog("Change", [field("What", text), field("Until", due)], {submit: async () => { await put("/todos/" + t.id, {text: text.value, due: due.value}); await again(); }}); };
   return h("li", {class: t.done ? "done" : ""}, box, h("div", {class: "grow"}, h("label", {for: box.id}, t.text), t.due || t.note || t.link ? h("div", {class: "small muted"}, t.due ? h("span", {class: t.late ? "late" : ""}, t.late ? `Late since ${t.due}. ` : `Until ${t.due}. `) : null, t.link ? h("a", {href: `#open/${t.link.kind}/${t.link.id}`}, t.link.label) : null, t.link && t.note ? " " : null, t.note) : null),
-    h("div", {class: "todo-tools"}, iconButton("pencil", "Change " + t.text, edit), iconButton("x", "Remove " + t.text, async () => { await del("/todos/" + t.id); await again(); })));
+    h("div", {class: "todo-tools"}, iconButton("pencil", "Change " + t.text, edit), iconButton("x", "Remove " + t.text, () => bin("/todos/" + t.id, again))));
 }
 function list({todos, suggestions}, again) {
   const text = input({placeholder: "Add something", "aria-label": "Add to your list", maxlength: 500});

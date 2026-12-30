@@ -34,7 +34,7 @@ EVENTS = {
     "connection.added": "Added connection", "connection.removed": "Removed connection",
     "conversation.created": "Started a conversation", "conversation.deleted": "Deleted a conversation", "conversation.renamed": "Renamed a conversation",
     "data.moved": "Moved work in",
-    "plan.agreed": "Said yes to a plan of the AI", "plan.finished": "Finished a plan of the AI", "plan.undone": "Took back a plan of the AI",
+    "plan.agreed": "Said yes to a plan of the AI", "plan.asked": "Asked the AI for a change", "plan.finished": "Finished a plan of the AI", "plan.undone": "Took back a plan of the AI",
     "made.shared": "Shared something they made",
     "device.allowed": "Allowed a device",
     "division.created": "Added division", "draft.discarded": "Discarded a draft", "draft.saved": "Saved a draft",
@@ -61,7 +61,7 @@ EVENTS = {
     "feature.switched": "Switched a feature", "update.group": "Chose an update group", "update.known": "Read a signed release list",
     "release.activated": "Switched the release",
     "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
-    "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.imported": "Imported tasks",
+    "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.restored": "Brought back task", "task.gone": "Deleted task for good", "task.imported": "Imported tasks",
     "task.linked": "Linked task", "task.moved": "Moved task", "team.created": "Added team", "token.created": "Made a token", "token.revoked": "Revoked a token",
 }
 PRIVATE = {"description", "content", "text", "body", "key", "password", "token", "secret", "config", "secret_ref", "client_secret"}  # only the fact of a change is kept

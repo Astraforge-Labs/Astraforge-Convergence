@@ -20,7 +20,7 @@ from .errors import AppError, Conflict, NotFound
 from .history import log
 
 NUMBERS = ("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve")
-START = {"sentence": True, "suggestions": True, "memory": True, "from": 8, "to": 18}
+START = {"sentence": True, "suggestions": True, "memory": True, "ask": False, "from": 8, "to": 18}  # ask: a yes before every change of the AI
 LIMITS = {"todos": 500, "memories": 200, "made": 1000, "events": 5000}
 KINDS = ("document", "view")
 SIZE = 400_000  # characters of one document or view
@@ -100,7 +100,7 @@ class Day:
         return {**START, **json.loads(row["data"])} if row else dict(START)
 
     def save_settings(self, data: dict) -> dict:
-        new = {**self.settings(), **{k: bool(data[k]) for k in ("sentence", "suggestions", "memory") if k in data}}
+        new = {**self.settings(), **{k: bool(data[k]) for k in ("sentence", "suggestions", "memory", "ask") if k in data}}
         try:
             new |= {k: int(data[k]) for k in ("from", "to") if k in data}
         except (TypeError, ValueError):
@@ -138,10 +138,13 @@ class Day:
         open_ticket = bool(done and row["kind"] == "ticket" and self.db.one("SELECT 1 AS ok FROM tasks WHERE id=? AND stage<3", row["record"]))
         return {"ticket": row["record"] if open_ticket and "done" in data else None}  # the page asks whether the ticket itself is done
 
-    def remove(self, todo: str) -> None:
+    def remove(self, todo: str) -> str:
+        """Moves it to the bin. The answer is its place there."""
         with self.db.write() as db:
-            if not db.execute("DELETE FROM todos WHERE id=? AND person_id=?", (todo, self.me())).rowcount:
+            row = db.execute("SELECT text FROM todos WHERE id=? AND person_id=?", (todo, self.me())).fetchone()
+            if not row:
                 raise NotFound(GONE)
+            return self.app.bin.own(db, "todo", todo, row["text"])
 
     def tomorrow(self, when: Clock) -> dict:
         """Moves what is open and due today, or has no date, to tomorrow."""
@@ -200,7 +203,8 @@ class Day:
             db.execute("INSERT INTO todo_refused VALUES(?,?,?) ON CONFLICT DO NOTHING", (self.me(), str(mark or "")[:200], time.time()))
 
     # -- the own calendar -----------------------------------------------------------------
-    def add_event(self, data: dict) -> dict:
+    @staticmethod
+    def _values(data: dict) -> dict:
         title = _text(data.get("title"), 200, "Enter a title.")
         try:
             starts, ends = float(data["starts"]), float(data["ends"])
@@ -209,11 +213,25 @@ class Day:
         if not 0 < starts <= ends <= starts + 31 * 86400 or ends > 32503680000:
             raise AppError("It has to end after it starts.")
         people = [" ".join(str(p).split())[:100] for p in data.get("people") or [] if str(p).strip()][:100] if isinstance(data.get("people") or [], list) else []
-        event = new_id()
+        return {"title": title, "starts": starts, "ends": ends, "all_day": int(bool(data.get("all_day"))), "place": str(data.get("place") or "")[:300], "people": json.dumps(people)}
+
+    def add_event(self, data: dict) -> dict:
+        values, event = self._values(data), new_id()
         with self.db.write() as db:
             self._room(db, "events")
-            db.execute("INSERT INTO events(id,person_id,source,outside_id,title,starts,ends,all_day,place,people) VALUES(?,?,'',?,?,?,?,?,?,?)", (event, self.me(), event, title, starts, ends, int(bool(data.get("all_day"))), str(data.get("place") or "")[:300], json.dumps(people)))
+            db.execute("INSERT INTO events(id,person_id,source,outside_id,title,starts,ends,all_day,place,people) VALUES(?,?,'',?,?,?,?,?,?,?)", (event, self.me(), event, *values.values()))
         return {"id": event}
+
+    def change_event(self, event: str, data: dict) -> dict:
+        """What is not named stays as it is. With a new time it reminds again, and asks again how it went."""
+        old = self._event(event)
+        if old["source"]:
+            raise AppError(f"“{old['title']}” comes from another calendar, which AstraForge only reads. Change it there, and it changes here too.")
+        new = self._values({**{k: old[k] for k in ("title", "starts", "ends", "all_day", "place")}, "people": json.loads(old["people"]), **{k: data[k] for k in ("title", "starts", "ends", "all_day", "place", "people") if k in data}})
+        moved = (new["starts"], new["ends"]) != (old["starts"], old["ends"])
+        with self.db.write() as db:
+            db.execute(f"UPDATE events SET title=?,starts=?,ends=?,all_day=?,place=?,people=?{',told=0,answered=NULL,ask_after=0' if moved else ''} WHERE id=? AND person_id=?", (*new.values(), event, self.me()))  # astraforge-ignore: python-sql-text both parts are fixed text in this file
+        return {"id": event, "invited": len(json.loads(new["people"])) if old["sent"] else 0}
 
     def _event(self, event: str) -> dict:
         row = self.db.one("SELECT * FROM events WHERE id=? AND person_id=?", event, self.me())
@@ -221,15 +239,26 @@ class Day:
             raise NotFound("That event does not exist any more.")
         return row
 
-    def remove_event(self, event: str) -> None:
-        if self._event(event)["source"]:
-            raise AppError("This event comes from another calendar. Remove it there.")
+    def remove_event(self, event: str) -> str:
+        """Moves it to the bin. The answer is its place there."""
+        row = self._event(event)
+        if row["source"]:
+            raise AppError(f"“{row['title']}” comes from another calendar, which AstraForge only reads. Remove it there, and it goes here too.")
         with self.db.write() as db:
-            db.execute("DELETE FROM events WHERE id=? AND person_id=?", (event, self.me()))
+            if not db.execute("SELECT 1 AS ok FROM events WHERE id=? AND person_id=?", (event, self.me())).fetchone():
+                raise NotFound("That event does not exist any more.")
+            return self.app.bin.own(db, "event", event, row["title"])
+
+    @staticmethod
+    def _shown(r: dict) -> dict:
+        return {**{k: r[k] for k in ("id", "title", "starts", "ends", "place", "answered", "ask_after")}, "all_day": bool(r["all_day"]), "people": json.loads(r["people"]), "own": True, "outside": bool(r["source"]), "invited": bool(r["sent"]), "to": ""}
+
+    def event(self, event: str) -> dict:
+        return self._shown(self._event(event))
 
     def events(self, starts: float, ends: float) -> list[dict]:
         rows = self.db.rows("SELECT * FROM events WHERE person_id=? AND starts<? AND ends>=? AND NOT (ends=? AND starts<ends) ORDER BY starts,title LIMIT 500", self.me(), ends, starts, starts)
-        return [{**{k: r[k] for k in ("id", "title", "starts", "ends", "place", "answered", "ask_after")}, "all_day": bool(r["all_day"]), "people": json.loads(r["people"]), "own": True, "outside": bool(r["source"]), "to": ""} for r in rows]
+        return [self._shown(r) for r in rows]
 
     def answer(self, event: str, data: dict, now: float | None = None) -> dict:
         """After a meeting: notes, nothing to do, or ask me later. It asks once."""
@@ -434,10 +463,10 @@ class Day:
             db.execute("UPDATE made SET shared=?,team_id=? WHERE id=?", (int(bool(team)), team or "", item))
             log(db, "made.shared", "A document" if row["kind"] == "document" else "A view", "shared" if team else "private again", team or row["team_id"], item)
 
-    def discard(self, item: str) -> None:
+    def discard(self, item: str) -> str:
+        """Moves it to the bin. The answer is its place there."""
         with self.db.write() as db:
-            self._made(db, item)
-            db.execute("DELETE FROM made WHERE id=?", (item,))
+            return self.app.bin.own(db, "made", item, self._made(db, item)["title"])
 
     # -- memory ------------------------------------------------------------------------
     def memories(self) -> list[dict]:
@@ -487,4 +516,4 @@ class Day:
         return {"cleaned": gone}
 
 
-PRIVATE = ("plans", "todos", "todo_refused", "memories", "person_settings", "made", "events", "conversations", "drafts", "notice_settings", "notifications")
+PRIVATE = ("plans", "bin", "todos", "todo_refused", "memories", "person_settings", "made", "events", "conversations", "drafts", "notice_settings", "notifications")

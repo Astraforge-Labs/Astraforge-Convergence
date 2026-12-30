@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 from . import __version__, access, coding, connector, deploy, github, home, modules, monitor, notices, projects, providers, style, tickets, vault, views, web
 from .abilities import Plans
 from .approvals import Approvals
+from .bin import Bin
 from .catalog import Catalog
 from .chat import Chat, Models
 from .chatgpt import ChatGPTSignIn
@@ -98,6 +99,7 @@ class App:
         self.views = Views(self)  # pages put together from blocks
         self.looks["view"] = Look("Views", "app.use", "text (words of the title). When one is found, what it shows comes too", views.look)
         self.looks["help"] = Look("How something is written", "app.use", "", help_)
+        self.bin = self.projects.bin = Bin(self)  # what was deleted, for 30 days
         self.day = Day(self)  # what belongs to one person: list, calendar, documents and memory
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
@@ -650,7 +652,8 @@ def plan_stop(app, q, id):
 
 @route("POST", "/api/plans/<id>/undo", "app.use")
 def plan_undo(app, q, id):
-    return app.plans.undo(id)
+    """With "all" also what someone has changed since. Only a person sends this, after they have seen what that is."""
+    return app.plans.undo(id, bool(q.get("all")))
 
 
 # Applications
@@ -767,8 +770,7 @@ def link_task(app, q, id):
 
 @route("DELETE", "/api/tasks/<id>", "work.edit")
 def delete_task(app, q, id):
-    app.projects.delete_task(id)
-    return {}
+    return {"id": app.projects.delete_task(id, q.get("version")), "bin": True}
 
 
 # Connections
@@ -1122,8 +1124,7 @@ def change_todo(app, q, id):
 
 @route("DELETE", "/api/todos/<id>", "app.use")
 def remove_todo(app, q, id):
-    app.day.remove(id)
-    return {}
+    return {"id": app.day.remove(id), "bin": True}
 
 
 @route("POST", "/api/todos/tomorrow", "app.use")
@@ -1156,15 +1157,41 @@ def add_event(app, q):
     return app.day.add_event(q)
 
 
+@route("GET", "/api/events/<id>", "app.use")
+def one_event(app, q, id):
+    return app.day.event(id)
+
+
+@route("PUT", "/api/events/<id>", "app.use")
+def change_event(app, q, id):
+    return app.day.change_event(id, q)
+
+
 @route("DELETE", "/api/events/<id>", "app.use")
 def remove_event(app, q, id):
-    app.day.remove_event(id)
-    return {}
+    return {"id": app.day.remove_event(id), "bin": True}
 
 
 @route("POST", "/api/events/<id>/answer", "app.use")
 def answer_event(app, q, id):
     return app.day.answer(id, q)
+
+
+# What was deleted, for 30 days
+@route("GET", "/api/bin", "app.use")
+def bin_page(app, q):
+    return app.bin.list()
+
+
+@route("POST", "/api/bin/<id>/restore", "app.use")
+def bin_restore(app, q, id):
+    return app.bin.restore(id)
+
+
+@route("DELETE", "/api/bin/<id>", "app.use")
+def bin_discard(app, q, id):
+    app.bin.discard(id)
+    return {}
 
 
 @route("GET", "/api/memories", "app.use")
@@ -1236,8 +1263,7 @@ def share_made(app, q, id):
 
 @route("DELETE", "/api/made/<id>", "app.use")
 def remove_made(app, q, id):
-    app.day.discard(id)
-    return {}
+    return {"id": app.day.discard(id), "bin": True}
 
 
 @route("GET", "/api/issues", "scan.read")

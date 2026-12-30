@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""What the AI may prepare, and the yes that starts it.
+"""What the AI may do, what needs a yes first, and how it is taken back.
 
 The model names an ability and what it should do. This file turns that into a plan: exact requests to AstraForge, with the
-items, the old and the new values, and the version of each item. Nothing happens before the person says yes. Then every
-item is read again. One that changed in the meantime is left alone. Each request runs through the same door as a click, with
-the rights that the person has at that moment, so the AI can never do more than the person.
+items, the old and the new values, and the version of each item. Fixed rules in `Plans._why` decide, and never the model, whether
+the plan starts at once or waits for the yes of the person. Small things that can be taken back start at once. What reaches other
+people or other services, what cannot be taken back, and many changes together wait. So does everything that was not asked for in
+the chat itself, and what others can see after the model has read long text that other people wrote.
+
+Every item is read again before it is changed or taken back. One that changed in the meantime is left alone. Each request runs
+through the same door as a click, with the rights that the person has at that moment, so the AI can never do more than the person.
 """
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import re
 import time
@@ -19,7 +24,8 @@ from .db import new_id
 from .errors import AppError, Conflict, Missing, NotFound
 from .history import log
 
-LIFE, MOST, AT_ONCE = 900, 500, 20  # how long a yes is possible, changes in one plan, and how many run while the person waits
+LIFE, MOST, AT_ONCE = 900, 500, 20  # how long a yes is possible, changes in one plan, and how many run while the person waits or without a yes
+SHORT = 600  # how long the page offers to take a change back. The chat can do it later too
 GONE = "That plan does not exist any more."
 CAN, SOME, NEVER = "You can undo this. Items that someone has changed since are left alone.", "You can undo this. People who were told have already read the message.", "This cannot be undone."
 FIELDS = {"title": "Title", "description": "Description", "owner": "Owner", "priority": "Priority", "points": "Points", "due": "Due", "type": "Type", "parent_id": "Parent"}
@@ -32,6 +38,37 @@ class Ability(NamedTuple):
     form: str  # what the model is told
     prepare: Callable  # (Draft, data) fills the draft
     undo: str = CAN
+    asks: str = ""  # why it always waits for a yes
+    own: bool = False  # only the person sees the result
+    says: str = ""  # words of someone who wants this. After the AI has read something, at least one has to stand in what the person wrote
+
+
+SMALL_WORDS = {"the", "and", "for", "with", "from", "about", "that", "this", "you", "your", "all", "are", "was", "has", "new", "add"}
+
+
+class Said:
+    """What one question in the chat allows. The desk fills it while it answers."""
+
+    def __init__(self, words: str = "", own: str = "", strange: bool = False):
+        self.words, self.own, self.strange = words.lower(), own.lower(), strange  # all words of the chat, those of the person, and whether the model has read long text of others
+        self.looked = strange  # whether it has read anything that others wrote, also only titles
+        self.opened = ""  # the item that is open beside the chat
+        self.count, self.done = 0, set()  # changes without a yes in this answer, and what they were
+
+    def names(self, item: dict | None) -> bool:
+        """The person has named this item themselves, or it is open beside the chat."""
+        return bool(item) and (item["id"] == self.opened or item["kind"] == "ticket" and bool(re.search(rf"(?<![a-z0-9]){re.escape(item['label'].lower())}(?![0-9])", self.own)))
+
+    def wants(self, says: str) -> bool:
+        """The last messages of the person speak of such a change. A text that the model has read cannot fake that. Before it has read anything, a yes to its own question counts too."""
+        there = re.findall(r"\w+", (self.own if self.looked else self.words)[-1500:])
+        return any(t == w or len(w) > 3 and t.startswith(w.removesuffix("e")) for w in says.split() for t in there)
+
+    def knows(self, text: str) -> bool:
+        """Whether one word of it stands in the chat. A model sometimes adds something that nobody has spoken of."""
+        words = {w for w in re.findall(r"\w+", text.lower()) if len(w) > 2 or not w.isascii()} - SMALL_WORDS
+        there = set(re.findall(r"\w+", self.words))
+        return not words or any(w in there or not w.isascii() and w in self.words or len(w) > 3 and any(len(t) > 3 and (t.startswith(w) or w.startswith(t)) for t in there) for w in words)
 
 
 class Draft:
@@ -39,6 +76,7 @@ class Draft:
 
     def __init__(self, app, known: dict[int, list]):
         self.app, self.known, self.steps, self.title, self.label, self.slow, self.undo = app, known, [], "", "", False, ""
+        self.why, self.new = "", []  # why this one waits for a yes, and texts that the person should have said
 
     def add(self, text: str, method: str, path: str, body: dict, item: list | None = None, fields: list | None = None, check: dict | None = None, back: list | None = None, team: str = "", quiet: bool = False) -> int:
         """`check` names the item whose version must not have changed. `back` is the request that takes the change back."""
@@ -81,6 +119,39 @@ class Draft:
         if not found:
             raise AppError("Nothing fits to that.")
         return list(dict.fromkeys(found))
+
+    def mine(self, kind: str, data: dict, *names: str) -> list[dict]:
+        """Rows of the own list or calendar, by number, or by words that fit to exactly one of them."""
+        given, me = data.get("items", data.get("item")), access.current().id
+        table, column = ("todos", "text") if kind == "todo" else ("events", "title")
+        if kind == "todo" and data.get("all"):
+            done = data["all"] == "done"
+            return [r for r in self.app.db.rows("SELECT * FROM todos WHERE person_id=? ORDER BY created", me) if (r["done"] is not None) == done]
+        values = [v for v in (given if isinstance(given, list) else [given]) if v not in (None, "")] or [_text(data, *names)]
+        rows, found = [], []
+        for v in values:
+            v = v.get("text") or v.get("title") or "" if isinstance(v, dict) else v
+            if str(v).strip("[] ").isdigit() or re.fullmatch(kind + ":[0-9a-f]{32}", str(v).strip()):
+                found += self.app.db.rows(f"SELECT * FROM {table} WHERE id=? AND person_id=?", self.one(v, kind), me)  # astraforge-ignore: python-sql-text a name from this file
+                continue
+            words = str(v).lower().split()
+            if not words:
+                raise Missing("Say which one.", "Which one do you mean?")
+            rows = rows or (self.app.db.rows("SELECT * FROM todos WHERE person_id=? AND done IS NULL ORDER BY created", me) if kind == "todo" else self.app.db.rows("SELECT * FROM events WHERE person_id=? AND ends>? ORDER BY starts", me, time.time() - 86400))
+            fits = [r for r in rows if r[column].lower() == " ".join(words)] or [r for r in rows if all(w in r[column].lower() for w in words)]
+            if not fits:
+                raise AppError(f"Nothing there fits to “{str(v)[:80]}”. Look at {'my_list' if kind == 'todo' else 'my_calendar'} and use the number.")
+            if len(fits) > 1:
+                name = lambda r: f"“{r[column][:60]}”" + (f" on {self.at(r['starts']):%A, %Y-%m-%d at %H:%M}" if kind == "event" else f" until {r['due']}" if r["due"] else "")  # noqa: E731
+                raise Missing(f"{len(fits)} fit to that.", "Which one do you mean: " + ", ".join(name(r) for r in fits[:5]) + "?")
+            found += fits
+        if not found:
+            raise AppError("Nothing fits to that.")
+        return list({r["id"]: r for r in found}.values())
+
+    def at(self, moment: float) -> datetime.datetime:
+        """A moment in the time of the person."""
+        return datetime.datetime.fromtimestamp(moment, datetime.timezone.utc) + datetime.timedelta(minutes=self.offset)
 
     def project(self, value) -> dict:
         return self.app.projects.get(self.app.focus.project({"project": value}, self.known))
@@ -258,6 +329,8 @@ def _comment(d: Draft, q: dict) -> None:
     text = str(q.get("text") or "").strip()[:20000]
     if not text:
         raise AppError("A comment needs a text.")
+    if re.search(r"(?<!\w)@\w", text):
+        d.why = "This tells the people that the comment names."
     for t in [d.ticket(i) for i in d.many(q, "ticket")]:
         d.add(t["title"], "POST", f"/api/tasks/{t['id']}/comments", {"text": text}, ["ticket", t["id"]], [["Comment", None, text]], back=["DELETE", "/api/comments/$id", {}])
     d.title = d.label = f"Write {plural(len(d.steps), 'comment')}"
@@ -268,6 +341,40 @@ def _wait(d: Draft, q: dict) -> None:
     for t in [d.ticket(i) for i in d.many(q, "ticket")]:
         d.add(t["title"], "POST", f"/api/tasks/{t['id']}/needs", {"other": other["id"]}, ["ticket", t["id"]], [["Waits for", None, f"{other['label']} {other['title']}"]], back=["DELETE", "/api/needs/$id", {}])
     d.title = d.label = f"Let {plural(len(d.steps), 'ticket')} wait for {other['label']}"
+
+
+def _free(d: Draft, q: dict) -> None:
+    """Takes the links away again."""
+    other = d.app.places.open("ticket", d.one(q["for"], "ticket")) if q.get("for") else None
+    for t in [d.ticket(i) for i in d.many(q, "ticket")]:
+        for n in d.app.planning.around(t["id"])["needs"]:
+            if not other or n["id"] == other["id"]:
+                d.add(t["title"], "DELETE", f"/api/needs/{n['link']}", {}, ["ticket", t["id"]], [["Waits for", n["title"], "nothing"]], back=["POST", f"/api/tasks/{t['id']}/needs", {"other": n["id"]}] if n["id"] else None)
+    if not d.steps:
+        raise AppError("These tickets do not wait for that.")
+    d.title = d.label = f"Let {plural(len({s['item']['id'] for s in d.steps}), 'ticket')} wait no longer"
+
+
+BACK = ["POST", "/api/bin/$id/restore", {}]
+
+
+def _delete(d: Draft, q: dict) -> None:
+    for t in [d.ticket(i) for i in d.many(q, "ticket")]:
+        below = d.app.db.one("SELECT count(*) AS n FROM tasks WHERE parent_id=?", t["id"])["n"]
+        at = d.add(t["title"], "DELETE", f"/api/tasks/{t['id']}", {"version": t["version"]}, ["ticket", t["id"]], check={"kind": "ticket", "id": t["id"], "version": t["version"]}, back=BACK)
+        if below:
+            d.steps[at]["note"] = f"{plural(below, 'ticket')} below it {'stays' if below == 1 else 'stay'} and {'moves' if below == 1 else 'move'} up."
+    d.title, d.label = f"Move {plural(len(d.steps), 'ticket')} to the bin", "Move to the bin"
+
+
+def _delete_project(d: Draft, q: dict) -> None:
+    p = d.project(q.get("project") or q.get("item") or q.get("name"))
+    if not access.current().can("work.manage", p["team_id"]):
+        raise AppError("This person may not delete that project.")
+    tickets, sprints = len(p["tasks"]), len(p["sprints"])
+    d.add(p["name"], "DELETE", f"/api/projects/{p['id']}", {}, ["project", p["id"]], check={"kind": "project", "id": p["id"], "tickets": tickets})
+    d.title, d.label = f"Delete the project {p['name']} for good", "Delete it for good"
+    d.undo = f"This deletes the project {p['name']} with {plural(tickets, 'ticket')} and {plural(sprints, 'sprint')}, with all comments and files. Nobody can bring it back."
 
 
 def _plan(d: Draft, q: dict) -> None:
@@ -292,6 +399,36 @@ def _new_sprint(d: Draft, q: dict) -> None:
         raise AppError("A sprint needs a name.")
     d.add(body["name"], "POST", f"/api/projects/{project['id']}/sprints", body, ["project", project["id"]], [[n, None, v] for n, v in (("Starts", body["starts"]), ("Ends", body["ends"]), ("Goal", body["goal"])) if v], back=["DELETE", "/api/sprints/$id", {}])
     d.title = d.label = f"Create the sprint {body['name']}"
+
+
+SPRINT = ("name", "goal", "starts", "ends")
+
+
+def _change_sprint(d: Draft, q: dict) -> None:
+    project = d.project(q.get("project"))
+    if not access.current().can("work.manage", project["team_id"]):
+        raise AppError("This person may not plan sprints there.")
+    sprint, wanted = _sprint(project, q.get("sprint") or "running"), q.get("set") if isinstance(q.get("set"), dict) else {k: q[k] for k in SPRINT if k in q}
+    row = d.app.db.one("SELECT * FROM sprints WHERE id=?", sprint["id"])
+    old = {**{k: row[k] for k in SPRINT}, "people": json.loads(row["people"])}
+    new = {**old, **{k: day(v) if k in ("starts", "ends") else str(v or "").strip()[:1000] for k, v in wanted.items() if k in SPRINT}}
+    shown = [[k.capitalize(), old[k], new[k]] for k in SPRINT if new[k] != old[k]]
+    if not shown:
+        raise AppError("Say what changes: name, goal, starts or ends.")
+    d.add(sprint["name"], "PUT", f"/api/sprints/{sprint['id']}", new, ["project", project["id"]], shown, d.app.plans.now("sprint", sprint["id"]), ["PUT", f"/api/sprints/{sprint['id']}", old])
+    d.title = d.label = f"Change the sprint {sprint['name']}"
+
+
+def _remove_sprint(d: Draft, q: dict) -> None:
+    project = d.project(q.get("project"))
+    if not access.current().can("work.manage", project["team_id"]):
+        raise AppError("This person may not plan sprints there.")
+    sprint = _sprint(project, q.get("sprint"))
+    if sprint["state"] != "planned":
+        raise AppError("Only a sprint that has not started can be removed.")
+    left = sum(t["sprint_id"] == sprint["id"] for t in project["tasks"])
+    d.add(sprint["name"], "DELETE", f"/api/sprints/{sprint['id']}", {}, ["project", project["id"]], [["Its tickets", None, f"{left}, they go back to the backlog"]] if left else [], d.app.plans.now("sprint", sprint["id"]))
+    d.title = d.label = f"Remove the sprint {sprint['name']}"
 
 
 def _run_sprint(d: Draft, q: dict) -> None:
@@ -395,17 +532,185 @@ def _todo(d: Draft, q: dict) -> None:
         text, due = _text(t, "text", "title", "task", "name")[:500], day(t.get("due") or t.get("date"))
         if not text:
             raise Missing("Each task needs a text.", "What should I put on your list? You can add a day, such as “Send the report by Friday”.")
+        d.new.append(text)
         d.add(text, "POST", "/api/todos", {"text": text, "due": due}, fields=[["Until", None, due]] if due else [], back=["DELETE", "/api/todos/$id", {}])
     d.title = f"Add {plural(len(d.steps), 'task')} to your own list"
     d.label = "Add to my list"
+
+
+def _change_todo(d: Draft, q: dict) -> None:
+    """Text, day, or ticked off."""
+    wanted = {**(q["set"] if isinstance(q.get("set"), dict) else {}), **{k: q[k] for k in ("due", "done", "new_text") if k in q}}
+    if q.get("items", q.get("item")) and q.get("text"):
+        wanted.setdefault("text", q["text"])
+    if "new_text" in wanted:
+        wanted["text"] = wanted.pop("new_text")
+    for t in d.mine("todo", q, "text", "title", "task", "name"):
+        old = {"text": t["text"], "due": t["due"], "done": t["done"] is not None}
+        new = {**old, **({"text": " ".join(str(wanted["text"]).split())[:500] or t["text"]} if "text" in wanted else {}), **({"due": day(wanted["due"])} if "due" in wanted else {}), **({"done": wanted["done"] not in (False, "false", "no", 0, None)} if "done" in wanted else {})}
+        shown = [[n, old[k] if k != "done" else ("done" if old[k] else "open"), new[k] if k != "done" else ("done" if new[k] else "open")] for n, k in (("Text", "text"), ("Until", "due"), ("State", "done")) if new[k] != old[k]]
+        if shown:
+            at = d.add(t["text"], "PUT", f"/api/todos/{t['id']}", {k: new[k] for k in new if new[k] != old[k]}, ["todo", t["id"]], shown, d.app.plans.now("todo", t["id"]), ["PUT", f"/api/todos/{t['id']}", {k: old[k] for k in old if new[k] != old[k]}])
+            if new["done"] and not old["done"] and t["kind"] == "ticket" and d.app.db.one("SELECT 1 AS ok FROM tasks WHERE id=? AND stage<3", t["record"]):
+                d.steps[at]["note"] = "Its ticket stays open."
+    if not d.steps:
+        raise AppError("It is like that already." if wanted else "Say what changes: text, due or done.")
+    off = all(s["request"][2] == {"done": True} for s in d.steps)
+    d.title = d.label = f"Tick off {plural(len(d.steps), 'task')}" if off else f"Change {plural(len(d.steps), 'task')} on your list"
+
+
+def _remove_todo(d: Draft, q: dict) -> None:
+    for t in d.mine("todo", q, "text", "title", "task", "name"):
+        d.add(t["text"], "DELETE", f"/api/todos/{t['id']}", {}, ["todo", t["id"]], check=d.app.plans.now("todo", t["id"]), back=BACK)
+    if not d.steps:
+        raise AppError("The list is empty.")
+    d.title, d.label = f"Move {plural(len(d.steps), 'task')} of your list to the bin", "Move to the bin"
+
+
+def _memory(d: Draft, q: dict, *names: str) -> dict:
+    words, rows = _text(q, *names).lower().split(), d.app.db.rows("SELECT * FROM memories WHERE person_id=? ORDER BY created", access.current().id)
+    fits = [r for r in rows if r["text"].lower() == " ".join(words)] or [r for r in rows if words and all(w in r["text"].lower() for w in words)]
+    if len(fits) != 1:
+        raise AppError("Name one line of what is remembered, in its own words. " + ("These lines are there: " + " / ".join(r["text"] for r in rows[:20]) if rows else "Nothing is remembered yet."))
+    return fits[0]
+
+
+def _forget(d: Draft, q: dict) -> None:
+    found = _memory(d, q, "text", "item", "line")
+    d.add(found["text"], "DELETE", f"/api/memories/{found['id']}", {}, check=d.app.plans.now("memory", found["id"]), back=["POST", "/api/memories", {"text": found["text"]}])
+    d.title, d.label = "Forget this about you", "Forget it"
+
+
+def _change_memory(d: Draft, q: dict) -> None:
+    found, text = _memory(d, q, "text", "item", "line"), " ".join(str(q.get("to") or "").split())[:300]
+    if not text:
+        raise Missing("Say what it should be, in to.", f"What should I remember instead of “{found['text']}”?")
+    d.add(found["text"], "PUT", f"/api/memories/{found['id']}", {"text": text}, fields=[["Text", found["text"], text]], check=d.app.plans.now("memory", found["id"]), back=["PUT", f"/api/memories/{found['id']}", {"text": found["text"]}])
+    d.title = d.label = "Change what is remembered"
+
+
+def _remove_made(d: Draft, q: dict) -> None:
+    given = q.get("items", q.get("item"))
+    for i in dict.fromkeys(d.one(v, "made") for v in (given if isinstance(given, list) else [given])):
+        row = d.app.db.one("SELECT title,kind,person_id,shared FROM made WHERE id=?", i)
+        if row["person_id"] != access.current().id:
+            raise AppError(f"“{row['title']}” belongs to someone else.")
+        at = d.add(row["title"], "DELETE", f"/api/made/{i}", {}, ["made", i], check=d.app.plans.now("made", i), back=BACK)
+        if row["shared"]:
+            d.steps[at]["note"] = "The team sees it no longer."
+    d.title, d.label = f"Move {plural(len(d.steps), 'document or view') if len(d.steps) == 1 else str(len(d.steps)) + ' documents and views'} to the bin", "Move to the bin"
+
+
+def _binned(d: Draft, q: dict) -> list[dict]:
+    """Things in the bin, by number, or by words that fit to exactly one."""
+    given, there = q.get("items", q.get("item")), d.app.bin.list()
+    found = []
+    for v in given if isinstance(given, list) else [given or _text(q, "text", "title", "name")]:
+        if str(v).strip("[] ").isdigit():
+            record = d.one(v, "binned")
+            found += [b for b in there if b["id"] == record]
+            continue
+        words = str(v or "").lower().split()
+        fits = [b for b in there if words and all(w in b["title"].lower() for w in words)]
+        if len(fits) != 1:
+            raise AppError(f"{len(fits) or 'Nothing'} in the bin {'fit' if len(fits) > 1 else 'fits'} to “{str(v)[:80]}”. Look at bin and use the number.")
+        found += fits
+    return list({b["id"]: b for b in found}.values())
+
+
+def _restore(d: Draft, q: dict) -> None:
+    for b in _binned(d, q):
+        d.add(b["title"], "POST", f"/api/bin/{b['id']}/restore", {}, fields=[["Kind", None, b["kind_name"]]], check={"kind": "bin", "id": b["id"], "there": 1}, team="" if b["own"] else d.app.places.open("binned", b["id"])["team"])
+    d.title, d.label = f"Bring {plural(len(d.steps), 'item')} back from the bin", "Bring back"
+
+
+def _empty(d: Draft, q: dict) -> None:
+    for b in [b for b in d.app.bin.list() if b["own"]] if q.get("all") else _binned(d, q):
+        d.add(b["title"], "DELETE", f"/api/bin/{b['id']}", {}, fields=[["Kind", None, b["kind_name"]]])
+    if not d.steps:
+        raise AppError("The bin holds nothing of this person.")
+    d.title, d.label = f"Delete {plural(len(d.steps), 'item')} for good", "Delete for good"
 
 
 def _remember(d: Draft, q: dict) -> None:
     text = " ".join(str(q.get("text") or "").split())[:300]
     if not text:
         raise Missing("Say what to remember.", "What should I remember about you?")
+    d.new.append(text)
     d.add(text, "POST", "/api/memories", {"text": text}, back=["DELETE", "/api/memories/$id", {}])
     d.title, d.label = "Remember this about you", "Remember it"
+
+
+def _moment(value: str) -> datetime.datetime:
+    try:
+        return datetime.datetime.fromisoformat(value).replace(tzinfo=datetime.timezone.utc)
+    except ValueError:
+        raise AppError(f"starts and ends are written like 2027-01-19T14:00, not like {value[:40]}.") from None
+
+
+def _span(first: datetime.datetime, last: datetime.datetime) -> str:
+    return f"{first:%A, %Y-%m-%d, %H:%M} to {last:{'%H:%M' if last.date() == first.date() else '%Y-%m-%d, %H:%M'}}"
+
+
+def _change_event(d: Draft, q: dict) -> None:
+    """A new time keeps the length, and a new day keeps the time, when nothing else is said."""
+    wanted = {**{k: v for k, v in q.items() if k not in ("do", "set", "item", "items", "kind_of_line")}, **(q["set"] if isinstance(q.get("set"), dict) else {})}
+    if not q.get("items", q.get("item")):  # a title without a number says which event is meant
+        for k in ("title", "name", "text", "summary"):
+            wanted.pop(k, None)
+        wanted |= {"title": q["new_title"]} if q.get("new_title") else {}
+    for e in d.mine("event", q, "title", "name", "text", "summary"):
+        if e["source"]:
+            raise AppError(f"“{e['title']}” comes from another calendar, such as Outlook or Google, which AstraForge only reads. The person changes it there, and it changes here too.")
+        first, last, begin, end = d.at(e["starts"]), d.at(e["ends"]), _text(wanted, "starts", "start", "when", "to"), _text(wanted, "ends", "end")
+        new_first = _moment(begin) if begin else first
+        if begin and len(begin) <= 10:
+            new_first = new_first.replace(hour=first.hour, minute=first.minute)
+        new_last = _moment(end) if end else new_first + (last - first)
+        if end and len(end) <= 10:
+            new_last = new_last.replace(hour=last.hour, minute=last.minute)
+        if str(wanted.get("minutes") or "").isdigit() and not end:
+            new_last = new_first + datetime.timedelta(minutes=int(wanted["minutes"]))
+        if new_last < new_first:
+            raise AppError("It has to end after it starts.")
+        old = {"title": e["title"], "starts": e["starts"], "ends": e["ends"], "place": e["place"], "people": json.loads(e["people"])}
+        new = {**old, "title": _text(wanted, "title", "name")[:200] or e["title"], "starts": new_first.timestamp() - d.offset * 60, "ends": new_last.timestamp() - d.offset * 60}
+        if "place" in wanted:
+            new["place"] = str(wanted["place"] or "")[:300]
+        if isinstance(wanted.get("people"), list):
+            new["people"] = [str(p)[:100] for p in wanted["people"]][:50]
+        shown = [["Title", old["title"], new["title"]]] if new["title"] != old["title"] else []
+        shown += [["When", _span(first, last), _span(new_first, new_last)]] if (new["starts"], new["ends"]) != (old["starts"], old["ends"]) else []
+        shown += [[n, a, b] for n, a, b in (("Where", old["place"], new["place"]), ("With", ", ".join(old["people"]), ", ".join(new["people"]))) if a != b]
+        if not shown:
+            continue
+        at = d.add(e["title"], "PUT", f"/api/events/{e['id']}", {k: new[k] for k in new if new[k] != old[k]}, ["event", e["id"]], shown, d.app.plans.now("event", e["id"]), ["PUT", f"/api/events/{e['id']}", {k: old[k] for k in old if new[k] != old[k]}])
+        if e["sent"]:
+            d.add("Send the change to the people who were invited", "POST", f"/api/calendar/events/{e['id']}/tell", {"what": "changed"}, fields=[["To", None, ", ".join(new["people"])[:600]]])
+            d.why, d.undo = "This sends the change to the people who were invited.", SOME
+        elif new["people"]:
+            d.steps[at]["note"] = "The people in it are not told."
+    if not d.steps:
+        raise AppError("It is like that already." if set(wanted) & {"starts", "start", "when", "to", "ends", "end", "minutes", "title", "name", "place", "people"} else "Say what changes: starts, ends, title, place or people.")
+    events = [s for s in d.steps if s["item"]]
+    moved = [s for s in events if any(f[0] == "When" for f in s["fields"])]
+    d.title = f"{'Move' if moved else 'Change'} “{events[0]['text']}”" + (f" to {next(f[2] for f in moved[0]['fields'] if f[0] == 'When')}" if moved else "") if len(events) == 1 else f"Change {plural(len(events), 'event')}"
+    d.label = "Change and tell them" if d.why else "Change it"
+
+
+def _remove_event(d: Draft, q: dict) -> None:
+    for e in d.mine("event", q, "title", "name", "text", "summary"):
+        if e["source"]:
+            raise AppError(f"“{e['title']}” comes from another calendar, such as Outlook or Google, which AstraForge only reads. The person removes it there, and it goes here too.")
+        if e["sent"]:
+            d.add("Tell the people who were invited that it does not take place", "POST", f"/api/calendar/events/{e['id']}/tell", {"what": "cancelled"}, fields=[["To", None, ", ".join(json.loads(e["people"]))[:600]]])
+            d.why, d.undo = "This tells the people who were invited.", SOME
+        at = d.add(e["title"], "DELETE", f"/api/events/{e['id']}", {}, ["event", e["id"]], [["When", None, _span(d.at(e["starts"]), d.at(e["ends"]))]], d.app.plans.now("event", e["id"]), BACK)
+        if not e["sent"] and json.loads(e["people"]):
+            d.steps[at]["note"] = "The people in it are not told."
+    events = [s for s in d.steps if s["item"]]
+    d.title = f"Move “{events[0]['text']}” to the bin" if len(events) == 1 else f"Move {plural(len(events), 'event')} to the bin"
+    d.label = "Take it back and tell them" if d.why else "Move to the bin"
 
 
 def _event(d: Draft, q: dict) -> None:
@@ -413,69 +718,141 @@ def _event(d: Draft, q: dict) -> None:
     if not title or not begin:
         lacks = " and ".join(w for w, there in (("a title", title), ("starts, like 2027-01-19T14:00", begin)) if not there)
         raise Missing(f"An event needs {lacks}.", "What should I put into your calendar, and when does it start? For example: “Dentist, tomorrow at 10:00”." if not title else f"When does “{title}” start? For example: “tomorrow at 10:00”.")
-    try:
-        first = datetime.datetime.fromisoformat(begin).replace(tzinfo=datetime.timezone.utc)
-        last = datetime.datetime.fromisoformat(end).replace(tzinfo=datetime.timezone.utc) if end else first + datetime.timedelta(minutes=30)
-    except ValueError:
-        raise AppError(f"starts and ends are written like 2027-01-19T14:00, not like {begin[:40]}.") from None
+    first = _moment(begin)
+    last = _moment(end) if end else first + datetime.timedelta(minutes=30)
     if len(begin) <= 10:
         raise Missing("The time of day is missing.", f"At what time does “{title}” start?")
     starts, ends = (t.timestamp() - d.offset * 60 for t in (first, last))
+    d.new.append(title)
     people = [str(p)[:100] for p in q.get("people") or []][:50] if isinstance(q.get("people") or [], list) else []
-    d.add(title, "POST", "/api/events", {"title": title, "starts": starts, "ends": ends, "people": people, "place": str(q.get("place") or "")[:300]}, fields=[["When", None, f"{first:%A, %Y-%m-%d, %H:%M} to {last:{'%H:%M' if last.date() == first.date() else '%Y-%m-%d, %H:%M'}}"], *([["With", None, ", ".join(people)]] if people else [])], back=["DELETE", "/api/events/$id", {}])
+    d.add(title, "POST", "/api/events", {"title": title, "starts": starts, "ends": ends, "people": people, "place": str(q.get("place") or "")[:300]}, fields=[["When", None, _span(first, last)], *([["With", None, ", ".join(people)]] if people else [])], back=["DELETE", "/api/events/$id", {}])
     d.title, d.label = f"Put “{title}” into your calendar", "Add it"
 
 
 ABILITIES = {
-    "service.change": Ability("Change something in a connected tool", "connection.change", "connection (its name), change (as listed by the look services), params. Only when the person wants it in that tool", outside.change, "AstraForge cannot take this back in the other tool. It can send a correction."),
+    "service.change": Ability("Change something in a connected tool", "connection.change", "connection (its name), change (as listed by the look services), params. Only when the person wants it in that tool", outside.change, "AstraForge cannot take this back in the other tool. It can send a correction.", "This changes something in another tool."),
     "project.create": Ability("Create a project", "work.manage", 'name, code (short name such as PAY), tickets (as in ticket.create)', _new_project),
+    "project.delete": Ability("Delete a project", "work.manage", "project. Everything in it is lost for good", _delete_project, NEVER, "This cannot be brought back."),
     "ticket.create": Ability("Create tickets", "work.edit", 'project, under (number or key of the parent), sprint (its name, "running" or "next"), tickets: a list of {"title", "description", "owner", "due", "priority", "points", "type" (epic, feature, story, task, bug), "tickets": the ones below it}', _new_tickets),
     "ticket.change": Ability("Change tickets", "work.edit", 'items or where, set: {"owner", "due", "priority", "points", "title", "description", "type", "parent"}', _change),
     "ticket.move": Ability("Move tickets", "work.edit", 'items or where, to (the name of a state, such as "In progress" or "Done")', _move),
     "ticket.close": Ability("Close tickets", "work.edit", 'items or where. For all tickets of an epic: "where": {"under": "PAY-3"}', lambda d, q: _move(d, q, "done")),
     "ticket.comment": Ability("Comment on tickets", "work.edit", "items or where, text. @Name tells a person", _comment, SOME),
     "ticket.wait": Ability("Link tickets that wait", "work.edit", "items or where, for (the ticket that has to be finished first)", _wait),
+    "ticket.free": Ability("Take away links of tickets that wait", "work.edit", "items or where, for (the ticket that they waited for, or nothing for all)", _free),
+    "ticket.delete": Ability("Delete tickets", "work.edit", "items or where. They stay in the bin for 30 days", _delete),
     "ticket.plan": Ability("Plan tickets into a sprint", "work.edit", 'items or where, sprint (its name, "running", "next" or "backlog")', _plan),
     "sprint.create": Ability("Create a sprint", "work.manage", "project, name, starts, ends, goal", _new_sprint),
-    "sprint.run": Ability("Start or close a sprint", "work.manage", 'project, sprint, action ("start" or "close")', _run_sprint, NEVER),
+    "sprint.change": Ability("Change a sprint", "work.manage", "project, sprint, set: {name, goal, starts, ends}", _change_sprint),
+    "sprint.remove": Ability("Remove a sprint that has not started", "work.manage", "project, sprint", _remove_sprint, NEVER, "This cannot be brought back."),
+    "sprint.run": Ability("Start or close a sprint", "work.manage", 'project, sprint, action ("start" or "close")', _run_sprint, NEVER, "The report of the sprint is fixed at this moment."),
     "issue.give": Ability("Give security issues to their owners as tickets", "work.edit", "items or where (filters of issues), due, owner and project only when someone names them", _give),
-    "issue.exception": Ability("Ask for an exception for an issue", "work.edit", "items, reason, until. Someone else decides", _exception, NEVER),
-    "code.change": Ability("Change code", "code.edit", 'repository, branch, files: a list of {"path", "edits": a list of {"find": text that is in the file exactly once, "replace"}}. Look at each file first. For a new file, find is empty. It becomes a draft of the person', coding.change, "You can undo this. A file that you have changed since is left alone."),
-    "code.publish": Ability("Open a pull request", "code.publish", "repository, branch, title (starts with the key of the ticket, such as PAY-12), text. It holds all drafts of the person for this branch", coding.publish, "Close the pull request in your code tool to take it back."),
+    "issue.exception": Ability("Ask for an exception for an issue", "work.edit", "items, reason, until. Someone else decides", _exception, NEVER, "Someone else is asked to decide."),
+    "code.change": Ability("Change code", "code.edit", 'repository, branch, files: a list of {"path", "edits": a list of {"find": text that is in the file exactly once, "replace"}}. Look at each file first. For a new file, find is empty. It becomes a draft of the person', coding.change, "You can undo this. A file that you have changed since is left alone.", own=True),
+    "code.publish": Ability("Open a pull request", "code.publish", "repository, branch, title (starts with the key of the ticket, such as PAY-12), text. It holds all drafts of the person for this branch", coding.publish, "Close the pull request in your code tool to take it back.", "This changes something in another tool."),
     "scan.run": Ability("Scan a branch", "scan.run", "repository, branch, connection", _scan, NEVER),
-    "release.ask": Ability("Ask for a release", "work.edit", "environment, version, commit (at least 7 characters), repository. A person approves and starts it", _release, "You can stop the request in Releases."),
-    "list.add": Ability("Add to the own list", "app.use", 'tasks: a list of {"text", "due"}. Only for the person who asks', _todo),
-    "calendar.add": Ability("Add to the own calendar", "app.use", "title, starts and ends (2027-01-19T14:00 in the time of the person), people, place. Nobody is invited", _event),
-    "memory.add": Ability("Remember something about the person", "app.use", "text. Only when the person asks for it", _remember),
+    "release.ask": Ability("Ask for a release", "work.edit", "environment, version, commit (at least 7 characters), repository. A person approves and starts it", _release, "You can stop the request in Releases.", "Other people are asked to approve it."),
+    "list.add": Ability("Add to the own list", "app.use", 'tasks: a list of {"text", "due"}. Only for the person who asks', _todo, own=True),
+    "list.change": Ability("Change the own list", "app.use", 'items (numbers of my_list), and what changes: "text", "due", "done" (true or false)', _change_todo, own=True),
+    "list.done": Ability("Tick off tasks of the own list", "app.use", 'items (numbers of my_list), or "all": true for every open one', lambda d, q: _change_todo(d, {**{k: v for k, v in q.items() if k not in ("due", "set", "new_text")}, "done": True}), own=True),
+    "list.remove": Ability("Delete from the own list", "app.use", 'items (numbers of my_list), or "all": true for every open one, or "all": "done" for those that are done', _remove_todo, own=True),
+    "calendar.add": Ability("Add to the own calendar", "app.use", "title, starts and ends (2027-01-19T14:00 in the time of the person), people, place. Nobody is invited", _event, own=True),
+    "calendar.change": Ability("Move or change an event of the own calendar", "app.use", "item (its number in my_calendar), and what changes: starts, ends, title, place, people. With only starts it keeps its length", _change_event, own=True),
+    "calendar.remove": Ability("Delete an event of the own calendar", "app.use", "items (numbers of my_calendar)", _remove_event, own=True),
+    "made.remove": Ability("Delete own documents and views", "app.use", "items (numbers of documents)", _remove_made, own=True),
+    "memory.add": Ability("Remember something about the person", "app.use", "text. Only when the person asks for it", _remember, own=True),
+    "memory.change": Ability("Change what is remembered", "app.use", "text (some words of the line), to (the new line)", _change_memory, own=True),
+    "memory.remove": Ability("Forget something about the person", "app.use", "text (some words of the line)", _forget, own=True),
+    "bin.restore": Ability("Bring something back from the bin", "app.use", "items (numbers of bin)", _restore, "You can delete it again."),
+    "bin.empty": Ability("Delete for good what is in the bin", "app.use", 'items (numbers of bin), or "all": true for everything of the person', _empty, NEVER, "This cannot be brought back."),
 }
 
 
+SAYS = {
+    "project.create": "create add make new start set project plan", "ticket.create": "create add make new write open split break plan log raise ticket task bug story epic",
+    "ticket.change": "change set update assign reassign give rename edit make priority owner due mark put move raise lower", "ticket.move": "move put close finish done complete start reopen mark resolve set progress review",
+    "ticket.close": "close finish done complete mark resolve move set", "ticket.comment": "comment write note reply answer say tell add ask", "ticket.wait": "wait link block depend first before", "ticket.free": "wait link block depend unlink remove free",
+    "ticket.delete": "delete remove clear bin trash clean drop erase", "ticket.plan": "plan sprint put move add backlog schedule", "sprint.create": "create add make new plan sprint start", "sprint.change": "change rename move extend shorten set update edit goal",
+    "issue.give": "give assign ticket owner create make hand send distribute", "code.change": "change fix write add update edit refactor remove make implement create rename replace delete correct", "scan.run": "scan check test run look",
+    "list.add": "add put remind remember list todo note need want", "list.change": "change move put set rename edit update due tomorrow later", "list.done": "done finish complete tick check did mark close", "list.remove": "delete remove clear bin trash clean drop erase",
+    "calendar.add": "add put book schedule plan create make calendar meeting event remind block set", "calendar.change": "move change reschedule shift postpone push bring rename later earlier instead set update edit extend shorten delay",
+    "calendar.remove": "delete remove cancel clear bin drop erase", "made.remove": "delete remove clear bin trash clean drop", "memory.add": "remember note know keep save", "memory.change": "remember change update correct", "memory.remove": "forget delete remove",
+    "bin.restore": "restore bring back undelete recover return undo",
+}
+ABILITIES = {name: a._replace(says=SAYS.get(name, "")) for name, a in ABILITIES.items()}
+
+
 # what models call these when they do not remember the name
-ALSO = {**dict.fromkeys(("todo.add", "task.add", "tasks.add", "list.create", "todo.create", "my_list.add"), "list.add"),
-        **dict.fromkeys(("event.add", "event.create", "calendar.create", "calendar.event", "calendar.reminder", "reminder.add", "reminder.create", "my_calendar.add"), "calendar.add"),
-        **dict.fromkeys(("ticket.add", "ticket.new", "tickets.create"), "ticket.create"), "project.add": "project.create", "memory.save": "memory.add"}
+def _names(ability: str, *others: str) -> dict:
+    return dict.fromkeys(others, ability)
+
+
+THINGS = {"list": ("todo", "todos", "my_list", "to_do", "task_list"), "calendar": ("event", "events", "meeting", "my_calendar", "reminder", "appointment"), "ticket": ("tickets", "issue_ticket", "story"), "project": ("projects",), "sprint": ("sprints",), "memory": ("memories",), "made": ("document", "documents", "view"), "bin": ("trash",)}
+VERBS = {"add": ("create", "new"), "create": ("add", "new"), "change": ("update", "edit", "move", "reschedule", "modify", "set"), "remove": ("delete", "cancel", "clear"), "delete": ("remove", "cancel"), "done": ("complete", "close", "finish", "check", "tick"), "restore": ("bring_back", "undelete"), "empty": ("clear", "delete", "remove"), "close": ("complete", "finish", "done")}
+ALSO = {**{f"{thing}.{verb}": name for name in ABILITIES for own, does in [name.split(".")] if own in THINGS for thing in (own, *THINGS[own]) for verb in (does, *VERBS.get(does, ())) if f"{thing}.{verb}" not in ABILITIES},
+        **_names("list.add", "task.add", "tasks.add"), **_names("calendar.add", "calendar.event", "calendar.reminder"), **_names("ticket.move", "tickets.move", "ticket.state"), "memory.save": "memory.add", "ticket.archive": "ticket.delete"}
+
+
+# what an item looks like, by kind. A change is taken back only while this is what the change has left
+MARKS = {
+    "ticket": "SELECT version FROM tasks WHERE id=?", "todo": "SELECT text,due,CASE WHEN done IS NULL THEN 0 ELSE 1 END AS done FROM todos WHERE id=?", "event": "SELECT title,starts,ends,place,people FROM events WHERE id=?",
+    "memory": "SELECT text FROM memories WHERE id=?", "sprint": "SELECT name,goal,starts,ends,people,state FROM sprints WHERE id=?", "comment": "SELECT text FROM comments WHERE id=?", "need": "SELECT other_task FROM task_needs WHERE id=?",
+    "project": "SELECT (SELECT count(*) FROM tasks t WHERE t.project_id=p.id) AS tickets FROM projects p WHERE p.id=?", "made": "SELECT version FROM made WHERE id=?",
+}
 
 
 class Plans:
     def __init__(self, app):
         self.app, self.db, self.abilities = app, app.db, dict(ABILITIES)  # a module may add its own ability in `start`
-        app.jobs.handlers["plan"] = lambda payload, job: self._run(payload["plan"], bool(payload.get("back")))
+        app.jobs.handlers["plan"] = lambda payload, job: self._run(payload["plan"], bool(payload.get("back")), bool(payload.get("all")))
         app.jobs.every("plans.clean", 86400, lambda payload, job: self._clean())
 
     # -- making ---------------------------------------------------------------------------
-    def prepare(self, data: dict, known: dict | None = None, offset: int = 0, conversation: str | None = None, life: int = LIFE, source: str = "") -> dict:
+    def prepare(self, data: dict, known: dict | None = None, offset: int = 0, conversation: str | None = None, life: int = LIFE, source: str = "", said: Said | None = None) -> dict:
+        """With `said`, what the person asked for in the chat, small changes start at once. Everything else waits for the yes."""
         name = str(data.get("do")).strip()
-        ability = self.abilities.get(name) or self.abilities.get(ALSO.get(name.lower().replace(" ", "_"), ""))
+        name = name if name in self.abilities else ALSO.get(name.lower().replace(" ", "_"), "")
+        ability = self.abilities.get(name)
         if not ability or not access.current().can(ability.right):
             raise NotFound("That is not possible here, or this person may not do it. AstraForge has these: " + ", ".join(n for n, a in self.abilities.items() if access.current().can(a.right)) + ".")
         draft = Draft(self.app, known or {})
         draft.offset, draft.undo = offset, ability.undo
         ability.prepare(draft, data)
+        same = {json.dumps(s["request"], sort_keys=True) for s in draft.steps}
+        if said and said.done >= same:  # a model that repeats itself does not do it twice
+            raise AppError("This was done already in this answer. Do not write it again, and say that it is done.")
+        why = self._why(name, ability, draft, said)
         plan, now = new_id(), time.time()
         with self.db.write() as db:
-            db.execute("INSERT INTO plans(id,person_id,conversation_id,title,label,undo,steps,status,slow,source,created,expires) VALUES(?,?,?,?,?,?,?,'waiting',?,?,?,?)",
-                       (plan, access.current().id, conversation, draft.title[:300], draft.label[:80], draft.undo, json.dumps(draft.steps), int(draft.slow), source[:100], now, now + life))
+            db.execute("INSERT INTO plans(id,person_id,conversation_id,title,label,undo,steps,status,slow,source,created,expires,why,direct) VALUES(?,?,?,?,?,?,?,'waiting',?,?,?,?,?,?)",
+                       (plan, access.current().id, conversation, draft.title[:300], draft.label[:80], draft.undo, json.dumps(draft.steps), int(draft.slow), source[:100], now, now + life, why or "", int(why is None)))
+        if why is None:
+            said.count, said.done = said.count + len(draft.steps), said.done | same
+            self._start(plan, "plan.asked")
         return self.get(plan)
+
+    def _why(self, name: str, ability: Ability, draft: Draft, said: Said | None) -> str | None:
+        """Why this waits for a yes. None lets it start at once. The model has no part in this."""
+        shown = [s for s in draft.steps if not s["quiet"]]
+        if said is None or access.through_token():
+            return ""
+        if self.app.models.control.policy()["ask_all"]:
+            return "Your organization wants a yes before each change."
+        if self.app.day.settings()["ask"]:
+            return "You want to be asked before each change."
+        if draft.why or ability.asks:
+            return draft.why or ability.asks
+        if said.count + len(shown) > AT_ONCE:
+            return "These are many changes, so look at them first."
+        if said.looked and (not said.wants(ability.says) or said.strange and not ability.own and not all(said.names(s["item"]) for s in shown)):
+            return "The AI has read text that other people wrote, so look at this first."
+        if name.endswith((".delete", ".remove")) and not said.wants(ability.says) or not all(said.knows(t) for t in draft.new):
+            return "This did not come up in the chat, so look at it first."
+        return None
+
+    def now(self, kind: str, record) -> dict:
+        """A check for a step: this item has to look then as it looks now."""
+        return {"kind": kind, "id": record, **(self._version({"kind": kind, "id": record}) or {})}
 
     def _row(self, db, plan: str):
         row = db.execute("SELECT * FROM plans WHERE id=? AND person_id=?", (plan, access.current().id)).fetchone()
@@ -483,18 +860,32 @@ class Plans:
             raise NotFound(GONE)
         return row
 
-    @staticmethod
-    def _shape(row) -> dict:
+    def _shape(self, row) -> dict:
         steps = [s for s in json.loads(row["steps"]) if not s.get("quiet") or s["state"] in ("failed", "conflict")]
         states = [s["state"] for s in steps]
         status = "expired" if row["status"] == "waiting" and row["expires"] < time.time() else row["status"]
-        return {**{k: row[k] for k in ("id", "title", "label", "undo", "expires", "source", "conversation_id")}, "status": status, "total": len(steps), "done": states.count("done"), "failed": sum(s in ("failed", "conflict") for s in states),
+        return {**{k: row[k] for k in ("id", "title", "label", "undo", "expires", "source", "conversation_id", "why")}, "direct": bool(row["direct"]), "status": status, "total": len(steps), "done": states.count("done"), "failed": sum(s in ("failed", "conflict") for s in states),
                 "finished": sum(bool(s) and s != "started" for s in states) if status == "running" else sum(s in ("undone", "kept") for s in states),
-                "can_undo": status in ("done", "stopped") and any(s["state"] == "done" and s["back"] for s in steps), "changes": [{**{k: s[k] for k in ("text", "item", "fields", "state", "note")}, "url": s["result"].get("url", ""), "diff": s.get("diff", [])} for s in steps]}
+                "can_undo": status in ("done", "stopped") and any(s["state"] == "done" and s["back"] for s in steps), "undo_until": self._undo_until(row, status), "can_force": status == "undone" and any(s["state"] == "kept" and s.get("again") for s in steps), "changes": [{**{k: s[k] for k in ("text", "item", "fields", "state", "note")}, "url": s["result"].get("url", ""), "diff": s.get("diff", [])} for s in steps]}
+
+    def _undo_until(self, row, status: str) -> float:
+        """The page offers to take a change back for a few minutes, and only while everything is still as the change left it."""
+        until = (row["finished"] or 0) + SHORT
+        if status not in ("done", "stopped") or until < time.time():
+            return 0
+        steps = json.loads(row["steps"])
+        done = {json.dumps(self._watched(s) or n): s for n, s in enumerate(steps) if s["state"] == "done" and s["back"]}.values()  # the last step for each item
+        return until if done and all(self._trouble(s, steps) is None for s in done) else 0
 
     def get(self, plan: str) -> dict:
         with self.db.read() as db:
-            return self._shape(self._row(db, plan))
+            row = self._row(db, plan)
+        return self._shape(row)
+
+    def recent(self, words: str = "") -> list[dict]:
+        """What the AI has changed for this person in the last month, newest first."""
+        rows = self.db.rows("SELECT * FROM plans WHERE person_id=? AND status IN ('done','stopped','undone','running','undoing') AND finished IS NOT NULL ORDER BY finished DESC LIMIT 200", access.current().id)
+        return [self._shape(r) | {"finished_at": r["finished"]} for r in rows if all(w in r["title"].lower() for w in words.lower().split()[:6])]
 
     def waiting(self) -> list[dict]:
         """For the first page: what was prepared outside of a chat and waits for this person."""
@@ -502,7 +893,7 @@ class Plans:
         return [self._shape(r) for r in rows]
 
     # -- the yes ----------------------------------------------------------------------------
-    def _take(self, plan: str, now: tuple[str, ...], next_: str) -> dict:
+    def _take(self, plan: str, now: tuple[str, ...], next_: str, event: str = "plan.agreed") -> dict:
         """Changes the state once, also when two servers or two clicks ask at the same moment."""
         with self.db.write() as db:
             self._row(db, plan)
@@ -514,18 +905,22 @@ class Plans:
                 raise Conflict("This waited too long. Ask again, so that you see what is true now.")
             db.execute("UPDATE plans SET status=? WHERE id=?", (next_, plan))
             if next_ == "running":
-                log(db, "plan.agreed", row["title"], f"{sum(not s.get('quiet') for s in json.loads(row['steps']))} changes", next((s["team"] for s in json.loads(row["steps"]) if s["team"]), ""), plan)
+                steps = json.loads(row["steps"])
+                log(db, event, self._name(row, steps), f"{sum(not s.get('quiet') for s in steps)} changes", next((s["team"] for s in steps if s["team"]), ""), plan)
         return row
 
     def yes(self, plan: str) -> dict:
         if access.through_token():
             raise AppError("A yes is given in AstraForge itself, after someone has looked at the changes.")
-        row = self._take(plan, ("waiting",), "running")
+        self._start(plan, "plan.agreed")
+        return self.get(plan)
+
+    def _start(self, plan: str, event: str) -> None:
+        row = self._take(plan, ("waiting",), "running", event)
         if row["slow"] or len(json.loads(row["steps"])) > AT_ONCE:
             self.app.jobs.add("plan", {"plan": plan}, once=f"plan:{plan}")
         else:
             self._run(plan)
-        return self.get(plan)
 
     def no(self, plan: str) -> dict:
         self._take(plan, ("waiting",), "refused")
@@ -538,26 +933,72 @@ class Plans:
             db.execute("UPDATE plans SET stop=1 WHERE id=? AND status='running'", (plan,))
         return self.get(plan)
 
-    def undo(self, plan: str) -> dict:
+    def undo(self, plan: str, all_: bool = False) -> dict:
+        """Takes back what nobody has changed since. With `all_` also the rest, which only the person starts, after they have seen it."""
         if access.through_token():
             raise AppError("This is done in AstraForge itself.")
-        row = self._take(plan, ("done", "stopped"), "undoing")
+        row = self._take(plan, ("undone",) if all_ else ("done", "stopped"), "undoing")
         if len(json.loads(row["steps"])) > AT_ONCE:
-            self.app.jobs.add("plan", {"plan": plan, "back": True}, once=f"undo:{plan}")
+            self.app.jobs.add("plan", {"plan": plan, "back": True, "all": all_}, once=f"undo:{plan}:{int(all_)}")
         else:
-            self._run(plan, back=True)
+            self._run(plan, back=True, all_=all_)
         return self.get(plan)
+
+    @staticmethod
+    def _name(row, steps: list[dict]) -> str:
+        """For the history, which says nothing about the list, the calendar and the documents of a person."""
+        return row["title"] if any(s["team"] for s in steps) else "Their own things"
 
     # -- running ------------------------------------------------------------------------------
     def _version(self, check: dict) -> dict | None:
         """What an item looks like now, in the words of a check."""
-        if check["kind"] == "ticket":
-            row = self.db.one("SELECT version FROM tasks WHERE id=?", check["id"])
-            return row and {"version": row["version"]}
-        if check["kind"] == "draft":
-            return coding.draft_mark(self.app, check["id"])
-        row = self.db.one("SELECT i.state,(SELECT t.id FROM tasks t WHERE t.id=i.task_id) AS task FROM issues i WHERE i.id=?", check["id"])
-        return row and {k: row[k] for k in ("state", "task") if k in check}
+        kind, record = check["kind"], check["id"]
+        if kind == "draft":
+            return coding.draft_mark(self.app, record)
+        if kind == "issue":
+            row = self.db.one("SELECT i.state,(SELECT t.id FROM tasks t WHERE t.id=i.task_id) AS task FROM issues i WHERE i.id=?", record)
+            return row and {k: row[k] for k in ("state", "task") if k in check}
+        if kind == "bin":
+            return {"there": 1} if self.app.bin.has(record) else None
+        return self.db.one(MARKS[kind], record)
+
+    def _mark(self, watch: dict) -> dict | None:
+        """What a change has left behind. A ticket counts its versions, and taking back a later change is one more, so here its content counts."""
+        if watch["kind"] != "ticket":
+            return self._version(watch)
+        row = self.db.one("SELECT title,description,owner,priority,points,due,type,parent_id,state,stage,fields,sprint_id FROM tasks WHERE id=?", watch["id"])
+        return row and {"content": hashlib.sha256(json.dumps(row, sort_keys=True).encode()).hexdigest()}
+
+    def _watched(self, step: dict) -> dict | None:
+        """The item that has to be untouched before a step is taken back."""
+        if step["check"] and step["check"]["kind"] == "draft":
+            return {"kind": "draft", "id": step["check"]["id"]}
+        found = re.match(r"/api/(tasks|todos|events|memories|sprints|bin|comments|needs|projects)/([^/]+)", step["back"][1].replace("$id", step["result"].get("id") or "-"))
+        if not found:
+            return None
+        if found[1] == "tasks" and step["back"][1].endswith("/needs"):
+            return None
+        return {"kind": {"tasks": "ticket", "todos": "todo", "events": "event", "memories": "memory", "sprints": "sprint", "comments": "comment", "needs": "need", "projects": "project"}.get(found[1], found[1]), "id": found[2]}
+
+    def _trouble(self, step: dict, steps: list[dict]) -> str | None:
+        """Why a step is not simply taken back. None says that everything is as this plan left it."""
+        mine = {s["result"].get("id") for s in steps if s is not step and s["state"] == "done"}  # what the plan itself has put below
+        watch, made = self._watched(step), step["back"][1] == "/api/tasks/$id"
+        if not watch:
+            return None
+        after = step["result"].get("after")
+        now = self._mark(watch) if after or watch["kind"] != "ticket" else self._version(watch)
+        if not after and watch["kind"] == "ticket" and "version" in step["result"]:  # from a version before this one
+            after = {"version": step["result"]["version"]}
+        if now is None:
+            return "This is not in the bin any more." if watch["kind"] == "bin" else "This was removed already."
+        if watch["kind"] == "project":
+            return "This project holds other tickets now, so it was left alone." if {r["id"] for r in self.db.rows("SELECT id FROM tasks WHERE project_id=?", watch["id"])} - mine else None
+        if after is not None and now != after:
+            return "This was changed since, so it was left alone."
+        if made and ({r["id"] for r in self.db.rows("SELECT id FROM tasks WHERE parent_id=?", watch["id"])} - mine or self.db.one("SELECT 1 AS ok FROM comments WHERE task_id=? UNION SELECT 1 FROM attachments WHERE task_id=?", watch["id"], watch["id"])):
+            return "People have worked on this ticket since, so it was left alone."
+        return None
 
     def _save(self, plan: str, steps: list[dict]) -> bool:
         """Keeps how far it is. The answer is whether someone wants to stop."""
@@ -574,7 +1015,7 @@ class Plans:
             return value["path"].replace("$id", made) if "path" in value else made
         return {k: Plans._fill(v, steps) for k, v in value.items()} if isinstance(value, dict) else value
 
-    def _run(self, plan: str, back: bool = False) -> dict:
+    def _run(self, plan: str, back: bool = False, all_: bool = False) -> dict:
         """One change after the other. After a crash it goes on, and a change that may or may not have happened is not done twice."""
         with self.db.read() as db:
             row = dict(self._row(db, plan))
@@ -584,8 +1025,8 @@ class Plans:
         with access.through(mark["via"]):
             for step in reversed(steps) if back else steps:
                 if back:
-                    if step["state"] == "done" and step["back"]:
-                        self._back(step, plan, steps)
+                    if step["back"] and (step["state"] == "done" or all_ and step["state"] == "kept" and step.get("again")):
+                        self._back(step, plan, steps, all_)
                     continue
                 if stopped or step["state"] not in ("", "started"):
                     continue
@@ -602,7 +1043,7 @@ class Plans:
             db.execute("UPDATE plans SET status=?,steps=?,finished=? WHERE id=?", (status, json.dumps(steps), time.time(), plan))
             seen = [s for s in steps if not s.get("quiet")]
             done, team = sum(s["state"] in (("undone",) if back else ("done",)) for s in seen), next((s["team"] for s in steps if s["team"]), "")
-            log(db, "plan.undone" if back else "plan.finished", row["title"], f"{done} of {len(seen)} {'taken back' if back else 'done'}", team, plan)
+            log(db, "plan.undone" if back else "plan.finished", self._name(row, steps), f"{done} of {len(seen)} {'taken back' if back else 'done'}", team, plan)
             if (row["slow"] or len(steps) > AT_ONCE) and team:
                 self.app.notices.say(db, team, {row["person_id"]}, "ready", f"{row['title']}: {done} of {len(seen)} {'taken back' if back else 'done'}", f"chat/{row['conversation_id']}" if row["conversation_id"] else "home")
         self.app.tell("plan.finished", plan=plan, status=status)
@@ -623,12 +1064,12 @@ class Plans:
             if isinstance(result, dict) and result.get("job"):
                 result = self._job(result["job"])
             step["state"], step["result"] = "done", {k: v for k, v in result.items() if k in ("id", "version", "url")} if isinstance(result, dict) else {}
-            if check and check["kind"] == "ticket":
-                own[key] = step["result"] = {**step["result"], **self._version(check)}
-            elif check and check["kind"] == "draft":
-                step["result"] = self._version(check)
-            elif step["back"] and step["back"][1] == "/api/tasks/$id":
-                step["result"]["version"] = (self._version({"kind": "ticket", "id": step["result"]["id"]}) or {}).get("version")
+            if check and check["kind"] == "draft":
+                step["result"] = {}
+            elif check and (after := self._version(check)):  # the next step with the same item has to find this
+                own[key] = after
+            if step["back"] and (watch := self._watched(step)):
+                step["result"]["after"] = self._mark(watch)
         except AppError as exc:
             step["state"], step["note"] = "failed", str(exc)[:300]
 
@@ -643,31 +1084,22 @@ class Plans:
             time.sleep(0.5)
         raise AppError("This takes longer than half an hour. Look at it later.")
 
-    def _back(self, step: dict, plan: str, steps: list[dict]) -> None:
+    def _back(self, step: dict, plan: str, steps: list[dict], all_: bool = False) -> None:
         method, path, body = step["back"]
-        made = step["result"].get("id")
+        watch, step["again"] = self._watched(step), False
         try:
-            check = step["check"] if step["check"] and step["check"]["kind"] == "ticket" else {"kind": "ticket", "id": made} if path == "/api/tasks/$id" else None
-            if check:
-                now = self._version(check)
-                if now is None or now["version"] != step["result"].get("version"):
-                    raise Conflict("Someone changed this since, so it was left alone." if now else "This was removed already.")
-                if path == "/api/tasks/$id" and self.db.one("SELECT 1 AS ok FROM comments WHERE task_id=? UNION SELECT 1 FROM tasks WHERE parent_id=? UNION SELECT 1 FROM attachments WHERE task_id=?", made, made, made):
-                    raise Conflict("People have worked on this ticket since, so it was left alone.")
-                if method == "PUT":
-                    body = {**body, "version": now["version"]}
-            if step["check"] and step["check"]["kind"] == "draft" and self._version(step["check"]) != {"text": step["result"].get("text")}:
-                raise Conflict("You have changed this file since, so it was left alone.")
-            if path == "/api/projects/$id" and self.db.one("SELECT 1 AS ok FROM tasks WHERE project_id=?", made):
-                raise Conflict("This project holds tickets now, so it was left alone.")
-            self.app.request(method, path.replace("$id", made or ""), body)
+            trouble = self._trouble(step, steps)
+            if trouble:
+                now = self._version(watch)
+                if now is None or watch["kind"] == "project" or not all_:
+                    step["again"] = now is not None and watch["kind"] != "project"
+                    raise Conflict(trouble)
+            if watch and watch["kind"] == "ticket" and method != "POST":
+                body = {**body, "version": self._version(watch)["version"]}
+            self.app.request(method, path.replace("$id", step["result"].get("id") or ""), body)
             step["state"], step["note"] = "undone", ""
         except AppError as exc:
             step["state"], step["note"] = "kept", str(exc)[:300]
-        if check and step["state"] == "undone" and step["check"]:  # an earlier step of this plan may have changed the same ticket
-            for s in steps:
-                if s is not step and s["check"] and s["check"]["id"] == step["check"]["id"] and s["state"] == "done":
-                    s["result"]["version"] = (self._version(check) or {}).get("version")
         self._save(plan, steps)
 
     def _clean(self) -> dict:

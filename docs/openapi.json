@@ -434,6 +434,133 @@
     ]
    }
   },
+  "/api/v1/bin": {
+   "get": {
+    "operationId": "get_api_v1_bin",
+    "tags": [
+     "bin"
+    ],
+    "summary": "Bin page",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/bin/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_bin_id",
+    "tags": [
+     "bin"
+    ],
+    "summary": "Bin discard",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/bin/{id}/restore": {
+   "post": {
+    "operationId": "post_api_v1_bin_id_restore",
+    "tags": [
+     "bin"
+    ],
+    "summary": "Bin restore",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/calendar": {
    "get": {
     "operationId": "get_api_v1_calendar",
@@ -594,6 +721,55 @@
       "$ref": "#/components/parameters/Team"
      }
     ]
+   }
+  },
+  "/api/v1/calendar/events/{id}/tell": {
+   "post": {
+    "operationId": "post_api_v1_calendar_events_id_tell",
+    "tags": [
+     "calendar"
+    ],
+    "summary": "Tell",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "calendar",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/calendar/invite": {
@@ -2856,6 +3032,89 @@
    }
   },
   "/api/v1/events/{id}": {
+   "get": {
+    "operationId": "get_api_v1_events_id",
+    "tags": [
+     "events"
+    ],
+    "summary": "One event",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_events_id",
+    "tags": [
+     "events"
+    ],
+    "summary": "Change event",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
    "delete": {
     "operationId": "delete_api_v1_events_id",
     "tags": [
@@ -6319,7 +6578,7 @@
      "plans"
     ],
     "summary": "Plan undo",
-    "description": "Permissions: app.use",
+    "description": "With \"all\" also what someone has changed since. Only a person sends this, after they have seen what that is. Permissions: app.use",
     "x-permissions": [
      "app.use"
     ],

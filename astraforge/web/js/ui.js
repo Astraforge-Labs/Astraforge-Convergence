@@ -56,6 +56,7 @@ export async function api(method, path, body) {
   if (response.status === 401) location.reload();  // the session ended, so the sign-in page takes over
   if (!response.ok) throw new ApiError(data.error, response.status);
   if (method !== "GET" && /^\/(models|connections)(\/[^/]+)?$/.test(path)) document.dispatchEvent(new Event("changed"));
+  if (method !== "GET" && !path.startsWith("/plans/")) document.dispatchEvent(new Event("touched"));  // a change by hand, so a card that offers to undo looks again
   return data;
 }
 export const get = path => api("GET", path);
@@ -76,13 +77,21 @@ export async function settle(started) {
 }
 
 let toastTimer;
-export function toast(text) {
+/** A short message. `undo` puts a link behind it that takes the step back. */
+export function toast(text, undo) {
   const box = $("#toast");
-  box.textContent = text;
+  box.replaceChildren(text, ...(undo ? [h("button", {type: "button", class: "link-btn", onclick: async () => { box.hidden = true; try { await undo(); toast("Taken back"); } catch (error) { toast(error.message); } }}, "Undo")] : []));
   box.hidden = false;
   say(text);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { box.hidden = true; }, 4500);
+  toastTimer = setTimeout(() => { box.hidden = true; }, undo ? 12000 : 4500);
+}
+/** Moves something to the bin, and offers to bring it back. */
+export async function bin(path, again) {
+  const {id} = await del(path);
+  await again();
+  const here = location.hash;
+  toast("Moved to the bin", async () => { await post(`/bin/${id}/restore`); if (location.hash === here) await again(); else document.dispatchEvent(new Event("work")); });
 }
 export function say(text) { $("#live").textContent = ""; requestAnimationFrame(() => { $("#live").textContent = text; }); }
 

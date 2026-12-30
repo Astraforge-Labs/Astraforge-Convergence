@@ -554,3 +554,18 @@ def look(app, q: dict):
     from ...ask import Item
     rows = app.part("goals").list()["goals"]
     return [Item(f"{g['title']} | {g['state']} | step {min(g['place'] + 1, g['steps'])} of {g['steps']}{' | needs a person: ' + g['needs'] if g['needs'] else ''}{', until ' + g['ends'] if g['ends'] else ''}", "goal", g["id"]) for g in rows[:40]], len(rows)
+
+
+def steer(d, q: dict) -> None:
+    """A goal that was stopped does not start again, so that one asks."""
+    word = str(q.get("action") or q.get("state") or "").strip().lower().replace("_", " ")
+    state = {"pause": "paused", "paused": "paused", "go on": "running", "resume": "running", "continue": "running", "start": "running", "running": "running", "stop": "stopped", "stopped": "stopped", "cancel": "stopped"}.get(word)
+    if not state:
+        raise AppError("action is pause, go on or stop.")
+    goal = d.app.places.open("goal", d.one(q.get("item", q.get("goal")), "goal"))
+    row = d.app.part("goals")._row(goal["id"])
+    other = {"paused": "running", "running": "paused"}.get(state)
+    d.add(goal["title"], "POST", f"/api/goals/{goal['id']}/state", {"state": state}, ["goal", goal["id"]], [["State", row["state"], state]], back=["POST", f"/api/goals/{goal['id']}/state", {"state": other}] if other else None)
+    if state == "stopped":
+        d.why, d.undo = "A goal that was stopped does not start again.", "What it has done by then stays."
+    d.title = d.label = {"paused": "Pause", "running": "Go on with", "stopped": "Stop"}[state] + f" the goal “{goal['title']}”"

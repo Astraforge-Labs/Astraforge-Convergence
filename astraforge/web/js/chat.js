@@ -181,7 +181,7 @@ async function send(forced) {
       if (event.type === "text") { reply += event.text; if (performance.now() - painted > 60) paint(); }
       if (event.type === "again") { reply = ""; live.replaceChildren(h("p", {class: "thinking"}, "Looking it up")); }
       if (event.type === "show") { parts.push(showLink(event)); if (event.open) going = event.place; }
-      if (event.type === "plan") parts.push(planCard(event.plan));
+      if (event.type === "plan") { parts.push(planCard(event.plan)); if (event.plan.status !== "waiting") document.dispatchEvent(new Event("work")); }
       if (event.type === "look") { seen.push([event.title, event.count]); live.replaceChildren(looks(seen), h("p", {class: "thinking"}, "Reading")); }
       if (event.type === "start" && (event.omitted || event.shortened)) warning = event.omitted ? `${event.omitted} older messages were left out to make room.` : "An earlier message was shortened to make room.";
       if (event.type === "error") throw new Error(event.error);

@@ -14,7 +14,7 @@ from .errors import AppError, Forbidden, NotFound
 from .history import log
 
 LEVEL = {name: i for i, name in enumerate(SENSITIVITY)}  # unknown is lowest here, and the policy says what it counts as
-START = {"own_models": True, "unknown_as": "internal"}
+START = {"own_models": True, "unknown_as": "internal", "ask_all": False}  # ask_all: the AI waits for a yes before every change
 
 
 def is_local(address: str) -> bool:
@@ -34,7 +34,8 @@ class AiControl:
         return {**START, **json.loads(self.db.setting("ai_policy", "{}"))}
 
     def set_policy(self, data: dict) -> None:
-        old, new = self.policy(), {"own_models": bool(data.get("own_models")), "unknown_as": data.get("unknown_as")}
+        old = self.policy()
+        new = {"own_models": bool(data.get("own_models")), "unknown_as": data.get("unknown_as"), "ask_all": bool(data.get("ask_all", old["ask_all"]))}
         if new["unknown_as"] not in SENSITIVITY[1:]:
             raise AppError("Choose a value from the list.")
         self.db.set_setting("ai_policy", json.dumps(new))

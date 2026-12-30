@@ -10,12 +10,21 @@ Write what you need on the first page, or press **Ask** on any page. Examples th
 
 - "What is late, and who has it?"
 - "Close all tickets of the epic PAY-3 and tell their owners"
+- "Move the dentist to 3 pm" and "undo that"
 - "Show me how the payments work goes until 31 March"
 - "Find our critical issues, give them to their owners, prove the fixes, and tell me when we can release"
 - "Where do we check the password in the shop?"
 - "What do attackers use that we still have?"
 
-A page or a view opens with a bar that says what is shown, and one button shows everything again. **Nothing changes before you have seen each change and said yes**, and most changes can be undone. The AI can never approve, delete or change rights. Without a model, the same things are in the menu.
+A page or a view opens with a bar that says what is shown, and one button shows everything again.
+
+**What the AI does by itself.** Small things that can be taken back happen at once: your list, your own calendar, and making, moving, changing or deleting tickets, sprints and goals. Each has an Undo beside it for ten minutes, and later you can write "undo what you did to the payment tickets". What someone has changed since is never overwritten without asking you.
+
+**What it asks first.** Messages and invitations to people, changes in GitHub, Jira or another tool, closing a sprint, deleting a project, emptying the bin, more than 20 changes at once, and changes that others can see after it has read long text that other people wrote. When something cannot be taken back, it says exactly what is lost.
+
+**What it never does.** Approve a release, an exception or a change, change rights, or show a saved key.
+
+What you delete stays in **Settings, Bin** for 30 days. To be asked before every change, turn on "Ask me before everything" in **Settings, Your day**. An administrator can turn this on for everyone under **AI models, Rules**. Without a model, the same things are in the menu.
 
 ## Developer
 

@@ -197,10 +197,40 @@ class Calendar:
             except ServiceError:
                 failed.append(address)
         with self.db.write() as db:
+            if len(failed) < len(to):
+                db.execute("UPDATE events SET sent=1 WHERE id=?", (event["id"],))
             log(db, "calendar.invited", event["title"], f"{len(to) - len(failed)} of {len(to)} sent")
         if failed:
             raise ServiceError(f"The meeting is in your calendar, but these did not get an invitation: {', '.join(failed[:10])}.")
         return {**made, "file": file, "sent": len(to)}
+
+    def tell(self, event: str, what: str) -> dict:
+        """Sends the new time to those who were invited, or that the meeting does not take place."""
+        row = self.app.day._event(event)
+        to, me = [a for a in json.loads(row["people"]) if MAIL.fullmatch(a)], access.current()
+        if what not in ("changed", "cancelled"):
+            raise AppError("Say what has changed.")
+        if not row["sent"] or not to:
+            raise AppError("AstraForge has sent no invitation for this event.")
+        own = self.db.one("SELECT email FROM people WHERE id=?", me.id)
+        sender = own["email"] if own and own["email"] else ""
+        if not self.app.notices.mail_settings()["host"] or not sender:
+            raise AppError("AstraForge cannot send mail at the moment.")
+        off = what == "cancelled"
+        file = ics.write(row["id"], row["title"], row["starts"], row["ends"], place=row["place"], sender=sender, to=to, stamp=time.time(), sequence=row["sent"], cancelled=off)
+        with self.db.write() as db:
+            db.execute("UPDATE events SET sent=sent+1 WHERE id=?", (event,))
+        failed = []
+        for address in to:
+            try:
+                self.app.notices.email(address, ("Cancelled: " if off else "Changed: ") + row["title"], f"{me.name} {'has cancelled' if off else 'has changed'}: {row['title']}" + (f"\n\n{row['place']}" if row["place"] and not off else ""), calendar=file, reply_to=sender)
+            except ServiceError:
+                failed.append(address)
+        with self.db.write() as db:
+            log(db, "calendar.invited", row["title"], f"{len(to) - len(failed)} of {len(to)} told that it {'does not take place' if off else 'has changed'}")
+        if failed:
+            raise ServiceError(f"These did not get the message: {', '.join(failed[:10])}.")
+        return {"sent": len(to)}
 
     def file(self, event: str) -> dict:
         row = self.app.day._event(event)
@@ -216,9 +246,9 @@ class Calendar:
         start = datetime.datetime.combine(datetime.date.fromisoformat(first), datetime.time(), datetime.timezone.utc).timestamp() - when.offset * 60
         end, me, db, out = start + (days + 1) * 86400, access.current(), self.db, []
         on = lambda moment: when.at(moment).date().isoformat()  # noqa: E731
-        add = lambda kind, title, a, b, note="", to="", own=False, id="", at="": out.append({"kind": kind, "title": title, "from": a, "to": b, "note": note, "place": to, "own": own, "id": id, "at": at})  # noqa: E731
+        add = lambda kind, title, a, b, note="", to="", own=False, id="", at="", outside=False: out.append({"kind": kind, "title": title, "from": a, "to": b, "note": note, "place": to, "own": own, "id": id, "at": at, "outside": outside})  # noqa: E731
         for e in self.app.day.events(start, end):
-            add("event", e["title"], on(e["starts"]), on(max(e["starts"], e["ends"] - 1)), e["place"], "", True, e["id"], "" if e["all_day"] else f"{when.at(e['starts']):%H:%M}")
+            add("event", e["title"], on(e["starts"]), on(max(e["starts"], e["ends"] - 1)), e["place"], "", True, e["id"], "" if e["all_day"] else f"{when.at(e['starts']):%H:%M}", e["outside"])
         where, teams = access.only("work.read", "p.team_id")
         if me.can("work.read"):
             for s in db.rows(f"SELECT s.name,s.starts,s.ends,p.id,p.code FROM sprints s JOIN projects p ON p.id=s.project_id WHERE {where} AND s.starts<=? AND s.ends>=? ORDER BY s.starts LIMIT 100", *teams, last, first):  # astraforge-ignore: python-sql-text the added part is our own text with ? marks

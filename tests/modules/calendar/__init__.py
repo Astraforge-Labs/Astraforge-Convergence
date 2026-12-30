@@ -21,5 +21,5 @@ def changes(do):
 
 facts = Facts(
     routes={"GET /api/calendar": "app.use", "POST /api/calendar/links": "app.use", "DELETE /api/calendar/links/<id>": "app.use", "POST /api/calendar/away": "work.edit", "DELETE /api/calendar/away/<id>": "app.use",
-            "PUT /api/calendar/releases/<id>": "pipeline.read", "POST /api/calendar/invite": "app.use", "GET /api/calendar/events/<id>/file": "app.use"},
-    ids={"calendar": "away"}, tables=("calendar_away", "calendar_links"), no_event={"POST /api/calendar/links", "DELETE /api/calendar/links/<id>"}, elsewhere={"PUT /api/calendar/releases/<id>", "POST /api/calendar/invite"}, sample=sample, changes=changes)
+            "PUT /api/calendar/releases/<id>": "pipeline.read", "POST /api/calendar/invite": "app.use", "POST /api/calendar/events/<id>/tell": "app.use", "GET /api/calendar/events/<id>/file": "app.use"},
+    ids={"calendar": "away"}, tables=("calendar_away", "calendar_links"), no_event={"POST /api/calendar/links", "DELETE /api/calendar/links/<id>"}, elsewhere={"PUT /api/calendar/releases/<id>", "POST /api/calendar/invite", "POST /api/calendar/events/<id>/tell"}, sample=sample, changes=changes)

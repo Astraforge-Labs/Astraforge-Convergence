@@ -8,6 +8,7 @@ import time
 from typing import Iterator
 
 from . import access, context, providers, speech
+from .abilities import Said
 from .ai import AiControl, is_local
 from .ask import ROUNDS, Desk, wanted
 from .catalog import SENSITIVITY
@@ -16,6 +17,9 @@ from .db import Database, new_id
 from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import changes, log
 from .vault import Vault
+
+
+ATTACHED = "--- Attached: "  # the page puts files behind the words of the person, each with this line
 
 
 class Models:
@@ -233,6 +237,12 @@ class Chat:
         except AppError as exc:
             return {"used": context.estimate(text, model["token_factor"]), "room": limit, "omitted": 0, "fits": False, "reason": str(exc)}
 
+    @staticmethod
+    def _said(messages: list[dict]) -> Said:
+        """What the person wrote, without attached files: someone else may have written those."""
+        own = [m["content"].split(ATTACHED)[0] for m in messages if m["role"] == "user"]
+        return Said("\n".join([*own, *(m["content"] for m in messages[-12:] if m["role"] != "user")]), "\n".join(own), any(m["role"] == "user" and ATTACHED in m["content"] for m in messages))
+
     def _desk(self, conversation: str | None, model: dict, offset: int = 0) -> Desk:
         """What may be looked up for this answer. It knows the numbers that this conversation has used."""
         done = [m["work"] for m in self.get(conversation)["messages"]] if conversation else []
@@ -255,10 +265,11 @@ class Chat:
             history = self._history(conversation)
             desk = self._desk(conversation, model, offset)
             desk.conversation = conversation
+            desk.said = self._said([*history, {"role": "user", "content": text}])
             desk.look_at(page)
             system, factor = desk.system(), model["token_factor"]
             found = context.plan(history, text, model["context"], model["max_output"], factor, system)
-            messages, used, rounds, asked = list(found.messages), found.used, 0, set()
+            messages, used, rounds, asked, did = list(found.messages), found.used, 0, set(), set()
             while True:
                 events = self.models.talk(model, system, messages, "chat", used, "public")  # the person chooses what to type here, and the desk checks what it adds
                 event: dict | None = next(events)  # fail before saving anything if the provider refuses
@@ -313,6 +324,11 @@ class Chat:
                 rounds += 1
                 results = []
                 for look in looks:
+                    if (this := json.dumps(look, sort_keys=True, default=str)) in did:  # a change is made once, however often the model writes it
+                        results.append("This was done already in this answer. Do not write it again.")
+                        continue
+                    if look["kind_of_line"] == "DO":
+                        did.add(this)
                     result, shown = desk.handle(look, int(room / len(looks) / factor))
                     results.append(result)
                     yield shown
@@ -322,8 +338,8 @@ class Chat:
         except StopIteration:
             raise AppError("The model did not answer. Try again.") from None
         finally:
-            if saved and answer and desk:
-                said = "".join(answer)
+            if saved and desk and (answer or desk.plans):  # what was changed stays visible, also when the model stops halfway
+                said = "".join(answer) or desk.plain()
                 with self.db.write() as db:
                     db.execute("INSERT INTO messages(conversation_id,role,content,finish,model,created,work) VALUES(?,?,?,?,?,?,?)",
                                (conversation, "assistant", said, finish, model["name"], time.time(), json.dumps(desk.work(said))))

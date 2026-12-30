@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One calendar for the work. A month on a wide window, and a list of days on a phone or when someone prefers it.
 import {button, chosenTeam, confirmDialog, del, dialog, field, get, h, head, iconButton, input, layout, may, offset, post, put, recall, remember, scroll, select, toast, together, when} from "/js/ui.js";
+import {changeEvent, removeEvent} from "/js/home.js";
 
 const DAY = 864e5, iso = d => d.toISOString().slice(0, 10), utc = text => new Date(text + "T00:00:00Z"), add = (d, n) => new Date(d.getTime() + n * DAY), narrow = matchMedia("(max-width:760px)");
 const NAME = {event: "Your events", sprint: "Sprints", deadline: "Deadlines", freeze: "Freezes", release: "Releases", away: "Away"};
@@ -16,8 +17,9 @@ function entry(x, again) {
 const save = (name, text) => { const url = URL.createObjectURL(new Blob([text], {type: "text/calendar"})), a = h("a", {href: url, download: name}); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
 function detail(x, again) {
   const away = x.kind === "away", mine = x.own || may("work.manage");
-  dialog(x.title, [h("p", {}, x.from === x.to ? named(utc(x.from), {dateStyle: "full"}) : `${named(utc(x.from), {dateStyle: "medium"})} to ${named(utc(x.to), {dateStyle: "medium"})}`, x.at ? `, ${x.at}` : ""), x.note ? h("p", {class: "muted"}, x.note) : null,
-    away ? null : button("Save as a calendar file", async () => { const f = await get(`/calendar/events/${x.id}/file`); save(f.name, f.text); }, {symbol: "download"})], mine ? {label: "Remove", kind: "danger", submit: async () => { await del(away ? "/calendar/away/" + x.id : "/events/" + x.id); await again(); }} : {});
+  const box = dialog(x.title, [h("p", {}, x.from === x.to ? named(utc(x.from), {dateStyle: "full"}) : `${named(utc(x.from), {dateStyle: "medium"})} to ${named(utc(x.to), {dateStyle: "medium"})}`, x.at ? `, ${x.at}` : ""), x.note ? h("p", {class: "muted"}, x.note) : null,
+    away ? null : button("Save as a calendar file", async () => { const f = await get(`/calendar/events/${x.id}/file`); save(f.name, f.text); }, {symbol: "download"}), x.kind === "event" && !x.outside ? button("Change", async () => { box.close(); await changeEvent(x.id, again); }, {symbol: "pencil"}) : null,
+    x.outside ? h("p", {class: "muted small"}, "From another calendar. Change it there.") : null], mine && !x.outside ? {label: "Remove", kind: "danger", submit: async () => { if (away) { await del("/calendar/away/" + x.id); await again(); } else await removeEvent(x.id, again); }} : {});
 }
 const hours = () => { const starts = input({type: "time", value: "10:00"}), ends = input({type: "time", value: "10:30"}); together(starts, ends); return [field("Starts", starts), field("Ends", ends)]; };
 function addEvent(day, again) {

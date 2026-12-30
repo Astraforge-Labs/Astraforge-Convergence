@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, area, asked, button, confirmDialog, del, dialog, empty, field, get, h, head, filterBar, icon, iconButton, input, keepAsked, layout, level, link, loadModule, may, moduleTabs, panel, path, post, PRIORITY, put, recall, remember, say, scroll, section, select, setSide, tabs, toast, withModules} from "./ui.js";
+import {$, area, asked, bin, button, confirmDialog, del, dialog, empty, field, get, h, head, filterBar, icon, iconButton, input, keepAsked, layout, level, link, loadModule, may, moduleTabs, panel, path, post, PRIORITY, put, recall, remember, say, scroll, section, select, setSide, tabs, toast, withModules} from "./ui.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 import {planPage} from "./plan.js";
@@ -27,7 +27,7 @@ async function editProject(existing) {
   const shares = select([["nothing", "Nothing about the ticket"], ["state", "Only how far it is"], ["title", "Its title, date and how far it is"]], existing?.shares || "nothing");
   const box = dialog(existing ? "Project details" : "New project", [h("div", {class: "form-row"}, field("Name", f.name), field("Short name", f.code, "Stands in ticket numbers, such as PAY-12.")), apps.length ? field("Application", f.application) : null, existing ? field("When another team waits for a ticket here, it sees", shares) : null,
     existing && button("Team channel", () => { box.close(); teamChannel(existing); }, {symbol: "bell"}),
-    existing && button("Delete project", () => { box.close(); confirmDialog("Delete this project?", `${existing.name} and its ${existing.tasks.length} tasks will be deleted. This cannot be undone.`, "Delete project", async () => { await del("/projects/" + existing.id); remember("project", null); location.hash = "orchestrator"; await open(); }); }, {kind: "danger"})],
+    existing && button("Delete project", () => { box.close(); confirmDialog("Delete this project?", `This deletes ${existing.name} with ${existing.tasks.length} ${existing.tasks.length === 1 ? "ticket" : "tickets"} and ${existing.sprints.length} ${existing.sprints.length === 1 ? "sprint" : "sprints"}, with all comments and files. Nobody can bring it back.`, "Delete project", async () => { await del("/projects/" + existing.id); remember("project", null); location.hash = "orchestrator"; await open(); }); }, {kind: "danger"})],
     {label: existing ? "Save changes" : "Create project", submit: async () => {
       const data = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]));
       if (existing) { await put("/projects/" + existing.id, data); if (shares.value !== existing.shares) await put(`/projects/${existing.id}/shares`, {shares: shares.value}); await reload(); } else { const made = await post("/projects", data); go(made.id, "board"); }
@@ -160,12 +160,14 @@ function taskPanel(whole) {
       toast("Task saved");
     } catch (failure) { error.textContent = failure.message; saveBtn.disabled = false; }
   }}, field("Status", status), body, error, may("work.edit") && saveBtn);
-  if (whole) return h("div", {class: "stack"}, form, may("work.edit") && button("Delete task", () => confirmDialog("Delete this task?", task.title, "Delete task", async () => { await del("/tasks/" + task.id); selected = null; go(project.id, "board"); }), {kind: "danger", symbol: "trash-2"}));
+  if (whole) return h("div", {class: "stack"}, form, may("work.edit") && button("Delete task", () => bin("/tasks/" + task.id, toBoard(project.id)), {kind: "danger", symbol: "trash-2"}));
   const below = project.tasks.filter(t => t.parent_id === task.id);
   return panel(`${TYPE[task.type]} #${task.number}`, h("a", {class: "btn", href: `#orchestrator/${project.id}/ticket/${task.id}`}, icon("message-square", true), "Comments, files and history"), form, below.length ? h("div", {class: "side-list"}, h("h3", {}, `${below.filter(t => t.stage === 3).length} of ${below.length} items below are done`), below.map(t => h("button", {type: "button", class: "link truncate", onclick: () => pick(t)}, `#${t.number} ${t.title}`))) : null,
     task.source_url || task.links.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Linked work"), task.source_url ? link(task.source_url, "Open the original item") : null, workLines(task.links)) : null,
-    may("work.edit") && button("Delete task", () => confirmDialog("Delete this task?", task.title, "Delete task", async () => { await del("/tasks/" + task.id); selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
+    may("work.edit") && button("Delete task", () => bin("/tasks/" + task.id, async () => { selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
 }
+/** After a ticket has gone or come back: to the board, or the board once more. */
+const toBoard = id => async () => { selected = null; const to = `#orchestrator/${id}/board`; if (location.hash === to) document.dispatchEvent(new Event("work")); else location.hash = to; };
 const planView = () => planPage(project, people, {card, add: () => addTask(project.design.states[0].id), reload});
 function assistantView() {
   const log = h("div", {class: "thread"}), box = h("textarea", {rows: 2, placeholder: "Ask about this project", "aria-label": "Ask about this project"});

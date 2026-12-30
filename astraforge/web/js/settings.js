@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, loadModule, may, moduleTabs, post, put, recall, remember, renameSections, scroll, SECTION, section, select, table, tabs, toast, when, withModules} from "./ui.js";
+import {$, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, loadModule, may, moduleTabs, post, put, recall, remember, renameSections, scroll, SECTION, section, select, table, tabs, toast, when, withModules} from "./ui.js";
 import {feedback, updates} from "./feedback.js";
 
 const COLOURS = [["Ember", "#ff9a3c"], ["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["start", "First setup"], ["users", "Users"], ["day", "Your day"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
+const TABS = [["general", "General"], ["start", "First setup"], ["users", "Users"], ["day", "Your day"], ["bin", "Bin"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
 export const look = {name: "AstraForge Convergence", brand: "#ff9a3c", mode: "dark", density: "comfortable", sections: {}};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
@@ -48,10 +48,19 @@ async function yourDay() {
   const change = m => { const text = input({value: m?.text || "", maxlength: 300}); dialog(m ? "Change" : "Tell the AI something about you", field("What it should remember", text, "For example: I work from Pune. I prefer tables. My team is Payments."), {submit: async () => { await (m ? put("/memories/" + m.id, {text: text.value}) : post("/memories", {text: text.value})); render(); }}); };
   return h("div", {class: "page-narrow"}, h("section", {class: "setting-group"}, h("h2", {}, "The first page"), on("sentence", "Message of the moment", "A sentence that fits your day. Fixed rules choose it from facts, and no AI model is asked."), on("suggestions", "Suggested tasks", "From comments that name you, decisions, dates and meetings. Nothing enters your list by itself."),
       setting("Your day", "What the line on the first page shows at least.", h("div", {class: "row"}, hours("from"), "to", hours("to")))),
+    h("section", {class: "setting-group"}, h("h2", {}, "What the AI may do by itself"), on("ask", "Ask me before everything", "Off: small things that can be taken back happen at once, such as a to-do, a new time or a moved ticket. Messages to people, changes in other tools and what cannot be taken back always ask first.")),
     h("section", {class: "setting-group"}, h("h2", {}, "What the AI remembers about you"), on("memory", "Use it in chats", "These lines go with each question to the model that you chose. Nobody else sees them."),
       items.length ? h("ul", {class: "files"}, items.map(m => h("li", {}, h("div", {class: "grow"}, m.text), iconButton("pencil", "Change: " + m.text, () => change(m)), iconButton("trash-2", "Delete: " + m.text, async () => { await del("/memories/" + m.id); render(); })))) : h("p", {class: "muted"}, "Nothing yet. It never remembers something by itself."),
       h("div", {class: "btn-row"}, button("Add a line", () => change(), {symbol: "plus"}), items.length ? button("Delete all", async () => { await del("/memories/all"); render(); }, {kind: "danger"}) : null)),
     h("section", {class: "setting-group"}, h("h2", {}, "Who can see this"), h("p", {class: "muted"}, "Your list, calendar, chats, documents and this page belong to you. Colleagues, managers and administrators do not see them in AstraForge. Someone who runs the server and holds its keys could still read the data.")));
+}
+/** What was deleted in the last 30 days. */
+async function binPage() {
+  const items = await get("/bin"), left = i => Math.max(0, Math.ceil((i.until * 1000 - Date.now()) / 86400000));
+  return h("div", {class: "page-narrow stack"}, h("h2", {}, "Bin"), h("p", {class: "muted"}, "What you delete stays here for 30 days. Tickets of your team are here too. After that they are gone for good."),
+    items.length ? h("ul", {class: "files"}, items.map(i => h("li", {}, h("div", {class: "grow"}, h("strong", {}, i.title), h("div", {class: "small muted"}, `${i.kind_name}, deleted ${when(i.deleted)}${i.own ? "" : ` by ${i.by}`}, ${left(i)} ${left(i) === 1 ? "day" : "days"} left`)), button("Bring back", async () => { await post(`/bin/${i.id}/restore`); toast("It is back"); await render(); }),
+      iconButton("trash-2", "Delete for good: " + i.title, () => confirmDialog("Delete this for good?", `${i.title}. Nobody can bring it back after this.`, "Delete for good", async () => { await del("/bin/" + i.id); await render(); }))))) : empty("The bin is empty", "Deleted tickets, to-dos, events and documents come here."),
+    items.length ? h("div", {class: "btn-row"}, button("Empty the bin", () => confirmDialog("Empty the bin?", "This deletes for good what you have deleted yourself. Nobody can bring it back after this.", "Empty the bin", async () => { await del("/bin/all"); await render(); }), {kind: "danger"})) : null);
 }
 async function account() {
   const mine = await get("/account");
@@ -161,6 +170,7 @@ async function render() {
   if (tab === "start") body = await firstSetup();
   else if (tab === "users") body = await users(status.edition === "server");
   else if (tab === "day") body = await yourDay();
+  else if (tab === "bin") body = await binPage();
   else if (tab === "account" && status.edition === "server") body = await account();
   else if (tab === "tokens" && status.edition === "server") body = await tokens();
   else if (tab === "system" && status.edition === "server" && may("app.manage")) body = await system();

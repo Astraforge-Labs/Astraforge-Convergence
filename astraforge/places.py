@@ -39,6 +39,12 @@ KINDS = {
     "application": Kind("application.read", "SELECT a.id,a.name,a.team_id,a.sensitivity AS level FROM applications a WHERE a.id=?", ("applications", "all", ":id"), lambda r: r["name"], lambda r: r["name"]),
     "made": Kind("app.use", "SELECT m.id,m.title,m.kind,m.person_id,m.shared,m.team_id,'unknown' AS level FROM made m WHERE m.id=?", ("made", ":id"), lambda r: "View" if r["kind"] == "view" else "Document", lambda r: r["title"],
                  lambda r: r["person_id"] == access.current().id or bool(r["shared"]) and access.current().can("work.read", r["team_id"])),
+    # what belongs to one person
+    "todo": Kind("app.use", "SELECT id,text AS title,person_id,'' AS team_id,'unknown' AS level FROM todos WHERE id=?", ("home",), lambda r: "To-do", lambda r: r["title"], lambda r: r["person_id"] == access.current().id),
+    "event": Kind("app.use", "SELECT id,title,person_id,'' AS team_id,'unknown' AS level FROM events WHERE id=?", ("home",), lambda r: "Event", lambda r: r["title"], lambda r: r["person_id"] == access.current().id),
+    "plan": Kind("app.use", "SELECT id,title,person_id,'' AS team_id,'unknown' AS level FROM plans WHERE id=?", ("home",), lambda r: "Change", lambda r: r["title"], lambda r: r["person_id"] == access.current().id),
+    "binned": Kind("app.use", "SELECT id,title,person_id,team_id,'unknown' AS level FROM bin WHERE id=?", ("settings", "bin"), lambda r: "Bin", lambda r: r["title"],
+                   lambda r: r["person_id"] == access.current().id if r["person_id"] else access.current().can("work.edit", r["team_id"])),
 }
 
 

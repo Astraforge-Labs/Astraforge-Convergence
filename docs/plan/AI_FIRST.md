@@ -49,8 +49,8 @@ Calendar and patching begin as ready-made views, under rule 7 for views.
 ## Rules for every task
 
 1. **Links.** A link is a kind and the id of a record that AstraForge looked up. The app builds the address. A model never writes one, and an address that it writes stays plain text. The right to see the item is checked again each time a link is opened. A wrong link, a removed item and one that belongs to someone else get the same answer.
-2. **Confirmation.** A yes counts for exactly the changes that were shown: the items, the old and new values, and the version of each item. Before it runs, every item is read again. One that changed in the meantime is not touched, and is shown as a conflict. A yes works once, for one person, for a short time.
-3. **Undo.** Each action says before the confirmation whether it can be undone, see the table below.
+2. **Confirmation.** Small changes that can be taken back start at once. Fixed rules in `abilities.py` decide what waits for a yes, and never the model. A yes counts for exactly the changes that were shown: the items, the old and new values, and the version of each item. Before it runs, every item is read again. One that changed in the meantime is not touched, and is shown as a conflict. A yes works once, for one person, for a short time.
+3. **Undo.** Each action says whether it can be undone, see the table below. An item that someone changed since is left alone, and only the person can overwrite that. Deleted tickets, to-dos, events and documents stay in the bin for 30 days.
 4. **Patching.** AstraForge does not promise a "safe" version. It shows a recommended compatible version, the advisories behind it with their source and date, and what is still uncertain.
 5. **Rights.** The AI never sees or does more than the person who asks, and a team's work goes only to models that this team may use.
 6. **No sample data in the app.** Whoever installs AstraForge gets an empty workspace, as with any product for companies. Invented names and work belong in `docs/demo` and `tests`. A test checks this.
@@ -60,6 +60,8 @@ Calendar and patching begin as ready-made views, under rule 7 for views.
 | Action | Undo |
 | --- | --- |
 | Create, change, move, assign or link a ticket in AstraForge | Yes, unless someone changed the item since. That item is shown and left alone |
+| Delete a ticket, a to-do, an own event, a document or a view | Yes, for 30 days, with everything that hung on it |
+| Delete a project, close a sprint, empty the bin | No. It asks first and says what is lost |
 | A comment in AstraForge | Yes, it is removed. People who were told have already read the message |
 | A comment or change in Jira, GitHub or another service | Not promised. AstraForge can send a correction |
 | A calendar invitation | No. It can be cancelled, and the guests get a second mail |

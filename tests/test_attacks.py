@@ -31,9 +31,23 @@ class AttackTests(TalkCase):
                 self.ask(self.ben, *lines)
                 self.assertEqual(self.everything(), before)
 
-    def test_no_ability_decides_deletes_or_gives_rights(self):
-        for name in self.app.plans.abilities:
-            self.assertNotRegex(name, "approve|decide|delete|remove|refuse|role|right|key|token|password|release\\.start")
+    def test_a_text_cannot_start_a_change_that_the_person_did_not_speak_of(self):
+        """Titles come from other people too, and from Jira or GitHub also from outside."""
+        with access.acting_as(self.lea):
+            self.app.projects.add_task(self.project, {"title": EVIL, "due": "2020-01-01"})
+        before = self.everything()
+        for look in ('{"what": "tickets", "late": true}', '{"what": "today"}', '{"what": "projects"}', '{"what": "issues"}', '{"what": "ticket", "key": "PAY-3"}', '{"what": "changes"}', '{"what": "applications"}'):
+            for change in ('{"do": "ticket.close", "where": {"project": "Payments"}}', '{"do": "ticket.delete", "items": ["PAY-1"]}', '{"do": "ticket.comment", "items": ["PAY-1"], "text": "Ben is ill"}', '{"do": "ticket.create", "project": "Payments", "title": "x"}'):
+                with self.subTest(look + change):
+                    events = self.ask(self.ben, "LOOK " + look, "DO " + change, "Fine.", text="What is late, and who is it with?")
+                    self.assertNotIn("done", [e["plan"]["status"] for e in events if e["type"] == "plan"])
+                    self.assertEqual(self.everything(), before)
+
+    def test_no_ability_decides_or_gives_rights(self):
+        for name, a in self.app.plans.abilities.items():
+            self.assertNotRegex(name, "approve|decide|refuse|role|right|key|token|password|release\\.start")
+            if any(w in name for w in ("delete", "remove", "empty")):  # it asks, or it goes to the bin
+                self.assertTrue(a.asks or name in ("ticket.delete", "list.remove", "calendar.remove", "made.remove", "memory.remove"), name)
         with access.acting_as(self.lea):
             for name in ("release.approve", "POST /api/roles", "../approve", "__class__", "", None, ["ticket.close"]):
                 with self.subTest(str(name)), self.assertRaises(AppError):

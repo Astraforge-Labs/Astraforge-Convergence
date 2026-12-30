@@ -28,7 +28,7 @@ NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/st
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
             "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/feedback/link", "POST /api/feedback/<id>/vote", "POST /api/errors"}
 # What belongs to one person leaves no event, so that nobody can read it out of the history. tests/test_day.py checks this.
-PRIVATE = {"PUT /api/day/settings", "POST /api/todos", "PUT /api/todos/<id>", "DELETE /api/todos/<id>", "POST /api/todos/tomorrow", "POST /api/suggestions", "POST /api/events", "DELETE /api/events/<id>", "POST /api/events/<id>/answer",
+PRIVATE = {"PUT /api/day/settings", "POST /api/todos", "PUT /api/todos/<id>", "DELETE /api/todos/<id>", "POST /api/todos/tomorrow", "POST /api/suggestions", "POST /api/events", "DELETE /api/events/<id>", "PUT /api/events/<id>", "POST /api/events/<id>/answer",
            "POST /api/memories", "PUT /api/memories/<id>", "DELETE /api/memories/<id>", "POST /api/made", "PUT /api/made/<id>", "DELETE /api/made/<id>", "POST /api/plans/<id>/no", "POST /api/plans/<id>/stop", "POST /api/views/<name>", "POST /api/made/<id>/report"}
 SEVERAL = {"POST /api/plans/<id>/yes", "POST /api/plans/<id>/undo"}  # the plan and each of its changes. tests/test_plans.py checks this
 SERVER_ONLY = {"PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
@@ -148,7 +148,8 @@ class EveryChangeTests(AppCase):
         do("POST /api/releases/<id>/finish", {"result": "failed"}, id=urgent)
         do("POST /api/releases/<id>/review", {"text": WORDS}, id=urgent)
         do("DELETE /api/environments/<id>", id=place)
-        do("DELETE /api/tasks/<id>", id=task)
+        do("POST /api/bin/<id>/restore", id=do("DELETE /api/tasks/<id>", id=task)["id"])
+        do("DELETE /api/bin/<id>", id=do("DELETE /api/tasks/<id>", id=task)["id"])
         do("DELETE /api/projects/<id>", id=project)
         connection = do("POST /api/connections", {"connector": "github", "fields": {"token": SECRET}})["id"]
         at = {"connection": connection, "repo": "o/r", "branch": "main"}

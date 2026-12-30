@@ -326,6 +326,15 @@ CREATE TABLE plans(
   id TEXT PRIMARY KEY, person_id TEXT NOT NULL, conversation_id TEXT, title TEXT NOT NULL, label TEXT NOT NULL, undo TEXT NOT NULL, steps TEXT NOT NULL, status TEXT NOT NULL,
   slow INTEGER NOT NULL DEFAULT 0, stop INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', created REAL NOT NULL, expires REAL NOT NULL, finished REAL);
 CREATE INDEX plans_by_person ON plans(person_id, status);
+""", """
+CREATE TABLE bin(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL DEFAULT '', team_id TEXT NOT NULL DEFAULT '', project_id TEXT REFERENCES projects(id) ON DELETE CASCADE, by_id TEXT NOT NULL, by_name TEXT NOT NULL,
+  kind TEXT NOT NULL, record TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX bin_by_person ON bin(person_id, created);
+CREATE INDEX bin_by_team ON bin(team_id, created);
+ALTER TABLE events ADD COLUMN sent INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE plans ADD COLUMN why TEXT NOT NULL DEFAULT '';
+ALTER TABLE plans ADD COLUMN direct INTEGER NOT NULL DEFAULT 0;
 """]
 
 

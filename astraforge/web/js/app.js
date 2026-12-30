@@ -52,7 +52,7 @@ function rail() {
     return h("div", {class: "rail-group"}, top, list);
   };
   const settings_ = open.find(s => s[0] === "settings");
-  $("#rail").replaceChildren(...[one(open[0]), ...GROUPS.map(group), h("div", {class: "end rail-foot"}, settings_ && one([...settings_.slice(0, 3)]), size)].filter(Boolean));
+  $("#rail").replaceChildren(...[h("div", {class: "rail-items"}, [one(open[0]), ...GROUPS.map(group)].filter(Boolean)), h("div", {class: "end rail-foot"}, settings_ && one([...settings_.slice(0, 3)]), size)].filter(Boolean));
 }
 /** Documents and views that this person has pinned stand in the menu. */
 async function pins() { pinned = (await get("/made")).own.filter(m => m.pinned).slice(0, 12).map(m => ["made", m.title, "made/" + m.id]); last = ""; rail(); mark(); }

@@ -4,7 +4,7 @@ An open-source workspace for planning, building, checking and releasing software
 
 ![The first page with the line of the day, the question, and an own list](docs/images/home.png)
 
-**Say what you need, in your own words.** The AI looks it up in your work and in the tools that you have connected, opens the right page, or puts a view together. When something should change, it shows each change first and waits for your yes. Every page also works by hand and without AI.
+**Say what you need, in your own words.** The AI looks it up in your work and in the tools that you have connected, opens the right page, or puts a view together. It makes small changes at once and puts an Undo beside them. It asks you before it sends a message to people, changes something in another tool, or does something that cannot be taken back. Every page also works by hand and without AI.
 
 | Section | What it does |
 | --- | --- |

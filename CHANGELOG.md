@@ -99,6 +99,12 @@
 - Fixed: buttons without a sign were empty on a phone.
 - A new look: tinted glass on a night sky, with the light and the type of the website. The day on the home page is an arc from morning to evening, and it shows the longest time without a meeting. The light theme has the same glass before sunrise. Your own brand colour also changes the glow. Whoever chose a colour or a theme before keeps it.
 - Adding a model now starts with the advice to connect a strong one, and names models on your own machine as the choice for data that may not leave.
+- The AI makes small changes at once, with an Undo beside them, and asks only before important ones: messages to people, changes in other tools, what cannot be taken back, and more than 20 changes. Fixed rules decide this, not the model. A switch in Settings, and one for the whole organization, brings back the question before every change.
+- The AI can move, change and delete events, change, tick off and delete to-dos, delete tickets, documents and projects, change and remove sprints, pause and stop goals, and correct or forget what it remembers.
+- A bin for 30 days: tickets come back with their comments, files and links, and to-dos, events, documents and views as they were.
+- Undo in the chat, also for older changes. What someone changed since is left alone, and you decide whether to overwrite it.
+- Events can be changed on the first page and in the calendar. People who were invited from AstraForge get the new time or a cancellation, when you want that.
+- Fixed: the menu could be seen through Settings while scrolling, light pop-ups were plain white, and underlines were too thick.
 
 ## 0.1.0
 

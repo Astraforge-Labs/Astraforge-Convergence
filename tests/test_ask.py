@@ -56,6 +56,10 @@ class AskCase(PeopleCase):
 
 class LinkTests(AskCase):
     def test_each_kind_leads_to_its_own_place(self):
+        with access.acting_as(self.lea):
+            todo, event = self.app.day.add({"text": "Call Ben"})["id"], self.app.day.add_event({"title": "Talk", "starts": 2e9, "ends": 2e9 + 60})["id"]
+            binned, plan = self.app.day.remove(self.app.day.add({"text": "Old"})["id"]), self.app.plans.prepare({"do": "list.add", "text": "x"})["id"]
+        self.items |= {"todo": (todo, "home"), "event": (event, "home"), "plan": (plan, "home"), "binned": (binned, "settings/bin")}
         self.assertEqual(set(self.items), set(places.KINDS))
         for kind, (record, place) in self.items.items():
             with self.subTest(kind):

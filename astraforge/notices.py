@@ -173,7 +173,7 @@ class Notices:
         if reply_to:
             message["Reply-To"] = clean(reply_to)
         if calendar:
-            message.add_alternative(calendar, subtype="calendar", params={"method": "REQUEST"})
+            message.add_alternative(calendar, subtype="calendar", params={"method": "CANCEL" if "METHOD:CANCEL" in calendar else "REQUEST"})
         try:
             safe = ssl.create_default_context()
             client = self.smtp.SMTP_SSL(mail["host"], mail["port"], timeout=20, context=safe) if mail["port"] == 465 else self.smtp.SMTP(mail["host"], mail["port"], timeout=20)

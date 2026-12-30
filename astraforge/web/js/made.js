@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Documents and views that people made here. They are private until someone shares them with a team.
-import {area, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, post, put, scroll, select, toast, when} from "./ui.js";
+import {area, bin, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, post, put, scroll, select, toast, when} from "./ui.js";
 import {download} from "./chat.js";
 import {markdown} from "./markdown.js";
 
@@ -27,11 +27,11 @@ function edit(m) {
 }
 export async function open(id) {
   all = await get("/made");
-  const stale = all.own.filter(m => m.stale), clear = () => confirmDialog("Delete these views?", stale.map(m => m.title).join(", "), "Delete", async () => { for (const m of stale) await del("/made/" + m.id); await open(); });
+  const stale = all.own.filter(m => m.stale), clear = () => confirmDialog("Move these views to the bin?", stale.map(m => m.title).join(", "), "Move to the bin", async () => { for (const m of stale) await del("/made/" + m.id); await open(); });
   if (!id) return layout({list: listing(), main: [head("Made with you", "", [button("New view", view, {symbol: "chart"}), button("New document", write, {symbol: "plus"})], {list: true}), scroll("Made with you", stale.length ? h("p", {class: "note pad-note"}, `${stale.length === 1 ? "One view was" : `${stale.length} views were`} not opened for 90 days. `, button("Delete", clear, {class: "link-btn"})) : null, all.own.length || all.shared.length ? h("ul", {class: "made-grid"}, [...all.own, ...all.shared].map(m => h("li", {}, h("a", {class: "made", href: "#made/" + m.id}, h("span", {class: "made-icon"}, icon(SYMBOL[m.kind])), h("span", {class: "grow"}, h("strong", {}, m.title), h("span", {class: "small muted"}, `${NAME[m.kind]}${m.own ? "" : " by " + m.author}, ${when(m.updated)}${m.shared && m.own ? ", shared" : ""}`))))))
     : empty("Nothing here yet", "Keep an answer from a chat, write notes after a meeting, put a view together from your numbers, or write a document yourself.", button("Make a view", view, {kind: "primary"}), button("Write a document", write)))]});
   const m = await get("/made/" + id);
-  const remove = () => confirmDialog("Delete this?", "It cannot be brought back.", "Delete", async () => { await del("/made/" + id); location.hash = "made"; document.dispatchEvent(new Event("pins")); });
+  const remove = () => bin("/made/" + id, async () => { location.hash = "made"; await open(); document.dispatchEvent(new Event("pins")); });
   const tools = m.own ? [button(m.pinned ? "Unpin" : "Pin", async () => { await put("/made/" + id, {pinned: !m.pinned}); await open(id); document.dispatchEvent(new Event("pins")); }), button("Share", () => share(m)), iconButton("pencil", "Change", () => edit(m)), iconButton("trash-2", "Delete", remove)] : [];
   let body, more = [];
   if (m.kind === "view") { const views = await import("./views.js"); [body, more] = await views.parts(m, () => open(id)); }

@@ -51,7 +51,7 @@ def same_version(db, task_id: str, version: int | None) -> None:
 
 class Projects:
     def __init__(self, db: Database, people, notices):
-        self.db, self.people, self.notices, self.planning = db, people, notices, None
+        self.db, self.people, self.notices, self.planning, self.bin = db, people, notices, None, None
         self.listeners: list = []  # called as (db, task, event, more), inside the write that changed the ticket. An error there undoes the change
         with access.acting_as(access.SYSTEM), db.write() as open_db:  # projects from before tickets had short names
             for row in open_db.execute("SELECT id,name,team_id FROM projects WHERE code=''").fetchall():
@@ -371,12 +371,14 @@ class Projects:
                     db.execute("UPDATE tasks SET position=? WHERE id=?", (index * GAP, item))
             return dict(db.execute("SELECT stage,state,position,version FROM tasks WHERE id=?", (task_id,)).fetchone())
 
-    def delete_task(self, task_id: str) -> None:
+    def delete_task(self, task_id: str, version: int | None = None) -> str:
+        """The ticket goes to the bin with everything that hangs on it. The answer is its place there."""
         with self.db.write() as db:
             task = self._task(db, task_id)
+            self.db.lock(db, "projects", task["project_id"])
+            same_version(db, task_id, version)
             log(db, "task.deleted", task["title"], team=task["team_id"], item=task_id)
-            db.execute("UPDATE tasks SET parent_id=? WHERE parent_id=?", (task["parent_id"], task_id))
-            db.execute("DELETE FROM tasks WHERE id=?", (task_id,))
+            return self.bin.ticket(db, dict(task))
 
     def link(self, task_id: str, kind: str, label: str, target: str) -> None:
         if kind not in ("branch", "comparison", "pull"):
