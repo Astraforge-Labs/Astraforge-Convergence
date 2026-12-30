@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The files that a person gave to a chat. Only this person sees them.
-import {button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, may, post, put, scroll, select, table, toast, when} from "./ui.js";
+import {act, ApiError, button, confirmDialog, del, dialog, empty, field, get, h, head, icon, iconButton, input, layout, may, post, put, scroll, select, table, toast, when} from "./ui.js";
 
 const MOST = 20 * 1024 * 1024, WIDEST = 2000;
 export const LOOK = {pdf: "PDF", docx: "Word", xlsx: "Excel", pptx: "PowerPoint", picture: "Picture", text: "Text"};
@@ -51,6 +51,27 @@ export async function choose(use) {
   search.addEventListener("input", () => rows.forEach((r, n) => { r.hidden = !boxes[n][0].name.toLowerCase().includes(search.value.toLowerCase()); }));
   dialog("Add from my files", [search, h("div", {class: "file-choice"}, rows)], {label: "Add", submit: () => use(boxes.filter(([, box]) => box.checked).map(([f]) => f))});
 }
+
+const FORMATS = {docx: ["Word", "To write on"], pdf: ["PDF", "To send or print"], xlsx: ["Excel", "The tables, with their formulas"], md: ["Markdown", "Plain text"], csv: ["CSV", "The first sheet as plain text"]};
+/** Gets a file from the server. When it cannot be made, the reason is shown and nothing is saved. */
+async function fetchFile(path) {
+  const answer = await fetch("/api" + path);
+  if (!answer.ok) throw new ApiError((await answer.json().catch(() => ({}))).error || "The file could not be made.", answer.status);
+  hand(await answer.blob(), decodeURIComponent((answer.headers.get("Content-Disposition") || "").split("UTF-8''")[1] || "file"));
+}
+function hand(content, name) {
+  const url = URL.createObjectURL(content);
+  h("a", {href: url, download: name}).click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+export const download = (text, name) => hand(new Blob([text], {type: "text/plain;charset=utf-8"}), name);
+/** "Save as": `path` makes the address for a format. */
+export function saveAs(kinds, path, title = "Save as") {
+  const box = h("div", {class: "save-as"}, kinds.map(k => { const node = h("button", {type: "button", class: "btn"}, icon("download", true), h("span", {}, h("strong", {}, FORMATS[k][0]), h("small", {}, FORMATS[k][1]))); node.addEventListener("click", act(node, async () => { await fetchFile(path(k)); box.closest("dialog").close(); })); return node; }));
+  dialog(title, box);
+}
+/** Small buttons for a document or a table that the AI has made. */
+export const saveLinks = made => h("span", {class: "btn-row"}, (made.kind === "sheet" ? ["xlsx", "pdf"] : ["docx", "pdf"]).map(k => button(FORMATS[k][0], () => fetchFile(`/made/${made.id}/file/${k}`), {symbol: "download"})));
 
 let words = "", kind = "", again;
 async function add(list) {

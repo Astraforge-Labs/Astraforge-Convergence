@@ -27,9 +27,9 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from . import access, net
+from .azure import AzureIdentity
 from .db import Database, new_id
 from .errors import AppError, ServiceError
-from .keyservice import AzureIdentity
 
 MOST = 20 * 1024 * 1024  # bytes of one file
 KEY = re.compile(r"[0-9a-f]{32}")

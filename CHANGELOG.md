@@ -134,3 +134,6 @@ First version of AstraForge Convergence: Chat, Astra Orchestrator, Astra Workben
 - My files: everything that you gave to a chat, with a search in names and text, a preview, and the space that is left. Only you see it. A file leaves with its conversation, unless you keep it.
 - Office and PDF files are read in a process of its own, without settings or keys, with limits for time and memory. Files with own XML definitions, and files that grow without end inside, are refused.
 - The content of files can lie in a folder, in Amazon S3 and what speaks like it, or in Azure Blob Storage, instead of the database. ClamAV can check each file first. See `docs/SERVER.md`.
+- The AI writes documents and makes tables with formulas, and changes them later. Each can be saved as Word, Excel, PDF, Markdown or CSV, and so can every answer and a whole conversation. Undo takes a change back.
+- Documents, tables and views keep their last 50 versions. Look at an earlier one and go back to it, without losing the present one.
+- A formula can only calculate. Anything that could reach a file, a program or the network is kept as text, also in the Excel file. Links that a model wrote stand as text in Word and PDF files.

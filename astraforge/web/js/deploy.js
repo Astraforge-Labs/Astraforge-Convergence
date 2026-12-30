@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {$, alongside, approve, area, button, detailsFirst, dialog, empty, facts, failed, field, get, h, head, icon, input, layout, link, may, panel, post, recall, remember, scroll, section, select, table, tabs, toast} from "./ui.js";
 import {branchSelect, chosen, ready, repoForm, where} from "./repo.js";
-import {download} from "./chat.js";
+import {download} from "./files.js";
 
 import {changePanel, changesView, releasesView} from "./releases.js";
 

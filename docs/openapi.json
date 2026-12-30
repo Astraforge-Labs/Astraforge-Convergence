@@ -2480,6 +2480,53 @@
     }
    }
   },
+  "/api/v1/conversations/{id}/file/{name}": {
+   "get": {
+    "operationId": "get_api_v1_conversations_id_file_name",
+    "tags": [
+     "conversations"
+    ],
+    "summary": "Conversation as file",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/conversations/{id}/send": {
    "post": {
     "operationId": "post_api_v1_conversations_id_send",
@@ -5097,6 +5144,53 @@
     }
    }
   },
+  "/api/v1/made/{id}/file/{name}": {
+   "get": {
+    "operationId": "get_api_v1_made_id_file_name",
+    "tags": [
+     "made"
+    ],
+    "summary": "Made as file",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/made/{id}/read": {
    "get": {
     "operationId": "get_api_v1_made_id_read",
@@ -5211,6 +5305,185 @@
     "parameters": [
      {
       "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/made/{id}/values": {
+   "get": {
+    "operationId": "get_api_v1_made_id_values",
+    "tags": [
+     "made"
+    ],
+    "summary": "Made values",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/made/{id}/versions": {
+   "get": {
+    "operationId": "get_api_v1_made_id_versions",
+    "tags": [
+     "made"
+    ],
+    "summary": "Made versions",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/made/{id}/versions/{name}": {
+   "get": {
+    "operationId": "get_api_v1_made_id_versions_name",
+    "tags": [
+     "made"
+    ],
+    "summary": "Made version",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_made_id_versions_name",
+    "tags": [
+     "made"
+    ],
+    "summary": "Made go back",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
       "in": "path",
       "required": true,
       "schema": {

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import threading
 import time
 from typing import Iterator
 
-from . import access, context, files, providers, speech
+from . import access, context, files, press, providers, speech
 from .abilities import Said
 from .ai import AiControl, is_local
 from .ask import ROUNDS, Desk, wanted
@@ -22,6 +23,12 @@ from .vault import Vault
 
 ATTACHED = "--- Attached: "  # the page puts files behind the words of the person, each with this line. What stands behind it was written by someone else
 PICTURES, MOST_MEDIA = 10, 10_000_000  # pictures that a model gets at once, and bytes of one scanned PDF
+
+
+def _named(message: dict) -> str:
+    """The text with the names of the items, because their numbers mean nothing outside of the conversation."""
+    refs = message["work"].get("refs", {}) if message["work"] else {}
+    return re.sub(r"\[(\d{1,4})\](?!\()", lambda m: f"({refs[m[1]][2]})" if m[1] in refs else m[0], message["content"])
 
 
 class Models:
@@ -230,6 +237,20 @@ class Chat:
             db.execute("DELETE FROM conversations WHERE id=?", (conversation,))
             log(db, "conversation.deleted", "their own conversation", item=conversation)
         self.app.store.drop(content)
+
+    def as_file(self, conversation: str, kind: str, message: str = "") -> press.Response:
+        """One answer, or the whole conversation, as Word, Excel, PDF or Markdown."""
+        found = self.get(conversation)
+        if message:
+            chosen = next((m for m in found["messages"] if str(m["id"]) == message), None)
+            if not chosen:
+                raise NotFound("That answer does not exist any more.")
+            text = _named(chosen)
+            first = next((line for line in text.split("\n") if line.strip()), "")
+            title = re.sub(r"[#*`|>]", "", first).strip()[:80] if first.lstrip().startswith("#") else found["title"]
+            return press.make(kind, title or found["title"], {"text": text})
+        names = lambda m: "".join(f"\n\nFile: {f['name']}" for f in m["files"])  # noqa: E731
+        return press.make(kind, found["title"], {"text": "\n\n".join(f"## {'You' if m['role'] == 'user' else m['model'] or 'Assistant'}\n\n{_named(m)}{names(m)}" for m in found["messages"])})
 
     def _history(self, conversation: str) -> list[dict]:
         rows = self.get(conversation)["messages"]

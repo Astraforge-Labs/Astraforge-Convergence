@@ -68,7 +68,7 @@ class PolicyTests(DoCase):
         self.assertEqual({n for n, a in ABILITIES.items() if a.asks}, self.ASKS)
         for name in {"calendar.invite"} & set(self.plans.abilities):  # each module can bring its own
             self.assertTrue(self.plans.abilities[name].asks)
-        self.assertEqual({n for n, a in ABILITIES.items() if a.own}, {"code.change", "list.add", "list.change", "list.done", "list.remove", "calendar.add", "calendar.change", "calendar.remove", "made.remove", "memory.add", "memory.change", "memory.remove"})
+        self.assertEqual({n for n, a in ABILITIES.items() if a.own}, {"code.change", "list.add", "list.change", "list.done", "list.remove", "calendar.add", "calendar.change", "calendar.remove", "made.remove", "document.make", "document.change", "sheet.make", "sheet.change", "memory.add", "memory.change", "memory.remove"})
 
     def test_small_things_start_and_important_ones_wait(self):
         for data in EVERY(self):

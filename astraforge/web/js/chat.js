@@ -4,7 +4,7 @@ import {$, api, button, del, dialog, facts, field, get, h, head, icon, iconButto
 import * as home from "./home.js";
 import {planCard, showLink} from "./agree.js";
 import {markdown} from "./markdown.js";
-import {choose, face, shown, takes, upload} from "./files.js";
+import {choose, face, saveAs, shown, takes, upload} from "./files.js";
 
 const STARTERS = [["list-checks", "What needs me today?", "app.use"], ["clock", "Which tickets are late, and who owns them?", "work.read"], ["shield-alert", "What are our worst open security issues, and who owns them?", "scan.read"], ["rocket", "What stands in the way of the next release?", "pipeline.read"]];
 let models = [], conversations = [], current = null, files = [], handed = null, stopper = null, draft = "", filter = "", where = "page", day = null;  // where: "page", "home" or "side"
@@ -33,7 +33,7 @@ const unknown = m => m.work?.looks?.length ? [...m.content.replace(/`[^`]*`/g, "
 function answer(message, last, links) {
   const body = h("div", {class: "prose"}, markdown(message.content, {refs: message.work?.refs, links})), wrong = unknown(message);
   const notes = {length: "This answer was cut off.", stopped: "You stopped this answer.", filtered: "The provider blocked part of this answer."};
-  const actions = h("div", {class: "msg-actions"}, iconButton("copy", "Copy answer", async () => { await navigator.clipboard.writeText(message.content); toast("Copied"); }), iconButton("file-text", "Keep as a document", () => keep(message)));
+  const actions = h("div", {class: "msg-actions"}, iconButton("copy", "Copy answer", async () => { await navigator.clipboard.writeText(message.content); toast("Copied"); }), iconButton("file-text", "Keep as a document", () => keep(message)), message.id ? iconButton("download", "Save this answer as a file", () => saveAs(["docx", "pdf", ...(/^\s*\|?\s*:?-+:?\s*\|/m.test(message.content) ? ["xlsx"] : []), "md"], k => `/conversations/${current.id}/file/${k}?message=${message.id}`, "Save this answer as")) : null);
   if (last && ["length", "stopped"].includes(message.finish)) actions.append(button("Continue", () => send("Continue exactly where your last answer stopped. Do not repeat anything.")));
   return h("article", {class: "msg-ai"}, message.work?.looks?.length ? looks(message.work.looks) : null, body, (message.work?.shows || []).map(showLink), (message.work?.plans || []).map(id => planCard(id)), wrong ? h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, "This answer names something that AstraForge did not look up. Check it before you rely on it.")) : null, notes[message.finish] && h("p", {class: "muted small"}, notes[message.finish]), actions);
 }
@@ -71,7 +71,7 @@ function render() {
     showTalk([h("div", {class: "head"}, h("h2", {class: "grow truncate"}, current?.title || "Chat"), current ? iconButton("square-pen", "New conversation", () => { current = null; draft = ""; render(); }) : null, current ? iconButton("external-link", "Open on its own page", () => { location.hash = "chat/" + current.id; }) : null, iconButton("x", "Close chat", () => { closeSide(); $("#askBtn")?.focus(); })),
       ...(models.length ? [thread(), composer("What do you need?")] : [h("div", {class: "scroll"}, noModel())])]);
   } else layout({list: listView(), side: current ? details() : null, main: [
-    head(current?.title || "Chat", "", current ? [iconButton("pencil", "Rename", rename), iconButton("download", "Export as Markdown", save)] : [], {list: true, side: !!current}), noModel(), thread(), composer("What do you need?")]});
+    head(current?.title || "Chat", "", current ? [iconButton("pencil", "Rename", rename), iconButton("download", "Save the conversation as a file", () => saveAs(["docx", "pdf", "md"], k => `/conversations/${current.id}/file/${k}`, "Save the conversation as"))] : [], {list: true, side: !!current}), noModel(), thread(), composer("What do you need?")]});
   chips();
   const scroller = $("#chatScroll");
   if (scroller) scroller.scrollTop = 0;
@@ -238,15 +238,6 @@ async function refresh() {
 function rename() {
   const name = input({value: current.title, maxlength: 120});
   dialog("Rename conversation", field("Name", name), {submit: async () => { await put("/conversations/" + current.id, {title: name.value}); await refresh(); }});
-}
-function save() {
-  const text = `# ${current.title}\n\n` + current.messages.map(m => `## ${m.role === "user" ? "You" : m.model || "Assistant"}\n\n${named(m)}\n`).join("\n");
-  download(text, current.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) + ".md");
-}
-export function download(text, name) {
-  const url = URL.createObjectURL(new Blob([text], {type: "text/plain;charset=utf-8"}));
-  h("a", {href: url, download: name}).click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 /** "Show me" opens the page, and the conversation goes along beside it. Unsaved work is never left. */
 async function goThere(place) {

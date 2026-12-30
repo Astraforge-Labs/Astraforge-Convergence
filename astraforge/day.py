@@ -14,7 +14,7 @@ import re
 import time
 from typing import NamedTuple
 
-from . import access, home
+from . import access, home, sheets
 from .db import new_id
 from .errors import AppError, Conflict, NotFound
 from .history import log
@@ -22,7 +22,8 @@ from .history import log
 NUMBERS = ("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve")
 START = {"sentence": True, "suggestions": True, "memory": True, "ask": False, "from": 8, "to": 18}  # ask: a yes before every change of the AI
 LIMITS = {"todos": 500, "memories": 200, "made": 1000, "events": 5000}
-KINDS = ("document", "view")
+KINDS = ("document", "sheet", "view")
+VERSIONS = 50  # earlier versions of one document
 SIZE = 400_000  # characters of one document or view
 ASK_FOR = 90 * 60  # how long after a meeting the page asks about it
 SOON, AFTER_RELEASE, CLOSING = 20 * 60, 60 * 60, 90 * 60
@@ -408,6 +409,8 @@ class Day:
             raise AppError("This cannot be kept.")
         if kind == "document" and not isinstance(content.get("text"), str):
             raise AppError("Write something first.")
+        if kind == "sheet":
+            content = sheets.check(content)
         if kind == "view":
             content = self.app.views.check(content)  # only what the table of blocks knows is kept
         text = json.dumps(content, ensure_ascii=False)
@@ -449,8 +452,32 @@ class Day:
             if row["kind"] == "view" and content != row["content"]:  # one step back
                 before = {k: v for k, v in json.loads(row["content"]).items() if k != "before"}
                 content = json.dumps({**json.loads(content), "before": before}, ensure_ascii=False)
+            if changed:
+                db.execute("INSERT INTO made_versions VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING", (item, row["version"], row["title"], row["content"], row["updated"]))
+                db.execute("DELETE FROM made_versions WHERE made_id=? AND version<=?", (item, row["version"] - VERSIONS))
             db.execute("UPDATE made SET title=?,content=?,pinned=?,version=version+?,updated=? WHERE id=?", (title, content, int(bool(data["pinned"])) if "pinned" in data else row["pinned"], int(changed), time.time() if changed else row["updated"], item))
         return {"version": row["version"] + changed}
+
+    def versions(self, item: str) -> list[dict]:
+        """Newest first, without the one that counts now."""
+        with self.db.read() as db:
+            self._made(db, item)
+            return [dict(r) for r in db.execute("SELECT version,title,created,length(content) AS letters FROM made_versions WHERE made_id=? ORDER BY version DESC", (item,)).fetchall()]
+
+    def version(self, item: str, number: str) -> dict:
+        with self.db.read() as db:
+            self._made(db, item)
+            row = db.execute("SELECT version,title,content,created FROM made_versions WHERE made_id=? AND version=?", (item, int(number) if number.isdigit() and len(number) < 9 else -1)).fetchone()
+        if not row:
+            raise NotFound("That version does not exist any more.")
+        return {**dict(row), "content": json.loads(row["content"])}
+
+    def go_back(self, item: str, number: str) -> dict:
+        """An earlier version counts again. The present one becomes an earlier one, so nothing is lost."""
+        old = self.version(item, number)
+        with self.db.read() as db:
+            now = self._made(db, item)["version"]
+        return self.rewrite(item, {"title": old["title"], "content": {k: v for k, v in old["content"].items() if k != "before"}, "version": now})
 
     def share(self, item: str, team: str | None) -> None:
         """Gives the people of one team the link. It never gives them a right: numbers and items stay limited to what each of them may see."""
@@ -461,7 +488,7 @@ class Day:
                 if team not in (access.PERSONAL_TEAM,) and not db.execute("SELECT 1 AS ok FROM teams WHERE id=?", (team,)).fetchone():
                     raise NotFound("That team does not exist.")
             db.execute("UPDATE made SET shared=?,team_id=? WHERE id=?", (int(bool(team)), team or "", item))
-            log(db, "made.shared", "A document" if row["kind"] == "document" else "A view", "shared" if team else "private again", team or row["team_id"], item)
+            log(db, "made.shared", {"document": "A document", "sheet": "A table"}.get(row["kind"], "A view"), "shared" if team else "private again", team or row["team_id"], item)
 
     def discard(self, item: str) -> str:
         """Moves it to the bin. The answer is its place there."""

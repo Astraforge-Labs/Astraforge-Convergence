@@ -408,6 +408,9 @@ ALTER TABLE attachments ADD COLUMN stored_id TEXT NOT NULL DEFAULT '';
 CREATE INDEX attachments_by_content ON attachments(stored_id);
 ALTER TABLE models ADD COLUMN sees INTEGER NOT NULL DEFAULT 0;
 UPDATE models SET sees=1 WHERE provider IN ('openai','chatgpt','anthropic','gemini','azure-openai');
+""", """
+-- What a document, a table or a view looked like before each change.
+CREATE TABLE made_versions(made_id TEXT NOT NULL REFERENCES made(id) ON DELETE CASCADE, version INTEGER NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(made_id, version));
 """]
 
 

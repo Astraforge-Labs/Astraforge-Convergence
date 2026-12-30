@@ -23,6 +23,7 @@ COLUMNS = {
     "todos": ("id", "person_id", "text", "note", "due", "kind", "record", "mark", "done", "created"),
     "events": ("id", "person_id", "source", "outside_id", "title", "starts", "ends", "all_day", "place", "people", "answered", "ask_after", "told", "sent"),
     "made": ("id", "person_id", "author", "team_id", "shared", "kind", "title", "content", "conversation_id", "pinned", "version", "opened", "created", "updated"),
+    "made_versions": ("made_id", "version", "title", "content", "created"),
     "tasks": ("id", "project_id", "number", "title", "description", "owner", "priority", "points", "due", "stage", "position", "source_url", "version", "created", "updated", "type", "parent_id", "state", "fields", "owner_id", "sprint_id", "rank", "closed"),
     "task_links": ("id", "task_id", "kind", "label", "target"),
     "comments": ("id", "task_id", "project_id", "person_id", "author", "text", "created", "edited"),
@@ -69,8 +70,9 @@ class Bin:
         """Moves something of this person into the bin. The caller has checked that it is theirs."""
         table = OWN[kind]
         row = _read(db, table, "id=? AND person_id=?", record, access.current().id)[0]
+        versions = _read(db, "made_versions", "made_id=?", record) if kind == "made" else []
         db.execute(f"DELETE FROM {table} WHERE id=? AND person_id=?", (record, access.current().id))  # astraforge-ignore: python-sql-text a name from this file
-        return self._put(db, kind, record, title, {"row": row}, person=access.current().id)
+        return self._put(db, kind, record, title, {"row": row, **({"versions": versions} if versions else {})}, person=access.current().id)
 
     def ticket(self, db, task: dict) -> str:
         """Moves a ticket with its comments, files and links into the bin. What was below it moves up. The caller has checked access."""
@@ -113,6 +115,8 @@ class Bin:
                 self._ticket_back(db, row, data)
             else:
                 self._own_back(db, row["kind"], data["row"])
+                for values in data.get("versions") or ():
+                    _write(db, "made_versions", values)
             db.execute("DELETE FROM bin WHERE id=?", (item,))
         return {"id": row["record"], "kind": row["kind"], "title": row["title"]}
 

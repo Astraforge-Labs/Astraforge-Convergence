@@ -12,7 +12,7 @@ import re
 import time
 from typing import Callable, NamedTuple
 
-from . import access, coding, context, files, home, outside, speech
+from . import access, coding, context, files, home, outside, sheets, speech
 from .abilities import Said
 from .day import clock
 from .errors import AppError, Missing, NotFound
@@ -240,12 +240,18 @@ def _bin(app, q: dict) -> tuple[list[Item], int]:
 
 
 def _documents(app, q: dict) -> tuple[list[Item], int]:
-    words = str(q.get("text") or "").lower().split()[:6]
-    found = [m for m in [*app.day.made(), *app.day.shared()] if m["kind"] == "document" and all(w in m["title"].lower() for w in words)]
+    words, named, room = str(q.get("text") or "").lower().split()[:6], q.get("ref") or [""], max(600, int(q.get("room") or 12000) - 300)
+    found = [m for m in [*app.day.made(), *app.day.shared()] if m["kind"] in ("document", "sheet") and (m["id"] == named[1] if named[0] == "made" else all(w in m["title"].lower() for w in words))]
     if len(found) == 1:
-        text = app.day.open(found[0]["id"])["content"]["text"]
-        return [Item(f"{found[0]['title']} | {text[:12000]}", "made", found[0]["id"])], 1
-    return [Item(f"{m['title']} | {'own' if m['own'] else 'by ' + m['author']}, changed {time.strftime('%Y-%m-%d', time.gmtime(m['updated']))}", "made", m["id"]) for m in found[:SHOWN]], len(found)
+        content = app.day.open(found[0]["id"])["content"]
+        text = sheets.text(content) if found[0]["kind"] == "sheet" else content["text"]
+        try:
+            start = max(0, min(len(text), int(q.get("from") or 0)))
+        except (TypeError, ValueError):
+            raise AppError("From is a number.") from None
+        more = f'\n(It goes on. The next part starts with "from": {start + room}.)' if start + room < len(text) else ""
+        return [Item(f"{found[0]['title']} | {'table, with the number of each row' if found[0]['kind'] == 'sheet' else 'document'}\n{text[start:start + room]}{more}", "made", found[0]["id"], raw=True)], 1
+    return [Item(f"{m['title']} | {'table, ' if m['kind'] == 'sheet' else ''}{'own' if m['own'] else 'by ' + m['author']}, changed {time.strftime('%Y-%m-%d', time.gmtime(m['updated']))}", "made", m["id"]) for m in found[:SHOWN]], len(found)
 
 
 def _my_files(app, q: dict) -> tuple[list[Item], int]:
@@ -304,11 +310,11 @@ LOOKS = {
     "file": Look("A file", "code.read", f"repository, branch, path, from (first line), lines (up to 2000, {coding.LINES} without a number)", coding.file, strange=True),
     "services": Look("Connected tools", "connection.use", "no filters. The tools of the company that are connected, and what each can be asked for", outside.services),
     "service": Look("A connected tool", "connection.use", "connection (its name), read (a request from the look services), params (its values), text (words that must be in a result)", outside.service, strange=True),
-    "my_list": Look("Your list", "app.use", "done (true, to see what was done today too). The own to-do list of this person", _list_of_mine),
+    "my_list": Look("Your list", "app.use", "done (true, for what was done today too). The own to-do list", _list_of_mine),
     "my_calendar": Look("Your calendar", "app.use", "days (from today on, 7 without a number). The own calendar of this person", _calendar, strange=True),
-    "documents": Look("Documents", "app.use", "text (words of the title). When one is found, its text comes too", _documents, strange=True),
-    "my_files": Look("Your files", "app.use", "text (words in them)", _my_files),
-    "my_file": Look("A file of yours", "app.use", "item, and text (words to find) or page", _my_file, strange=True),
+    "documents": Look("Documents and tables", "app.use", "text (words of the title) or item. One brings its text", _documents, strange=True),
+    "my_files": Look("Your files", "app.use", "text", _my_files),
+    "my_file": Look("A file of yours", "app.use", "item, text or page", _my_file, strange=True),
     "my_changes": Look("What the AI changed", "app.use", "text (words of the title). What the AI has changed for this person in the last month, newest first", _changed),
     "bin": Look("Bin", "app.use", "text (words of the title). What was deleted in the last 30 days and can come back", _bin),
     "history": Look("History", "history.read", "text. Who did what, newest first", _history),
@@ -423,10 +429,10 @@ Say that something is done only when AstraForge answers “Done”. When it wait
 Answer first, in short sentences. Use a table when you compare several items.
 
 These examples show exactly what you write. An instruction stands alone, with no word before or behind it:
-{self._examples(here)}"""
+{self._examples(here, small)}"""
 
     @staticmethod
-    def _examples(here) -> str:
+    def _examples(here, small: bool) -> str:
         """Small models follow an example better than a rule. The days are real ones."""
         next_, week = here + datetime.timedelta(days=1), here + datetime.timedelta(days=(4 - here.weekday()) % 7 or 7)
         return "\n".join(f"Person: {a}\nYou: {b}" for a, b in (
@@ -439,6 +445,7 @@ These examples show exactly what you write. An instruction stands alone, with no
             ("move the dentist to 3 pm", f'DO {{"do": "calendar.change", "item": "Dentist", "starts": "{next_:%Y-%m-%d}T15:00"}}'),
             ("cancel the dentist", 'DO {"do": "calendar.remove", "item": "Dentist"}'),
             ("the report is done", 'DO {"do": "list.done", "item": "report"}'),
+            *(() if small else (("make a table of our costs: rent 900, food 300", 'DO {"do": "sheet.make", "title": "Costs", "sheets": [{"name": "Costs", "rows": [["Item", "Cost"], ["Rent", 900], ["Food", 300], ["Total", "=SUM(B2:B3)"]]}]}'),)),
             ("undo that", 'DO {"do": "undo"}')))
 
     def _views(self, person: access.Actor) -> str:
@@ -490,13 +497,21 @@ These examples show exactly what you write. An instruction stands alone, with no
                     return self._undo(data)
                 plan = self.app.plans.prepare(data, self.refs, self.offset, self.conversation, said=self.said)
                 self.plans.append(plan["id"])
-                return self._told(plan), {"type": "plan", "plan": plan}
+                made = "".join(f" It is [{self._keeps(c)}]." for c in plan["changes"] if c.get("made"))
+                return self._told(plan) + (f"{made} The person sees a link to it, and buttons to save it as a file. Do not write its text again." if made else ""), {"type": "plan", "plan": plan}
         except Missing as exc:
             self.lacks = exc.ask
             return f"Not done yet. {exc} Do not guess. Write no line now, and ask the person in one short question. For example: {exc.ask}", {"type": "look", "title": "Something is missing", "count": 0}
         except AppError as exc:
             self.trouble = str(exc)
             return f"That did not work: {exc}", {"type": "look", "title": "Tried to change something" if kind == "DO" else "Looked for a page", "count": 0}
+
+    def _keeps(self, change: dict) -> int:
+        """The number of a document or a table that was made just now, so that the next question can speak of it."""
+        found = self.app.places.open("made", change["made"]["id"])
+        number = self.number(["made", found["id"], found["label"], found["title"]])
+        self.kept.add(number)
+        return number
 
     def _told(self, plan: dict) -> str:
         """What the model hears about a change, in words that it can pass on."""

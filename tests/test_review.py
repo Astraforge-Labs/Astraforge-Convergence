@@ -39,7 +39,7 @@ class CodeTests(unittest.TestCase):
         for file, name, node in self.names():
             self.assertNotIn(name, {"eval", "exec", "os.system", "os.popen", "import pickle", "import marshal", "import shelve", "yaml.load"}, file)
             self.assertFalse(any(k.arg == "shell" for k in getattr(node, "keywords", ())), file)
-        self.assertEqual({f for f, n, _ in self.names() if n == "import subprocess"}, {"install.py", "sandbox.py"})
+        self.assertEqual({f for f, n, _ in self.names() if n == "import subprocess"}, {"install.py", "sandbox.py", "papers.py"})  # papers reads a file of someone else in a process of its own, with fixed arguments
 
     def test_sql_built_from_text_is_marked_and_explained(self):
         planted = cops.scan_text("a.py", 'db.execute(f"SELECT * FROM t WHERE name={name}")')

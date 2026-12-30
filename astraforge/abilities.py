@@ -19,7 +19,7 @@ import re
 import time
 from typing import Callable, NamedTuple
 
-from . import access, board, coding, outside
+from . import access, board, coding, outside, sheets
 from .db import new_id
 from .ai import STOPPED
 from .errors import AppError, Conflict, Forbidden, Missing, NotFound
@@ -77,6 +77,7 @@ class Draft:
 
     def __init__(self, app, known: dict[int, list]):
         self.app, self.known, self.steps, self.title, self.label, self.slow, self.undo = app, known, [], "", "", False, ""
+        self.conversation: str | None = None
         self.why, self.new = "", []  # why this one waits for a yes, and texts that the person should have said
 
     def add(self, text: str, method: str, path: str, body: dict, item: list | None = None, fields: list | None = None, check: dict | None = None, back: list | None = None, team: str = "", quiet: bool = False) -> int:
@@ -602,6 +603,108 @@ def _remove_made(d: Draft, q: dict) -> None:
     d.title, d.label = f"Move {plural(len(d.steps), 'document or view') if len(d.steps) == 1 else str(len(d.steps)) + ' documents and views'} to the bin", "Move to the bin"
 
 
+def _own_made(d: Draft, q: dict, *kinds: str) -> dict:
+    """A document or a table of this person, by its number or by words of its title that fit to exactly one."""
+    given = q.get("item", q.get("items"))
+    given = given[0] if isinstance(given, list) and len(given) == 1 else given
+    if str(given or "").strip("[] ").isdigit() or re.fullmatch("made:[0-9a-f]{32}", str(given or "").strip()):
+        found = d.app.day.open(d.one(given, "made"))
+    else:
+        words = str(given or _text(q, "title", "name")).lower().split()
+        fits = [m for m in d.app.day.made() if m["kind"] in kinds and words and all(w in m["title"].lower() for w in words)]
+        if len(fits) != 1:
+            raise Missing("Name one of them by its number. Look at documents first." if not fits else "Several fit: " + ", ".join(m["title"] for m in fits[:6]), "Which document do you mean?")
+        found = d.app.day.open(fits[0]["id"])
+    if not found["own"]:
+        raise AppError(f"“{found['title']}” belongs to someone else.")
+    if found["kind"] not in kinds:
+        raise AppError(f"“{found['title']}” is a {'table. Use sheet.change' if found['kind'] == 'sheet' else 'document. Use document.change' if found['kind'] == 'document' else 'view. Change it with SHOW'}.")
+    if found["shared"]:
+        d.why = "Your team reads this, so look at the change first."
+    return found
+
+
+def _new_made(d: Draft, title: str, kind: str, content: dict, about: str) -> None:
+    d.app.day._content(kind, content)  # says now what is wrong, and not only after a yes
+    d.add(title, "POST", "/api/made", {"kind": kind, "title": title, "content": content, "conversation": d.conversation}, fields=[["Length", None, about]], back=["DELETE", "/api/made/$id", {}])
+    d.steps[-1]["shows"] = kind
+    d.title, d.label = f"Make the {'table' if kind == 'sheet' else 'document'} “{title}”", "Make it"
+
+
+def _whole(q: dict) -> str:
+    """A text with its lines."""
+    return next((q[k].strip() for k in ("text", "content", "markdown", "body") if isinstance(q.get(k), str) and q[k].strip()), "")
+
+
+def _new_document(d: Draft, q: dict) -> None:
+    text, title = _whole(q), _text(q, "title", "name")[:160]
+    if not text:
+        raise Missing("Write the whole text of the document in text, as Markdown.", "What should stand in the document?")
+    title = title or re.sub(r"[#*`]", "", text.split("\n")[0]).strip()[:80] or "Document"
+    _new_made(d, title, "document", {"text": text}, f"{len(text.split()):,} words")
+
+
+def _change_document(d: Draft, q: dict) -> None:
+    found, text, edits = _own_made(d, q, "document"), _whole(q), q.get("edits")
+    new = found["content"]["text"]
+    if isinstance(edits, list) and edits:
+        for e in edits[:50]:
+            old, then = str((e or {}).get("find") or ""), str((e or {}).get("replace") or "")
+            if not old:
+                new = new.rstrip() + "\n\n" + then
+            elif new.count(old) != 1:
+                raise AppError(f"“{old[:80]}” stands in the document {new.count(old)} times. Each find must stand there exactly once. Look at the document first.")
+            else:
+                new = new.replace(old, then)
+    elif text:
+        new = text
+    else:
+        raise Missing("Say what changes: edits, a list of {find, replace}, or the whole new text.", "What should I change in the document?")
+    title = _text(q, "new_title")[:160] or found["title"]
+    d.app.day._content("document", {"text": new})
+    _changed_made(d, found, title, {"text": new}, _lines(found["content"]["text"], new))
+
+
+def _changed_made(d: Draft, found: dict, title: str, content: dict, lines: list) -> None:
+    d.add(found["title"], "PUT", f"/api/made/{found['id']}", {"title": title, "content": content, "version": found["version"]}, ["made", found["id"]], [["Title", found["title"], title]] if title != found["title"] else [],
+          check=d.app.plans.now("made", found["id"]), back=["POST", f"/api/made/{found['id']}/versions/{found['version']}", {}])
+    d.steps[-1]["diff"] = lines
+    d.steps[-1]["shows"] = found["kind"]
+    d.title, d.label = f"Change “{found['title']}”", "Change it"
+
+
+def _lines(before: str, after: str) -> list[dict]:
+    from .github import diff
+    return diff(before, after)[:400]
+
+
+def _new_sheet(d: Draft, q: dict) -> None:
+    given = {k: q[k] for k in ("sheets", "rows") if k in q}
+    if not given:
+        raise Missing('Give the table in rows, a list of rows, or in sheets, a list of {"name", "rows"}.', "What should stand in the table?")
+    content = sheets.check(given)
+    title = _text(q, "title", "name")[:160] or content["sheets"][0]["name"]
+    rows = sum(len(s["rows"]) for s in content["sheets"])
+    _new_made(d, title, "sheet", content, f"{plural(rows, 'row')}{' in ' + plural(len(content['sheets']), 'sheet') if len(content['sheets']) > 1 else ''}")
+
+
+def _change_sheet(d: Draft, q: dict) -> None:
+    found, cells = _own_made(d, q, "sheet"), q.get("cells")
+    new = found["content"]
+    if isinstance(cells, dict) and cells:
+        new = sheets.change(new, cells)
+    if isinstance(q.get("add_rows"), list):
+        name = str(q.get("sheet") or new["sheets"][0]["name"]).lower()
+        if name not in {s["name"].lower() for s in new["sheets"]}:
+            raise AppError("There is no sheet with that name. There are: " + ", ".join(s["name"] for s in new["sheets"]) + ".")
+        new = sheets.check({"sheets": [{**s, "rows": [*s["rows"], *q["add_rows"]]} if s["name"].lower() == name else s for s in new["sheets"]]})
+    if q.get("sheets") or q.get("rows"):
+        new = sheets.check({k: q[k] for k in ("sheets", "rows") if k in q})
+    if new == found["content"]:
+        raise Missing('Say what changes: cells, such as {"B2": 5}, or add_rows, a list of rows, or the whole new sheets.', "What should I change in the table?")
+    _changed_made(d, found, _text(q, "new_title")[:160] or found["title"], new, _lines(sheets.text(found["content"]), sheets.text(new)))
+
+
 def _binned(d: Draft, q: dict) -> list[dict]:
     """Things in the bin, by number, or by words that fit to exactly one."""
     given, there = q.get("items", q.get("item")), d.app.bin.list()
@@ -760,7 +863,11 @@ ABILITIES = {
     "calendar.add": Ability("Add to the own calendar", "app.use", "title, starts and ends (2027-01-19T14:00 in the time of the person), people, place. Nobody is invited", _event, own=True),
     "calendar.change": Ability("Move or change an event of the own calendar", "app.use", "item (its number in my_calendar), and what changes: starts, ends, title, place, people. With only starts it keeps its length", _change_event, own=True),
     "calendar.remove": Ability("Delete an event of the own calendar", "app.use", "items (numbers of my_calendar)", _remove_event, own=True),
-    "made.remove": Ability("Delete own documents and views", "app.use", "items (numbers of documents)", _remove_made, own=True),
+    "document.make": Ability("Write a document", "app.use", "title, text (all of it, in Markdown). The person can save it as Word or PDF", _new_document, own=True),
+    "document.change": Ability("Change an own document", "app.use", 'item (its number), edits: a list of {"find": text that is in it exactly once, "replace"}, or text (the whole new text)', _change_document, own=True),
+    "sheet.make": Ability("Make a table", "app.use", 'title, sheets: a list of {"name", "rows": a list of rows, each a list of cells}. A cell can hold a formula such as "=SUM(B2:B9)". The person can save it as Excel', _new_sheet, own=True),
+    "sheet.change": Ability("Change an own table", "app.use", 'item (its number), cells: {"B2": 5, "Costs!C3": "=B2*2"}, add_rows: a list of rows, sheet', _change_sheet, own=True),
+    "made.remove": Ability("Delete own documents, tables and views", "app.use", "items (numbers of documents)", _remove_made, own=True),
     "memory.add": Ability("Remember something about the person", "app.use", "text. Only when the person asks for it", _remember, own=True),
     "memory.change": Ability("Change what is remembered", "app.use", "text (some words of the line), to (the new line)", _change_memory, own=True),
     "memory.remove": Ability("Forget something about the person", "app.use", "text (some words of the line)", _forget, own=True),
@@ -777,7 +884,8 @@ SAYS = {
     "issue.give": "give assign ticket owner create make hand send distribute", "code.change": "change fix write add update edit refactor remove make implement create rename replace delete correct", "scan.run": "scan check test run look",
     "list.add": "add put remind remember list todo note need want", "list.change": "change move put set rename edit update due tomorrow later", "list.done": "done finish complete tick check did mark close", "list.remove": "delete remove clear bin trash clean drop erase",
     "calendar.add": "add put book schedule plan create make calendar meeting event remind block set", "calendar.change": "move change reschedule shift postpone push bring rename later earlier instead set update edit extend shorten delay",
-    "calendar.remove": "delete remove cancel clear bin drop erase", "made.remove": "delete remove clear bin trash clean drop", "memory.add": "remember note know keep save", "memory.change": "remember change update correct", "memory.remove": "forget delete remove",
+    "calendar.remove": "delete remove cancel clear bin drop erase", "document.make": "write make create draft put turn save keep prepare generate give want need export document doc word pdf report file page letter summary summarize", "document.change": "change edit rewrite update add remove shorten extend fix correct replace write make translate improve put insert rename", "sheet.make": "make create put turn save keep prepare generate give want need export table sheet excel spreadsheet list csv xlsx", "sheet.change": "change edit update add remove fix correct replace put set insert calculate sum make rename",
+    "made.remove": "delete remove clear bin trash clean drop", "memory.add": "remember note know keep save", "memory.change": "remember change update correct", "memory.remove": "forget delete remove",
     "bin.restore": "restore bring back undelete recover return undo",
 }
 ABILITIES = {name: a._replace(says=SAYS.get(name, "")) for name, a in ABILITIES.items()}
@@ -791,7 +899,8 @@ def _names(ability: str, *others: str) -> dict:
 THINGS = {"list": ("todo", "todos", "my_list", "to_do", "task_list"), "calendar": ("event", "events", "meeting", "my_calendar", "reminder", "appointment"), "ticket": ("tickets", "issue_ticket", "story"), "project": ("projects",), "sprint": ("sprints",), "memory": ("memories",), "made": ("document", "documents", "view"), "bin": ("trash",)}
 VERBS = {"add": ("create", "new"), "create": ("add", "new"), "change": ("update", "edit", "move", "reschedule", "modify", "set"), "remove": ("delete", "cancel", "clear"), "delete": ("remove", "cancel"), "done": ("complete", "close", "finish", "check", "tick"), "restore": ("bring_back", "undelete"), "empty": ("clear", "delete", "remove"), "close": ("complete", "finish", "done")}
 ALSO = {**{f"{thing}.{verb}": name for name in ABILITIES for own, does in [name.split(".")] if own in THINGS for thing in (own, *THINGS[own]) for verb in (does, *VERBS.get(does, ())) if f"{thing}.{verb}" not in ABILITIES},
-        **_names("list.add", "task.add", "tasks.add"), **_names("calendar.add", "calendar.event", "calendar.reminder"), **_names("ticket.move", "tickets.move", "ticket.state"), "memory.save": "memory.add", "ticket.archive": "ticket.delete"}
+        **_names("list.add", "task.add", "tasks.add"), **_names("calendar.add", "calendar.event", "calendar.reminder"), **_names("ticket.move", "tickets.move", "ticket.state"), **_names("document.make", "document.create", "document.add", "document.new", "document.write", "document.save", "doc.make", "doc.create", "file.make", "file.create", "word.make", "pdf.make", "report.make"), **_names("document.change", "document.update", "document.edit"),
+        **_names("sheet.make", "sheet.create", "sheet.add", "sheet.new", "table.make", "table.create", "excel.make", "excel.create", "spreadsheet.make", "spreadsheet.create", "csv.make"), **_names("sheet.change", "sheet.update", "sheet.edit", "table.change", "table.update", "table.edit"), "memory.save": "memory.add", "ticket.archive": "ticket.delete"}
 
 
 # what an item looks like, by kind. A change is taken back only while this is what the change has left
@@ -826,7 +935,7 @@ class Plans:
         if not ability or not access.current().can(ability.right):
             raise NotFound("That is not possible here, or this person may not do it. AstraForge has these: " + ", ".join(self.able()) + ".")
         draft = Draft(self.app, known or {})
-        draft.offset, draft.undo = offset, ability.undo
+        draft.offset, draft.undo, draft.conversation = offset, ability.undo, conversation
         ability.prepare(draft, data)
         same = {json.dumps(s["request"], sort_keys=True) for s in draft.steps}
         if said and said.done >= same:  # a model that repeats itself does not do it twice
@@ -876,7 +985,13 @@ class Plans:
         status = "expired" if row["status"] == "waiting" and row["expires"] < time.time() else row["status"]
         return {**{k: row[k] for k in ("id", "title", "label", "undo", "expires", "source", "conversation_id", "why")}, "direct": bool(row["direct"]), "status": status, "total": len(steps), "done": states.count("done"), "failed": sum(s in ("failed", "conflict") for s in states),
                 "finished": sum(bool(s) and s != "started" for s in states) if status == "running" else sum(s in ("undone", "kept") for s in states),
-                "can_undo": status in ("done", "stopped") and any(s["state"] == "done" and s["back"] for s in steps), "undo_until": self._undo_until(row, status), "can_force": status == "undone" and any(s["state"] == "kept" and s.get("again") for s in steps), "changes": [{**{k: s[k] for k in ("text", "item", "fields", "state", "note")}, "url": s["result"].get("url", ""), "diff": s.get("diff", [])} for s in steps]}
+                "can_undo": status in ("done", "stopped") and any(s["state"] == "done" and s["back"] for s in steps), "undo_until": self._undo_until(row, status), "can_force": status == "undone" and any(s["state"] == "kept" and s.get("again") for s in steps), "changes": [{**{k: s[k] for k in ("text", "item", "fields", "state", "note")}, "url": s["result"].get("url", ""), "diff": s.get("diff", []), **self._made(s)} for s in steps]}
+
+    @staticmethod
+    def _made(step: dict) -> dict:
+        """A document or a table that a step has made or changed, so that the card can lead to it and offer it as a file."""
+        item = step["item"]["id"] if step["item"] else step["result"].get("id")
+        return {"made": {"id": item, "kind": step["shows"]}} if step.get("shows") and item and step["state"] == "done" else {}
 
     def _undo_until(self, row, status: str) -> float:
         """The page offers to take a change back for a few minutes, and only while everything is still as the change left it."""
@@ -985,7 +1100,7 @@ class Plans:
         """The item that has to be untouched before a step is taken back."""
         if step["check"] and step["check"]["kind"] == "draft":
             return {"kind": "draft", "id": step["check"]["id"]}
-        found = re.match(r"/api/(tasks|todos|events|memories|sprints|bin|comments|needs|projects)/([^/]+)", step["back"][1].replace("$id", step["result"].get("id") or "-"))
+        found = re.match(r"/api/(tasks|todos|events|memories|sprints|bin|comments|needs|projects|made)/([^/]+)", step["back"][1].replace("$id", step["result"].get("id") or "-"))
         if not found:
             return None
         if found[1] == "tasks" and step["back"][1].endswith("/needs"):

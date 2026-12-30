@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, access, coding, connector, deploy, github, home, modules, monitor, notices, projects, providers, style, tickets, vault, views, web
+from . import __version__, access, coding, connector, deploy, github, home, modules, monitor, notices, press, projects, providers, sheets, style, tickets, vault, views, web
 from .abilities import Plans
 from .approvals import Approvals
 from .bin import Bin
@@ -688,6 +688,11 @@ def delete_conversation(app, q, id):
     return {}
 
 
+@route("GET", "/api/conversations/<id>/file/<name>", "model.use")
+def conversation_as_file(app, q, id, name):
+    return app.chat.as_file(id, name, str(q.get("message") or ""))
+
+
 # Files of a person
 @route("GET", "/api/my-files", "app.use")
 def my_files(app, q):
@@ -1336,6 +1341,38 @@ def open_made(app, q, id):
 @route("PUT", "/api/made/<id>", "app.use")
 def change_made(app, q, id):
     return app.day.rewrite(id, q)
+
+
+@route("GET", "/api/made/<id>/file/<name>", "app.use")
+def made_as_file(app, q, id, name):
+    found = app.day.open(id)
+    if found["kind"] == "view":
+        raise AppError("Make a report of this view first. A report can be saved as a file.")
+    return press.make(name, found["title"], found["content"])
+
+
+@route("GET", "/api/made/<id>/values", "app.use")
+def made_values(app, q, id):
+    found = app.day.open(id)
+    if found["kind"] != "sheet":
+        raise AppError("This is not a table.")
+    return {"sheets": sheets.values(found["content"])}
+
+
+@route("GET", "/api/made/<id>/versions", "app.use")
+def made_versions(app, q, id):
+    return app.day.versions(id)
+
+
+@route("GET", "/api/made/<id>/versions/<name>", "app.use")
+def made_version(app, q, id, name):
+    found = app.day.version(id, name)
+    return {**found, **({"values": sheets.values(found["content"])} if found["content"].get("sheets") else {})}
+
+
+@route("POST", "/api/made/<id>/versions/<name>", "app.use")
+def made_go_back(app, q, id, name):
+    return app.day.go_back(id, name)
 
 
 @route("GET", "/api/made/<id>/read", "app.use")
