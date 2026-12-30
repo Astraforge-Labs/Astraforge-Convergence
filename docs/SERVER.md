@@ -147,6 +147,26 @@ Instead of `keys.json`, the master key can stay in Azure Key Vault or HashiCorp 
 
 To move from the key file, add `ASTRAFORGE_KEY_SERVICE` to `astraforge.env`, keep `ASTRAFORGE_KEY_FILE`, and start once. AstraForge seals every saved key again. Then remove `ASTRAFORGE_KEY_FILE`, but keep the file for as long as you keep older backups. Turn on soft delete and purge protection in the vault, because a lost key means lost secrets.
 
+## Files outside the database
+
+What people give to a chat, and files in tickets, lie in the database. This needs no setup, and each backup holds them. Move them out when they make the database large. Update every server first, then set `ASTRAFORGE_FILES` in `astraforge.env`:
+
+| Place | `ASTRAFORGE_FILES` | Sign-in |
+|---|---|---|
+| A folder or a share | `folder:/var/lib/astraforge/files` | The account that runs AstraForge can write there, and nobody else can read |
+| Amazon S3, and MinIO, Ceph or others that speak like it | `s3:https://BUCKET.s3.REGION.amazonaws.com` or `s3:https://minio.example.com/BUCKET` | `AWS_REGION`, and the role of the container or `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` |
+| Azure Blob Storage | `azure:https://ACCOUNT.blob.core.windows.net/CONTAINER` | Managed identity with the role **Storage Blob Data Contributor** on the container |
+
+Then run `astraforge --config FOLDER server check`. It writes, reads and deletes a small file. `astraforge --config FOLDER server files` moves what is there already. To move from one outside place to another, name the old one in `ASTRAFORGE_FILES_BEFORE`.
+
+- Keep the bucket or container private. AstraForge never gives out a link to it. People get each file through AstraForge, which checks their rights every time.
+- The place sees random names and the content, but not the name of a file or whose it is. A checksum in the database shows when content was changed there. Such a file is not given out.
+- **A backup of the database does not hold these files then.** Turn on versions or soft delete in the bucket for at least as long as you keep backups.
+
+## Scan files for malware
+
+Set `ASTRAFORGE_SCANNER` to `clamd:HOST:3310` or `clamd:/run/clamav/clamd.ctl`. ClamAV then checks every file before AstraForge keeps it. Set `StreamMaxLength` in `clamd.conf` to 25M. When the scanner does not answer, no file is taken.
+
 ## History outside the database
 
 Set `ASTRAFORGE_HISTORY_COPY` to a folder on another disk or share that administrators of the database cannot change. `astraforge --config FOLDER history check` then also finds removed events.

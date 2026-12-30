@@ -12,7 +12,7 @@ import re
 import time
 from typing import Callable, NamedTuple
 
-from . import access, coding, context, home, outside, speech
+from . import access, coding, context, files, home, outside, speech
 from .abilities import Said
 from .day import clock
 from .errors import AppError, Missing, NotFound
@@ -248,6 +248,47 @@ def _documents(app, q: dict) -> tuple[list[Item], int]:
     return [Item(f"{m['title']} | {'own' if m['own'] else 'by ' + m['author']}, changed {time.strftime('%Y-%m-%d', time.gmtime(m['updated']))}", "made", m["id"]) for m in found[:SHOWN]], len(found)
 
 
+def _my_files(app, q: dict) -> tuple[list[Item], int]:
+    rows = app.files.list(str(q.get("text") or "")[:200])
+    return [Item(f"{f['name']} | {f['look']}{', ' + str(f['pages']) + ' pages' if f['pages'] else ''}, added {time.strftime('%Y-%m-%d', time.gmtime(f['created']))}{' in the conversation ' + f['talk'] if f['talk'] else ''}", "upload", f["id"]) for f in rows[:SHOWN]], len(rows)
+
+
+def _my_file(app, q: dict) -> tuple[list[Item], int]:
+    """One file: the passages that fit to some words, one page, or the text from a place on."""
+    named, room = q.get("ref") or [""], max(600, min(60_000, int(q.get("room") or 6000)) - 400)
+    if named[0] == "upload":
+        found = [app.files.get(named[1])]
+    else:
+        words = str(q.get("name") or q.get("item") or "").lower().split()[:6]
+        found = [f for f in app.files.list() if words and all(w in f["name"].lower() for w in words)]
+    if len(found) != 1:
+        raise AppError("Name one file by its number. Look at my_files first." if not found else "Several files fit: " + ", ".join(f["name"] for f in found[:8]) + ". Look at my_files and use the number.")
+    f = found[0]
+    text = files.plain(app.files.text(f["id"]), f["type"])
+    if not text:
+        raise AppError(f"{f['name']} has no text to read. {f['note']}")
+    page, words = str(q.get("page") or q.get("slide") or "").strip(), str(q.get("text") or q.get("find") or "")
+    if page.isdigit():
+        begins = re.search(rf"^\[(?:Page|Slide) {int(page)}\b.*$", text, re.M)
+        if not begins:
+            raise AppError(f"{f['name']} has no readable page {page}.")
+        ends = re.compile(r"^\[(?:Page|Slide) \d+\b.*$", re.M).search(text, begins.end())
+        shown = [(begins.start(), text[begins.start():ends.start() if ends else len(text)][:room])]
+    elif words:
+        shown = files.passages(text, words, room)
+        if not shown:
+            raise AppError(f"Nothing in {f['name']} fits to “{words[:80]}”. Try other words, or read it from the beginning.")
+    else:
+        try:
+            start = max(0, min(len(text) - 1, int(q.get("from") or 0)))
+        except (TypeError, ValueError):
+            raise AppError("From is a number.") from None
+        shown = [(start, text[start:start + room])]
+    last = shown[-1][0] + len(shown[-1][1])
+    more = f"\n(The text goes on. Its next part starts with \"from\": {last}. It has {len(text)} letters in all.)" if last < len(text) and not words else ""
+    return [Item(f"{f['name']} | " + files.marked(text, shown) + more, "upload", f["id"], raw=True)], 1
+
+
 LOOKS = {
     "today": Look("What waits for you", "app.use", "no filters. What waits for this person: decisions, own tickets, late work", _today),
     "tickets": Look("Tickets", "work.read", 'text, project, owner, mine (true), type (epic, feature, story, task, bug, finding), state (open, done, all), late (true), no_owner (true), running_sprint (true), under (key of an epic or other parent, such as "PAY-3"), days (changed in the last days)', _tickets, _ticket_rows),
@@ -266,6 +307,8 @@ LOOKS = {
     "my_list": Look("Your list", "app.use", "done (true, to see what was done today too). The own to-do list of this person", _list_of_mine),
     "my_calendar": Look("Your calendar", "app.use", "days (from today on, 7 without a number). The own calendar of this person", _calendar, strange=True),
     "documents": Look("Documents", "app.use", "text (words of the title). When one is found, its text comes too", _documents, strange=True),
+    "my_files": Look("Your files", "app.use", "text (words in them)", _my_files),
+    "my_file": Look("A file of yours", "app.use", "item, and text (words to find) or page", _my_file, strange=True),
     "my_changes": Look("What the AI changed", "app.use", "text (words of the title). What the AI has changed for this person in the last month, newest first", _changed),
     "bin": Look("Bin", "app.use", "text (words of the title). What was deleted in the last 30 days and can come back", _bin),
     "history": Look("History", "history.read", "text. Who did what, newest first", _history),
@@ -275,7 +318,7 @@ LOOKS = {
 # what models call these when they do not remember the name
 ALSO = {**dict.fromkeys(("todo", "todos", "to_do", "to_dos", "to_do_list", "todo_list", "list", "mylist", "my_todo", "my_todos", "my_tasks"), "my_list"),
         **dict.fromkeys(("events", "my_events", "meetings", "my_meetings", "agenda", "schedule", "mycalendar"), "my_calendar"),
-        **dict.fromkeys(("vulnerabilities", "findings", "security_issues"), "issues"), "repos": "repositories", "docs": "documents", "apps": "applications", "bugs": "tickets", "tasks": "tickets", **dict.fromkeys(("trash", "deleted", "recycle_bin"), "bin"), **dict.fromkeys(("changes_by_ai", "my_plans", "undo"), "my_changes")}
+        **dict.fromkeys(("vulnerabilities", "findings", "security_issues"), "issues"), **dict.fromkeys(("files", "uploads", "attachments"), "my_files"), **dict.fromkeys(("attachment", "read_file", "upload"), "my_file"), "repos": "repositories", "docs": "documents", "apps": "applications", "bugs": "tickets", "tasks": "tickets", **dict.fromkeys(("trash", "deleted", "recycle_bin"), "bin"), **dict.fromkeys(("changes_by_ai", "my_plans", "undo"), "my_changes")}
 READ_ONLY = " | from another calendar, can only be read"
 PRIVATE = ("help", "my_list", "my_changes", "goals", "my_calendar")  # nobody else writes what these bring. An outside calendar counts as strange
 UNDO = ("undo", "take_back", "revert", "undo.last", "plan.undo", "change.undo", "changes.undo")
@@ -314,12 +357,21 @@ class Desk:
         self.shows: list[dict] = []
         self.kept: set[int] = set()  # numbers that stay known although the answer does not name them
         self.conversation: str | None = None
+        self.given: set[str] = set()  # files that the person gave to this conversation. They chose the model for them
         self.page = ""  # what the person looks at while they ask
         self.found: list[tuple[str, int, list[str]]] = []  # for an answer without the model
         self.lacks = ""  # the question to the person, when something is missing for a change
         self.trouble = ""  # why the last change could not be prepared
         self.said = Said()  # what this question allows without a yes
         self.waits = False  # something waits for a yes
+
+    def number(self, ref: list) -> int:
+        """The number that stands for a record in this answer: the one that it has, or the next one."""
+        number = next((n for n, r in self.refs.items() if r[:2] == ref[:2]), None)
+        if not number:
+            number, self.next = self.next, self.next + 1
+        self.refs[number] = ref
+        return number
 
     def person(self) -> access.Actor:
         """Work of a team goes only to models that this team may use, so a model of one team never sees the work of another."""
@@ -411,10 +463,7 @@ These examples show exactly what you write. An instruction stands alone, with no
     def _view(self, data: dict) -> tuple[str, dict]:
         change = self.refs.get(data["change"]) if isinstance(data.get("change"), int) else None
         made = self.app.views.show(data["view"], self.refs, change[1] if change and change[0] == "made" else None)
-        number = next((n for n, r in self.refs.items() if r[:2] == ["made", made["id"]]), None)
-        if not number:
-            number, self.next = self.next, self.next + 1
-        self.refs[number] = ["made", made["id"], "View", made["title"]]
+        number = self.number(["made", made["id"], "View", made["title"]])
         self.kept.add(number)
         blocks = self.app.views.read(self.app.day.open(made["id"])["content"])
         found = {"place": "made/" + made["id"], "title": made["title"], "note": f"{'Changed view' if made['changed'] else 'New view'} with {len(blocks)} {'block' if len(blocks) == 1 else 'blocks'}"}
@@ -502,10 +551,7 @@ These examples show exactly what you write. An instruction stands alone, with no
                 except NotFound:
                     found = None
                 if found and self.app.models.control.may_see(self.model, found["level"]):
-                    number = next((n for n, r in self.refs.items() if r[:2] == opened), None)
-                    if not number:
-                        number, self.next = self.next, self.next + 1
-                        self.refs[number] = [found["kind"], found["id"], found["label"], found["title"]]
+                    number = self.number([*opened, found["label"], found["title"]])
                     self.levels.add(found["level"])
                     self.said.opened = found["id"]
                     name = NUMBER.sub(r"(\1)", found["label"] + " " + found["title"])
@@ -523,7 +569,8 @@ These examples show exactly what you write. An instruction stands alone, with no
             return "This look does not exist or the person may not use it. There are: " + ", ".join(n for n, k in self.app.looks.items() if k.filters and person.can(k.right)) + ".", {"title": "Something that is not available", "count": 0}
         with access.acting_as(person, access.needed()):
             try:
-                items, total = look.find(self.app, {**data, "offset": self.offset})
+                named = self.refs.get(int(str(data.get("item")).strip("[] ")), [""]) if str(data.get("item") or "").strip("[] ").isdigit() else [""]
+                items, total = look.find(self.app, {**data, "offset": self.offset, "ref": named, "room": int(room * 3)})
                 self.said.looked = self.said.looked or name not in PRIVATE
                 self.said.strange = self.said.strange or look.strange and (name != "my_calendar" or any(READ_ONLY in i.text for i in items))
                 lines, hidden, left = [], 0, max(0, int(room * 3))
@@ -583,9 +630,10 @@ These examples show exactly what you write. An instruction stands alone, with no
             level, ref = found["level"], [item.kind, item.id, found["label"], found["title"]]
         elif item.web and outside.safe(item.web[0]):
             ref = ["web", *item.web]
-        if not self.app.models.control.may_see(self.model, level):
-            return "", None
-        self.levels.add(level)
+        if item.kind != "upload" or item.id not in self.given:
+            if not self.app.models.control.may_see(self.model, level):
+                return "", None
+            self.levels.add(level)
         return (f"[{self.next}] {text}" if ref else f"- {text}"), ref
 
     def work(self, answer: str) -> dict:

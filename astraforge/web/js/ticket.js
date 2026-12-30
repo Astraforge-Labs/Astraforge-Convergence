@@ -2,12 +2,12 @@
 // The page of one ticket: comments, files, linked work and history.
 import {area, button, confirmDialog, del, dialog, get, h, hasModule, icon, iconButton, input, link, may, post, put, say, tabs, toast, when} from "./ui.js";
 import {closedButton, lock} from "./closed.js";
+import {size} from "./files.js";
 import {markdown} from "./markdown.js";
 
 export const WORK = {branch: ["git-branch", "Branch"], commit: ["git-commit-horizontal", "Commit"], comparison: ["git-compare", "Comparison"], pull: ["git-pull-request", "Pull request"], run: ["workflow", "Pipeline"], test: ["list-checks", "Tests"], scan: ["shield-check", "Scan"], report: ["file-text", "Report"], deployment: ["rocket", "Release"], review: ["git-compare", "Change review"]};
 const GOOD = /^(success|passed|done|complete|merged|0 findings)/i, BAD = /^(fail|error|cancel|rejected|[1-9]\d* findings)/i;
 export const tone = status => GOOD.test(status) ? "tag tag-success" : BAD.test(status) ? "tag tag-danger" : "tag";
-const size = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
 const words = value => value === null || value === undefined || value === "" ? "empty" : Array.isArray(value) ? value.join(", ") : String(value);
 let part = "comments";
 

@@ -130,3 +130,7 @@ First version of AstraForge Convergence: Chat, Astra Orchestrator, Astra Workben
 - Long lists: issues come in parts of 1,000 with the right totals, a column of a board shows 100 cards at once, and the history of a ticket opens quickly in a large database.
 - Fixed: pages of Cops and Deploy stayed empty for auditors, and Administration and Settings lay on top of each other in the menu.
 - `astraforge server rescue EMAIL` on the server is the way back in when no administrator can sign in. A refusal now names the right that is missing. A short guide for administrators is in `docs/ADMIN.md`.
+- The chat takes PDF, Word, Excel and PowerPoint files, pictures, and every kind of text or code, up to 20 MB each. Add them with the paper clip, drop them on the box, paste them, or choose from what is there already. Of a long file the model gets the parts that fit to the question, and it can look up more. Pictures go to models that can see them.
+- My files: everything that you gave to a chat, with a search in names and text, a preview, and the space that is left. Only you see it. A file leaves with its conversation, unless you keep it.
+- Office and PDF files are read in a process of its own, without settings or keys, with limits for time and memory. Files with own XML definitions, and files that grow without end inside, are refused.
+- The content of files can lie in a folder, in Amazon S3 and what speaks like it, or in Azure Blob Storage, instead of the database. ClamAV can check each file first. See `docs/SERVER.md`.

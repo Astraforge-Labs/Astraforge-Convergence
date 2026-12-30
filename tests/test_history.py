@@ -87,6 +87,9 @@ class EveryChangeTests(AppCase):
         do("POST /api/conversations/<id>/send", {"model": model, "text": WORDS}, id=talk)
         do("PUT /api/conversations/<id>", {"title": WORDS}, id=talk)
         do("DELETE /api/conversations/<id>", id=talk)
+        own = do("POST /api/my-files", {"name": WORDS + ".txt", "data": "eA=="})["id"]
+        do("PUT /api/my-files/<id>", {"name": WORDS + " 2.txt"}, id=own)
+        do("DELETE /api/my-files/<id>", id=own)
         shop = do("POST /api/applications", {"name": "Shop", "repositories": "o/r"})["id"]
         do("PUT /api/applications/<id>", {"name": "Shop", "owner": "Asha", "description": WORDS}, id=shop)
         do("POST /api/applications/import", {"text": "apiVersion: backstage.io/v1\nkind: Component\nmetadata:\n  name: b"})

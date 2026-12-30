@@ -315,3 +315,14 @@ a.chip,button.chip{height:28px;padding:0 var(--s3);color:var(--text);text-decora
 .plan-diff{margin-top:var(--s2)} .plan-diff summary{cursor:pointer;color:var(--muted);min-height:24px} .agree .grow{min-width:0}
 .setup-steps{display:grid;margin:0;padding:0;list-style:none} .setup-steps li{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-top:1px solid var(--line)} .setup-steps .grow{min-width:0} .setup-steps p{margin:2px 0 0;overflow-wrap:anywhere} .setup-steps [data-done=true] .icon{color:var(--success,var(--accent))}
 .tag-best{background:var(--shine);color:var(--on-shine)}
+/* Files: chips and pictures in a message, the list, and the page of one */
+.face{width:18px;height:18px;object-fit:cover;border-radius:4px;flex:none}.chip[aria-busy]{opacity:.7}
+.msg-files{justify-self:end;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--s2);max-width:85%;margin-bottom:calc(var(--s3) * -1)}
+.msg-picture{display:block;width:fit-content;border:1px solid var(--line);border-radius:var(--r-panel);overflow:hidden}.msg-picture img{display:block;max-width:min(280px,62vw);max-height:220px;object-fit:contain;background:var(--field)}
+.dropping{outline:2px dashed var(--accent);outline-offset:-4px}
+.file-choice{display:grid;max-height:46vh;overflow:auto}.file-choice .check-row{min-width:0}
+.file-name{display:inline-flex;align-items:center;gap:var(--s2);color:var(--text);font-weight:560;overflow-wrap:anywhere}.file-name .face{width:28px;height:28px}
+.file-search .select{width:auto}.file-space{display:grid;gap:4px;min-width:150px}.file-page{display:grid;gap:var(--s4);padding:var(--s5) var(--s6);max-width:980px}
+.file-picture{max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--r-panel)}
+.file-text{margin:0;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-panel);background:var(--field);font:13px/1.6 var(--font-code);white-space:pre-wrap;overflow-wrap:anywhere}
+@media (max-width:640px){.file-page{padding:var(--s4)}.file-space{min-width:0;flex:1}}

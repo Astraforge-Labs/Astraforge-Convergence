@@ -49,10 +49,12 @@ from .signing import Signer
 from .updates import FEATURES, Updates
 from .views import Views
 from .jobs import Jobs, Worker
+from .files import Files
 from .keep import Keep
 from .people import People
 from .routing import Routes
 from .second import Second
+from .store import Store
 from .places import Places
 from .planning import Planning
 from .quality import Quality
@@ -80,6 +82,8 @@ class App:
         self.closed.join(self.second)
         self.projects = projects.Projects(self.db, self.people, self.notices)
         self.tickets = tickets.Tickets(self.db, self.people, self.notices)
+        self.store = self.tickets.store = Store(self.db, self.jobs)
+        self.files = Files(self.db, self.store)  # what each person gave to a chat
         self.projects.closed = self.closed
         self.planning = self.projects.planning = self.tickets.planning = Planning(self.db, self.projects)
         self.tickets.tell = self.projects._tell
@@ -104,7 +108,7 @@ class App:
         self.updates = Updates(self.db, self.jobs, self.errors, self.people, self.notices)
         self.feedback = Feedback(self.db)
         self.proofs = Proofs(self.db, Signer(self.db, self.vault))
-        self.keep = Keep(self.db, self.jobs)
+        self.keep = Keep(self.db, self.jobs, self.files)
         self.guard = Guard(self.db, self.people, self.notices) if self.db.shared else None  # one person needs no watching
         self.home_cards = []  # modules add functions that get `card` and the person, see home.py
         self.release = Release(self.db)
@@ -182,6 +186,14 @@ def check_routes() -> None:
 
 
 TEAM_AREAS = {"application", "work", "model", "connection", "code", "scan", "pipeline", "goal", "release"}
+
+
+def decoded(q: dict) -> bytes:
+    """The content of a file in a request."""
+    try:
+        return base64.b64decode(str(q.get("data") or ""), validate=True)
+    except ValueError:
+        raise AppError("The file could not be read.") from None
 
 
 def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict, team: str | None = None):
@@ -672,18 +684,50 @@ def rename(app, q, id):
 
 @route("DELETE", "/api/conversations/<id>", "model.use")
 def delete_conversation(app, q, id):
-    app.chat.delete(id)
+    app.chat.delete(id, q.get("files") == "keep")
+    return {}
+
+
+# Files of a person
+@route("GET", "/api/my-files", "app.use")
+def my_files(app, q):
+    return {"files": app.files.list(str(q.get("text") or ""), str(q.get("look") or "")), "space": app.files.space()}
+
+
+@route("POST", "/api/my-files", "app.use")
+def add_my_file(app, q):
+    return app.files.add(q.get("name"), decoded(q), q.get("conversation") or None)
+
+
+@route("GET", "/api/my-files/<id>", "app.use")
+def my_file(app, q, id):
+    return {**app.files.get(id), "text": app.files.text(id)[:20_000]}
+
+
+@route("GET", "/api/my-files/<id>/content", "app.use")
+def my_file_content(app, q, id):
+    return app.files.download(id)
+
+
+@route("PUT", "/api/my-files/<id>", "app.use")
+def rename_my_file(app, q, id):
+    return app.files.rename(id, q.get("name"))
+
+
+@route("DELETE", "/api/my-files/<id>", "app.use")
+def remove_my_file(app, q, id):
+    app.files.remove(id)
     return {}
 
 
 @route("POST", "/api/room", "model.use")
 def room(app, q):
-    return app.chat.room(q.get("conversation"), q.get("model", ""), str(q.get("text", "")))
+    return app.chat.room(q.get("conversation"), q.get("model", ""), str(q.get("text", "")), q.get("files"))
 
 
 @route("POST", "/api/conversations/<id>/send", "model.use")
 def send(app, q, id):
-    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""))
+    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""), q.get("files"))
 
 
 # Changes that the AI has prepared. Each belongs to the person who asked for it
@@ -989,11 +1033,7 @@ def watch_ticket(app, q, id):
 
 @route("POST", "/api/tasks/<id>/files", "work.edit")
 def attach_file(app, q, id):
-    try:
-        data = base64.b64decode(str(q.get("data") or ""), validate=True)
-    except ValueError:
-        raise AppError("The file could not be read.") from None
-    return app.tickets.attach(id, q.get("name"), data)
+    return app.tickets.attach(id, q.get("name"), decoded(q))
 
 
 @route("GET", "/api/files/<id>", "work.read")

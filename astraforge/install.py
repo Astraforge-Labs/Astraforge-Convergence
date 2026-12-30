@@ -32,6 +32,7 @@ from .modules import active
 from .history import History, log
 from .keys import Envelope, FileKeys, KeyProblem
 from .postgres import PostgresDatabase, migrate
+from .store import Scanner, Store
 from .vault import Vault
 
 
@@ -109,6 +110,14 @@ def init(folder: Path, url: str, admin: str, listen: str, proxies: str, database
     return 0
 
 
+def _try_files(store: Store) -> None:
+    """Writes, reads and deletes one small file."""
+    key = store.put(b"This is a test of AstraForge.")
+    store.get(key)
+    if not store.drop([key]):
+        raise SystemExit("Files can be written there, but not deleted.")
+
+
 def check() -> int:
     """Looks at everything a start needs, and says what to do about each problem."""
     from .teamserver import Settings, protector
@@ -139,6 +148,12 @@ def check() -> int:
         step("Folder for the copy of the history", lambda: Path(copy).is_dir() and os.access(copy, os.W_OK) or (_ for _ in ()).throw(SystemExit(f"{copy} cannot be written.")))
     else:
         print("NOTE     No outside copy of the history. Set ASTRAFORGE_HISTORY_COPY to a folder on another disk or share.")
+    if os.environ.get("ASTRAFORGE_FILES") and db:
+        step("Place for files", lambda: _try_files(Store(db)))
+    if os.environ.get("ASTRAFORGE_SCANNER"):
+        step("Scanner for malware", lambda: Scanner(os.environ["ASTRAFORGE_SCANNER"]).check(b"This is a test of AstraForge."))
+    else:
+        print("NOTE     No scanner for malware. Set ASTRAFORGE_SCANNER when people add files from outside.")
     if not shutil.which("pg_dump"):
         print("NOTE     pg_dump was not found, so astraforge backup cannot run here. Install the PostgreSQL client tools.")
     if db:
@@ -157,6 +172,20 @@ def _owner() -> str:
 def update_tables() -> int:
     migrate(_owner(), conninfo_to_dict(os.environ.get("ASTRAFORGE_DATABASE", "")).get("user", ""))
     print(f"The tables are up to date (version {len(MIGRATIONS)}).")
+    return 0
+
+
+def move_files() -> int:
+    """Brings the content of all files to the place that is set now. People can work meanwhile, and it can be stopped and started again."""
+    db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=1)
+    try:
+        store = Store(db)
+        print(f"{store.move()} files moved. New files go to: {store.place.name}.")
+    except AppError as exc:
+        print(exc)
+        return 1
+    finally:
+        db.close()
     return 0
 
 
@@ -335,7 +364,7 @@ def restore(file: Path, through: str = "") -> int:
 
 
 # What moves, in an order that respects the links between tables. Numbers that the database gives are left out.
-MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "models", "connections", "scans", "findings", "repo_branches", "issues", "issue_deadlines", "exceptions", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "conversations", "messages", "todos", "todo_refused", "memories", "person_settings", "made", "events",
+MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "models", "connections", "scans", "findings", "repo_branches", "issues", "issue_deadlines", "exceptions", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "conversations", "messages", "files", "todos", "todo_refused", "memories", "person_settings", "made", "events",
          "drafts", "pull_requests", "activity")
 
 
@@ -390,5 +419,9 @@ def _copy(old: Database, db: Database, keys: Vault, seal: Envelope, team: str, e
                     target.execute("INSERT INTO secrets VALUES(?,?)", (row["secret_ref"], seal.seal(row["secret_ref"], plain)))
                 target.execute(f"INSERT INTO {table}({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))  # astraforge-ignore: python-sql-text column names come from our own tables
             counts[table] = len(rows)
+        here, there = Store(old, env={"ASTRAFORGE_FILES": os.environ.get("ASTRAFORGE_FILES_BEFORE", "")}), Store(db)
+        with db.everything(target):
+            for row in old.rows("SELECT id,created FROM stored ORDER BY created"):
+                there.bring(target, row["id"], here.get(row["id"]), row["created"])
         log(target, "data.moved", f"from a personal edition into {into['name']}", f"{sum(counts.values())} records", into["id"])
     return counts

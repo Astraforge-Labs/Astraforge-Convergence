@@ -136,12 +136,12 @@ async function system() {
 }
 /** How long personal data stays. */
 async function kept() {
-  const now = await get("/kept"), boxes = now.rules.map(r => [r, input({type: "number", min: 0, max: 3650, value: r.days, "aria-label": `${r.name}, days`})]);
-  const saveIt = async () => { const shorter = boxes.filter(([r, b]) => Number(b.value) && (!r.days || Number(b.value) < r.days)), send = async () => { await put("/kept", Object.fromEntries(boxes.map(([r, b]) => [r.id, Number(b.value) || 0]))); toast("Saved"); await render(); };
+  const now = await get("/kept"), boxes = now.rules.map(r => [r, input({type: "number", min: 0, max: 3650, value: r.days, "aria-label": `${r.name}, days`})]), space = input({type: "number", min: 20, value: now.space});
+  const saveIt = async () => { const shorter = boxes.filter(([r, b]) => Number(b.value) && (!r.days || Number(b.value) < r.days)), send = async () => { await put("/kept", {...Object.fromEntries(boxes.map(([r, b]) => [r.id, Number(b.value) || 0])), space: Number(space.value)}); toast("Saved"); await render(); };
     if (!shorter.length) return send();
     confirmDialog("Delete older data?", `From the next night on this deletes for everyone: ${shorter.map(([r, b]) => `${r.name[0].toLowerCase()}${r.name.slice(1)} for ${b.value} days`).join(", ")}. Nobody can bring it back.`, "Save and delete", send); };
   return h("div", {class: "page-narrow stack"}, h("h2", {}, "Kept data"), h("p", {class: "muted"}, "Choose after how many days personal data is deleted. 0 keeps it until someone deletes it."),
-    table(["What", "Days"], boxes.map(([r, b]) => h("tr", {}, h("td", {class: "wrap"}, r.name), h("td", {}, b)))), h("div", {}, button("Save", saveIt, {kind: "primary"})),
+    table(["What", "Days"], boxes.map(([r, b]) => h("tr", {}, h("td", {class: "wrap"}, r.name), h("td", {}, b)))), field("Space for the files of each person, in MB", space, "Files in tickets do not count. They have up to 1 GB for each project."), h("div", {}, button("Save", saveIt, {kind: "primary"})),
     h("h3", {}, "What has a fixed time"), facts(Object.entries(now.always)));
 }
 const KIND = {refused: "Someone tries many things they may not do", assigned: "You get a ticket", mentioned: "Someone mentions you", commented: "A comment on a ticket you own or watch", moved: "A move of a ticket you own or watch", due: "A ticket of yours is due tomorrow", rule: "A rule writes to you", waiting: "Something waits for your decision", decided: "Someone answered your request"};

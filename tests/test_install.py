@@ -10,6 +10,7 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 from astraforge import access
 from astraforge.db import Database
@@ -174,6 +175,7 @@ class InstallTests(unittest.TestCase):
             talk = old.chat.create(None)["id"]
             with old.db.write() as db:
                 db.execute("INSERT INTO messages(conversation_id,role,content,created) VALUES(?,?,?,1)", (talk, "user", "hello"))
+            paper = old.files.add("lease.txt", b"three months", talk)["id"]
         self.init()
         person = self.fill()
         self.assertIn("The team does not exist", self.run_it("move", source, "--team", "Other", "--person", "asha@example.com", fails=True))
@@ -185,11 +187,28 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(len(app.projects.get(project)["tasks"]), 1)
             self.assertEqual(app.applications.get(shop)["scans"][0]["findings"], 1)
             self.assertEqual(app.chat.get(talk)["messages"][0]["content"], "hello")
+            self.assertEqual((app.files.list()[0]["name"], app.files.content(paper)), ("lease.txt", b"three months"))
             mine = next(c for c in app.connectors.list() if c["name"] == "Mine")
             self.assertEqual(app.vault.get(app.db.one("SELECT secret_ref FROM connections WHERE id=?", mine["id"])["secret_ref"]), {"token": "moved-key"})
             self.assertIn("project.created", json.dumps(app.history.list({"search": "My plan"})))
         app.history.seal()
         self.assertEqual(app.history.check()["problems"], [])
+
+    def test_files_move_to_a_folder(self):
+        self.init()
+        person = self.fill()
+        app, place = self.open(), self.folder / "files"
+        with access.acting_as(app.people.actor(person)):
+            paper = app.files.add("lease.txt", b"three months")["id"]
+        outside = {"ASTRAFORGE_FILES": f"folder:{place}"}
+        self.assertIn("OK       Place for files", self.run_it("server", "check", **outside))
+        self.assertIn("1 files moved. New files go to: folder.", self.run_it("server", "files", **outside))
+        self.assertIn("0 files moved", self.run_it("server", "files", **outside))
+        with patch.dict(os.environ, outside):
+            self.assertEqual(len([f for f in place.rglob("*") if f.is_file()]), 1)
+            again = self.open()
+            with access.acting_as(again.people.actor(person)):
+                self.assertEqual(again.files.content(paper), b"three months")
 
 
 if __name__ == "__main__":

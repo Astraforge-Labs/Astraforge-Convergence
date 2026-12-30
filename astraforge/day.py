@@ -516,4 +516,4 @@ class Day:
         return {"cleaned": gone}
 
 
-PRIVATE = ("plans", "bin", "todos", "todo_refused", "memories", "person_settings", "made", "events", "conversations", "drafts", "notice_settings", "notifications")
+PRIVATE = ("plans", "bin", "todos", "todo_refused", "memories", "person_settings", "made", "events", "files", "conversations", "drafts", "notice_settings", "notifications")

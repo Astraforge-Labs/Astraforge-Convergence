@@ -138,6 +138,7 @@ EXPECTED = {
     "POST /api/chatgpt/start": "model.manage", "POST /api/chatgpt/sign-out": "model.manage",
     "GET /api/conversations": "model.use", "POST /api/conversations": "model.use", "GET /api/conversations/<id>": "model.use", "PUT /api/conversations/<id>": "model.use",
     "DELETE /api/conversations/<id>": "model.use", "POST /api/room": "model.use", "POST /api/conversations/<id>/send": "model.use",
+    "GET /api/my-files": "app.use", "POST /api/my-files": "app.use", "GET /api/my-files/<id>": "app.use", "GET /api/my-files/<id>/content": "app.use", "PUT /api/my-files/<id>": "app.use", "DELETE /api/my-files/<id>": "app.use",
     "GET /api/projects": "work.read", "POST /api/projects": "work.manage", "GET /api/projects/<id>": "work.read", "PUT /api/projects/<id>": "work.manage",
     "DELETE /api/projects/<id>": "work.manage", "POST /api/projects/<id>/tasks": "work.edit", "POST /api/projects/<id>/import": "work.edit",
     "POST /api/projects/<id>/assist": "work.read model.use", "PUT /api/tasks/<id>": "work.edit", "POST /api/tasks/<id>/move": "work.edit",

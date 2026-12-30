@@ -15,7 +15,7 @@ from tests.modules import facts
 from tests.test_people import SeparationTests as Records
 
 HOST = "a.example.com"
-KIND = {"closed": "task", "feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "proofs": "proof", "sprints": "sprint", "needs": "need", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
+KIND = {"closed": "task", "feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "proofs": "proof", "sprints": "sprint", "needs": "need", "comments": "comment", "files": "file", "my-files": "own_file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
         "jobs": "job", "tickets": "key", "approvals": "ticket", "teams": "red", "invitations": "invitation", "people": "who", "roles": "own_role"}
 OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history/check", "POST /api/chatgpt/start"}  # only about the person who asks or, for the last two, without any record. The example belongs to the own team and answers differently the second time; test_demo.py tries another team
 
@@ -61,7 +61,7 @@ class IsolationTests(Records):
     def red_data(self):
         with access.acting_as(self.asha):
             return json.dumps([self.app.db.rows(f"SELECT * FROM {t} WHERE team_id=? ORDER BY 1", self.red) for t in ("applications", "projects", "models", "connections", "scans", "memberships", "pull_requests")]
-                              + [self.app.db.rows(f"SELECT * FROM {t} WHERE person_id=? ORDER BY 1", self.asha.id) for t in ("conversations", "drafts", "approvals")]
+                              + [self.app.db.rows(f"SELECT * FROM {t} WHERE person_id=? ORDER BY 1", self.asha.id) for t in ("conversations", "files", "drafts", "approvals")]
                               + [self.app.projects.get(self.project)], default=str)
 
     def test_every_role_with_every_request(self):

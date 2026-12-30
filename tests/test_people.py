@@ -180,6 +180,7 @@ class SeparationTests(PeopleCase):
             self.scan = app.cops.import_sarif("SECRET/repo", "main", json.dumps({"runs": [{"tool": {"driver": {"name": "T"}}, "results": [
                 {"ruleId": "R", "message": {"text": "SECRET"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "SECRET.py"}, "region": {"startLine": 1}}}]}]}]}))
             self.chat = app.chat.create(self.model)["id"]
+            self.own_file = app.files.add("SECRET own.txt", b"SECRET words", self.chat)["id"]
             app.chat.rename(self.chat, "SECRET talk")
             app.github.save_draft(self.connection, "o/r", "main", "SECRET.py", "x", None, "a" * 40)
             self.ticket = app.approvals.ask("workflow", "SECRET run", {}, self.red)["id"]

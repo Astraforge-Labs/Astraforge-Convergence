@@ -27,7 +27,7 @@ COLUMNS = {
     "task_links": ("id", "task_id", "kind", "label", "target"),
     "comments": ("id", "task_id", "project_id", "person_id", "author", "text", "created", "edited"),
     "watchers": ("task_id", "project_id", "person_id"),
-    "attachments": ("id", "task_id", "project_id", "name", "type", "size", "data", "person_id", "author", "created"),
+    "attachments": ("id", "task_id", "project_id", "name", "type", "size", "data", "person_id", "author", "created", "stored_id"),
     "linked_work": ("id", "task_id", "project_id", "kind", "label", "target", "status", "time"),
     "task_tests": ("task_id", "case_id", "team_id"),
     "task_needs": ("id", "project_id", "task_id", "other_project", "other_task", "created"),

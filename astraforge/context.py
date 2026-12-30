@@ -18,6 +18,11 @@ def estimate(text: str, factor: float = 1.0) -> int:
     return int((ascii_count / 3.5 + (len(text) - ascii_count) * 1.4) * factor) + 6
 
 
+def cost(message: dict, factor: float = 1.0) -> int:
+    """Also of its pictures. Providers count about 1,600 tokens for a large one, and more for a page of a PDF."""
+    return estimate(message["content"], factor) + sum(1600 if m["type"].startswith("image/") else 2500 * m["pages"] for m in message.get("media") or ())
+
+
 @dataclass(frozen=True)
 class Plan:
     messages: tuple[dict, ...]
@@ -34,9 +39,10 @@ def _shorten(text: str, budget: int, factor: float) -> str:
     return text[: keep // 3] + CUT + text[-(keep - keep // 3):]
 
 
-def plan(history: list[dict], message: str, context: int, max_output: int, factor: float = 1.0, system: str = SYSTEM) -> Plan:
+def plan(history: list[dict], message: str, context: int, max_output: int, factor: float = 1.0, system: str = SYSTEM, media: list | None = None) -> Plan:
     room = context - max_output
-    used = estimate(system, factor) + estimate(message, factor)
+    last = {"role": "user", "content": message, **({"media": media} if media else {})}
+    used = estimate(system, factor) + cost(last, factor)
     if room <= 0:
         raise AppError("The longest answer is as large as the context window. Lower it in Models.")
     if used > room:
@@ -45,8 +51,10 @@ def plan(history: list[dict], message: str, context: int, max_output: int, facto
     kept: list[dict] = []
     shortened = False
     for index, item in enumerate(reversed(history)):
-        cost = estimate(item["content"], factor)
-        if used + cost > room:
+        size, bare = cost(item, factor), {"role": item["role"], "content": item["content"]}
+        if used + size > room and item.get("media"):  # the words of an old message are worth more than its pictures
+            size, item = cost(bare, factor), bare
+        if used + size > room:
             left = room - used - 40
             if index < 2 and left > 60:  # always keep some of the last question and answer
                 text = _shorten(item["content"], left, factor)
@@ -54,16 +62,16 @@ def plan(history: list[dict], message: str, context: int, max_output: int, facto
                 used += estimate(text, factor)
                 shortened = True
             break
-        kept.append({"role": item["role"], "content": item["content"]})
-        used += cost
+        kept.append({**bare, **({"media": item["media"]} if item.get("media") else {})})
+        used += size
     while kept and kept[-1]["role"] == "assistant":
         dropped = kept.pop()
-        used -= estimate(dropped["content"], factor)
+        used -= cost(dropped, factor)
         if not kept:  # the answer matters more than its question, so carry it with a short lead-in
             kept = [dropped, {"role": "user", "content": "(Earlier question left out to fit.)"}]
-            used += estimate(dropped["content"], factor)
+            used += cost(dropped, factor)
             break
-    return Plan((*reversed(kept), {"role": "user", "content": message}),
+    return Plan((*reversed(kept), last),
                 max(0, len(history) - len(kept)), shortened, used, room)
 
 

@@ -33,7 +33,8 @@ CREATE TRIGGER {name}_no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON {name} FO
 """
 
 # Row rules, added after the migration with that number. Each transaction names its person and teams (see `_session`).
-ROW_RULES = {28: FUNCTIONS + rule("named", "may_open(kind, item_id)")
+ROW_RULES = {29: rule("stored", "current_setting('app.person', true)='system'") + rule("files", PERSON),
+    28: FUNCTIONS + rule("named", "may_open(kind, item_id)")
         + renew("projects", f"{area('work')} AND (closed=0 OR may_open('project', id))", area("work"))
         + renew("tasks", f"{PROJECT} AND (closed=0 OR may_open('ticket', id))", PROJECT)
         + "".join(renew(t, "EXISTS(SELECT 1 FROM tasks t WHERE t.id=task_id)") for t in ("task_links", "comments", "watchers", "attachments", "linked_work"))

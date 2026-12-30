@@ -5,16 +5,15 @@ from __future__ import annotations
 import json
 import re
 import time
-from urllib.parse import quote
 
 from . import access, board
 from .db import Database, new_id
 from .errors import AppError, NotFound
 from .history import log
+from .files import PICTURES, answer
 from .web import Response
 
 FILE_LIMIT, FILES, PROJECT_LIMIT = 10 * 1024 * 1024, 100, 1024 * 1024 * 1024
-PICTURES = {"png": (b"\x89PNG\r\n\x1a\n", "image/png"), "jpg": (b"\xff\xd8\xff", "image/jpeg"), "jpeg": (b"\xff\xd8\xff", "image/jpeg"), "gif": (b"GIF8", "image/gif"), "webp": (b"RIFF", "image/webp")}
 OTHERS = {"pdf": b"%PDF-", "zip": b"PK", "docx": b"PK", "xlsx": b"PK", "pptx": b"PK"}
 TEXTS = ("txt", "md", "csv", "json", "log", "yml", "yaml", "xml", "sarif", "patch", "diff")
 WORK = ("branch", "commit", "comparison", "pull", "run", "test", "scan", "report", "deployment", "review")
@@ -42,6 +41,7 @@ def check_file(name: str, data: bytes) -> str:
 class Tickets:
     def __init__(self, db: Database, people, notices):
         self.db, self.people, self.notices, self.planning = db, people, notices, None
+        self.store = None  # set by the app: where the content of files lies
         self.tell = lambda db, task, event, more=None: None  # set by the app: says that something happened to a ticket
 
     def _task(self, db, task_id: str):
@@ -141,6 +141,10 @@ class Tickets:
         if len(data) > FILE_LIMIT:
             raise AppError("A file can have up to 10 MB.")
         kind, file, person = check_file(name, data), new_id(), access.current()
+        with self.db.read() as db:
+            self._task(db, task_id)  # nothing is put away for a ticket that this person may not see
+        self.store.check(data)
+        key = self.store.put(data) if self.store.outside else ""  # in the database the content stays beside the file, where the rules of the ticket guard it
         with self.db.write() as db:
             task = self._task(db, task_id)
             self.db.lock(db, "projects", task["project_id"])
@@ -148,7 +152,7 @@ class Tickets:
             used = db.execute("SELECT coalesce(sum(size),0) AS n FROM attachments WHERE project_id=?", (task["project_id"],)).fetchone()["n"]
             if count >= FILES or int(used) + len(data) > PROJECT_LIMIT:
                 raise AppError("There is no room for another file. Remove one first.")
-            db.execute("INSERT INTO attachments VALUES(?,?,?,?,?,?,?,?,?,?)", (file, task_id, task["project_id"], name, kind, len(data), data, person.id, person.name, time.time()))
+            db.execute("INSERT INTO attachments(id,task_id,project_id,name,type,size,data,person_id,author,created,stored_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (file, task_id, task["project_id"], name, kind, len(data), b"" if key else data, person.id, person.name, time.time(), key))
             log(db, "file.added", name, team=task["team_id"], item=task_id)
         return {"id": file}
 
@@ -158,19 +162,18 @@ class Tickets:
         return row
 
     def download(self, file: str) -> Response:
-        """Pictures may show in the page. Everything else is only saved, and nothing in it can run."""
         with self.db.read() as db:
-            row = self._file(db, file, "a.name,a.type,a.data")
-        how = "inline" if row["type"].startswith("image/") else "attachment"
-        return Response(200, bytes(row["data"]), row["type"], {"Content-Security-Policy": "default-src 'none'; sandbox", "Content-Disposition": f"{how}; filename*=UTF-8''{quote(row['name'], safe='')}"})
+            row = self._file(db, file, "a.name,a.type,a.data,a.stored_id")
+        return answer(row["name"], row["type"], self.store.get(row["stored_id"]) if row["stored_id"] else bytes(row["data"]))
 
     def detach(self, file: str) -> None:
         with self.db.write() as db:
-            row = self._file(db, file)
+            row = self._file(db, file, "a.name,a.task_id,a.person_id,a.stored_id")
             if row["person_id"] != access.current().id:
                 access.require("work.manage", row["team_id"])
             db.execute("DELETE FROM attachments WHERE id=?", (file,))
             log(db, "file.removed", row["name"], team=row["team_id"], item=row["task_id"])
+        self.store.drop(filter(None, [row["stored_id"]]))
 
     # -- linked work ----------------------------------------------------------------
     def record(self, team: str, text: str, kind: str, target: str, label: str, status: str = "", at: float | None = None, fresh: bool = False) -> int:

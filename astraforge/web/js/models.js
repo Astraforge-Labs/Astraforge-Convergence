@@ -19,8 +19,8 @@ function sharing(m) {
   return [() => ({team: "*", teams: all.checked ? [] : boxes.filter(b => b[1].checked).map(b => b[0])}), [h("label", {class: "check-row"}, all, h("span", {}, "Every team may use it")), list]];
 }
 function limits(m = {}) {
-  const f = {context: input({type: "number", min: 1024, value: m.context || 8192}), max_output: input({type: "number", min: 64, value: m.max_output || 2048}), temperature: input({type: "number", min: 0, max: 2, step: 0.1, value: m.temperature ?? "", placeholder: "Provider default"})};
-  return [f, [h("div", {class: "form-row"}, field("Context size", f.context, "Tokens the model can read at once."), field("Longest answer", f.max_output, "Tokens. Up to half of the context.")), field("Temperature", f.temperature, "Leave empty unless you need it. Some models do not accept it.")]];
+  const f = {context: input({type: "number", min: 1024, value: m.context || 8192}), max_output: input({type: "number", min: 64, value: m.max_output || 2048}), temperature: input({type: "number", min: 0, max: 2, step: 0.1, value: m.temperature ?? "", placeholder: "Provider default"}), sees: h("input", {type: "checkbox", checked: !!m.sees})};
+  return [f, [h("div", {class: "form-row"}, field("Context size", f.context, "Tokens the model can read at once."), field("Longest answer", f.max_output, "Tokens. Up to half of the context.")), field("Temperature", f.temperature, "Leave empty unless you need it. Some models do not accept it."), h("label", {class: "check-row"}, f.sees, h("span", {}, "Can look at pictures"))]];
 }
 export function addModel() {
   const one = p => h("button", {type: "button", onclick: e => { e.target.closest("dialog").close(); p.kind === "chatgpt" && !signedIn ? signIn() : setUp(p); }}, logo(p.logo, p.name), h("span", {}, p.name, h("small", {}, p.id === "custom" ? "Your own address" : p.local ? "Runs on your machine" : p.key === "sign-in" ? "Your subscription" : "API key")));
@@ -41,7 +41,7 @@ async function signIn() {
 }
 function setUp(p) {
   const base = input({value: p.base, placeholder: "https://", readonly: !!p.base && !p.local}), key = input({type: "password", autocomplete: "new-password", placeholder: p.key === "optional" ? "Optional" : ""});
-  const model = input({list: "found", placeholder: "Press Find models, or type a name"}), name = input({placeholder: "Same as the model"}), found = h("datalist", {id: "found"}), [f, more] = limits(), [r, ruleFields] = rules({}, p.local), [share, shareFields] = sharing();
+  const model = input({list: "found", placeholder: "Press Find models, or type a name"}), name = input({placeholder: "Same as the model"}), found = h("datalist", {id: "found"}), [f, more] = limits({sees: !p.local}), [r, ruleFields] = rules({}, p.local), [share, shareFields] = sharing();
   const same = models.find(m => m.provider === p.id);
   let known = [];
   if (same && p.key === "required") key.placeholder = `Leave empty to use the key from ${same.name}`;
@@ -53,12 +53,12 @@ function setUp(p) {
     toast(`${known.length} models found. Choose one from the list.`);
     model.focus();
   }, {busy: "Looking"});
-  const fit = () => { const m = known.find(k => k.id === model.value); if (m?.context) { f.context.value = m.context; f.max_output.value = Math.min(p.local ? 2048 : 8192, Math.floor(m.context / 2)); } };
+  const fit = () => { const m = known.find(k => k.id === model.value); if (m?.sees !== undefined) f.sees.checked = m.sees; if (m?.context) { f.context.value = m.context; f.max_output.value = Math.min(p.local ? 2048 : 8192, Math.floor(m.context / 2)); } };
   model.addEventListener("change", fit);
   dialog("Add " + p.name, [h("p", {class: "note"}, icon("info", true), h("span", {}, p.help)), p.base && !p.local ? null : field("Address", base), ["required", "optional"].includes(p.key) ? field("API key", key, `Stored on ${place()} only.`) : null, find, field("Model", model), found, field("Name to show", name),
     h("details", {}, h("summary", {}, icon("chevron-right", true), "Limits"), h("div", {class: "stack"}, more)), h("details", {}, h("summary", {}, icon("chevron-right", true), "Rules"), h("div", {class: "stack"}, ruleFields)), shareFields, p.local ? null : h("p", {class: "muted small"}, "What you send to this model leaves AstraForge and is handled under the provider's terms.")],
     {label: "Add model", submit: async () => {
-      const made = await post("/models", {...values(), model: model.value, name: name.value, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value, max_sensitivity: r.max_sensitivity.value, price_in: r.price_in.value, price_out: r.price_out.value, ...share()});
+      const made = await post("/models", {...values(), model: model.value, name: name.value, sees: f.sees.checked, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value, max_sensitivity: r.max_sensitivity.value, price_in: r.price_in.value, price_out: r.price_out.value, ...share()});
       await open();
       selected = models.find(m => m.id === made.id);
       render();
@@ -68,7 +68,7 @@ function setUp(p) {
 function modelPanel() {
   const m = selected, p = provider(m.provider), name = input({value: m.name}), key = input({type: "password", autocomplete: "new-password", placeholder: "Leave empty to keep the saved key"}), [f, more] = limits(m), [r, ruleFields] = rules(m), [share, shareFields] = m.team === "*" ? sharing(m) : [() => ({}), null], result = h("p", {class: "note", hidden: true, role: "status"});
   if (!may("model.manage") || m.team === "*" && !everywhere) return panel(m.name, facts([["Provider", p.name], ["Model", m.model], ["Context", m.context.toLocaleString()], ["Longest answer", m.max_output.toLocaleString()], ["May see data up to", m.max_sensitivity]]));
-  return panel(m.name, h("div", {class: "stack side-form"}, field("Name to show", name), ["required", "optional"].includes(p.key) ? field("New API key", key) : null, more, ruleFields, shareFields, button("Save changes", async () => { await put("/models/" + m.id, {name: name.value, key: key.value, base_url: m.base_url, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value, max_sensitivity: r.max_sensitivity.value, price_in: r.price_in.value, price_out: r.price_out.value, ...share()}); toast("Model saved"); await open(); }, {kind: "primary"}),
+  return panel(m.name, h("div", {class: "stack side-form"}, field("Name to show", name), ["required", "optional"].includes(p.key) ? field("New API key", key) : null, more, ruleFields, shareFields, button("Save changes", async () => { await put("/models/" + m.id, {name: name.value, key: key.value, base_url: m.base_url, sees: f.sees.checked, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value, max_sensitivity: r.max_sensitivity.value, price_in: r.price_in.value, price_out: r.price_out.value, ...share()}); toast("Model saved"); await open(); }, {kind: "primary"}),
     button("Test model", async () => { result.hidden = true; const r = await post(`/models/${m.id}/test`); result.hidden = false; result.className = "note note-success"; result.textContent = `It answered in ${r.seconds} seconds: ${r.reply}`; }, {busy: "Waiting for an answer"}), result),
     p.kind === "chatgpt" ? button("Sign out of ChatGPT", async () => { await post("/chatgpt/sign-out"); toast("Signed out"); await open(); }) : null,
     button("Remove model", () => confirmDialog("Remove this model?", `Your conversations stay. The saved key is deleted from ${place()}.`, "Remove", async () => { await del("/models/" + m.id); selected = null; await open(); }), {kind: "danger", symbol: "trash-2"}));

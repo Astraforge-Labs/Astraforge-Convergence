@@ -394,6 +394,20 @@ ALTER TABLE findings ADD COLUMN closed TEXT NOT NULL DEFAULT '';
 ALTER TABLE bin ADD COLUMN closed INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE connections ADD COLUMN personal INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX activity_by_item ON activity(item, id);
+""", """
+-- Files. `stored` holds the content, or says in which place it lies. Nobody reads it directly, see store.py.
+CREATE TABLE stored(id TEXT PRIMARY KEY, place TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, data BLOB, created REAL NOT NULL);
+CREATE TABLE files(
+  id TEXT PRIMARY KEY, person_id TEXT NOT NULL, conversation_id TEXT REFERENCES conversations(id) ON DELETE SET NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL,
+  stored_id TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', pages INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
+CREATE INDEX files_by_person ON files(person_id, created);
+CREATE INDEX files_by_conversation ON files(conversation_id);
+CREATE INDEX files_by_content ON files(stored_id);
+ALTER TABLE messages ADD COLUMN files TEXT NOT NULL DEFAULT '';
+ALTER TABLE attachments ADD COLUMN stored_id TEXT NOT NULL DEFAULT '';
+CREATE INDEX attachments_by_content ON attachments(stored_id);
+ALTER TABLE models ADD COLUMN sees INTEGER NOT NULL DEFAULT 0;
+UPDATE models SET sees=1 WHERE provider IN ('openai','chatgpt','anthropic','gemini','azure-openai');
 """]
 
 
