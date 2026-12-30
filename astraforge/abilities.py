@@ -14,7 +14,7 @@ import re
 import time
 from typing import Callable, NamedTuple
 
-from . import access, board, outside
+from . import access, board, coding, outside
 from .db import new_id
 from .errors import AppError, Conflict, NotFound
 from .history import log
@@ -424,6 +424,8 @@ ABILITIES = {
     "sprint.run": Ability("Start or close a sprint", "work.manage", 'project, sprint, action ("start" or "close")', _run_sprint, NEVER),
     "issue.give": Ability("Give security issues to their owners as tickets", "work.edit", "items or where (filters of issues), due, owner and project only when someone names them", _give),
     "issue.exception": Ability("Ask for an exception for an issue", "work.edit", "items, reason, until. Someone else decides", _exception, NEVER),
+    "code.change": Ability("Change code", "code.edit", 'repository, branch, files: a list of {"path", "edits": a list of {"find": text that is in the file exactly once, "replace"}}. Look at each file first. For a new file, find is empty. It becomes a draft of the person', coding.change, "You can undo this. A file that you have changed since is left alone."),
+    "code.publish": Ability("Open a pull request", "code.publish", "repository, branch, title (starts with the key of the ticket, such as PAY-12), text. It holds all drafts of the person for this branch", coding.publish, "Close the pull request in your code tool to take it back."),
     "scan.run": Ability("Scan a branch", "scan.run", "repository, branch, connection", _scan, NEVER),
     "release.ask": Ability("Ask for a release", "work.edit", "environment, version, commit (at least 7 characters), repository. A person approves and starts it", _release, "You can stop the request in Releases."),
     "list.add": Ability("Add to the own list", "app.use", 'tasks: a list of {"text", "due"}. Only for the person who asks', _todo),
@@ -465,7 +467,7 @@ class Plans:
         status = "expired" if row["status"] == "waiting" and row["expires"] < time.time() else row["status"]
         return {**{k: row[k] for k in ("id", "title", "label", "undo", "expires", "source", "conversation_id")}, "status": status, "total": len(steps), "done": states.count("done"), "failed": sum(s in ("failed", "conflict") for s in states),
                 "finished": sum(bool(s) and s != "started" for s in states) if status == "running" else sum(s in ("undone", "kept") for s in states),
-                "can_undo": status in ("done", "stopped") and any(s["state"] == "done" and s["back"] for s in steps), "changes": [{**{k: s[k] for k in ("text", "item", "fields", "state", "note")}, "url": s["result"].get("url", "")} for s in steps]}
+                "can_undo": status in ("done", "stopped") and any(s["state"] == "done" and s["back"] for s in steps), "changes": [{**{k: s[k] for k in ("text", "item", "fields", "state", "note")}, "url": s["result"].get("url", ""), "diff": s.get("diff", [])} for s in steps]}
 
     def get(self, plan: str) -> dict:
         with self.db.read() as db:
@@ -529,6 +531,8 @@ class Plans:
         if check["kind"] == "ticket":
             row = self.db.one("SELECT version FROM tasks WHERE id=?", check["id"])
             return row and {"version": row["version"]}
+        if check["kind"] == "draft":
+            return coding.draft_mark(self.app, check["id"])
         row = self.db.one("SELECT i.state,(SELECT t.id FROM tasks t WHERE t.id=i.task_id) AS task FROM issues i WHERE i.id=?", check["id"])
         return row and {k: row[k] for k in ("state", "task") if k in check}
 
@@ -585,7 +589,7 @@ class Plans:
         check, (method, path, body) = step["check"], step["request"]
         try:
             if check:
-                key, now = (check["kind"], check["id"]), self._version(check)
+                key, now = (check["kind"], str(check["id"])), self._version(check)
                 expected = own.get(key) or {k: v for k, v in check.items() if k not in ("kind", "id")}
                 if now != expected:
                     step["state"], step["note"] = "conflict", "Someone removed this in the meantime." if now is None else "This changed after you saw it, so it was left alone."
@@ -598,6 +602,8 @@ class Plans:
             step["state"], step["result"] = "done", {k: v for k, v in result.items() if k in ("id", "version", "url")} if isinstance(result, dict) else {}
             if check and check["kind"] == "ticket":
                 own[key] = step["result"] = {**step["result"], **self._version(check)}
+            elif check and check["kind"] == "draft":
+                step["result"] = self._version(check)
             elif step["back"] and step["back"][1] == "/api/tasks/$id":
                 step["result"]["version"] = (self._version({"kind": "ticket", "id": step["result"]["id"]}) or {}).get("version")
         except AppError as exc:
@@ -627,6 +633,8 @@ class Plans:
                     raise Conflict("People have worked on this ticket since, so it was left alone.")
                 if method == "PUT":
                     body = {**body, "version": now["version"]}
+            if step["check"] and step["check"]["kind"] == "draft" and self._version(step["check"]) != {"text": step["result"].get("text")}:
+                raise Conflict("You have changed this file since, so it was left alone.")
             if path == "/api/projects/$id" and self.db.one("SELECT 1 AS ok FROM tasks WHERE project_id=?", made):
                 raise Conflict("This project holds tickets now, so it was left alone.")
             self.app.request(method, path.replace("$id", made or ""), body)

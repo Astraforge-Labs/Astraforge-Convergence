@@ -52,7 +52,7 @@ class CodeTests(unittest.TestCase):
                     self.assertRegex(line, r"python-sql-text \S+ \S+")  # with a reason
 
     def test_secrets_come_from_a_safe_source(self):
-        self.assertEqual({f for f, n, _ in self.names() if n == "import random"}, {"jobs.py"})  # only for the length of a pause
+        self.assertEqual({f for f, n, _ in self.names() if n == "import random"}, {"jobs.py", "views.py"})  # only for the length of a pause, and for the days of a forecast
         self.assertTrue({"accounts.py", "tokens.py", "people.py", "sso.py"} <= {f for f, n, _ in self.names() if n == "secrets.token_urlsafe"})
 
     def test_weak_hashes_are_not_used(self):

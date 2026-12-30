@@ -49,7 +49,7 @@ function starterView(group, folder, about) {
 async function draft() {
   const models = await get("/models"), request = area({placeholder: "For example: also allow the region Central India only"}), model = select(models.map(m => [m.id, m.name]), recall("model") || models[0]?.id);
   if (!models.length) return dialog("Change with AI", h("p", {}, "Add an AI model in Models first."));
-  const {diffView} = await import("./workbench.js"), target = file, content = texts[file.id] ?? file.text;
+  const {diffView} = await import("./agree.js"), target = file, content = texts[file.id] ?? file.text;
   dialog("Change " + file.name, [field("What should change?", request), field("Model", model)], {label: "Propose change", busy: "Asking the model", submit: async () => {
     const r = await post("/code/propose", {model: model.value, path: target.name, content, request: request.value});
     setTimeout(() => dialog("Proposed change", h("div", {class: "dialog-scroll", tabindex: "0"}, diffView(r.lines)), {label: "Use this change", wide: true, submit: () => { texts[target.id] = r.content; render(); }}));

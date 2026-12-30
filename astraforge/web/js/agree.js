@@ -7,9 +7,14 @@ const STATE = {done: ["Done", "tag-success"], conflict: ["Changed meanwhile", "t
 const SHOWN = 8;
 
 export const showLink = s => h("a", {class: "show-link", href: "#" + s.place}, icon("arrow-right", true), h("span", {class: "grow"}, h("strong", {}, s.title), s.note ? h("span", {class: "muted small"}, s.note) : null));
+/** Changed lines of a file, as the server has compared them. */
+export function diffView(rows) {
+  if (!rows.length) return h("p", {class: "pad muted"}, "No changes.");
+  return h("div", {class: "diff"}, rows.map(r => r.kind === "@" ? h("div", {class: "gap"}, h("span"), h("span"), h("span")) : h("div", {class: r.kind === "+" ? "add" : r.kind === "-" ? "del" : ""}, h("span", {}, r.number), h("span", {}, r.kind.trim()), h("span", {}, r.text))));
+}
 const value = v => v === "" || v === null || v === undefined ? "empty" : String(v);
 const line = c => h("li", {}, h("div", {class: "grow"}, h("span", {}, c.text, c.item ? [" ", refLink([c.item.kind, c.item.id, c.item.label, c.item.title])] : null),
-  c.fields.length ? h("ul", {class: "plan-fields small muted"}, c.fields.map(([name, old, now]) => h("li", {}, old === null ? `${name}: ${value(now)}` : [`${name}: `, h("s", {}, value(old)), " to ", h("span", {class: "plan-new"}, value(now))]))) : null, c.note ? h("p", {class: "small plan-note"}, c.note) : null, c.url ? h("p", {class: "small"}, link(c.url, "Open it")) : null), STATE[c.state] ? h("span", {class: "tag " + STATE[c.state][1]}, STATE[c.state][0]) : null);
+  c.fields.length ? h("ul", {class: "plan-fields small muted"}, c.fields.map(([name, old, now]) => h("li", {}, old === null ? `${name}: ${value(now)}` : [`${name}: `, h("s", {}, value(old)), " to ", h("span", {class: "plan-new"}, value(now))]))) : null, c.diff?.length ? h("details", {class: "plan-diff", open: c.diff.length < 24}, h("summary", {class: "small"}, "See the lines"), h("div", {class: "dialog-scroll", tabindex: "0", role: "region", "aria-label": "Changed lines"}, diffView(c.diff))) : null, c.note ? h("p", {class: "small plan-note"}, c.note) : null, c.url ? h("p", {class: "small"}, link(c.url, "Open it")) : null), STATE[c.state] ? h("span", {class: "tag " + STATE[c.state][1]}, STATE[c.state][0]) : null);
 
 /** The card of a plan. It reads the plan again, so it always shows what is true now. */
 export function planCard(given) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import {diffView} from "./agree.js";
 import {$, approve, area, button, confirmDialog, dialog, empty, facts, failed, field, get, h, head, icon, iconButton, input, layout, link, may, panel, place, post, recall, scroll, section, select, toast} from "./ui.js";
 import {branchSelect, choose, chosen, ready, repoForm, where} from "./repo.js";
 
@@ -7,10 +8,6 @@ const key = () => `${chosen.connection}|${chosen.repo}|${chosen.branch}`;
 
 export function connectFirst(text) {
   return layout({main: [head("Connect GitHub", ""), scroll("Connect GitHub", empty("Connect GitHub first", text, may("connection.manage") && button("Add a connection", () => { location.hash = "connections/github"; }, {kind: "primary"})))]});
-}
-export function diffView(rows) {
-  if (!rows.length) return h("p", {class: "pad muted"}, "No changes.");
-  return h("div", {class: "diff"}, rows.map(r => r.kind === "@" ? h("div", {class: "gap"}, h("span"), h("span"), h("span")) : h("div", {class: r.kind === "+" ? "add" : r.kind === "-" ? "del" : ""}, h("span", {}, r.number), h("span", {}, r.kind.trim()), h("span", {}, r.text))));
 }
 function treeView(search) {
   const q = search.toLowerCase(), drafts = new Map(tree.drafts.map(d => [d.path, d])), all = [...new Set([...tree.files.map(f => f.path), ...tree.drafts.filter(d => d.is_new).map(d => d.path)])].sort();

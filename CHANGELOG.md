@@ -86,6 +86,7 @@
 - Goals go on for days. The first one finds your security issues, gives them to their owners, waits for the fixes, proves them with a new scan, asks for the release and tells you when you can release. It needs no AI model, and it asks before each change.
 - Fixed: importing scan results in which a warning was only switched off was ignored as the same file.
 - Views: describe what you want to see, and the AI puts a page together from numbers, lists, charts, boards, timelines, and a burndown with a forecast beside the deadline. You can also build one by hand, or start with a ready-made one: a deadline, a sprint, the security risk, releases, or how fast you are. Pin it to the menu, share it with a team, print it, or turn it into a report. Everyone sees only their own numbers in it, and opening it again asks no AI model.
+- Ask about your code: the AI looks for files and lines in the repositories that you have connected, and answers from them. Lines that look like a stored secret are left out. It can prepare a change and shows each line of it. After your yes it is a draft of yours in Workbench, and after another yes a draft pull request.
 
 ## 0.1.0
 

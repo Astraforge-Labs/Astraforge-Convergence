@@ -12,7 +12,7 @@ import re
 import time
 from typing import Callable, NamedTuple
 
-from . import access, context, home, outside
+from . import access, coding, context, home, outside
 from .day import clock
 from .errors import AppError, NotFound
 from .history import EVENTS
@@ -39,6 +39,8 @@ class Item(NamedTuple):
     kind: str = ""  # with `id` a link. Without, only text
     id: str = ""
     web: tuple = ()  # address, label and title of something in another tool
+    raw: bool = False  # code keeps its lines and spaces
+    level: str = "unknown"  # how sensitive it is, when no link says so
 
 
 class Rows(NamedTuple):
@@ -242,6 +244,9 @@ LOOKS = {
     "changes": Look("Changes to review", "work.read", "text, state (asked, approved, refused), days", _changes, _change_rows),
     "tests": Look("Test runs", "work.read", "text, failed (true), days", _tests, _test_rows),
     "applications": Look("Applications", "application.read", "text", _applications, _application_rows),
+    "repositories": Look("Repositories", "code.read", "text. The repositories of the applications", coding.repositories),
+    "code": Look("Code", "code.read", "repository (owner/name), branch (else the main one), path (a part of it), find (a text in the files). Without find it lists the files", coding.code),
+    "file": Look("A file", "code.read", f"repository, branch, path, from (first line), lines (up to 2000, {coding.LINES} without a number)", coding.file),
     "services": Look("Connected tools", "connection.use", "no filters. The tools of the company that are connected, and what each can be asked for", outside.services),
     "service": Look("A connected tool", "connection.use", "connection (its name), read (a request from the look services), params (its values), text (words that must be in a result)", outside.service),
     "my_list": Look("Your list", "app.use", "done (true, to see what was done today too). The own to-do list of this person", _list_of_mine),
@@ -432,7 +437,7 @@ Answer first, in short sentences. Use a table when you compare several items."""
         return "\n".join([note, *lines]), {"title": look.title, "count": total}
 
     def _line(self, item: Item) -> tuple[str, list | None]:
-        text, level, ref = NUMBER.sub(r"(\1)", " ".join(item.text.split())), "unknown", None  # a title cannot bring its own number
+        text, level, ref = item.text if item.raw else NUMBER.sub(r"(\1)", " ".join(item.text.split())), item.level, None  # a title cannot bring its own number
         if item.kind:
             try:
                 found = self.app.places.open(item.kind, item.id)

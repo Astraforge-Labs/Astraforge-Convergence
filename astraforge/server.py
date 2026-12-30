@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, access, connector, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, views, web
+from . import __version__, access, coding, connector, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, views, web
 from .abilities import Plans
 from .approvals import Approvals
 from .catalog import Catalog
@@ -31,7 +31,7 @@ from .chatgpt import ChatGPTSignIn
 from .cops import Cops
 from .day import Day, clock
 from .db import Database
-from .errors import AppError, NotFound
+from .errors import AppError, Conflict, NotFound
 from .ask import LOOKS, Look
 from .feedback import Errors, Feedback
 from .focus import Focus
@@ -872,6 +872,8 @@ def propose(app, q):
 
 @route("POST", "/api/code/publish", "code.publish")
 def publish(app, q):
+    if q.get("expect") and q["expect"] != coding.drafts_mark(app, q["connection"], q["repo"], q["branch"]):
+        raise Conflict("Your drafts changed after you saw this pull request. Look at it again.")
     return app.github.prepare(q["connection"], q["repo"], q["branch"], str(q.get("title", "")), str(q.get("body", "")))
 
 

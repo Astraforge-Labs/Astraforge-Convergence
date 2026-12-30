@@ -159,7 +159,7 @@ The first page is one day of one person. A line across the top shows meetings, r
 
 ## Step 7: More abilities
 
-- [ ] 26. Developers: questions about the code, and a plan and code for a new feature
+- [L] 26. Developers: questions about the code, and a plan and code for a new feature
 - [ ] 27. Patching, in this order:
   - what is old: libraries of each application, operating systems, databases, and **AstraForge itself**
   - where, how and when to update: a recommended compatible version under rule 4, the steps, and a time that fits the sprint and the freezes

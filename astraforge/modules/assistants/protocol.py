@@ -87,7 +87,7 @@ class Assistants:
         items, total = look.find(self.app, {k: v for k, v in filters.items() if k != "most"})
         lines, hidden = [], 0
         for item in items[:40]:
-            level = "unknown"
+            level = item.level
             if item.kind:
                 try:
                     level = self.app.places.open(item.kind, item.id)["level"]
@@ -96,7 +96,7 @@ class Assistants:
             if not self._may_see(level):
                 hidden += 1
                 continue
-            lines.append(f"{item.kind + ':' + item.id if item.kind else '-'} {' '.join(item.text.split())}")
+            lines.append(f"{item.kind + ':' + item.id if item.kind else '-'} {item.text if item.raw else ' '.join(item.text.split())}")
         with self.app.db.write() as db:
             log(db, "assistant.looked", look.title, f"{len(lines)} shown")
         note = f" {hidden} are left out, because other assistants may not see data that is so sensitive." if hidden else ""

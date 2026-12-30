@@ -57,7 +57,7 @@ class YesTests(PlanCase):
             with self.subTest(data["do"]):
                 plan = self.do(self.lea, data)
                 self.assertEqual((plan["status"], everything() == before), ("waiting", True))
-        self.assertEqual({d["do"] for d in EVERY(self)} | {"scan.run", "sprint.run", "ticket.plan", "service.change"}, set(ABILITIES))
+        self.assertEqual({d["do"] for d in EVERY(self)} | {"scan.run", "sprint.run", "ticket.plan", "service.change", "code.change", "code.publish"}, set(ABILITIES))
 
     def test_a_yes_works_once_for_one_person_and_not_for_long(self):
         plan = self.do(self.lea, {"do": "ticket.close", "items": [1]})
