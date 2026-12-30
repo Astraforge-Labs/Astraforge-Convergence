@@ -277,9 +277,41 @@ class AnswerTests(AskCase):
             self.assertEqual(self.app.db.rows("SELECT id,title,stage,version FROM tasks ORDER BY id"), before)
 
     def test_a_model_that_never_stops_looking_is_stopped(self):
-        events, answer = self.ask(*['LOOK {"what": "projects"}'] * 20)
+        events, answer = self.ask(*[f'LOOK {{"what": "projects", "limit": {n + 5}}}' for n in range(20)])
         self.assertEqual(len([e for e in events if e["type"] == "look"]), ROUNDS)
-        self.assertIn("could not finish", answer["content"])
+        self.assertIn("Payments", answer["content"])  # what was found is better than an excuse
+
+    def test_the_same_look_twice_ends_with_what_was_found(self):
+        events, answer = self.ask(*['LOOK {"what": "tickets", "late": true}'] * 20)
+        self.assertEqual([e["type"] for e in events], ["start", "look", "text", "done"])
+        self.assertRegex(answer["content"], r"PAY-3 Fix totals.* \[1\]")
+        self.assertEqual(answer["work"]["refs"]["1"][1], self.task)
+
+    def test_what_a_small_model_really_wrote(self):
+        """Both replies come from a conversation with Qwen. The person saw them as they are."""
+        with access.acting_as(self.lea):
+            self.app.todos.add({"text": "Call the bank"}) if hasattr(self.app, "todos") else self.call(self.lea, "POST", "/api/todos", {"text": "Call the bank"})
+        events, answer = self.ask('LOOK {"what": "help", "about": "my_list"} To see what you need to do today, please.', "You have to call the bank.", text="see whats in my todo")
+        self.assertEqual([e["type"] for e in events], ["start", "look", "text", "done"])
+        self.assertIn("Call the bank", self.sent()[-1]["content"])  # it asked how to look, and got the look
+        self.assertEqual(answer["content"], "You have to call the bank.")
+        wrote = 'DO {"do": "calendar.add", "items": ["Reminder or Invite details"], "days": 1} Please provide the details for the reminder or invite.'
+        events, answer = self.ask(wrote, "What is it, and when?", text="add a reminder/invite in my calendar")
+        self.assertIn("ask the person", self.sent()[-1]["content"])
+        self.assertEqual((answer["content"], answer["work"].get("plans")), ("What is it, and when?", None))
+        events, answer = self.ask(wrote, wrote, wrote)  # it does not understand, so AstraForge asks
+        self.assertIn("What should I put into your calendar", answer["content"])
+        for event in events:
+            self.assertNotIn("DO {", event.get("text", ""))
+
+    def test_an_instruction_from_an_older_version_is_not_shown(self):
+        self.ask("Hello.")
+        with self.app.db.write() as db:
+            db.execute("UPDATE messages SET content=? WHERE role='assistant'", ('LOOK {"what": "help", "about": "my_list"} To see what you need to do today, please.',))
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.chat.get(self.chat)["messages"][-1]["content"], "To see what you need to do today, please.")
+        self.ask("Hi.")
+        self.assertNotIn("LOOK {", self.sent()[1]["content"] + self.sent()[2]["content"])
 
     def test_a_small_context_is_never_too_full(self):
         with access.acting_as(self.lea):

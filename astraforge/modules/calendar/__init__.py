@@ -112,4 +112,4 @@ module = Module(
     id="calendar", name="Calendar", about="Own events with those of Outlook and Google, sprints, deadlines, freezes, releases, who is away, reminders and invitations.",
     start=start, routes=routes, changes=(TABLES,), moves=("calendar_away", "calendar_releases"),
     events={"calendar.away": "Changed when someone is away", "calendar.release": "Planned a time for a release", "calendar.invited": "Sent an invitation"},
-    page=Page("Calendar", "clock", "app.use", after="home", group="orchestrator", style="page.css"))
+    page=Page("Calendar", "calendar", "app.use", after="home", group="orchestrator", style="page.css"))

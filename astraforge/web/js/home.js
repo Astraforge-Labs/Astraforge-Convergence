@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The first page: the day of one person. The AI stands in the middle, what was made on the left, the own list on the right.
-import {$, area, button, del, dialog, field, get, h, icon, iconButton, input, layout, level, offset, post, put, recall, remember, say, scroll, SEVERITY, toast} from "./ui.js";
+import {$, area, button, del, dialog, field, get, h, icon, iconButton, input, layout, level, offset, post, put, recall, remember, say, scroll, SEVERITY, toast, together} from "./ui.js";
 import {planCard} from "./agree.js";
 
 const SYMBOL = {exceptions: "shield-alert", changes: "git-compare", releases: "rocket", mine: "list-checks", failing: "circle-alert", sprints: "kanban", unowned: "clock", issues: "shield-alert", ready: "rocket", totals: "users", system: "settings"};
@@ -36,6 +36,7 @@ function dayLine({events, settings}, again) {
 }
 export function addEvent(day, again) {
   const title = input({maxlength: 200}), date = input({type: "date", value: day}), starts = input({type: "time", value: "10:00"}), ends = input({type: "time", value: "10:30"}), people = input({placeholder: "Names of people"}), place = input({maxlength: 300});
+  together(starts, ends);
   dialog("Add to your day", [field("Title", title), h("div", {class: "form-row"}, field("Date", date), h("div", {class: "form-row"}, field("From", starts), field("To", ends))), field("With", people, "Names, with commas between them. Nobody gets an invitation from here."), field("Place or link", place)], {label: "Add", submit: async () => {
     const time = box => new Date(`${date.value}T${box.value || "00:00"}`).getTime() / 1000;
     await post("/events", {title: title.value, starts: time(starts), ends: time(ends), people: people.value.split(",").map(p => p.trim()).filter(Boolean), place: place.value});

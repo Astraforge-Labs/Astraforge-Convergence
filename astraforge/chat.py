@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Iterator
 
-from . import access, context, providers
+from . import access, context, providers, speech
 from .ai import AiControl, is_local
 from .ask import ROUNDS, Desk, wanted
 from .catalog import SENSITIVITY
@@ -192,7 +192,7 @@ class Chat:
         row = self.db.one("SELECT id,title,model_id,created,updated FROM conversations WHERE id=? AND person_id=?", conversation, access.current().id)
         if not row:
             raise NotFound("That conversation no longer exists.")
-        row["messages"] = [{**m, "work": json.loads(m["work"] or "{}")} for m in self.db.rows("SELECT id,role,content,finish,model,created,work FROM messages WHERE conversation_id=? ORDER BY id", conversation)]
+        row["messages"] = [{**m, "content": speech.clean(m["content"]) if m["role"] == "assistant" else m["content"], "work": json.loads(m["work"] or "{}")} for m in self.db.rows("SELECT id,role,content,finish,model,created,work FROM messages WHERE conversation_id=? ORDER BY id", conversation)]
         return row
 
     def create(self, model_id: str | None) -> dict:
@@ -258,7 +258,7 @@ class Chat:
             desk.look_at(page)
             system, factor = desk.system(), model["token_factor"]
             found = context.plan(history, text, model["context"], model["max_output"], factor, system)
-            messages, used, rounds = list(found.messages), found.used, 0
+            messages, used, rounds, asked = list(found.messages), found.used, 0, set()
             while True:
                 events = self.models.talk(model, system, messages, "chat", used, "public")  # the person chooses what to type here, and the desk checks what it adds
                 event: dict | None = next(events)  # fail before saving anything if the provider refuses
@@ -271,34 +271,42 @@ class Chat:
                         db.execute("UPDATE conversations SET model_id=?,updated=? WHERE id=?", (model_id, now, conversation))
                     saved = True
                     yield {"type": "start", "omitted": found.omitted, "shortened": found.shortened}
-                reply, held, finish = "", True, "stopped"  # a reply that starts like a look is held back until it is clear what it is
+                reply, shown_text, finish = "", "", "stopped"  # what could be an instruction is held back until it is clear what it is
                 while event:
                     if "text" in event:
                         reply += event["text"]
-                        begin = reply.lstrip()[:4]
-                        if held and begin and not any(word.startswith(begin[:len(word)]) for word in ("LOOK", "SHOW", "DO ")):
-                            held = False
-                            answer.append(reply)
-                            yield {"type": "text", "text": reply}
-                        elif not held:
-                            answer.append(event["text"])
-                            yield {"type": "text", "text": event["text"]}
+                        ready = speech.so_far(reply)
+                        if ready.startswith(shown_text) and len(ready) > len(shown_text) and ready.strip():
+                            new, shown_text = ready[len(shown_text):], ready
+                            answer.append(new)
+                            yield {"type": "text", "text": new}
                     else:
                         finish = event["done"]
                         self._learn(model, used, event["input"])
                     event = next(events, None)
                 looks = wanted(reply)
                 if not looks:
-                    if held and reply:
-                        answer.append(reply)
-                        yield {"type": "text", "text": reply}
+                    said = speech.split(reply)[0]
+                    if not said.strip() and (rounds or reply.strip()):
+                        said = desk.plain() or "The model gave no answer. Ask in other words, or choose another model."
+                    if said.startswith(shown_text):
+                        said = said[len(shown_text):]
+                    elif shown_text:  # what looked like an answer was not one
+                        answer.clear()
+                        yield {"type": "again"}
+                    if said:
+                        answer.append(said)
+                        yield {"type": "text", "text": said}
                     break
                 answer.clear()
-                if not held:
+                if shown_text:
                     yield {"type": "again"}
                 room = found.room - used - context.estimate(reply, factor) - 200
-                if rounds == ROUNDS or room < 200:
-                    answer.append("I could not finish looking this up. Ask for something smaller, or choose a model with a larger context.")
+                same = [json.dumps(look, sort_keys=True, default=str) for look in looks]
+                stuck = all(s in asked for s in same) or bool(desk.lacks and any(look["kind_of_line"] == "DO" for look in looks))
+                asked.update(same)
+                if rounds == ROUNDS or room < 200 or stuck:  # it goes round in circles, so AstraForge answers with what it has
+                    answer.append(desk.plain() or "I could not finish looking this up. Ask for something smaller, or choose a model with a larger context.")
                     finish = "complete"
                     yield {"type": "text", "text": answer[0]}
                     break

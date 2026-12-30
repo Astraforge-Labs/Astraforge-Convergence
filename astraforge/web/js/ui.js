@@ -120,6 +120,7 @@ export function select(options, value, props = {}) {
   }));
 }
 
+export {together} from "./picker.js";
 /** A dialog with a form. `submit` may throw: the message is shown and the dialog stays open. */
 export function dialog(title, body, {submit, label = "Save", kind = "primary", wide, busy = "Working"} = {}) {
   const error = h("p", {class: "error-text", role: "alert"}), opener = document.activeElement;

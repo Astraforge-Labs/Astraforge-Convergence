@@ -94,6 +94,9 @@
 - [Start here](docs/START_HERE.md): each way to install has its own folder and guide, and there is a template for your own pipeline with development, test and production. It stops as long as a placeholder is left.
 - Fixed: an update without a pause with containers checked the new version before it answered.
 - `docs/demo/teams.py` starts the server edition with two invented teams and six people.
+- Smaller AI models, such as Qwen on your own PC, are understood when they add words to an instruction, put it into a code block, use their own form for tools or think aloud. Instructions are never shown, also not in older chats. When something is missing, the AI asks for it, and when a model goes round in circles, AstraForge answers with what it found.
+- A new calendar and clock for every date and time field, new dropdown lists, and a calendar page where work of several days is one bar. The end of an event moves with its start.
+- Fixed: buttons without a sign were empty on a phone.
 
 ## 0.1.0
 

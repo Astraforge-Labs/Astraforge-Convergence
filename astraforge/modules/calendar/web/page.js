@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One calendar for the work. A month on a wide window, and a list of days on a phone or when someone prefers it.
-import {button, chosenTeam, confirmDialog, del, dialog, field, get, h, head, iconButton, input, layout, may, offset, post, put, recall, remember, scroll, select, toast, when} from "/js/ui.js";
+import {button, chosenTeam, confirmDialog, del, dialog, field, get, h, head, iconButton, input, layout, may, offset, post, put, recall, remember, scroll, select, toast, together, when} from "/js/ui.js";
 
 const DAY = 864e5, iso = d => d.toISOString().slice(0, 10), utc = text => new Date(text + "T00:00:00Z"), add = (d, n) => new Date(d.getTime() + n * DAY), narrow = matchMedia("(max-width:760px)");
 const NAME = {event: "Your events", sprint: "Sprints", deadline: "Deadlines", freeze: "Freezes", release: "Releases", away: "Away"};
@@ -19,7 +19,7 @@ function detail(x, again) {
   dialog(x.title, [h("p", {}, x.from === x.to ? named(utc(x.from), {dateStyle: "full"}) : `${named(utc(x.from), {dateStyle: "medium"})} to ${named(utc(x.to), {dateStyle: "medium"})}`, x.at ? `, ${x.at}` : ""), x.note ? h("p", {class: "muted"}, x.note) : null,
     away ? null : button("Save as a calendar file", async () => { const f = await get(`/calendar/events/${x.id}/file`); save(f.name, f.text); }, {symbol: "download"})], mine ? {label: "Remove", kind: "danger", submit: async () => { await del(away ? "/calendar/away/" + x.id : "/events/" + x.id); await again(); }} : {});
 }
-const hours = () => [field("Starts", input({type: "time", value: "10:00"})), field("Ends", input({type: "time", value: "10:30"}))];
+const hours = () => { const starts = input({type: "time", value: "10:00"}), ends = input({type: "time", value: "10:30"}); together(starts, ends); return [field("Starts", starts), field("Ends", ends)]; };
 function addEvent(day, again) {
   const title = input({maxlength: 200}), date = input({type: "date", value: day}), [from, to] = hours(), place = input({maxlength: 300}), people = input({placeholder: "name@example.com, name@example.com"}), text = input({maxlength: 2000});
   dialog("Add an event", [field("Title", title), field("Day", date), h("div", {class: "form-row"}, from, to), field("Where", place), field("Invite", people, "Email addresses, with commas between them. Empty keeps the event only for you."), field("Text of the invitation", text)], {label: "Add", submit: async () => {
@@ -41,11 +41,29 @@ function planRelease(list, day, again) {
   const pick = select(list.map(r => [r.id, `${r.version} to ${r.environment}`])), date = input({type: "date", value: day}), at = input({type: "time", value: "10:00"});
   dialog("Plan a time for a release", [field("Release", pick), h("div", {class: "form-row"}, field("Day", date), field("Time", at)), h("p", {class: "muted small"}, "This only puts it into the calendar. A person still starts it.")], {submit: async () => { const {warning} = await put("/calendar/releases/" + pick.value, {at: local(date.value, at.value)}); if (warning) toast(warning); await again(); }});
 }
+/** One day of an item that goes on for several days. Its name stands once in each week. */
+function bar(x, key, column, again) {
+  const node = entry(x, again), begins = x.from === key, names = begins || column === 0;
+  node.classList.add("cal-bar-part");
+  if (begins) node.dataset.begins = "";
+  if (x.to === key) node.dataset.ends = "";
+  if (names) node.style.setProperty("--days", Math.min(7 - column, (utc(x.to) - utc(key)) / DAY + 1));
+  else { node.replaceChildren(); node.setAttribute("aria-label", node.title); if (node.matches("a,button")) node.tabIndex = -1; }
+  return node;
+}
 function month(first, begin, days, items, today, again) {
-  const cells = [];
+  const cells = [], long = items.filter(x => x.from < x.to);
+  let rows = [];  // the lines of this week: an item of several days keeps its line, so that it reads as one bar
   for (let n = 0; n < days; n++) {
+    if (n % 7 === 0) {
+      const start = iso(add(begin, n)), end = iso(add(begin, n + 6));
+      rows = [];
+      for (const x of long.filter(x => x.from <= end && x.to >= start).sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : a.to > b.to ? -1 : 1)) (rows.find(row => row.every(y => y.to < x.from || y.from > x.to)) || (rows.push([]), rows.at(-1))).push(x);
+    }
     const d = add(begin, n), key = iso(d), here = items.filter(x => x.from <= key && x.to >= key), other = d.getUTCMonth() !== first.getUTCMonth();
-    cells.push(h("li", {class: `cal-day${other ? " other" : ""}`, "data-today": key === today ? "" : null, "aria-label": named(d, {dateStyle: "full"})}, h("button", {type: "button", class: "cal-number", "aria-label": `Add on ${named(d, {day: "numeric", month: "long"})}`, onclick: () => addEvent(key, again)}, String(d.getUTCDate())), here.slice(0, 4).map(x => entry(x, again)), here.length > 4 ? button(`${here.length - 4} more`, () => dialog(named(d, {dateStyle: "full"}), h("div", {class: "cal-all"}, here.map(x => entry(x, again)))), {class: "link-btn small"}) : null));
+    const lines = rows.slice(0, 3).map(row => row.find(x => x.from <= key && x.to >= key)), bars = lines.slice(0, lines.findLastIndex(Boolean) + 1), short = here.filter(x => x.from === x.to), room = 4 - bars.length;
+    const shown_ = [...bars.map(x => x ? bar(x, key, n % 7, again) : h("span", {class: "cal-gap"})), ...short.slice(0, room).map(x => entry(x, again))], hidden_ = here.length - bars.filter(Boolean).length - Math.min(short.length, room);
+    cells.push(h("li", {class: `cal-day${other ? " other" : ""}`, "data-today": key === today ? "" : null, "data-past": key < today ? "" : null, "data-rest": n % 7 > 4 ? "" : null, onclick: event => { if (event.target === event.currentTarget) addEvent(key, again); }, "aria-label": named(d, {dateStyle: "full"})}, h("button", {type: "button", class: "cal-number", "aria-label": `Add on ${named(d, {day: "numeric", month: "long"})}`, onclick: () => addEvent(key, again)}, String(d.getUTCDate())), shown_, hidden_ > 0 ? button(`${hidden_} more`, () => dialog(named(d, {dateStyle: "full"}), h("div", {class: "cal-all"}, here.map(x => entry(x, again)))), {class: "link-btn small"}) : null));
   }
   return h("div", {class: "cal-month"}, h("div", {class: "cal-week muted small", "aria-hidden": "true"}, [0, 1, 2, 3, 4, 5, 6].map(n => h("span", {}, named(add(begin, n), {weekday: "short"})))), h("ol", {class: "cal-days"}, cells));
 }
@@ -61,7 +79,7 @@ export async function open(which) {
   const go = n => { location.hash = "calendar/" + iso(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + n, 1))).slice(0, 7); }, items = found.items.filter(x => !hidden.has(x.kind)), day = found.today.slice(0, 7) === iso(first).slice(0, 7) ? found.today : iso(first);
   const box = scroll("Calendar", list ? agenda(begin, days, items, found.today, again) : month(first, begin, days, items, found.today, again),
     h("section", {class: "cal-foot"}, h("h2", {}, "Other calendars"), found.links.length ? h("ul", {class: "cal-links"}, found.links.map(l => h("li", {}, h("div", {class: "grow"}, h("strong", {}, l.name), h("p", {class: "small muted"}, l.error || (l.checked ? `${l.events} events, read ${when(l.checked)}` : "Is being read"))), iconButton("trash-2", `Remove ${l.name}`, () => confirmDialog("Remove this calendar?", "Its events disappear here. The calendar itself stays as it is.", "Remove", async () => { await del("/calendar/links/" + l.id); await again(); }))))) : h("p", {class: "muted small"}, "Bring in Outlook, Google or any calendar with an address, so that everything stands in one place."), button("Add a calendar", () => addLink(again), {symbol: "plus"})));
-  layout({main: [head(named(first, {month: "long", year: "numeric"}), "", [iconButton("chevron-left", "The month before", () => go(-1)), iconButton("chevron-right", "The next month", () => go(1)), button("Today", () => { location.hash = "calendar"; if (!which) again(); }, {symbol: "clock"}), h("div", {class: "btn-row head-tools"}, found.waiting.length ? button("Plan a release", () => planRelease(found.waiting, day, again), {symbol: "rocket"}) : null, may("work.edit") ? button("I am away", () => addAway(day, again), {symbol: "house"}) : null, button("Add an event", () => addEvent(day, again), {symbol: "plus", kind: "primary"}))]),
-    h("div", {class: "toolbar cal-bar"}, kinds.map(k => h("button", {type: "button", class: "chip", "data-kind": k, "aria-pressed": String(!hidden.has(k)), onclick: () => { if (hidden.has(k)) hidden.delete(k); else hidden.add(k); remember("calendarHidden", [...hidden]); again(); }}, NAME[k])), h("span", {class: "grow"}), narrow.matches ? null : button(list ? "Month" : "List", () => { remember("calendar", list ? "month" : "list"); again(); }, {class: "link-btn"})), box]});
+  layout({main: [head(named(first, {month: "long", year: "numeric"}), "", [h("div", {class: "cal-go"}, iconButton("chevron-left", "The month before", () => go(-1)), button("Today", () => { location.hash = "calendar"; if (!which) again(); }, {kind: "quiet"}), iconButton("chevron-right", "The next month", () => go(1))), h("div", {class: "btn-row head-tools"}, found.waiting.length ? button("Plan a release", () => planRelease(found.waiting, day, again), {symbol: "rocket"}) : null, may("work.edit") ? button("I am away", () => addAway(day, again), {symbol: "house"}) : null, button("Add an event", () => addEvent(day, again), {symbol: "plus", kind: "primary"}))]),
+    h("div", {class: "toolbar cal-bar"}, kinds.map(k => h("button", {type: "button", class: "chip", "data-kind": k, "aria-pressed": String(!hidden.has(k)), onclick: () => { if (hidden.has(k)) hidden.delete(k); else hidden.add(k); remember("calendarHidden", [...hidden]); again(); }}, NAME[k])), h("span", {class: "grow"}), narrow.matches ? null : h("div", {class: "segment", role: "group", "aria-label": "Show as"}, [["month", "Month"], ["list", "List"]].map(([id, label]) => h("button", {type: "button", "aria-pressed": String(list === (id === "list")), onclick: () => { remember("calendar", id); again(); }}, label)))), box]});
   if (shown !== iso(first)) { shown = iso(first); box.querySelector("[data-today]")?.scrollIntoView({block: "nearest"}); }
 }

@@ -16,7 +16,7 @@ from typing import Callable, NamedTuple
 
 from . import access, board, coding, outside
 from .db import new_id
-from .errors import AppError, Conflict, NotFound
+from .errors import AppError, Conflict, Missing, NotFound
 from .history import log
 
 LIFE, MOST, AT_ONCE = 900, 500, 20  # how long a yes is possible, changes in one plan, and how many run while the person waits
@@ -379,13 +379,22 @@ def _release(d: Draft, q: dict) -> None:
 
 
 # -- own things -------------------------------------------------------------------------------
+def _text(q: dict, *names: str) -> str:
+    """The first of these that holds words. A gap that a model left open, such as [title], counts as nothing."""
+    for name in names:
+        text = " ".join(str(q.get(name) or "").split()) if isinstance(q.get(name), (str, int, float)) else ""
+        if text and not re.fullmatch(r"[\[<{(].*[\]>})]|\.\.\.|…", text):
+            return text
+    return ""
+
+
 def _todo(d: Draft, q: dict) -> None:
-    given = q.get("tasks") or [q]
+    given = q.get("tasks") or q.get("items") or [q]
     for t in given if isinstance(given, list) else [given]:
         t = t if isinstance(t, dict) else {"text": t}
-        text, due = " ".join(str(t.get("text") or "").split())[:500], day(t.get("due"))
+        text, due = _text(t, "text", "title", "task", "name")[:500], day(t.get("due") or t.get("date"))
         if not text:
-            raise AppError("Each task needs a text.")
+            raise Missing("Each task needs a text.", "What should I put on your list? You can add a day, such as “Send the report by Friday”.")
         d.add(text, "POST", "/api/todos", {"text": text, "due": due}, fields=[["Until", None, due]] if due else [], back=["DELETE", "/api/todos/$id", {}])
     d.title = f"Add {plural(len(d.steps), 'task')} to your own list"
     d.label = "Add to my list"
@@ -394,19 +403,26 @@ def _todo(d: Draft, q: dict) -> None:
 def _remember(d: Draft, q: dict) -> None:
     text = " ".join(str(q.get("text") or "").split())[:300]
     if not text:
-        raise AppError("Say what to remember.")
+        raise Missing("Say what to remember.", "What should I remember about you?")
     d.add(text, "POST", "/api/memories", {"text": text}, back=["DELETE", "/api/memories/$id", {}])
     d.title, d.label = "Remember this about you", "Remember it"
 
 
 def _event(d: Draft, q: dict) -> None:
-    title = " ".join(str(q.get("title") or "").split())[:200]
+    title, begin, end = _text(q, "title", "name", "text", "summary")[:200], _text(q, "starts", "start", "when"), _text(q, "ends", "end")
+    if not title or not begin:
+        lacks = " and ".join(w for w, there in (("a title", title), ("starts, like 2027-01-19T14:00", begin)) if not there)
+        raise Missing(f"An event needs {lacks}.", "What should I put into your calendar, and when does it start? For example: “Dentist, tomorrow at 10:00”." if not title else f"When does “{title}” start? For example: “tomorrow at 10:00”.")
     try:
-        starts, ends = (datetime.datetime.fromisoformat(str(q[k])).replace(tzinfo=datetime.timezone.utc).timestamp() - d.offset * 60 for k in ("starts", "ends"))
-    except (KeyError, ValueError):
-        raise AppError("An event needs starts and ends, like 2027-01-19T14:00.") from None
+        first = datetime.datetime.fromisoformat(begin).replace(tzinfo=datetime.timezone.utc)
+        last = datetime.datetime.fromisoformat(end).replace(tzinfo=datetime.timezone.utc) if end else first + datetime.timedelta(minutes=30)
+    except ValueError:
+        raise AppError(f"starts and ends are written like 2027-01-19T14:00, not like {begin[:40]}.") from None
+    if len(begin) <= 10:
+        raise Missing("The time of day is missing.", f"At what time does “{title}” start?")
+    starts, ends = (t.timestamp() - d.offset * 60 for t in (first, last))
     people = [str(p)[:100] for p in q.get("people") or []][:50] if isinstance(q.get("people") or [], list) else []
-    d.add(title or "Event", "POST", "/api/events", {"title": title, "starts": starts, "ends": ends, "people": people, "place": str(q.get("place") or "")[:300]}, fields=[["When", None, f"{q['starts']} to {q['ends']}".replace("T", " ")], *([["With", None, ", ".join(people)]] if people else [])], back=["DELETE", "/api/events/$id", {}])
+    d.add(title, "POST", "/api/events", {"title": title, "starts": starts, "ends": ends, "people": people, "place": str(q.get("place") or "")[:300]}, fields=[["When", None, f"{first:%A, %Y-%m-%d, %H:%M} to {last:{'%H:%M' if last.date() == first.date() else '%Y-%m-%d, %H:%M'}}"], *([["With", None, ", ".join(people)]] if people else [])], back=["DELETE", "/api/events/$id", {}])
     d.title, d.label = f"Put “{title}” into your calendar", "Add it"
 
 
@@ -434,6 +450,12 @@ ABILITIES = {
 }
 
 
+# what models call these when they do not remember the name
+ALSO = {**dict.fromkeys(("todo.add", "task.add", "tasks.add", "list.create", "todo.create", "my_list.add"), "list.add"),
+        **dict.fromkeys(("event.add", "event.create", "calendar.create", "calendar.event", "calendar.reminder", "reminder.add", "reminder.create", "my_calendar.add"), "calendar.add"),
+        **dict.fromkeys(("ticket.add", "ticket.new", "tickets.create"), "ticket.create"), "project.add": "project.create", "memory.save": "memory.add"}
+
+
 class Plans:
     def __init__(self, app):
         self.app, self.db, self.abilities = app, app.db, dict(ABILITIES)  # a module may add its own ability in `start`
@@ -442,7 +464,8 @@ class Plans:
 
     # -- making ---------------------------------------------------------------------------
     def prepare(self, data: dict, known: dict | None = None, offset: int = 0, conversation: str | None = None, life: int = LIFE, source: str = "") -> dict:
-        ability = self.abilities.get(str(data.get("do")))
+        name = str(data.get("do")).strip()
+        ability = self.abilities.get(name) or self.abilities.get(ALSO.get(name.lower().replace(" ", "_"), ""))
         if not ability or not access.current().can(ability.right):
             raise NotFound("That is not possible here, or this person may not do it. AstraForge has these: " + ", ".join(n for n, a in self.abilities.items() if access.current().can(a.right)) + ".")
         draft = Draft(self.app, known or {})

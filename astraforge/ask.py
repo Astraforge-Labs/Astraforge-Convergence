@@ -12,14 +12,13 @@ import re
 import time
 from typing import Callable, NamedTuple
 
-from . import access, coding, context, home, outside
+from . import access, coding, context, home, outside, speech
 from .day import clock
-from .errors import AppError, NotFound
+from .errors import AppError, Missing, NotFound
 from .history import EVENTS
 
 SMALL = 12000  # a model with less room gets shorter instructions
 ROUNDS, EACH, SHOWN = 6, 3, 40  # how often a model may look for one answer, how many looks at once, and lines of each
-LINE = re.compile(r"^\s*(LOOK|DO|SHOW)\s+(\{.*\})\s*$", re.M)
 NUMBER = re.compile(r"\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\]")
 LEVELS = {4: "critical", 3: "high", 2: "medium", 1: "low"}
 STAGES = ("to do", "in progress", "resolved", "done")
@@ -257,6 +256,12 @@ LOOKS = {
 }
 
 
+# what models call these when they do not remember the name
+ALSO = {**dict.fromkeys(("todo", "todos", "to_do", "to_dos", "to_do_list", "todo_list", "list", "mylist", "my_todo", "my_todos", "my_tasks"), "my_list"),
+        **dict.fromkeys(("events", "my_events", "meetings", "my_meetings", "agenda", "schedule", "mycalendar"), "my_calendar"),
+        **dict.fromkeys(("vulnerabilities", "findings", "security_issues"), "issues"), "repos": "repositories", "docs": "documents", "apps": "applications", "bugs": "tickets", "tasks": "tickets"}
+
+
 def help_(app, q: dict) -> tuple[list[Item], int]:
     """How something is written, for a model that has no room for all of it at once."""
     about, me = str(q.get("about") or "").lower(), access.current()
@@ -271,15 +276,7 @@ def help_(app, q: dict) -> tuple[list[Item], int]:
 
 def wanted(reply: str) -> list[dict]:
     """The looks, pages and changes that a model asked for. Anything with another form is not one."""
-    out = []
-    for word, line in LINE.findall(reply)[:EACH]:
-        try:
-            data = json.loads(line)
-        except (ValueError, RecursionError):
-            data = {}
-        data = data if isinstance(data, dict) else {}
-        out.append({**data, "kind_of_line": word})
-    return out
+    return speech.split(reply)[1][:EACH]
 
 
 def numbers(text: str) -> set[int]:
@@ -299,6 +296,9 @@ class Desk:
         self.kept: set[int] = set()  # numbers that stay known although the answer does not name them
         self.conversation: str | None = None
         self.page = ""  # what the person looks at while they ask
+        self.found: list[tuple[str, int, list[str]]] = []  # for an answer without the model
+        self.lacks = ""  # the question to the person, when something is missing for a change
+        self.trouble = ""  # why the last change could not be prepared
 
     def person(self) -> access.Actor:
         """Work of a team goes only to models that this team may use, so a model of one team never sees the work of another."""
@@ -346,7 +346,22 @@ You can prepare:
 You can never approve, refuse or start a release, decide about an exception or a change, delete something, or change rights, keys or models. Say where in AstraForge a person can do that.
 Do not say that something is done. Say that it is prepared.
 {self.page}
-Answer first, in short sentences. Use a table when you compare several items."""
+Answer first, in short sentences. Use a table when you compare several items.
+
+These examples show exactly what you write. An instruction stands alone, with no word before or behind it:
+{self._examples(here)}"""
+
+    @staticmethod
+    def _examples(here) -> str:
+        """Small models follow an example better than a rule. The days are real ones."""
+        next_, week = here + datetime.timedelta(days=1), here + datetime.timedelta(days=(4 - here.weekday()) % 7 or 7)
+        return "\n".join(f"Person: {a}\nYou: {b}" for a, b in (
+            ("Hi", "Hello! What do you need?"),
+            ("see whats in my todo", 'LOOK {"what": "my_list"}'),
+            ("what do i have this week?", 'LOOK {"what": "my_calendar", "days": 7}'),
+            ("add a reminder to my calendar", "What is it, and when does it start?"),
+            ("Dentist, tomorrow at 10", f'DO {{"do": "calendar.add", "title": "Dentist", "starts": "{next_:%Y-%m-%d}T10:00", "ends": "{next_:%Y-%m-%d}T10:30"}}'),
+            ("put the report on my list for friday", f'DO {{"do": "list.add", "tasks": [{{"text": "Write the report", "due": "{week:%Y-%m-%d}"}}]}}')))
 
     def _views(self, person: access.Actor) -> str:
         """How to put a view together, and the recipe of the last one, so that "only the last month" changes it."""
@@ -400,7 +415,11 @@ Answer first, in short sentences. Use a table when you compare several items."""
                 self.plans.append(plan["id"])
                 notes = [c["note"] for c in plan["changes"] if c["note"]][:5]
                 return f"Prepared, and it waits for the yes of the person: {plan['title']}. {' '.join(notes)} The person sees each change. Say in one or two short sentences what is prepared.", {"type": "plan", "plan": plan}
+        except Missing as exc:
+            self.lacks = exc.ask
+            return f"Not prepared yet. {exc} Do not guess. Write no line now, and ask the person in one short question. For example: {exc.ask}", {"type": "look", "title": "Something is missing", "count": 0}
         except AppError as exc:
+            self.trouble = str(exc)
             return f"That did not work: {exc}", {"type": "look", "title": "Tried to prepare something" if kind == "DO" else "Looked for a page", "count": 0}
 
     def look_at(self, place: str) -> None:
@@ -424,9 +443,13 @@ Answer first, in short sentences. Use a table when you compare several items."""
 
     def look(self, data: dict, room: int) -> tuple[str, dict]:
         """Lines for the model, and what the person sees about it."""
-        look, person = self.app.looks.get(str(data.get("what"))), self.person()
+        person = self.person()
+        name = self._name(data.get("what"))
+        if name == "help" and self._name(data.get("about")) in self.app.looks and str(data.get("about")) not in {"view", *self.app.plans.abilities, *self.app.focus.pages}:
+            name, data = self._name(data["about"]), {k: v for k, v in data.items() if k != "about"}  # it asked about a look, so it gets the look
+        look = self.app.looks.get(name)
         if not look or not person.can(look.right):
-            return "This look does not exist or the person may not use it.", {"title": "Something that is not available", "count": 0}
+            return "This look does not exist or the person may not use it. There are: " + ", ".join(n for n, k in self.app.looks.items() if k.filters and person.can(k.right)) + ".", {"title": "Something that is not available", "count": 0}
         with access.acting_as(person, access.needed()):
             try:
                 items, total = look.find(self.app, {**data, "offset": self.offset})
@@ -451,7 +474,31 @@ Answer first, in short sentences. Use a table when you compare several items."""
         if hidden:
             note += f" {hidden} left out, because this model may not see data that is so sensitive. Say this in the answer."
         self.looked.append([look.title, total])
+        if name != "help" and not any(i.raw for i in items[:1]):
+            self.found.append((look.title, total, lines))
         return "\n".join([note, *lines]), {"title": look.title, "count": total}
+
+    def _name(self, value) -> str:
+        name = re.sub(r"[\s-]+", "_", str(value or "").strip().lower())
+        return name if name in self.app.looks else ALSO.get(name, name) if ALSO.get(name, name) in self.app.looks else name + "s" if name + "s" in self.app.looks else name
+
+    def plain(self) -> str:
+        """The answer in our own words, when the model finds none: what was looked up last, or the question that is open."""
+        if self.plans:
+            return "This is prepared. Check it below, then say yes or no."
+        if self.lacks or self.trouble:
+            return self.lacks or f"I could not prepare that. {self.trouble}"
+        if not self.found:
+            return ""
+        title, total, lines = self.found[-1]
+        if not lines:
+            return f"{title}: nothing found."
+        shown = []
+        for line in lines[:12]:
+            number, _, text = line.partition(" ")
+            shown.append(f"- {text.replace(' | ', ', ')[:300]}" + (f" {number}" if number.startswith("[") else ""))
+        more = max(total, len(lines)) - len(shown)
+        return f"{title}:\n\n" + "\n".join(shown) + (f"\n\nThere are {more} more." if more > 0 else "")
 
     def _line(self, item: Item) -> tuple[str, list | None]:
         text, level, ref = item.text if item.raw else NUMBER.sub(r"(\1)", " ".join(item.text.split())), item.level, None  # a title cannot bring its own number

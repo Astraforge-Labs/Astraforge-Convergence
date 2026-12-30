@@ -104,8 +104,7 @@ def _build(model: dict, key: str, system: str, messages: list[dict]) -> tuple[st
     headers = _headers(kind, model["provider"], key)
     if kind == "ollama":
         options = {"num_ctx": model["context"], "num_predict": limit}
-        if temperature is not None:
-            options["temperature"] = temperature
+        options["temperature"] = 0.2 if temperature is None else temperature  # small models keep to the form much better when they are calm
         return base + "/api/chat", headers, {"model": name, "stream": True, "options": options,
                                              "messages": [{"role": "system", "content": system}, *messages]}
     if kind == "anthropic":
