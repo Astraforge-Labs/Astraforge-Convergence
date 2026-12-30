@@ -160,15 +160,17 @@ The first page is one day of one person. A line across the top shows meetings, r
 ## Step 7: More abilities
 
 - [L] 26. Developers: questions about the code, and a plan and code for a new feature
-- [ ] 27. Patching, in this order:
+- [L] 27. Patching, in this order:
   - what is old: libraries of each application, operating systems, databases, and **AstraForge itself**
   - where, how and when to update: a recommended compatible version under rule 4, the steps, and a time that fits the sprint and the freezes
   - alerts from the list of CISA of vulnerabilities that are used in attacks
   - a pull request with the update of a library, after a yes
   - a small job on each Linux and Windows machine or server that reports missing updates on a schedule. It only reports
   - AstraForge finds its own signed release, shows what changes, makes a backup and updates after a yes. The check of the signature exists today
-- [ ] 28. Calendar: a view with sprints, releases, freezes and deadlines, then Outlook, Google and other calendars as connections. Plan a meeting with a yes, a message before it starts, no second invitation
-- [ ] 29. Look at how often the ready-made views for patching and calendar are used, and decide whether they become tabs
+- [L] 28. Calendar: a view with sprints, releases, freezes and deadlines, then Outlook, Google and other calendars as connections. Plan a meeting with a yes, a message before it starts, no second invitation
+- [?] 29. Look at how often the ready-made views for patching and calendar are used, and decide whether they become tabs
+
+**Notes.** Code: `coding.py`, with looks for files and lines, and drafts that wait for a yes. Patching: the module `patching` reads deps.dev, osv.dev, endoflife.date and the list of CISA. Libraries with a second file that only their own tool can write get a ticket with the exact command and no edit. The scripts for machines only read. AstraForge loads its own signed release after a yes and checks it, and a person runs the update, because a program that replaces itself while it runs is hard to stop and to take back. Calendar: Outlook, Google and others come in through their private address, which needs no approval by an administrator, and AstraForge only reads them. Invitations go out by mail, or as a file when there is no mail server. Task 29: both became pages, because people work on them and do not only look (rule 7). Real use has to show whether that was right.
 
 ## Step 8: Ready to share
 

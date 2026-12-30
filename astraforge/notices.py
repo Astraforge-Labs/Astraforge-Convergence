@@ -21,7 +21,7 @@ from .errors import AppError, ServiceError
 from .history import log
 from .vault import Vault
 
-KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you"}
+KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you", "attacked": "Attackers use this", "soon": "Starts soon"}
 START = {"email": ["assigned", "mentioned", "waiting", "decided"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
 KEEP = 90 * 86400
 CHANNELS = {"slack": re.compile(r"hooks\.slack\.com"), "teams": re.compile(r"[\w.-]+\.(webhook\.office\.com|logic\.azure\.com|environment\.api\.powerplatform\.com)")}
@@ -47,7 +47,7 @@ class Notices:
     def say(self, db, team: str, people: set, kind: str, title: str, place: str, text: str = "", once: str = "", right: str = "work.read") -> int:
         me, told, may = access.current(), 0, {p["id"] for p in self.people.who_can(right, team, db)} if people else set()
         for person in sorted(filter(None, people)):
-            if person not in may or person == me.id and kind not in ("due", "ready"):
+            if person not in may or person == me.id and kind not in ("due", "ready", "attacked"):
                 continue
             told += db.execute("INSERT INTO notifications(id,person_id,team_id,kind,title,note,by_person,place,created,once) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                                (new_id(), person, team, kind, title[:300], text[:500], me.name, place, time.time(), f"{once}:{person}" if once else None)).rowcount
@@ -70,7 +70,7 @@ class Notices:
         person = access.current()
         wanted = set(self.settings()["app"])
         rows = self.db.rows("SELECT id,team_id,kind,title,note,by_person,place,created,seen FROM notifications WHERE person_id=? ORDER BY created DESC LIMIT 100", person.id)
-        rows = [{**r, "team": r.pop("team_id"), "text": KINDS[r["kind"]]} for r in rows if r["kind"] in wanted and person.can("app.manage" if r["team_id"] == access.EVERYWHERE else "work.read", r["team_id"])]
+        rows = [{**r, "team": r.pop("team_id"), "text": KINDS[r["kind"]]} for r in rows if r["kind"] in wanted and (r["kind"] == "soon" or person.can("app.manage" if r["team_id"] == access.EVERYWHERE else "work.read", r["team_id"]))]
         return {"unread": sum(r["seen"] is None for r in rows), "items": rows}
 
     def seen(self, notice: str | None) -> None:
@@ -79,7 +79,11 @@ class Notices:
 
     def settings(self, person: str | None = None) -> dict:
         row = self.db.one("SELECT data FROM notice_settings WHERE person_id=?", person or access.current().id)
-        return {**START, **json.loads(row["data"])} if row else dict(START)
+        if not row:
+            return dict(START)
+        kept = {**START, **json.loads(row["data"])}
+        since = [k for k in KINDS if k not in kept.get("kinds", [x for x in KINDS if x not in ("attacked", "soon")])]  # a kind that came later is on until someone turns it off
+        return {**kept, "app": [*kept["app"], *since]}
 
     def save_settings(self, data: dict) -> None:
         pick = lambda name: [k for k in KINDS if k in (data.get(name) or [])]  # noqa: E731
@@ -87,7 +91,7 @@ class Notices:
         if quiet and not (isinstance(quiet, list) and len(quiet) == 2 and all(re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(t)) for t in quiet)):
             raise AppError("Enter the quiet hours as times, such as 18:00 and 08:00.")
         offset = data.get("offset")
-        kept = {"email": pick("email"), "app": pick("app"), "zone": str(data.get("zone") or "")[:60], "offset": max(-840, min(840, int(offset or 0))), "quiet": quiet}
+        kept = {"email": pick("email"), "app": pick("app"), "kinds": list(KINDS), "zone": str(data.get("zone") or "")[:60], "offset": max(-840, min(840, int(offset or 0))), "quiet": quiet}
         with self.db.write() as db:
             db.execute("INSERT INTO notice_settings VALUES(?,?) ON CONFLICT(person_id) DO UPDATE SET data=excluded.data", (access.current().id, json.dumps(kept)))
 
@@ -157,7 +161,8 @@ class Notices:
         with self.db.write() as db:
             log(db, "mail.saved", host or "Email turned off", team=access.EVERYWHERE)
 
-    def email(self, to: str, subject: str, text: str) -> None:
+    def email(self, to: str, subject: str, text: str, calendar: str = "", reply_to: str = "") -> None:
+        """With `calendar`, the text of an invitation, the mail program of the other person shows buttons to accept it."""
         mail, message = self.mail_settings(), EmailMessage()
         if not mail["host"]:
             raise AppError("Add a mail server first.")
@@ -165,6 +170,10 @@ class Notices:
         message["Subject"], message["From"], message["To"] = clean("AstraForge: " + subject), clean(mail["sender"]), clean(to)
         message["Auto-Submitted"] = "auto-generated"
         message.set_content(text)
+        if reply_to:
+            message["Reply-To"] = clean(reply_to)
+        if calendar:
+            message.add_alternative(calendar, subtype="calendar", params={"method": "REQUEST"})
         try:
             safe = ssl.create_default_context()
             client = self.smtp.SMTP_SSL(mail["host"], mail["port"], timeout=20, context=safe) if mail["port"] == 465 else self.smtp.SMTP(mail["host"], mail["port"], timeout=20)

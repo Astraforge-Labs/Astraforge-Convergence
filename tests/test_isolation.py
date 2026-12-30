@@ -45,6 +45,7 @@ class IsolationTests(Records):
         reply = web.respond(self.app, self.gate, web.Request(method, path, "&".join(f"{k}={v}" for k, v in body.items() if isinstance(v, str)) if method == "GET" else "", headers, lambda n: raw, "198.51.100.1"))
         text = (reply.body if isinstance(reply.body, bytes) else b"".join(reply.body)).decode()
         text = re.sub(r"[0-9a-f]{32}", "an id", re.sub(r"\bN\d+\b", "N", text))
+        text = re.sub(r'"key": "[\w-]{43}"', '"key": "a new key"', text)  # a machine gets a random one, as it gets a random id
         return reply.status, text, self.calls - before
 
     def body(self, of):

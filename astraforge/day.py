@@ -86,6 +86,7 @@ class Day:
     def __init__(self, app):
         self.app, self.db = app, app.db
         self.running: list = []  # modules add functions that return what runs for this person, each with text, note and to
+        self.private: list[str] = list(PRIVATE)  # tables with an own person_id that go when someone has left. A module may add its own
         self.lines: list = []  # modules add functions that get the start and end of a day and return marks for the line
         app.jobs.every("private.clean", 86400, lambda payload, job: self.clean())
 
@@ -481,7 +482,7 @@ class Day:
             for p in db.execute("SELECT id FROM people WHERE status='disabled'").fetchall():
                 db.execute("INSERT INTO leavers VALUES(?,?) ON CONFLICT DO NOTHING", (p["id"], now))
             for p in db.execute("SELECT person_id FROM leavers WHERE since<=?", (now - days * 86400,)).fetchall():
-                removed = sum(db.execute(f"DELETE FROM {table} WHERE person_id=?", (p["person_id"],)).rowcount for table in PRIVATE)  # astraforge-ignore: python-sql-text names from this file
+                removed = sum(db.execute(f"DELETE FROM {table} WHERE person_id=?", (p["person_id"],)).rowcount for table in self.private)  # astraforge-ignore: python-sql-text names from this file
                 gone += removed > 0
         return {"cleaned": gone}
 

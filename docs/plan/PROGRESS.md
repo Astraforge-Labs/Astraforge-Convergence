@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-30, code, patching and calendar, on `feature/ai-first-2-abilities`
+
+- **Built:** Step 7 of [AI_FIRST.md](AI_FIRST.md): questions about code and changes to it, the module `patching` with scripts for Linux and Windows, and the module `calendar`.
+- **Tested:** Both databases and a real browser. The script for Linux ran on a real Linux machine. deps.dev, osv.dev, endoflife.date, CISA, the code host and all calendars were stand-ins.
+- **Open:** The script for Windows has not run on Windows yet. No real calendar has been read.
+- **For the next run:** Step 8, setup, kits, attacks and the last full check.
+
 ## 2026-12-30, views and reports, on `feature/ai-first-2-abilities`
 
 - **Built:** Step 6 of [AI_FIRST.md](AI_FIRST.md): views put together by the AI or by hand, five ready-made ones, a burndown with a forecast, reports, and pinned items in the menu.

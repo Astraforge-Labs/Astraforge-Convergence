@@ -87,6 +87,9 @@
 - Fixed: importing scan results in which a warning was only switched off was ignored as the same file.
 - Views: describe what you want to see, and the AI puts a page together from numbers, lists, charts, boards, timelines, and a burndown with a forecast beside the deadline. You can also build one by hand, or start with a ready-made one: a deadline, a sprint, the security risk, releases, or how fast you are. Pin it to the menu, share it with a team, print it, or turn it into a report. Everyone sees only their own numbers in it, and opening it again asks no AI model.
 - Ask about your code: the AI looks for files and lines in the repositories that you have connected, and answers from them. Lines that look like a stored secret are left out. It can prepare a change and shows each line of it. After your yes it is a draft of yours in Workbench, and after another yes a draft pull request.
+- Patching: which libraries in your repositories are old, which updates your Linux and Windows machines are missing, and whose support has ended. It marks what attackers use now, from the list of CISA. For each one it says where, how and when, with a recommended compatible version, its source and its date. Library updates can become a draft and a pull request, and everything else a ticket. It never installs anything.
+- AstraForge finds its own new release at an address that you choose, checks the signature, and loads it after a yes.
+- Calendar: your events with those of Outlook, Google or any calendar with an address, sprints, deadlines, freezes, releases and who is away. A reminder comes ten minutes before an event. Invite people after a yes, and plan a time for a release. Forecasts name who is away before the deadline.
 
 ## 0.1.0
 

@@ -58,16 +58,17 @@ class Copies:
     def __init__(self):
         self.lock, self.kept = threading.Lock(), {}
 
-    def of(self, app, connection: str, repo: str, branch: str) -> dict[str, str]:
+    def of(self, app, connection: str, repo: str, branch: str, everything: bool = False) -> dict[str, str]:
+        """The text files of a branch. `everything` also gives the lists of libraries that a person does not read."""
         sha = app.github.commit(connection, repo, branch)["sha"]  # asked each time, so a lost right counts at once
-        key = (connection, repo.lower(), sha)
+        key = (connection, repo.lower(), sha, everything)
         with self.lock:
             self.kept = {k: v for k, v in self.kept.items() if time.monotonic() - v[0] < KEEP}
             if key in self.kept:
                 return self.kept[key][1]
         found = {}
         for path, data in zip_files(app.github.archive(connection, repo, sha)):
-            if data is None or len(data) > github.MAX_FILE or SKIP.search(path) or b"\0" in data[:4000]:
+            if data is None or b"\0" in data[:4000] or not (everything and path.endswith("package-lock.json")) and (len(data) > github.MAX_FILE or SKIP.search(path)):
                 continue
             found[path] = data.decode("utf-8", "replace")
         with self.lock:
