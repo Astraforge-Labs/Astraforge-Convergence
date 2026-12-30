@@ -7,8 +7,10 @@ import json
 import re
 import unittest
 from importlib.util import find_spec
+from unittest.mock import patch
 
 from astraforge import access, people, server, web
+from astraforge.errors import ServiceError
 from tests.modules import facts
 from tests.test_people import SeparationTests as Records
 
@@ -43,7 +45,7 @@ class IsolationTests(Records):
             headers["astraforge-team"] = team
         before = self.calls
         reply = web.respond(self.app, self.gate, web.Request(method, path, "&".join(f"{k}={v}" for k, v in body.items() if isinstance(v, str)) if method == "GET" else "", headers, lambda n: raw, "198.51.100.1"))
-        text = (reply.body if isinstance(reply.body, bytes) else b"".join(reply.body)).decode()
+        text = (reply.body if isinstance(reply.body, bytes) else b"".join(reply.body)).decode("utf-8", "replace")
         text = re.sub(r"[0-9a-f]{32}", "an id", re.sub(r"\bN\d+\b", "N", text))
         text = re.sub(r'"key": "[\w-]{43}"', '"key": "a new key"', text)  # a machine gets a random one, as it gets a random id
         return reply.status, text, self.calls - before
@@ -95,6 +97,42 @@ class IsolationTests(Records):
     def member(self, role):
         who = self.app.people.add_person("Blue " + role.replace("_", " "), f"{role}@example.com")
         self.app.people.give(who, role, self.blue)
+        return who
+
+    def test_every_role_inside_its_own_team(self):
+        """Without the right nothing happens, also with the real records of the own team. With it no request breaks the server."""
+        self.made, refused, seen = 0, 0, {}
+        sample = {k: v for k, v in vars(self).items() if isinstance(v, str)}
+        ids = {**KIND, **{k: v for f in facts() for k, v in f.ids.items()}}
+
+        def send(person, r):
+            self.made += 1
+            path = re.sub("<id>|<key>", sample.get(ids.get(r.path.split("/")[2], "project"), "0" * 32), r.path).replace("<person>", self.who).replace("<role>", "developer").replace("<name>", "rules").replace("<kind>", "ticket")
+            return self.ask(self.app.accounts.session(person), r.method, path, self.body(lambda name: sample[name]))
+        actors = {role: self.app.people.actor(self.inside(role)) for role in people.BUILT_IN}
+        before = self.red_data()
+        for role, actor in actors.items():
+            for r in server.ROUTES:
+                if not all(actor.can(p) for p in r.permissions):
+                    status, text, _ = send(actor.id, r)
+                    refused += 1
+                    with self.subTest(f"{role}: {r.method} {r.path}"):
+                        self.assertEqual((status, "do not have access" in text), (403, True))
+        self.assertEqual(self.red_data(), before)
+        self.assertGreater(refused, 2000)
+        with patch("astraforge.net._connection", side_effect=ServiceError("No network in this test.")):
+            for role, actor in actors.items():
+                for r in server.ROUTES:
+                    if all(actor.can(p) for p in r.permissions) and f"{r.method} {r.path}" not in OPEN:
+                        status = send(actor.id, r)[0]
+                        seen[status] = seen.get(status, 0) + 1
+                        with self.subTest(f"{role}: {r.method} {r.path} with the right"):
+                            self.assertNotEqual(status, 500)
+        self.assertGreater(seen[200], 400)
+
+    def inside(self, role):
+        who = self.app.people.add_person("Red " + role.replace("_", " "), f"red.{role}@example.com")
+        self.app.people.give(who, role, self.red)
         return who
 
     def test_an_administrator_of_one_team_is_not_an_administrator_of_the_organization(self):

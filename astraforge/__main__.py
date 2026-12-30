@@ -34,8 +34,8 @@ def main(argv: list[str] | None = None) -> int:
     restore.add_argument("file", type=Path)
     restore.add_argument("--through", default="", metavar="COMMAND", help="the program that opens it again, such as \"age -d -i FILE\"")
     server = commands.add_parser("server", help="server edition: set up, check or update")
-    server.add_argument("action", choices=["init", "check", "update", "activate"])
-    server.add_argument("release", nargs="?", help="for activate: the release that runs the jobs from now on")
+    server.add_argument("action", choices=["init", "check", "update", "activate", "rescue"])
+    server.add_argument("release", nargs="?", help="for activate: the release that runs the jobs from now on. For rescue: the address of someone who then becomes administrator")
     server.add_argument("--url", default="", help="for init: the address people will open")
     server.add_argument("--listen", default="127.0.0.1:8080", help="for init: address and port for the proxy")
     server.add_argument("--proxies", default="127.0.0.1", help="for init: addresses of the TLS proxy")
@@ -111,6 +111,10 @@ def main(argv: list[str] | None = None) -> int:
             if not args.release:
                 parser.error("server activate needs the name of a release.")
             return install.switch(args.release)
+        if args.action == "rescue":
+            if not args.release:
+                parser.error("server rescue needs the email address of someone who signs in with a password.")
+            return install.rescue(args.release)
         return install.check() if args.action == "check" else install.update_tables()
 
     if args.command == "scan":

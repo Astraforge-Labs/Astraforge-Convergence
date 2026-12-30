@@ -104,6 +104,21 @@ class InstallTests(unittest.TestCase):
         with access.acting_as(access.Actor("x", "X", {})):
             self.assertEqual(app.db.rows("SELECT * FROM projects"), [])
 
+    def test_the_way_back_in_for_a_locked_out_administrator(self):
+        self.init()
+        person = self.fill()
+        app = self.open()
+        with access.acting_as(access.SYSTEM), app.db.write() as db:
+            db.execute("INSERT INTO credentials VALUES(?,'asha@example.com','x','none',0,0)", (person,))
+        self.assertIn("No active person", self.run_it("server", "rescue", "nobody@example.com", fails=True))
+        self.assertFalse(app.people.actor(person).can("org.manage"))
+        said = self.run_it("server", "rescue", "Asha@example.com")
+        secret = re.search(r"#reset=(\S+)", said)[1]
+        self.assertTrue(app.people.actor(person).can("org.manage"))
+        self.assertTrue(app.accounts.begin_reset(secret, "violet harbour lantern seven"))
+        with access.acting_as(access.SYSTEM):
+            self.assertEqual(app.db.one("SELECT count(*) AS n FROM activity WHERE event='account.rescued'")["n"], 1)
+
     def test_an_encrypted_backup(self):
         """The program here only swaps every byte. A real one is age or gpg, and AstraForge treats all of them the same."""
         import psycopg

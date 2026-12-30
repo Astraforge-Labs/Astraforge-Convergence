@@ -92,7 +92,7 @@ Other proxies need three things: pass the original `Host` header, set `X-Forward
 
 ## First sign-in
 
-Open the address with `/#setup` and type the code from the log. It works once. You become the platform administrator. Then create teams and send invitations. Make a second administrator soon, because nobody else can reset your sign-in.
+Open the address with `/#setup` and type the code from the log. It works once. You become the platform administrator. Then create teams and send invitations. Make a second administrator soon, because nobody else can reset your sign-in. When nobody can sign in any more, `astraforge --config FOLDER server rescue EMAIL` on the server makes someone an administrator and prints a link for a new password.
 
 ## Back up and restore
 
@@ -176,6 +176,8 @@ Measured with `tools/load.py` on 28 December 2026. The machine was a cloud works
 | 200 | 45 | 6 to 57 ms | 94 ms | 0 |
 | 400 | 89 | 25 to 74 ms | 163 ms | 0 |
 | 600 | 118 | 600 to 730 ms | 1.3 s | 0 |
+
+Measured again on 31 December 2026 with the finer rules of access: 200 people, 44 requests a second, half under 11 to 69 ms, 95% under 166 ms, none failed.
 
 At 600 people the 2 processors were the limit. Real people click less often than every 5 seconds. Scans, AI answers and imports were not part of the load.
 

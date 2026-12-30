@@ -186,7 +186,7 @@ def current() -> Actor:
 def require(permission: str, team: str | None = None) -> Actor:
     person = current()
     if not person.can(permission, team):
-        raise Forbidden(REFUSED)
+        raise Forbidden(f"{REFUSED} It needs the right “{PERMISSIONS[permission]}”. Someone who manages your team, or an administrator, can give it.")
     return person
 
 

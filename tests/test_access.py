@@ -256,7 +256,8 @@ class RouteTests(AppCase):
         link.request("POST", "/api/projects", json.dumps({"name": "x"}), {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}",
                      "Content-Type": "application/json", "Cookie": f"astraforge_{port}={self.app.key}"})
         reply = link.getresponse()
-        self.assertEqual((reply.status, json.loads(reply.read())["error"]), (403, "You do not have access to do this."))
+        self.assertEqual(reply.status, 403)
+        self.assertIn("You do not have access to do this. It needs the right", json.loads(reply.read())["error"])
         self.assertEqual(self.app.projects.list(), [])
 
 

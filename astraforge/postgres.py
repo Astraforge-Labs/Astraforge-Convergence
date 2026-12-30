@@ -47,7 +47,7 @@ ROW_RULES = {28: FUNCTIONS + rule("named", "may_open(kind, item_id)")
         + "".join(renew(t, area("application")) for t in ("applications", "application_repos"))
         + renew("connections", f"{area('connection')} AND (personal=0 OR owner_id=current_setting('app.person', true) OR current_setting('app.person', true)='system')")
         + renew("models", area("model"))
-        + f"DROP POLICY own ON activity; CREATE POLICY own ON activity FOR SELECT USING ({area('history')} AND {shown('item')} OR {PERSON} OR EXISTS(SELECT 1 FROM tasks t WHERE t.id=item));",
+        + f"DROP POLICY own ON activity; CREATE POLICY own ON activity FOR SELECT USING ({area('history')} AND {shown('item')} OR {PERSON});",
     26: rule("seconds", f"({TEAM} OR asked_by = current_setting('app.person', true))"), 25: rule("bin", f"(person_id<>'' AND {PERSON} OR person_id='' AND {TEAM})"), 24: rule("plans", PERSON), 23: "".join(rule(t, PERSON) for t in ("todos", "todo_refused", "memories", "person_settings", "events")) + rule("leavers", "current_setting('app.person', true)='system'")
         + f"ALTER TABLE made ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON made USING ({PERSON}) WITH CHECK ({PERSON}); CREATE POLICY shared ON made FOR SELECT USING (shared=1 AND {TEAM});", 3: "".join([
     *(rule(t, TEAM) for t in ("projects", "models", "connections", "scans")),

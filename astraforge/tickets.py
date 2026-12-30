@@ -57,7 +57,8 @@ class Tickets:
             comments = [dict(r) for r in db.execute("SELECT id,person_id,author,text,created,edited FROM comments WHERE task_id=? ORDER BY created", (task_id,)).fetchall()]
             files = [dict(r) for r in db.execute("SELECT id,name,type,size,author,created FROM attachments WHERE task_id=? ORDER BY created", (task_id,)).fetchall()]
             watching = [r["person_id"] for r in db.execute("SELECT person_id FROM watchers WHERE task_id=?", (task_id,)).fetchall()]
-            events = [dict(r) for r in db.execute("SELECT time,action,person,target,result,old_values,new_values FROM activity WHERE item=? AND team_id=? ORDER BY id DESC LIMIT 200", (task_id, task["team_id"])).fetchall()]
+            with self.db.everything(db):  # whoever sees a ticket sees what happened to it, also without a right to the whole history
+                events = [dict(r) for r in db.execute("SELECT time,action,person,target,result,old_values,new_values FROM activity WHERE item=? AND team_id=? ORDER BY id DESC LIMIT 200", (task_id, task["team_id"])).fetchall()]
             links = [{**dict(r), "status": "", "time": None} for r in db.execute("SELECT id,kind,label,target FROM task_links WHERE task_id=?", (task_id,)).fetchall()]
             links += [dict(r) for r in db.execute("SELECT id,kind,label,target,status,time FROM linked_work WHERE task_id=? ORDER BY time DESC LIMIT 200", (task_id,)).fetchall()]
             below = [dict(r) for r in db.execute("SELECT id,number,title,type,stage FROM tasks WHERE parent_id=? ORDER BY number", (task_id,)).fetchall()]

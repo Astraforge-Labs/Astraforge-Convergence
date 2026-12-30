@@ -89,6 +89,19 @@ class Accounts:
             raise NotFound("This invitation is not valid any more. Ask for a new one.")
         return self._begin("join", password, {"secret": secret, "name": row["name"], "email": self._login(row["email"])})
 
+    def rescue(self, login: str) -> tuple[str, str]:
+        """For whoever runs the server, when no administrator can sign in any more. Returns the name and the secret of a reset link."""
+        with access.acting_as(access.SYSTEM), self.db.write() as db:
+            person = db.execute("SELECT p.id,p.name FROM people p JOIN credentials c ON c.person_id=p.id WHERE c.login=? AND p.status='active'", (str(login).strip().lower(),)).fetchone()
+            if not person:
+                raise NotFound("No active person signs in here with that address and a password.")
+            secret = secrets.token_urlsafe(32)
+            db.execute("INSERT INTO memberships VALUES(?,?,'access_admin','manual',NULL,?) ON CONFLICT(person_id,team_id,role_id) DO UPDATE SET ends=NULL", (person["id"], access.EVERYWHERE, time.time()))
+            db.execute("DELETE FROM resets WHERE person_id=?", (person["id"],))
+            db.execute("INSERT INTO resets VALUES(?,?,?)", (digest(secret), person["id"], time.time() + RESET))
+            log(db, "account.rescued", person["name"], "on the server itself, without a second person", item=person["id"])
+        return person["name"], secret
+
     def _private(self, person: str) -> list[str]:
         """What even an administrator does not see, and would see with the sign-in of this person."""
         with access.acting_as(access.SYSTEM):

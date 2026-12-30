@@ -160,6 +160,23 @@ def update_tables() -> int:
     return 0
 
 
+def rescue(login: str) -> int:
+    """The way back in when every administrator is locked out. It works only on the server, and the history says so."""
+    from .accounts import Accounts
+    from .people import People
+    from .teamserver import Settings, protector
+    db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=1)
+    try:
+        name, secret = Accounts(db, Vault(db, protector()), People(db)).rescue(login)
+        print(f"{name} is an access administrator now. Open this link within 24 hours to choose a new password. It works once:\n{Settings.from_environment().url}/#reset={secret}")
+    except AppError as exc:
+        print(exc)
+        return 1
+    finally:
+        db.close()
+    return 0
+
+
 def switch(release: str) -> int:
     from .release import activate
     db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=1)

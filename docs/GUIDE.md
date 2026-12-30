@@ -76,6 +76,8 @@ With your own account in GitHub or another tool, choose **Connections**, then th
 
 ## Administrator
 
+Start with [the short guide for administrators](ADMIN.md).
+
 1. **Teams:** make teams, invite people, or connect the company sign-in.
 2. **Models:** add a model for everyone, choose what data it may see, and set limits.
 3. **Teams, Roles:** 17 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.

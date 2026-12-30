@@ -129,3 +129,4 @@ First version of AstraForge Convergence: Chat, Astra Orchestrator, Astra Workben
 - `astraforge backup --through` and `restore --through` pass the backup through your own encryption program, such as age. A backup that was cut off is noticed. The System page shows the last backup and warns after a week without one.
 - Long lists: issues come in parts of 1,000 with the right totals, a column of a board shows 100 cards at once, and the history of a ticket opens quickly in a large database.
 - Fixed: pages of Cops and Deploy stayed empty for auditors, and Administration and Settings lay on top of each other in the menu.
+- `astraforge server rescue EMAIL` on the server is the way back in when no administrator can sign in. A refusal now names the right that is missing. A short guide for administrators is in `docs/ADMIN.md`.

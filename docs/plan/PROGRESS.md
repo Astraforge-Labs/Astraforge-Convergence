@@ -5,7 +5,7 @@ Newest first. Each run adds: date, item, what was built, how it was tested (simu
 ## 2026-12-30, rights and protection for a trial in a company, on `feature/convergence-pilot`
 
 - **Built:** The findings of an attack on approvals, tokens and roles are closed. 49 rights and 17 roles, Administration as its own place, a second person for what weakens a protection. Confidential items, areas in the row rules, roles for divisions, own connections, handing over, refused attempts, request limits, retention and encrypted backups.
-- **Tested:** Both databases. A test looks for one word of a confidential item in every answer that each role can get. Every page was opened as each of the 17 roles in a real browser. 5,000 tickets, 20,000 issues and 100,000 events on PostgreSQL. The other services were stand-ins.
+- **Tested:** Both databases. A test looks for one word of a confidential item in every answer that each role can get. Every request was tried by every role inside its own team too. Every page was opened as each of the 17 roles in a real browser. 5,000 tickets, 20,000 issues and 100,000 events on PostgreSQL. The other services were stand-ins.
 - **Open:** Nobody else has attacked it yet. No live GitHub, Azure DevOps, Jira or Entra ID account has been used. Files still lie in the database, up to 10 MB each. A guest who sees only one project does not exist yet.
 - **For the next run:** Records for files, and a place for them outside the database. A new table needs an area in its row rule. A new list that a system job makes for people has to leave out confidential items, because the system sees everything.
 
