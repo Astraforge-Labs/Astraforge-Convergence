@@ -152,6 +152,10 @@ class Projects:
         if project["tasks"]:  # an empty one can be taken back by whoever may create one
             access.require("work.remove", project["team_id"])
         with self.db.write() as db:
+            with self.db.everything(db):
+                more = db.execute("SELECT count(*) AS n FROM tasks WHERE project_id=?", (project_id,)).fetchone()["n"] > len(project["tasks"])
+            if more:
+                raise Conflict("This project holds confidential tickets that you cannot see. Whoever can see them has to move or delete them first.")
             db.execute("DELETE FROM projects WHERE id=?", (project_id,))
             log(db, "project.deleted", project["name"], f"{len(project['tasks'])} tasks", project["team_id"], project_id)
 
@@ -260,6 +264,8 @@ class Projects:
             if sprint and not db.execute("SELECT 1 AS ok FROM sprints WHERE id=? AND project_id=? AND state<>'closed'", (sprint, project_id)).fetchone():
                 raise NotFound("That sprint does not exist any more.")
             task = self._insert(db, project_id, values, state, _link(data.get("source_url")), kind, parent, fields, sprint)
+            if data.get("confidential") and self.db.shared:  # before anyone hears of it
+                self.closed.write(db, "ticket", [task], self.closed.wanted(db, "ticket", team, data["confidential"]))
             log(db, "task.added", values["title"], team=team, item=task, after={**values, "type": kind, "state": state["name"]})
             self._assign(db, task, values["owner"], team)
             self._happened(db, task, "added", f"Added to {state['name']}")

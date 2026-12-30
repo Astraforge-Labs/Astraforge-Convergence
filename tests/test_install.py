@@ -104,6 +104,29 @@ class InstallTests(unittest.TestCase):
         with access.acting_as(access.Actor("x", "X", {})):
             self.assertEqual(app.db.rows("SELECT * FROM projects"), [])
 
+    def test_an_encrypted_backup(self):
+        """The program here only swaps every byte. A real one is age or gpg, and AstraForge treats all of them the same."""
+        import psycopg
+        self.init()
+        self.fill()
+        swap = self.folder / "swap.py"
+        swap.write_text("import sys\nsys.stdout.buffer.write(bytes(b ^ 90 for b in sys.stdin.buffer.read()))")
+        through, file = f"{sys.executable} {swap}", self.folder / "one.sealed"
+        self.assertIn(", encrypted", self.run_it("backup", file, "--through", through))
+        self.assertNotIn(b"PGDMP", file.read_bytes())
+        self.assertNotIn(b"Payments", file.read_bytes())
+        for bad in ("cat", f"{sys.executable} -c 1", f"{sys.executable} -c 'import sys;sys.exit(3)'", "no-such-program"):
+            with self.subTest(bad):
+                self.run_it("backup", self.folder / "two.sealed", "--through", bad, fails=True)
+                self.assertFalse((self.folder / "two.sealed").exists())
+        with psycopg.connect(self.settings()["ASTRAFORGE_DATABASE_OWNER"], autocommit=True) as db:
+            db.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+        self.run_it("restore", file, fails=True)  # still closed
+        cut = self.folder / "cut.sealed"
+        cut.write_bytes(file.read_bytes()[:-20])
+        self.assertIn("The restore failed", self.run_it("restore", cut, "--through", through, fails=True))
+        self.assertRegex(self.run_it("restore", file, "--through", through), r"Restored in \d+ seconds")
+
     def test_a_restore_with_the_wrong_master_key_says_so(self):
         import psycopg
         self.init()

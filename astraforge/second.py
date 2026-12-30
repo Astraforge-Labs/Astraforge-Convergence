@@ -43,21 +43,26 @@ class Second:
         """
         self.kinds[kind] = rights, function, asks
 
-    def others(self, kind: str, team: str) -> list[dict]:
+    def others(self, kind: str, team: str, only: set[str] | None = None) -> list[dict]:
         """People who could agree. A service account is nobody, because its owner would agree with themselves."""
         me, found = access.current().id, {}
         machines = {r["person_id"]: r["owner_id"] for r in self.db.rows("SELECT person_id,owner_id FROM api_clients")}
         for right in self.kinds[kind][0]:
             for p in self.people.who_can(right, team):
-                if p["id"] not in machines and p["id"] not in (me, machines.get(me)):
+                if p["id"] not in machines and p["id"] not in (me, machines.get(me)) and (only is None or p["id"] in only):
                     found[p["id"]] = p
         return list(found.values())
 
-    def need(self, kind: str, team: str, item: str, title: str, lines: list[str], payload: dict) -> dict | None:
-        """None: make the change now. Otherwise it waits, and this is the answer for the person."""
+    def need(self, kind: str, team: str, item: str, title: str, lines: list[str], payload: dict, only: set[str] | None = None) -> dict | None:
+        """None: make the change now. Otherwise it waits, and this is the answer for the person.
+
+        `only` holds the people who may know of a confidential item. One of them has to agree.
+        """
         if _agreed.get() or access.current() in (access.SETUP, access.SYSTEM) or access.current().id == access.LOCAL_PERSON.id:
             return None
-        others, me, now = self.others(kind, team), access.current(), time.time()
+        others, me, now = self.others(kind, team, only), access.current(), time.time()
+        if not others and only is not None and self.others(kind, team):
+            raise Conflict("This is confidential, and nobody who could agree may see it. Add a second person to it first.")
         if not others:
             with self.db.write() as db:
                 log(db, "second.nobody", title, "nobody else could agree", "" if team == access.EVERYWHERE else team, item)

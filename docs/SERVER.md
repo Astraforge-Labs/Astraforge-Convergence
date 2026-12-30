@@ -103,7 +103,17 @@ cd /opt/astraforge/app
 /opt/astraforge/venv/bin/python -m astraforge --config /etc/astraforge backup /var/backups/astraforge/$(date +%F).dump
 ```
 
-A backup is useful only after a restore was tried. Restore works only into a database without tables:
+This file holds your work in readable form. Let a program of your choice encrypt it on the way, so that it never lies on the disk unprotected. With [age](https://github.com/FiloSottile/age):
+
+```sh
+age-keygen -o backup-key.txt        # once. Keep this file on another machine, together with a copy of keys.json
+astraforge --config /etc/astraforge backup /var/backups/astraforge/{date}.age --through "age -r age1YOURPUBLICKEY"
+astraforge --config /etc/astraforge restore FILE.age --through "age -d -i backup-key.txt"
+```
+
+`{date}` becomes the day and the time. To set it once, add `ASTRAFORGE_BACKUP_THROUGH="age -r age1YOURPUBLICKEY"` to `owner.env`. AstraForge puts a checksum behind the data, so a file that was cut off is refused. **Administration, System** shows when the last backup was made, and warns after a week without one.
+
+A backup is useful only after a restore was tried. Try it on another machine twice a year, and write down how long it took. The command says it at the end. Restore works only into a database without tables:
 
 1. Stop AstraForge.
 2. Empty the database as its administrator. This deletes everything in it:
@@ -182,6 +192,13 @@ The lower rows are estimates from the first. Run `tools/load.py` on your own mac
 - **Administration, System** shows servers, failed jobs, late schedules and other problems.
 - The log has one JSON line for each request and job, without names, addresses or content. Lines with the same `trace_id` belong together, also when a job continues a request. A `traceparent` header from your proxy is used.
 - Set `ASTRAFORGE_METRICS_TOKEN` to a long random text to open `/metrics` for Prometheus or the OpenTelemetry Collector, with that text as bearer token. Alert on `astraforge_jobs_dead`, on `astraforge_errors_total`, and on slow `astraforge_request_seconds`.
+
+- **Administration, History** also holds refused attempts, once an hour for each person and request. Administrators get a message when someone was refused 30 times or asked for 100 things that are not there within an hour.
+- Each person and each token may make 600 requests a minute on each server. Change it with `ASTRAFORGE_REQUESTS_PER_MINUTE`. This does not replace a limit in your proxy against visitors.
+
+## How long data stays
+
+**Administration, Kept data** deletes old chats, calendar entries, done to-dos and AI numbers after the days that you choose. The history of changes stays forever, because it is sealed. It holds names and titles, so say so in your privacy notice. A backup keeps what it had, so delete old backups too.
 
 ## When something is wrong
 

@@ -64,27 +64,33 @@ class Evidence:
         access.reach(row and row["team_id"], "evidence.read", ("evidence",), "That release does not exist any more.")
         if not self.db.shared:  # the server seals every minute by itself
             self.seals.seal()
+        me = access.current()
+        with access.acting_as(access.SYSTEM):  # a record has to be complete, also for an auditor without a right to tickets or scans
+            return self._gather(row, release, me.name)
+
+    def _gather(self, row: dict, release: str, by: str) -> dict:
+        """The access check was made before. Confidential items are counted and never named."""
         team, repo, commit = row["team_id"], row["repo"], row["commit_id"]
         find = self.db.rows
         reviews = find("SELECT id,kind,title,branch,state,plan,asked_name,decided_name,decision,created,decided FROM changes WHERE team_id=? AND lower(repo)=lower(?) AND commit_id=? ORDER BY created", team, repo, commit)
         tests = find("SELECT id,name,branch,passed,failed,skipped,created FROM test_runs WHERE team_id=? AND lower(repo)=lower(?) AND commit_id=? ORDER BY created", team, repo, commit)
         scans = find("SELECT s.id,s.branch,s.commit_id,s.checks,s.status,s.created,(SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND f.suppressed=0) AS findings FROM scans s WHERE s.team_id=? AND lower(s.repo)=lower(?) AND s.commit_id=? ORDER BY s.created", team, repo, commit)
-        exceptions = find("SELECT x.id,i.title,i.severity,x.reason,x.until,x.state,x.asked_name,x.decided_name,x.note,x.created,x.decided FROM exceptions x JOIN issues i ON i.id=x.issue_id WHERE x.team_id=? AND lower(i.repo)=lower(?) ORDER BY x.created", team, repo)
+        exceptions = find("SELECT x.id,CASE WHEN i.closed=1 THEN 'A confidential issue' ELSE i.title END AS title,i.severity,CASE WHEN i.closed=1 THEN 'Confidential' ELSE x.reason END AS reason,x.until,x.state,x.asked_name,x.decided_name,CASE WHEN i.closed=1 THEN '' ELSE x.note END AS note,x.created,x.decided FROM exceptions x JOIN issues i ON i.id=x.issue_id WHERE x.team_id=? AND lower(i.repo)=lower(?) ORDER BY x.created", team, repo)
         issues = find("SELECT state,severity,count(*) AS n FROM issues WHERE team_id=? AND lower(repo)=lower(?) AND joined_to IS NULL GROUP BY state,severity ORDER BY severity DESC,state", team, repo)
         targets = [f"deploy/releases/{release}", *(f"deploy/changes/{r['id']}" for r in reviews), *(f"orchestrator//tests/{t['id']}" for t in tests)]
-        tickets = find(f"SELECT DISTINCT t.id,p.code,t.number,t.title,t.type,t.owner,t.stage FROM linked_work w JOIN tasks t ON t.id=w.task_id JOIN projects p ON p.id=t.project_id WHERE p.team_id=? AND w.target IN ({','.join('?' * len(targets))}) ORDER BY t.number", team, *targets)  # astraforge-ignore: python-sql-text only ? marks are added
-        items = [release, *(r["id"] for r in reviews), *(t["id"] for t in tickets), *(t["id"] for t in tests)][:400]
+        tickets = find(f"SELECT DISTINCT t.id,p.code,t.number,t.title,t.type,t.owner,t.stage,t.closed+p.closed AS closed FROM linked_work w JOIN tasks t ON t.id=w.task_id JOIN projects p ON p.id=t.project_id WHERE p.team_id=? AND w.target IN ({','.join('?' * len(targets))}) ORDER BY t.number", team, *targets)  # astraforge-ignore: python-sql-text only ? marks are added
+        items = [release, *(r["id"] for r in reviews), *(t["id"] for t in tickets if not t["closed"]), *(t["id"] for t in tests)][:400]
         history = find(f"SELECT s.number,s.hash,{','.join('a.' + n for n in SEALED)} FROM activity a LEFT JOIN seals s ON s.activity_id=a.id WHERE a.team_id=? AND a.item IN ({','.join('?' * len(items))}) ORDER BY a.id LIMIT 5000", team, *items) if not self.db.shared else self._history(team, items)  # astraforge-ignore: python-sql-text only our own names and ? marks are added
         for r in reviews:
             plan = json.loads(r.pop("plan"))
             r |= {"warnings": plan["findings"], "items_changed": len(plan["items"])}
         dated = lambda rows: [{**r, **{k: _time(r[k]) for k in ("created", "decided", "time") if k in r}} for r in rows]  # noqa: E731
-        return {"about": {"title": f"{row['version']} to {row['place'] or 'a removed environment'}", "made": _time(time.time()), "by": access.current().name, "app": __version__},
+        return {"about": {"title": f"{row['version']} to {row['place'] or 'a removed environment'}", "made": _time(time.time()), "by": by, "app": __version__},
                 "release": {"version": row["version"], "environment": row["place"], "repository": repo, "commit": commit, "result": row["state"], "asked_by": row["asked_name"], "asked": _time(row["created"]), "started": _time(row["started"]), "finished": _time(row["finished"]),
                             "approvals_needed": row["needed"], "approvals": [{"name": a["name"], "time": _time(a["time"]), "commit": a["commit"]} for a in json.loads(row["approved"])], "problems_at_start": json.loads(row["problems"]),
                             "emergency": bool(row["emergency"]), "reason": row["reason"], "review": row["review"], "reviewed_by": row["reviewed_name"]},
                 "reviews": dated(reviews), "tests": dated(tests), "scans": dated(scans), "issues_now": issues, "exceptions": dated(exceptions),
-                "tickets": [{"ticket": f"{t['code']}-{t['number']}", "title": t["title"], "type": t["type"], "owner": t["owner"], "done": t["stage"] == 3} for t in tickets],
+                "tickets": [{"ticket": f"{t['code']}-{t['number']}", "title": "Confidential" if t["closed"] else t["title"], "type": t["type"], "owner": "" if t["closed"] else t["owner"], "done": t["stage"] == 3} for t in tickets],
                 "access_reviews": self._reviews(team, 5), "history": dated(history)}
 
     def _history(self, team: str, items: list[str]) -> list[dict]:

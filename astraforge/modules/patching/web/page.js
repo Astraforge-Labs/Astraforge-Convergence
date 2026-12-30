@@ -27,7 +27,7 @@ async function details(id) {
     h("p", {class: "small muted"}, `Looked at ${when(i.checked)}. Versions come from deps.dev, support from endoflife.date.`)))];
 }
 async function addRepository(again) {
-  const hosts = (await get("/connections")).filter(c => ["github", "gitlab", "azure-devops"].includes(c.connector));
+  const hosts = !may("connection.read") ? [] : (await get("/connections")).filter(c => ["github", "gitlab", "azure-devops"].includes(c.connector));
   if (!hosts.length) return dialog("Add a repository", h("p", {}, "Connect GitHub, GitLab or Azure DevOps first."), {label: "Open Connections", submit: async () => { location.hash = "connections"; }});
   const connection = select(hosts.map(c => [c.id, c.name])), repo = input({placeholder: "owner/name", maxlength: 200}), branch = input({placeholder: "The main one", maxlength: 200});
   dialog("Add a repository", [field("Connection", connection), field("Repository", repo), field("Branch", branch), h("p", {class: "muted small"}, "AstraForge reads the lists of libraries every week. Their names and versions go to deps.dev and osv.dev, and nothing else.")], {label: "Add", busy: "Reading", submit: async () => { const made = await post("/patching/places", {connection: connection.value, repo: repo.value, branch: branch.value}); await settle(made); await again(); }});

@@ -148,6 +148,8 @@ class TeamGate:
 
     def grant(self, request: web.Request) -> web.Response:
         form, basic = self._form(request)
+        if self.app.guard:
+            self.app.guard.pass_("from:" + request.client)
         if request.path == "/oauth/device":
             return web.json_response(200, self.app.tokens.begin_device(form.get("client_name", ""), form.get("scope", "")))
         return web.json_response(*self.app.tokens.grant(form, basic))
@@ -338,7 +340,7 @@ def serve() -> int:
     server = create(application)
 
     monitor.on = True
-    worker = Worker(app.jobs, allowed=app.release.active, beat=app.release.beat)
+    worker = Worker(app.jobs, allowed=app.release.active, beat=lambda: (app.release.beat(), app.guard and app.guard.write()))
     worker.start()
 
     def drain() -> None:
@@ -365,6 +367,8 @@ def serve() -> int:
         server.run()
     finally:
         server.close()
+        if app.guard:
+            app.guard.write()
         app.db.close()
         print("AstraForge stopped.", flush=True)
     return 0

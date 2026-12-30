@@ -384,6 +384,16 @@ UPDATE roles SET permissions=replace(permissions, '"app.manage"', '"app.manage",
 UPDATE api_tokens SET scopes=replace(scopes, '"app.manage"', '"app.manage", "app.ai", "app.system"') WHERE scopes LIKE '%"app.manage"%';
 UPDATE api_clients SET scopes=replace(scopes, '"app.manage"', '"app.manage", "app.ai", "app.system"') WHERE scopes LIKE '%"app.manage"%';
 ALTER TABLE ai_limits ADD COLUMN person_tokens INTEGER;
+""", """
+CREATE TABLE named(kind TEXT NOT NULL, item_id TEXT NOT NULL, person_id TEXT NOT NULL, added REAL NOT NULL, PRIMARY KEY(kind, item_id, person_id));
+CREATE INDEX named_by_person ON named(person_id);
+ALTER TABLE projects ADD COLUMN closed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tasks ADD COLUMN closed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE issues ADD COLUMN closed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE findings ADD COLUMN closed TEXT NOT NULL DEFAULT '';
+ALTER TABLE bin ADD COLUMN closed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE connections ADD COLUMN personal INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX activity_by_item ON activity(item, id);
 """]
 
 
@@ -483,6 +493,14 @@ class Database:
                 db.execute("ROLLBACK")
                 raise
             db.execute("COMMIT")
+
+    @contextmanager
+    def everything(self, db) -> Iterator[None]:
+        """For a short part of a write that has to count or change what this person may not see, such as a check that holds back a release.
+
+        PostgreSQL shows each person only their rows. Nothing that is read inside may leave as more than a number or a yes or no.
+        """
+        yield
 
     def lock(self, db, table: str, record: str) -> None:
         """Holds a record until the end of the write. SQLite allows one writer at a time, so nothing is needed."""

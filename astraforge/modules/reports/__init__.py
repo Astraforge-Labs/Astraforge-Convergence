@@ -71,4 +71,4 @@ module = Module(
     start=start, routes=routes, changes=(TABLES,),
     events={"dashboard.saved": "Saved a dashboard", "dashboard.removed": "Removed a dashboard"},
     switch=("dashboards", "Dashboards", "Totals for projects and teams"),
-    page=Page("Reports", "chart", "app.use", after="applications", style="page.css"))
+    page=Page("Reports", "chart", "report.read report.security report.release work.read scan.read pipeline.read", after="applications", style="page.css"))

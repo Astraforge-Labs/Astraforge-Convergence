@@ -98,11 +98,13 @@ class Catalog:
 
     def resolve(self, team: str, repo: str) -> dict | None:
         """Who answers for a repository. Used by scans, pull requests and reviews of this team."""
-        row = self.db.one("SELECT a.id,a.name,a.owner,a.importance,a.sensitivity,a.reviewers FROM applications a JOIN application_repos r ON r.application_id=a.id WHERE r.team_id=? AND lower(r.repo)=lower(?)", team, repo)
+        with access.acting_as(access.SYSTEM):  # it counts for everyone who works with the code, also without a right to open the catalogue
+            row = self.db.one("SELECT a.id,a.name,a.owner,a.importance,a.sensitivity,a.reviewers FROM applications a JOIN application_repos r ON r.application_id=a.id WHERE r.team_id=? AND lower(r.repo)=lower(?)", team, repo)
         return row and {**row, "reviewers": json.loads(row["reviewers"])}
 
     def sensitivity(self, application: str | None) -> str:
-        row = self.db.one("SELECT sensitivity FROM applications WHERE id=?", application) if application else None
+        with access.acting_as(access.SYSTEM):
+            row = self.db.one("SELECT sensitivity FROM applications WHERE id=?", application) if application else None
         return row["sensitivity"] if row else "unknown"
 
     def repo_sensitivity(self, team: str | None, repo: str) -> str:

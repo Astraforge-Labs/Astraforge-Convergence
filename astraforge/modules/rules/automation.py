@@ -119,8 +119,8 @@ class Rules:
 
     def run(self, task: str, event: str, more: dict, chain: list[str]) -> dict:
         """A job of the system. Each rule then runs with the rights of its owner."""
-        row = self.db.one("SELECT t.*,p.team_id,p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", task)
-        if not row or not self.switch.on("rules", row["team_id"]):
+        row = self.db.one("SELECT t.*,p.team_id,p.design,p.closed AS inside FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", task)
+        if not row or row["closed"] or row["inside"] or not self.switch.on("rules", row["team_id"]):  # a rule works for the whole team
             return {}
         ran = 0
         for rule in self.db.rows("SELECT * FROM rules WHERE project_id=? AND start=? AND active=1 ORDER BY created", row["project_id"], event):

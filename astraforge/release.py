@@ -6,6 +6,7 @@ runs jobs, so that a new version cannot touch data in the background before some
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -66,8 +67,11 @@ def system(app) -> dict:
             "paused_provisioning": db.one("SELECT count(*) AS n FROM scim_clients WHERE paused IS NOT NULL")["n"],
             "unsealed": db.one("SELECT count(*) AS n FROM activity a WHERE a.time<? AND NOT EXISTS(SELECT 1 FROM seals s WHERE s.activity_id=a.id)", now - 900)["n"],
         }
+    found["backup"] = json.loads(db.setting("last_backup", "null"))
     problem = getattr(getattr(app.vault.protector, "master", None), "problem", None)
     problems = []
+    if app.release.started < now - 86400 and (not found["backup"] or found["backup"]["time"] < now - 8 * 86400):
+        problems.append("There was no backup with AstraForge for more than a week. Make one with: astraforge --config FOLDER backup FILE")
     if problem:
         problems.append("The key service failed: " + problem[1])
     for text, count in ((" jobs failed for good. See the list below.", len(found["dead"])), (" connections do not work. Their teams can test them.", found["failing_connections"]), (" provisioning tools are paused. See Teams, Company sign-in.", found["paused_provisioning"]), (" events of the history are not sealed.", found["unsealed"])):

@@ -13,7 +13,7 @@ from tests.modules import facts
 from tests.test_people import SeparationTests as Records
 
 HOST = "a.example.com"
-KIND = {"feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "proofs": "proof", "sprints": "sprint", "needs": "need", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
+KIND = {"closed": "task", "feedback": "idea", "applications": "shop", "projects": "project", "tasks": "task", "issues": "issue", "exceptions": "wish", "changes": "change", "tests": "run_id", "environments": "place", "freezes": "freeze", "releases": "release", "proofs": "proof", "sprints": "sprint", "needs": "need", "comments": "comment", "files": "file", "views": "view", "models": "model", "conversations": "chat", "connections": "connection", "scans": "scan",
         "jobs": "job", "tickets": "key", "approvals": "ticket", "teams": "red", "invitations": "invitation", "people": "who", "roles": "own_role"}
 OPEN = {"GET /api/status", "GET /api/me", "GET /api/account", "POST /api/history/check", "POST /api/chatgpt/start"}  # only about the person who asks or, for the last two, without any record. The example belongs to the own team and answers differently the second time; test_demo.py tries another team
 
@@ -72,7 +72,7 @@ class IsolationTests(Records):
                 kind = r.path.split("/")[2]
 
                 def fill(of, kind=kind, r=r, named=named):
-                    path = re.sub("<id>|<key>", of(ids.get(kind, "project")), r.path).replace("<person>", of("who")).replace("<role>", "developer").replace("<name>", "rules")
+                    path = re.sub("<id>|<key>", of(ids.get(kind, "project")), r.path).replace("<person>", of("who")).replace("<role>", "developer").replace("<name>", "rules").replace("<kind>", "ticket")
                     self.made += 1
                     return path, {k: v for k, v in self.body(of).items() if named or k not in ("team", "team_id")}
                 answers = []
@@ -87,6 +87,7 @@ class IsolationTests(Records):
                     self.assertEqual(other[:2], missing[:2])
                     self.assertEqual(other[2], missing[2], "a different amount of work can be measured")
                 compared += 1
+        self.assertNotIn(429, seen, "the limit for requests must not hide the check behind it")
         self.assertEqual(self.red_data(), before)
         self.assertEqual(compared, 17 * 2 * len(routes))
         self.assertLess(seen.get(400, 0), compared * 0.12, "most requests must reach the check, not stop at a wrong value")

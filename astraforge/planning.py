@@ -78,7 +78,8 @@ class Planning:
 
     @staticmethod
     def _tickets(db, sprint: str) -> list[dict]:
-        return [dict(r) for r in db.execute("SELECT id,number,title,points,owner,stage FROM tasks WHERE sprint_id=? ORDER BY number", (sprint,)).fetchall()]
+        """For the report, which everyone in the team reads later. Confidential tickets are not in it."""
+        return [dict(r) for r in db.execute("SELECT id,number,title,points,owner,stage FROM tasks WHERE sprint_id=? AND closed=0 ORDER BY number", (sprint,)).fetchall()]
 
     def start(self, sprint: str) -> dict:
         with self.db.write() as db:
@@ -112,7 +113,8 @@ class Planning:
             report = {"time": time.time(), "planned": began.get("points", 0), "done": sum(t["points"] for t in done), "people": people, "finished": done, "unfinished": [t for t in tickets if t["stage"] != 3],
                       "added": [t for t in tickets if t["id"] not in first], "taken_out": [t for t in began["tickets"] if t["id"] not in now]}
             db.execute("UPDATE sprints SET state='closed',end_report=? WHERE id=?", (json.dumps(report), sprint))
-            db.execute("UPDATE tasks SET sprint_id=? WHERE sprint_id=? AND stage<3", (to or None, sprint))
+            with self.db.everything(db):  # a confidential ticket moves on too
+                db.execute("UPDATE tasks SET sprint_id=? WHERE sprint_id=? AND stage<3", (to or None, sprint))
             self._show(db, old["project_id"], None)
             log(db, "sprint.closed", old["name"], f"{len(done)} of {len(tickets)} tickets done", old["team_id"], old["project_id"])
         return report
@@ -198,12 +200,13 @@ class Planning:
     def _sides(self, where: str, side: str, *values) -> list[dict]:
         person, found = access.current(), []
         with access.acting_as(access.SYSTEM):
-            rows = self.db.rows(f"SELECT n.id AS link,n.task_id AS mine,t.id,t.project_id,t.number,t.title,t.stage,t.due,p.name AS project,p.team_id,p.shares FROM task_needs n JOIN tasks t ON t.id=n.{side} JOIN projects p ON p.id=t.project_id WHERE {where} ORDER BY n.created", *values)  # astraforge-ignore: python-sql-text the added parts are our own text
+            rows = self.db.rows(f"SELECT n.id AS link,n.task_id AS mine,t.id,t.project_id,t.number,t.title,t.stage,t.due,p.name AS project,p.team_id,p.shares,t.closed+p.closed AS closed FROM task_needs n JOIN tasks t ON t.id=n.{side} JOIN projects p ON p.id=t.project_id WHERE {where} ORDER BY n.created", *values)  # astraforge-ignore: python-sql-text the added parts are our own text
+        mine = {r["id"] for r in self.db.rows(f"SELECT id FROM tasks WHERE id IN ({','.join('?' * len(rows))})", *(r["id"] for r in rows))} if rows else set()  # astraforge-ignore: python-sql-text only ? marks are added
         for r in rows:
-            sees = person.can("work.read", r["team_id"])
-            what = "all" if sees else r["shares"]
-            found.append({"link": r["link"], "mine": r["mine"], "id": r["id"] if sees else None, "project_id": r["project_id"] if sees else None, "project": r["project"] if sees else "Another team", "number": r["number"] if sees else None,
-                          "title": r["title"] if what in ("all", "title") else "A ticket of another team", "due": r["due"] if what in ("all", "title") else None,
+            sees = person.can("work.read", r["team_id"]) and r["id"] in mine
+            what = "all" if sees else "nothing" if r["closed"] else r["shares"]
+            found.append({"link": r["link"], "mine": r["mine"], "id": r["id"] if sees else None, "project_id": r["project_id"] if sees else None, "project": r["project"] if sees else "Confidential" if r["closed"] else "Another team", "number": r["number"] if sees else None,
+                          "title": r["title"] if what in ("all", "title") else "A confidential ticket" if r["closed"] else "A ticket of another team", "due": r["due"] if what in ("all", "title") else None,
                           "stage": r["stage"] if what != "nothing" else None, "progress": STAGES[r["stage"]] if what != "nothing" else "Not shown"})
         return found
 

@@ -27,6 +27,7 @@ from .abilities import Plans
 from .approvals import Approvals
 from .bin import Bin
 from .catalog import Catalog
+from .closed import Closed
 from .chat import Chat, Models
 from .chatgpt import ChatGPTSignIn
 from .cops import Cops
@@ -37,6 +38,7 @@ from .ask import LOOKS, Look, help_
 from .feedback import Errors, Feedback
 from .focus import Focus
 from .grants import Grants
+from .guard import Guard
 from .history import EVENTS, History, log
 from .issues import Issues
 from .release import Release, system
@@ -47,6 +49,7 @@ from .signing import Signer
 from .updates import FEATURES, Updates
 from .views import Views
 from .jobs import Jobs, Worker
+from .keep import Keep
 from .people import People
 from .routing import Routes
 from .second import Second
@@ -71,10 +74,13 @@ class App:
         self.people = People(self.db)
         self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.notices = notices.Notices(self.db, self.vault, self.people, self.jobs, os.environ.get("ASTRAFORGE_URL", "").rstrip("/") if self.db.shared else "")
+        self.closed = self.notices.closed = Closed(self.db, self.people, self.vault)
         self.second = Second(self.db, self.people, self.notices)  # weaker protection and strong rights wait for a second person
         self.people.join(self.second)
+        self.closed.join(self.second)
         self.projects = projects.Projects(self.db, self.people, self.notices)
         self.tickets = tickets.Tickets(self.db, self.people, self.notices)
+        self.projects.closed = self.closed
         self.planning = self.projects.planning = self.tickets.planning = Planning(self.db, self.projects)
         self.tickets.tell = self.projects._tell
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
@@ -98,6 +104,8 @@ class App:
         self.updates = Updates(self.db, self.jobs, self.errors, self.people, self.notices)
         self.feedback = Feedback(self.db)
         self.proofs = Proofs(self.db, Signer(self.db, self.vault))
+        self.keep = Keep(self.db, self.jobs)
+        self.guard = Guard(self.db, self.people, self.notices) if self.db.shared else None  # one person needs no watching
         self.home_cards = []  # modules add functions that get `card` and the person, see home.py
         self.release = Release(self.db)
         self.focus, self.plans = Focus(self), Plans(self)  # pages that the AI opens, and changes that wait for a yes
@@ -256,6 +264,16 @@ def appearance(app, q):
 def system_page(app, q):
     accounts(app)
     return system(app)
+
+
+@route("GET", "/api/kept", "app.manage")
+def show_kept(app, q):
+    return app.keep.show()
+
+
+@route("PUT", "/api/kept", "app.manage")
+def save_kept(app, q):
+    return app.keep.save(q)
 
 
 # History
@@ -485,6 +503,16 @@ def everyone(app, q):
 def person_status(app, q, id):
     app.people.set_status(id, q.get("status"))
     return {}
+
+
+@route("GET", "/api/people/<id>/owns", "org.manage")
+def owns(app, q, id):
+    return app.closed.owns(id)
+
+
+@route("POST", "/api/people/<id>/hand-over", "org.manage")
+def hand_over(app, q, id):
+    return app.closed.hand_over(id, str(q.get("to") or ""))
 
 
 @route("POST", "/api/people/<id>/reset", "org.manage")
@@ -814,23 +842,23 @@ def connections(app, q):
     return app.connectors.list()
 
 
-@route("POST", "/api/connections", "connection.manage")
+@route("POST", "/api/connections", "connection.read")  # and the right to manage them, or to connect an own account
 def add_connection(app, q):
-    return app.connectors.save(q.get("connector", ""), str(q.get("name", "")), q.get("fields") or {}, q.get("team"), q.get("allowed"), bool(q.get("read_only")))
+    return app.connectors.save(q.get("connector", ""), str(q.get("name", "")), q.get("fields") or {}, q.get("team"), q.get("allowed"), bool(q.get("read_only")), bool(q.get("personal")))
 
 
-@route("PUT", "/api/connections/<id>", "connection.manage")
+@route("PUT", "/api/connections/<id>", "connection.read")
 def change_connection(app, q, id):
     return app.connectors.change(id, q)
 
 
-@route("DELETE", "/api/connections/<id>", "connection.manage")
+@route("DELETE", "/api/connections/<id>", "connection.read")
 def remove_connection(app, q, id):
     app.connectors.remove(id)
     return {}
 
 
-@route("POST", "/api/connections/<id>/test", "connection.manage")
+@route("POST", "/api/connections/<id>/test", "connection.read")
 def test_connection(app, q, id):
     return app.connectors.test(id)
 
@@ -1490,17 +1518,17 @@ def end_freeze(app, q, id):
 
 
 # Sign-in to other services
-@route("GET", "/api/connections/sign-in", "connection.manage")
+@route("GET", "/api/connections/sign-in", "connection.read")
 def sign_in_services(app, q):
     return app.grants.services(app.port)
 
 
-@route("POST", "/api/connections/sign-in", "connection.manage")
+@route("POST", "/api/connections/sign-in", "connection.read")
 def start_sign_in(app, q):
     return app.grants.start(q, app.port)
 
 
-@route("POST", "/api/connections/sign-in/finish", "connection.manage")
+@route("POST", "/api/connections/sign-in/finish", "connection.read")
 def finish_sign_in(app, q):
     return {"id": app.grants.finish(q, app.port)}
 
@@ -1508,6 +1536,17 @@ def finish_sign_in(app, q):
 @route("POST", "/api/connections/github-app", "connection.manage")
 def add_github_app(app, q):
     return app.grants.github_app(q)
+
+
+# Confidential items
+@route("GET", "/api/closed/<kind>/<id>", "app.use")
+def show_closed(app, q, kind, id):
+    return app.closed.show(kind, id)
+
+
+@route("PUT", "/api/closed/<kind>/<id>", "app.use")
+def set_closed(app, q, kind, id):
+    return app.closed.set(kind, id, bool(q.get("closed")), q.get("people"))
 
 
 # Feedback, errors and updates

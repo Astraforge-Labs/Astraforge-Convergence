@@ -17,7 +17,10 @@ It goes deep in four places: application catalogue, fix verification, change rev
 | Database access | `Database` stays the only way to data. Plain SQL that runs on both. Differences live in one dialect class. Migrations are numbered and only go forward |
 | Database changes | Must work with the running version and the one before it. Remove a column one release after its last use |
 | Structure | organization, division, team, project. Projects, models, connections, scans and approvals carry `team_id`. Their parts, such as tasks and findings, follow their parent. Conversations, drafts, approvals and jobs belong to one person |
-| Access | The app checks a named permission for the person and the team. PostgreSQL row rules check it again. The app's database account does not own the tables and cannot skip the rules |
+| Access | The app checks a named permission for the person and the team. PostgreSQL row rules check it again. The app's database account does not own the tables and cannot skip the rules. The rules know the team and the area, such as security or delivery (`AREAS` in `rowrules.py`) |
+| Confidential items | `closed` on a ticket, project or issue, and a list of people in `named`. The row rules keep it, so that no query can forget it. Code that has to count everything, such as the check before a release, uses `db.everything` and answers without titles |
+| Divisions | A role in a division counts in each of its teams. `People.actor` resolves it, so no other code knows about divisions |
+| Connections | They belong to a team, or to one person with `personal`. What works for the team while people are away refuses a personal one (`Connectors.shared`) |
 | Outside access to a record | Return "not found", never "forbidden", so that names do not leak |
 | Personal edition access | One built-in person with every permission, using the same code path |
 | Roles | Sets of named permissions. The 17 built-in roles are data, and an organization can copy and change them. Nobody can give a right that they do not hold, except organization administrators |
@@ -57,7 +60,7 @@ A strong right (deciding, releasing alone, anything for the whole organization) 
 
 - New projects are private to their team. Managers see tickets of their teams. Executives see totals only, and not of teams with fewer than four people.
 - Auditors and compliance read. An auditor's access has an end date.
-- A platform administrator who opens team content must give a reason, which the team can see.
+- A platform administrator has no right to the work of the teams. Whoever gives it to them needs a second administrator.
 
 ## Fixed state categories
 

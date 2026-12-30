@@ -35,6 +35,8 @@ What you delete stays in **Settings, Bin** for 30 days. To be asked before every
 
 The extension for Visual Studio Code in `editors/vscode` shows issues beside the code.
 
+With your own account in GitHub or another tool, choose **Connections**, then the service, then *Only for me*. Nobody else sees or uses it, and your changes carry your name there.
+
 ## Tester
 
 **Orchestrator, Tests** lists every item with the state of its tests. A test covers a ticket when its name holds the number. Upload JUnit XML, read a run from TestRail or Azure DevOps, or let the pipeline send it.
@@ -45,6 +47,7 @@ The extension for Visual Studio Code in `editors/vscode` shows issues beside the
 - The gear above the board changes states, limits, fields and allowed moves.
 - **Rules** do small steps by themselves. Start with a template.
 - **Reports** shows delivery and flow over time.
+- **Who can see it** in a ticket or in the details of a project makes it confidential. Then only the people you choose find it, and not even an administrator. On a new ticket, tick *Confidential* before you save, so that nobody hears of it first.
 
 ## Security champion and AppSec lead
 
@@ -52,6 +55,7 @@ The extension for Visual Studio Code in `editors/vscode` shows issues beside the
 - Someone who cannot fix an issue in time asks for an exception with an end date. Another person decides.
 ![Security issues with their deadlines](images/issues.png)
 
+- **Who can see it** makes an issue confidential, for example until the fix is live. It still counts in the totals and still holds back a release, but its title and place are hidden from everyone else, also in later scans.
 - **Import results** reads SARIF, CycloneDX, Trivy, Checkov, Gitleaks and DefectDojo files.
 - **Keep a signed result** proves later that a fix was checked.
 
@@ -76,5 +80,7 @@ The extension for Visual Studio Code in `editors/vscode` shows issues beside the
 2. **Models:** add a model for everyone, choose what data it may see, and set limits.
 3. **Teams, Roles:** 17 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
 4. **Models, Rules:** what the AI may see and do, and a stop switch for all of it.
-5. **Administration, System:** see what needs attention.
-6. **Administration, Updates:** give a new feature to a few teams first.
+5. **Teams, People:** give a role in one team, in every team of a division, or everywhere. When someone leaves, choose *Disable* and then *Hand over work*, so that connections, service accounts and syncs go on.
+6. **Administration, Kept data:** how long chats and other personal data stay.
+7. **Administration, System:** see what needs attention, and when the last backup was made.
+8. **Administration, Updates:** give a new feature to a few teams first.

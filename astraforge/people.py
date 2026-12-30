@@ -20,7 +20,7 @@ _BASE = "app.use application.read team.read model.read work.read"
 _AI = "model.use ai.change goal.run"
 _WORK = "work.comment work.edit work.delete"
 _LINKS = "connection.read connection.use"
-_CODE = f"{_BASE} {_AI} {_WORK} {_LINKS} scan.read code.read code.edit code.publish scan.run pipeline.read release.ask"
+_CODE = f"{_BASE} {_AI} {_WORK} {_LINKS} scan.read code.read code.edit code.publish scan.run pipeline.read release.ask connection.own"
 _TOTALS = "report.read report.security report.release"
 _READ = "app.use team.read application.read work.read scan.read pipeline.read history.read history.export evidence.read evidence.export " + _TOTALS
 _ORGANIZATION = "app.use team.read team.manage org.manage org.roles org.signin access.review history.read history.export"
@@ -88,7 +88,7 @@ class People:
         return self.second.need(kind, EVERYWHERE, item, title, lines, payload) if self.second else None
 
     def _place(self, team: str) -> str:
-        return "everywhere" if team == EVERYWHERE else f"in {(self.db.one('SELECT name FROM teams WHERE id=?', team) or {'name': 'a team'})['name']}"
+        return "everywhere" if team == EVERYWHERE else f"in every team of {self._division(team)}" if self._division(team) else f"in {(self.db.one('SELECT name FROM teams WHERE id=?', team) or {'name': 'a team'})['name']}"
 
     def strong(self, permissions) -> list[str]:
         return [PERMISSIONS[p] for p in PERMISSIONS if p in permissions and p in STRONG]
@@ -96,8 +96,9 @@ class People:
     # -- who may do what ------------------------------------------------------
     def actor(self, person_id: str) -> Actor | None:
         """Today's rights. Called for each request, so a removed right ends with the next one."""
-        rows = self.db.rows("""SELECT p.name,m.team_id,r.permissions FROM people p LEFT JOIN memberships m ON m.person_id=p.id AND (m.ends IS NULL OR m.ends>?)
-                               LEFT JOIN roles r ON r.id=m.role_id WHERE p.id=? AND p.status='active'""", time.time(), person_id)
+        # a role in a division counts in each of its teams, also in one that is made later
+        rows = self.db.rows("""SELECT p.name,coalesce(t.id,m.team_id) AS team_id,r.permissions FROM people p LEFT JOIN memberships m ON m.person_id=p.id AND (m.ends IS NULL OR m.ends>?)
+                               LEFT JOIN teams t ON t.division_id=m.team_id LEFT JOIN roles r ON r.id=m.role_id WHERE p.id=? AND p.status='active'""", time.time(), person_id)
         if not rows:
             return None
         rights: dict[str, frozenset[str]] = {}
@@ -111,9 +112,9 @@ class People:
         if permission not in PERMISSIONS:
             raise AppError("That permission does not exist.")
         self._team(team, "team.read")
-        rows = self.db.rows("""SELECT m.team_id,m.source,m.ends,r.name AS role,r.permissions FROM memberships m JOIN roles r ON r.id=m.role_id JOIN people p ON p.id=m.person_id
-                               WHERE m.person_id=? AND m.team_id IN (?,?) AND p.status='active' AND (m.ends IS NULL OR m.ends>?)""", person_id, team, EVERYWHERE, time.time())
-        return [{"role": r["role"], "everywhere": r["team_id"] == EVERYWHERE, "source": r["source"], "ends": r["ends"]}
+        rows = self.db.rows("""SELECT m.team_id,m.source,m.ends,r.name AS role,r.permissions,(SELECT d.name FROM divisions d WHERE d.id=m.team_id) AS division FROM memberships m JOIN roles r ON r.id=m.role_id JOIN people p ON p.id=m.person_id
+                               WHERE m.person_id=? AND m.team_id IN (?,?,(SELECT division_id FROM teams WHERE id=?)) AND p.status='active' AND (m.ends IS NULL OR m.ends>?)""", person_id, team, EVERYWHERE, team, time.time())
+        return [{"role": r["role"], "everywhere": r["team_id"] == EVERYWHERE, "division": r["division"], "source": r["source"], "ends": r["ends"]}
                 for r in rows if permission in json.loads(r["permissions"])]
 
     def me(self) -> dict:
@@ -158,10 +159,20 @@ class People:
             if not (team in person.rights or EVERYWHERE in person.rights) or not self.db.one("SELECT 1 AS ok FROM teams WHERE id=?", team):
                 raise NotFound("That team does not exist.")
 
+    def _division(self, place: str) -> str:
+        """The name, when this is a division."""
+        return (self.db.one("SELECT name FROM divisions WHERE id=?", place) or {"name": ""})["name"]
+
+    def _wide(self, place: str) -> bool:
+        """Everywhere, or in a whole division."""
+        return place == EVERYWHERE or bool(self._division(place))
+
     def _team(self, team: str, permission: str) -> None:
         """Checks that the team exists for this person, and that they hold the permission there."""
         exists = team == EVERYWHERE or self.db.one("SELECT 1 AS ok FROM teams WHERE id=?", team)
         person = access.current()
+        if not exists and person.can("org.manage") and self._division(team):  # reaches several teams, so only an administrator gives or sees it
+            return
         if not exists or not (person.can("team.read", team) or person.can("org.manage", EVERYWHERE)):
             raise NotFound("That team does not exist.")
         if not person.can(permission, team):
@@ -183,8 +194,8 @@ class People:
     def who_can(self, permission: str, team: str, db=None) -> list[dict]:
         """People who hold this permission in this team today. The caller has checked access to the team."""
         query = """SELECT DISTINCT p.id,p.name,r.permissions FROM people p JOIN memberships m ON m.person_id=p.id JOIN roles r ON r.id=m.role_id
-                               WHERE m.team_id IN (?,'*') AND p.status='active' AND (m.ends IS NULL OR m.ends>?)"""
-        rows = db.execute(query, (team, time.time())).fetchall() if db else self.db.rows(query, team, time.time())
+                               WHERE m.team_id IN (?,'*',(SELECT division_id FROM teams WHERE id=?)) AND p.status='active' AND (m.ends IS NULL OR m.ends>?)"""
+        rows = db.execute(query, (team, team, time.time())).fetchall() if db else self.db.rows(query, team, team, time.time())
         found = {r["id"]: r["name"] for r in rows if permission in json.loads(r["permissions"])}
         if team == PERSONAL_TEAM:
             found[access.LOCAL_PERSON.id] = access.LOCAL_PERSON.name
@@ -226,7 +237,7 @@ class People:
         with self.db.write() as db:
             db.execute("INSERT INTO memberships VALUES(?,?,?,?,?,?) ON CONFLICT(person_id,team_id,role_id) DO UPDATE SET ends=excluded.ends",
                        (person, team, role, source, ends, time.time()))
-            log(db, "membership.given", f"{found['name']} to {who['name']}", team="" if team == EVERYWHERE else team, item=person, after={"role": found["name"], "source": source, "ends": ends, "everywhere": team == EVERYWHERE})
+            log(db, "membership.given", f"{found['name']} to {who['name']}", team="" if self._wide(team) else team, item=person, after={"role": found["name"], "source": source, "ends": ends, "everywhere": team == EVERYWHERE})
 
     def take(self, person: str, role: str, team: str) -> None:
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
@@ -235,7 +246,7 @@ class People:
             self.keep_an_admin(db, person, role, team)
             if not db.execute("DELETE FROM memberships WHERE person_id=? AND role_id=? AND team_id=?", (person, role, team)).rowcount:
                 raise NotFound("That person does not have this role here.")
-            log(db, "membership.removed", f"{found['name']} from {self._person_name(db, person)}", team="" if team == EVERYWHERE else team, item=person)
+            log(db, "membership.removed", f"{found['name']} from {self._person_name(db, person)}", team="" if self._wide(team) else team, item=person)
 
     def set_status(self, person: str, status: str) -> None:
         if status not in ("active", "disabled"):
@@ -325,7 +336,7 @@ class People:
         with self.db.write() as db:
             db.execute("INSERT INTO invitations(id,secret_hash,name,email,team_id,role_id,invited_by,expires,created) VALUES(?,?,?,?,?,?,?,?,?)",
                        (new_id(), _hash(secret), name, email, team, role, access.current().id, time.time() + INVITATION_LIFE, time.time()))
-            log(db, "person.invited", name, team="" if team == EVERYWHERE else team, after={"role": role, "everywhere": team == EVERYWHERE})
+            log(db, "person.invited", name, team="" if self._wide(team) else team, after={"role": role, "everywhere": team == EVERYWHERE})
         return {"secret": secret}
 
     def invitations(self, team: str) -> list[dict]:
@@ -339,7 +350,7 @@ class People:
             raise NotFound("That invitation does not exist any more.")
         with self.db.write() as db:
             db.execute("DELETE FROM invitations WHERE id=?", (invitation,))
-            log(db, "person.uninvited", row["name"], team="" if row["team_id"] == EVERYWHERE else row["team_id"])
+            log(db, "person.uninvited", row["name"], team="" if self._wide(row["team_id"]) else row["team_id"])
 
     def accept(self, secret: str) -> str:
         """Makes the person and their membership. The inviter must still be allowed to give this role."""

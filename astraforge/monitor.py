@@ -43,6 +43,12 @@ def set_route(route: str) -> None:
         state["route"] = route
 
 
+def route() -> str:
+    """The address that a request matched, without the ids in it."""
+    state = _now.get()
+    return state["route"] if state else ""
+
+
 @contextmanager
 def within(trace_id: str) -> Iterator[None]:
     """For work that continues a request later, such as a job."""

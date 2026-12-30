@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS code_watches(
 def start(app) -> Watches:
     watches = Watches(app.db, app.github, app.people, app.jobs, app.tickets, app.vault)
     app.hooks["code"] = watches.rung
+    app.closed.belongs["code_watches"] = "Watched repositories", "owner_id", "owner"
     return watches
 
 

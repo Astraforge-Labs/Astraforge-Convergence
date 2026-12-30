@@ -44,6 +44,7 @@ PERMISSIONS = {
     "connection.read": "See which services are connected",
     "connection.use": "Read data from a connected service",
     "connection.change": "Prepare and approve a change in a connected service",
+    "connection.own": "Connect an own account that nobody else can use",
     "connection.manage": "Add and remove connections, their limits and their keys",
     "code.read": "See repositories, files and test results",
     "code.edit": "Edit files as drafts",
@@ -65,7 +66,7 @@ AREAS = (("Everyone", ("app.use",)), ("Planning", ("work.",)), ("Security", ("sc
 # A right that does nothing without another one
 WITH = {"work.comment": "work.read", "work.edit": "work.read", "work.delete": "work.read", "work.plan": "work.read", "work.manage": "work.read", "work.remove": "work.manage", "scan.run": "scan.read", "risk.approve": "scan.read", "code.edit": "code.read", "code.publish": "code.edit",
         "pipeline.run": "pipeline.read", "change.review": "work.read", "release.ask": "pipeline.read", "release.approve": "pipeline.read", "release.manage": "pipeline.read", "release.emergency": "release.ask", "model.use": "model.read", "ai.change": "model.use", "goal.run": "ai.change", "model.manage": "model.read",
-        "connection.use": "connection.read", "connection.change": "connection.use", "connection.manage": "connection.read", "application.manage": "application.read", "team.manage": "team.read", "access.review": "team.read", "history.export": "history.read", "evidence.export": "evidence.read", "evidence.read": "team.read",
+        "connection.use": "connection.read", "connection.change": "connection.use", "connection.own": "connection.use", "connection.manage": "connection.read", "application.manage": "application.read", "team.manage": "team.read", "access.review": "team.read", "history.export": "history.read", "evidence.export": "evidence.read", "evidence.read": "team.read",
         "org.manage": "team.manage", "org.roles": "team.read", "org.signin": "team.read"}
 APPROVAL_RIGHTS = {"connector": "connection.change", "pull_request": "code.publish", "workflow": "pipeline.run", "release": "pipeline.run"}
 EVERYWHERE = "*"

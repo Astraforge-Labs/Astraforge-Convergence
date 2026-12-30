@@ -21,7 +21,7 @@ from .errors import AppError, ServiceError
 from .history import log
 from .vault import Vault
 
-KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you", "attacked": "Attackers use this", "soon": "Starts soon"}
+KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you", "attacked": "Attackers use this", "soon": "Starts soon", "refused": "Look at this"}
 START = {"email": ["assigned", "mentioned", "waiting", "decided"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
 KEEP = 90 * 86400
 CHANNELS = {"slack": re.compile(r"hooks\.slack\.com"), "teams": re.compile(r"[\w.-]+\.(webhook\.office\.com|logic\.azure\.com|environment\.api\.powerplatform\.com)")}
@@ -31,6 +31,7 @@ PLACE = "orchestrator/{project_id}/ticket/{id}"
 class Notices:
     def __init__(self, db: Database, vault: Vault, people, jobs, url: str = ""):
         self.db, self.vault, self.people, self.jobs, self.url = db, vault, people, jobs, url
+        self.closed = None  # set by the app: who may hear about a confidential item
         self.smtp = smtplib  # tests put a stand-in here
         jobs.every("notices.send", 60, lambda payload, job: {"sent": self.send()})
         jobs.every("notices.due", 3600, lambda payload, job: {"due": self.due()})
@@ -42,26 +43,29 @@ class Notices:
 
     def tell(self, db, task, kind: str, people: set[str], text: str = "", once: str = "") -> int:
         """`task` is a row with its team. Nobody hears about their own change, and nobody hears about a ticket they cannot see."""
-        return self.say(db, task["team_id"], people, kind, task["title"], PLACE.format(**{k: task[k] for k in ("project_id", "id")}), text, once)
+        return self.say(db, task["team_id"], people, kind, task["title"], PLACE.format(**{k: task[k] for k in ("project_id", "id")}), text, once, about=(("project", task["project_id"]), ("ticket", task["id"])))
 
-    def say(self, db, team: str, people: set, kind: str, title: str, place: str, text: str = "", once: str = "", right: str = "work.read") -> int:
+    def say(self, db, team: str, people: set, kind: str, title: str, place: str, text: str = "", once: str = "", right: str = "work.read", about: tuple = ()) -> int:
+        """`about` names what the message is about, so that only the right people hear of a confidential item."""
+        only = self.closed.only(db, *about) if about and people and self.closed else None
+        people = people if only is None else set(people) & only
         me, told, may = access.current(), 0, {p["id"] for p in self.people.who_can(right, team, db)} if people else set()
         for person in sorted(filter(None, people)):
-            if person not in may or person == me.id and kind not in ("due", "ready", "attacked"):
+            if person not in may or person == me.id and kind not in ("due", "ready", "attacked", "refused"):
                 continue
             told += db.execute("INSERT INTO notifications(id,person_id,team_id,kind,title,note,by_person,place,created,once) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                                (new_id(), person, team, kind, title[:300], text[:500], me.name, place, time.time(), f"{once}:{person}" if once else None)).rowcount
         return told
 
-    def wait(self, db, team: str, right: str, title: str, place: str, names: list[str] | None = None) -> int:
+    def wait(self, db, team: str, right: str, title: str, place: str, names: list[str] | None = None, about: tuple = ()) -> int:
         """Tells everyone who may decide, or only those that the catalogue names."""
         wanted = {n.lower() for n in names or []}
-        return self.say(db, team, {p["id"] for p in self.people.who_can(right, team, db) if not wanted or p["name"].lower() in wanted}, "waiting", title, place)
+        return self.say(db, team, {p["id"] for p in self.people.who_can(right, team, db) if not wanted or p["name"].lower() in wanted}, "waiting", title, place, about=about)
 
     def announce(self, db, task, event: str, text: str) -> None:
         """Queues a message for the team's channel, if the project has one and wants this event."""
         row = db.execute("SELECT id FROM project_channels WHERE project_id=? AND events LIKE ?", (task["project_id"], f'%"{event}"%')).fetchone()
-        if row:
+        if row and self.closed.only(db, ("project", task["project_id"]), ("ticket", task["id"])) is None:  # a channel has readers whom nobody named
             with access.acting_as(access.SYSTEM):
                 self.jobs.add("channel", {"channel": row["id"], "number": task["number"], "title": task["title"], "text": text, "place": PLACE.format(project_id=task["project_id"], id=task["id"])}, db=db)
 
@@ -89,7 +93,7 @@ class Notices:
         if not row:
             return dict(START)
         kept = {**START, **json.loads(row["data"])}
-        since = [k for k in KINDS if k not in kept.get("kinds", [x for x in KINDS if x not in ("attacked", "soon")])]  # a kind that came later is on until someone turns it off
+        since = [k for k in KINDS if k not in kept.get("kinds", [x for x in KINDS if x not in ("attacked", "soon", "refused")])]  # a kind that came later is on until someone turns it off
         return {**kept, "app": [*kept["app"], *since]}
 
     def save_settings(self, data: dict) -> None:

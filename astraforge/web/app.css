@@ -16,6 +16,7 @@
 .drop-line{height:3px;border-radius:2px;background:var(--accent);margin:-1px 2px}
 .lane-cards{display:flex;flex-direction:column;gap:var(--s2);flex:1;min-height:60px}
 .task .task-title{overflow-wrap:anywhere}
+.lock{display:inline-flex;vertical-align:-.15em;margin-inline:.3em;color:var(--muted)}
 .task .task-key{color:var(--muted);font-size:var(--text-xs)}
 .task footer .late{color:var(--danger);font-weight:560}
 .editor-wrap{display:flex;flex:1;min-height:0;overflow:hidden;border-top:1px solid var(--line)}

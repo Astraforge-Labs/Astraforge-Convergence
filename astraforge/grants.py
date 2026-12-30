@@ -49,9 +49,9 @@ class Grants:
         client, secret = str(data.get("client_id") or "").strip()[:300], str(data.get("client_secret") or "").strip()[:500]
         if not service or not client:
             raise AppError("Choose a service and enter the client ID.")
-        team, state, verifier = access.team_for_new("connection.manage", data.get("team")), secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-        ref = self.vault.put({"client_id": client, "client_secret": secret, "verifier": verifier, "service": data["service"], "name": str(data.get("name") or service["name"])[:80], "team": team, "again": str(data.get("connection") or "")})
-        if data.get("connection") and self.connectors.get(data["connection"])["team_id"] != team:
+        team, state, verifier = self.connectors.place(data), secrets.token_urlsafe(32), secrets.token_urlsafe(48)
+        ref = self.vault.put({"client_id": client, "client_secret": secret, "verifier": verifier, "service": data["service"], "name": str(data.get("name") or service["name"])[:80], "team": team, "again": str(data.get("connection") or ""), "personal": bool(data.get("personal"))})
+        if data.get("connection") and self.connectors.owned(data["connection"])["team_id"] != team:
             raise NotFound("That connection no longer exists.")
         with self.db.write() as db:
             old = [r["secret_ref"] for r in db.execute("DELETE FROM grant_attempts WHERE person_id=? AND expires<? RETURNING secret_ref", (access.current().id, time.time())).fetchall()]
@@ -73,7 +73,7 @@ class Grants:
             raise AppError("This sign-in has expired. Start it again in AstraForge.")
         if query.get("error") or not query.get("code"):
             raise AppError("The other service did not allow the connection.")
-        access.require("connection.manage", given["team"])
+        access.require("connection.own" if given.get("personal") else "connection.manage", given["team"])
         service = SERVICES[given["service"]]
         tokens = self._ask(service, {"grant_type": "authorization_code", "client_id": given["client_id"], "client_secret": given["client_secret"], "code": query["code"], "redirect_uri": self.callback(port), "code_verifier": given["verifier"]})
         kept, config = {**tokens, "client_secret": given["client_secret"]}, {"service": given["service"], "client_id": given["client_id"], "signed_by": person.id, "signed_name": person.name}
@@ -83,7 +83,7 @@ class Grants:
                 raise AppError("This account has no Jira site.")
             config |= {"cloud": sites[0]["id"], "site": sites[0]["url"].removeprefix("https://").split(".")[0], "site_url": sites[0]["url"]}
         if given["again"]:
-            old = self.connectors.get(given["again"])
+            old = self.connectors.owned(given["again"])
             if old["connector"] != given["service"]:
                 raise NotFound("That connection no longer exists.")
             self.vault.put(kept, old["secret_ref"])
@@ -91,13 +91,13 @@ class Grants:
                 db.execute("UPDATE connections SET config=?,status='working',checked=?,keyed=? WHERE id=?", (json.dumps(config), time.time(), time.time(), old["id"]))
                 log(db, "connection.signed_in", old["name"], team=old["team_id"], item=old["id"])
             return old["id"]
-        return self._store(given["service"], given["name"], config, kept, given["team"])
+        return self._store(given["service"], given["name"], config, kept, given["team"], given.get("personal"))
 
-    def _store(self, connector: str, name: str, config: dict, secret: dict, team: str) -> str:
+    def _store(self, connector: str, name: str, config: dict, secret: dict, team: str, personal: bool = False) -> str:
         ref, connection = self.vault.put(secret), new_id()
         with self.db.write() as db:
-            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,status,checked,owner_id,owner,keyed) VALUES(?,?,?,?,?,?,?,'working',?,?,?,?)", (connection, connector, name, json.dumps(config), ref, time.time(), team, time.time(), access.current().id, access.current().name, time.time()))
-            log(db, "connection.added", name, team=team, item=connection, after={"service": connector})
+            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,status,checked,owner_id,owner,keyed,personal) VALUES(?,?,?,?,?,?,?,'working',?,?,?,?,?)", (connection, connector, name, json.dumps(config), ref, time.time(), team, time.time(), access.current().id, access.current().name, time.time(), int(bool(personal))))
+            log(db, "connection.added", name, team=team, item=connection, after={"service": connector, "only for": access.current().name if personal else "the team"})
         return connection
 
     @staticmethod

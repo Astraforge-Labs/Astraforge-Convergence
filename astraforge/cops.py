@@ -289,6 +289,8 @@ class Cops:
             old = db.execute("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (team, repo, branch)).fetchall()
             db.executemany("DELETE FROM scans WHERE id=?", [(r["id"],) for r in old])
             self.issues.update(db, team, repo, branch, scan, result, owner, before)
+            with self.db.everything(db):
+                self.issues.notices.closed.cover(db, team, repo, scan)
             log(db, "scan.saved", f"{repo} {branch}", f"{len(result['findings'])} findings", team)
         self.github.tickets.record(team, branch, "scan", f"cops/findings/{quote(repo, safe='')}/{quote(branch, safe='')}", f"Scan of {branch}", f"{len(result['findings'])} findings")
         return scan

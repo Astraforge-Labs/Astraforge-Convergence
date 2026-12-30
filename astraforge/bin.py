@@ -23,7 +23,7 @@ COLUMNS = {
     "todos": ("id", "person_id", "text", "note", "due", "kind", "record", "mark", "done", "created"),
     "events": ("id", "person_id", "source", "outside_id", "title", "starts", "ends", "all_day", "place", "people", "answered", "ask_after", "told", "sent"),
     "made": ("id", "person_id", "author", "team_id", "shared", "kind", "title", "content", "conversation_id", "pinned", "version", "opened", "created", "updated"),
-    "tasks": ("id", "project_id", "number", "title", "description", "owner", "priority", "points", "due", "stage", "position", "source_url", "version", "created", "updated", "type", "parent_id", "state", "fields", "owner_id", "sprint_id", "rank"),
+    "tasks": ("id", "project_id", "number", "title", "description", "owner", "priority", "points", "due", "stage", "position", "source_url", "version", "created", "updated", "type", "parent_id", "state", "fields", "owner_id", "sprint_id", "rank", "closed"),
     "task_links": ("id", "task_id", "kind", "label", "target"),
     "comments": ("id", "task_id", "project_id", "person_id", "author", "text", "created", "edited"),
     "watchers": ("task_id", "project_id", "person_id"),
@@ -49,7 +49,7 @@ def _read(db, table: str, where: str, *values) -> list[list]:
 
 def _write(db, table: str, row: list) -> bool:
     values = [base64.b64decode(v["b64"]) if isinstance(v, dict) else v for v in row]
-    return bool(db.execute(f"INSERT INTO {table}({','.join(COLUMNS[table])}) VALUES({','.join('?' * len(row))}) ON CONFLICT DO NOTHING", values).rowcount)  # astraforge-ignore: python-sql-text names from this file
+    return bool(db.execute(f"INSERT INTO {table}({','.join(COLUMNS[table][:len(row)])}) VALUES({','.join('?' * len(row))}) ON CONFLICT DO NOTHING", values).rowcount)  # astraforge-ignore: python-sql-text names from this file
 
 
 class Bin:
@@ -59,10 +59,10 @@ class Bin:
 
     # -- in -------------------------------------------------------------------------------
     @staticmethod
-    def _put(db, kind: str, record: str, title: str, data: dict, person: str = "", team: str = "", project: str | None = None) -> str:
+    def _put(db, kind: str, record: str, title: str, data: dict, person: str = "", team: str = "", project: str | None = None, closed: int = 0) -> str:
         me, item = access.current(), new_id()
-        db.execute("INSERT INTO bin(id,person_id,team_id,project_id,by_id,by_name,kind,record,title,data,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                   (item, person, team, project, me.id, me.name, kind, record, title[:300], json.dumps(data), time.time()))
+        db.execute("INSERT INTO bin(id,person_id,team_id,project_id,by_id,by_name,kind,record,title,data,created,closed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (item, person, team, project, me.id, me.name, kind, record, title[:300], json.dumps(data), time.time(), closed))
         return item
 
     def own(self, db, kind: str, record: str, title: str) -> str:
@@ -79,7 +79,7 @@ class Bin:
                 "children": [r["id"] for r in db.execute("SELECT id FROM tasks WHERE parent_id=?", (record,)).fetchall()]}
         db.execute("UPDATE tasks SET parent_id=? WHERE parent_id=?", (task["parent_id"], record))
         db.execute("DELETE FROM tasks WHERE id=?", (record,))
-        return self._put(db, "ticket", record, f"{task['code']}-{task['number']} {task['title']}", data, team=task["team_id"], project=task["project_id"])
+        return self._put(db, "ticket", record, f"{task['code']}-{task['number']} {task['title']}", data, team=task["team_id"], project=task["project_id"], closed=task["closed"])
 
     # -- the page ---------------------------------------------------------------------------
     @staticmethod
@@ -162,10 +162,13 @@ class Bin:
             for row in found:
                 db.execute("DELETE FROM bin WHERE id=?", (row["id"],))
                 if row["kind"] == "ticket":
+                    db.execute("DELETE FROM named WHERE kind='ticket' AND item_id=?", (row["record"],))
                     log(db, "task.gone", row["title"], team=row["team_id"], item=row["record"])
 
     def clean(self, now: float | None = None) -> dict:
         with self.db.write() as db:
-            return {"removed": db.execute("DELETE FROM bin WHERE created<?", ((now or time.time()) - KEEP * 86400,)).rowcount}
+            gone = db.execute("DELETE FROM bin WHERE created<? RETURNING kind,record", ((now or time.time()) - KEEP * 86400,)).fetchall()
+            db.executemany("DELETE FROM named WHERE kind='ticket' AND item_id=?", [(r["record"],) for r in gone if r["kind"] == "ticket"])
+            return {"removed": len(gone)}
 
 

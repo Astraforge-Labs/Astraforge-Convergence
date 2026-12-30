@@ -47,7 +47,7 @@ class Patching:
 
     def watch(self, q: dict) -> dict:
         """Whoever adds a repository lends it their right to read code. It stops when this person loses that right."""
-        connection, repo = self.app.connectors.get(str(q.get("connection") or "")), check_any_repo(str(q.get("repo") or "").strip())
+        connection, repo = self.app.connectors.shared(self.app.connectors.get(str(q.get("connection") or ""))), check_any_repo(str(q.get("repo") or "").strip())
         if connection["connector"] not in HOSTS:
             raise AppError("Choose a connection to GitHub, GitLab or Azure DevOps.")
         team, me, place = connection["team_id"], access.current(), new_id()
@@ -158,13 +158,13 @@ class Patching:
     def _warn(self, team: str) -> None:
         """One message for each new thing that attackers use, to everyone who may scan in the team."""
         with access.acting_as(access.SYSTEM):
-            rows = [(f"{r['name']} {r['version']}", r["id"], next((c for a in json.loads(r["about"]) if a.get("attack") for c in a["cves"]), "")) for r in self.db.rows("SELECT id,name,version,about FROM patch_items WHERE team_id=? AND state='attacked'", team)]
-            rows += [(r["title"], r["id"], r["cve"]) for r in self._issues(team)]
+            rows = [(None, f"{r['name']} {r['version']}", r["id"], next((c for a in json.loads(r["about"]) if a.get("attack") for c in a["cves"]), "")) for r in self.db.rows("SELECT id,name,version,about FROM patch_items WHERE team_id=? AND state='attacked'", team)]
+            rows += [(r["id"], r["title"], r["id"], r["cve"]) for r in self._issues(team)]
             with self.db.write() as db:
-                for title, item, cve in rows:
+                for issue, title, item, cve in rows:
                     if db.execute("INSERT INTO patch_told(team_id,item,cve,time) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", (team, title[:200], cve, time.time())).rowcount:
                         people = {p["id"] for p in self.app.people.who_can("scan.run", team, db)}
-                        self.app.notices.say(db, team, people, "attacked", f"{title[:200]} ({cve})", "patching", "CISA has it on the list of weaknesses that attackers use now.", once=f"attack:{team}:{cve}:{hashlib.sha256(title.encode()).hexdigest()[:16]}", right="scan.read")
+                        self.app.notices.say(db, team, people, "attacked", f"{title[:200]} ({cve})", "patching", "CISA has it on the list of weaknesses that attackers use now.", once=f"attack:{team}:{cve}:{hashlib.sha256(title.encode()).hexdigest()[:16]}", right="scan.read", about=(("issue", issue),) if issue else ())
 
     # -- machines -------------------------------------------------------------------------------------
     def _machine(self, machine: str, right: str = "scan.read") -> dict:

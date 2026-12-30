@@ -28,6 +28,7 @@ def start(app) -> Syncs:
     syncs = Syncs(app.db, app.connectors, app.people, app.jobs, app.projects, app.tickets, app.vault)
     syncs.switch = app.updates
     app.hooks["sync"] = syncs.rung
+    app.closed.belongs["syncs"] = "Syncs with another tool", "owner_id", "owner"
     return syncs
 
 

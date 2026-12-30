@@ -181,7 +181,7 @@ class Tickets:
         if kind not in WORK:
             raise AppError("Unknown link.")
         found, at = 0, at or time.time()
-        with self.db.write() as db:
+        with self.db.write() as db, self.db.everything(db):  # whoever scans or releases may have no right to tickets, and sees only a number
             for code, number in sorted(set(TICKET.findall(text[:5000].upper())))[:20]:
                 task = db.execute("SELECT t.id,t.title,t.project_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE p.code=? AND p.team_id=? AND t.number=?", (code, team, int(number))).fetchone()
                 if not task:

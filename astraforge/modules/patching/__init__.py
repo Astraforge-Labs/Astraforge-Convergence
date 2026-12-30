@@ -76,6 +76,7 @@ def ticket(d, q: dict) -> None:
 
 def start(app) -> Patching:
     patching = Patching(app)
+    app.closed.belongs["patch_places"] = "Repositories in patching", "person_id", "author"
     app.places.kinds["patch"] = Kind("scan.read", "SELECT p.id,p.name,p.version,p.team_id,'unknown' AS level FROM patch_items p WHERE p.id=?", ("patching", ":id"), lambda r: r["name"][:40], lambda r: f"{r['name']} {r['version']}")
     app.looks["patches"] = Look("Updates", "scan.read", f"text (a library, a repository or a machine), urgent (true: used in attacks, known weakness or no support), state ({', '.join(TEXT)}). What is old in repositories and on machines", look)
     app.plans.abilities["patch.update"] = Ability("Update libraries in a repository", "code.edit", "items (from the look patches). The new versions become a draft of the person, and code.publish opens the pull request", update, "You can undo this. A file that you have changed since is left alone.", own=True, says="update patch upgrade fix")

@@ -31,7 +31,7 @@ class Page:
     """A page in the menu. The script exports `open(...parts of the address)`."""
     label: str
     icon: str  # a name from web/icons.svg
-    permission: str
+    permission: str  # with several, separated by a space, one of them is enough
     after: str  # the page that stands before it in the menu
     group: str = "insights"  # its place in the wide menu: orchestrator, workbench, cops, deploy, insights or setup
     script: str = "page.js"

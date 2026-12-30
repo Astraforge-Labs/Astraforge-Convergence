@@ -25,6 +25,7 @@ CREATE INDEX IF NOT EXISTS rule_runs_by_task ON rule_runs(task_id, time);
 def start(app) -> Rules:
     rules = Rules(app.db, app.people, app.jobs, app.projects, app.tickets, app.notices)
     rules.switch = app.updates
+    app.closed.belongs["rules"] = "Rules of a project", "owner_id", "owner"
     return rules
 
 

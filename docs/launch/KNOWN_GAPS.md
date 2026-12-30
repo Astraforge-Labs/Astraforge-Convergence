@@ -32,7 +32,10 @@
 ## Known limits
 
 - Uploaded files are not scanned for malware.
-- Requests of a signed-in person are not limited in number. Set a limit in the proxy.
+- A person or token may make 600 requests a minute on each server. Visitors who are not signed in are limited only at sign-in. Set a limit in the proxy.
+- Files lie in the database, up to 10 MB each, so many large ones make it and its backups big.
+- Whoever sees a project belongs to its team. There are no guests for one project yet.
+- A pipeline that does not ask AstraForge can still be started in GitHub or Azure DevOps. [Releases](../RELEASES.md) shows the question.
 - The company sign-in does not tell AstraForge which factors were used.
 - A person can end all their sessions, but not one of them.
 - The connection to the database uses TLS only when its address asks for it.
@@ -45,4 +48,4 @@
 - A file with checksums or a lock file is not changed by AstraForge. It writes a ticket with the command.
 - AstraForge loads its own new version and checks it, and a person installs it.
 
-[The security review](../security/ASVS.md) lists 10 gaps of 253 points with the reason for each.
+[The security review](../security/ASVS.md) lists 8 gaps of 253 points with the reason for each.

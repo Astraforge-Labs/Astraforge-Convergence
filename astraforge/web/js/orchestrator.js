@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {$, area, asked, bin, button, confirmDialog, del, dialog, empty, field, get, h, head, filterBar, icon, iconButton, input, keepAsked, layout, level, link, loadModule, may, moduleTabs, panel, path, post, PRIORITY, put, recall, remember, say, scroll, section, select, setSide, tabs, toast, withModules} from "./ui.js";
+import {canClose, closedDialog, lock} from "./closed.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 import {planPage} from "./plan.js";
@@ -26,6 +27,7 @@ async function editProject(existing) {
   const f = {name: input({value: existing?.name || "", maxlength: 80}), code: input({value: existing?.code || "", maxlength: 10, placeholder: "PAY"}), application: select([["", "None"], ...apps.map(a => [a.id, a.name])], existing?.application_id || "")};
   const shares = select([["nothing", "Nothing about the ticket"], ["state", "Only how far it is"], ["title", "Its title, date and how far it is"]], existing?.shares || "nothing");
   const box = dialog(existing ? "Project details" : "New project", [h("div", {class: "form-row"}, field("Name", f.name), field("Short name", f.code, "Stands in ticket numbers, such as PAY-12.")), apps.length ? field("Application", f.application) : null, existing ? field("When another team waits for a ticket here, it sees", shares) : null,
+    existing && canClose() && button("Who can see it", () => { box.close(); closedDialog("project", existing.id, reload); }, {symbol: existing.closed ? "lock" : "users"}),
     existing && button("Team channel", () => { box.close(); teamChannel(existing); }, {symbol: "bell"}),
     existing && (may("work.remove") || !existing.tasks.length) && button("Delete project", () => { box.close(); confirmDialog("Delete this project?", `This deletes ${existing.name} with ${existing.tasks.length} ${existing.tasks.length === 1 ? "ticket" : "tickets"} and ${existing.sprints.length} ${existing.sprints.length === 1 ? "sprint" : "sprints"}, with all comments and files. Nobody can bring it back.`, "Delete project", async () => { await del("/projects/" + existing.id); remember("project", null); location.hash = "orchestrator"; await open(); }); }, {kind: "danger"})],
     {label: existing ? "Save changes" : "Create project", submit: async () => {
@@ -52,7 +54,7 @@ const own = (t, f) => { const v = t.fields?.[f.id]; return v === undefined ? "" 
 function card(task) {
   const show = new Set(project.design.card), parent = show.has("parent") && project.tasks.find(t => t.id === task.parent_id), extra = project.design.fields.filter(f => show.has(f.id) && own(task, f));
   return h("button", {type: "button", class: "task", "data-id": task.id, "aria-current": task.id === selected?.id ? "true" : null, "aria-describedby": "dragHelp", onclick: () => pick(task)},
-    parent ? h("span", {class: "task-parent truncate"}, parent.title) : null, h("span", {class: "task-title"}, task.title), extra.map(f => h("span", {class: "task-extra truncate"}, `${f.name}: ${own(task, f)}`)),
+    parent ? h("span", {class: "task-parent truncate"}, parent.title) : null, h("span", {class: "task-title"}, lock(task.closed), task.title), extra.map(f => h("span", {class: "task-extra truncate"}, `${f.name}: ${own(task, f)}`)),
     h("footer", {}, h("span", {class: "level-label"}, show.has("priority") ? [level(task.priority), h("span", {class: "sr-only"}, PRIORITY[task.priority] + " priority")] : null, show.has("type") && project.design.types.length > 1 ? h("span", {class: "task-type", "data-type": task.type}, TYPE[task.type]) : null, h("span", {class: "task-key"}, `#${task.number}`), show.has("points") && task.points ? h("span", {}, `${task.points} ${task.points === 1 ? "pt" : "pts"}`) : null, show.has("links") && task.links.length ? icon("git-branch", true) : null, task.blocked && task.stage < 3 ? h("span", {class: "late"}, "Waiting") : null, show.has("due") && isLate(task) ? h("span", {class: "late"}, "Late") : null),
       !show.has("owner") ? null : task.owner ? h("span", {class: "initials", title: task.owner}, h("span", {"aria-hidden": "true"}, initials(task.owner)), h("span", {class: "sr-only"}, task.owner)) : h("span", {}, "Unassigned")));
 }
@@ -72,9 +74,14 @@ function group(t) {
   const parent = project.tasks.find(p => p.id === t.parent_id);
   return parent ? parent.title : "No parent";
 }
+const STEP = 100;  // cards of one column at once, so that a board with thousands of tickets stays quick
+function cards(all, from = 0) {
+  const rest = all.length - from - STEP, more = rest > 0 && h("button", {type: "button", class: "lane-add lane-more", "data-next": all[from + STEP].id, onclick: () => more.replaceWith(...cards(all, from + STEP))}, `Show ${Math.min(rest, STEP)} more of ${rest}`);
+  return [...all.slice(from, from + STEP).map(card), ...(more ? [more] : [])];
+}
 function boardView() {
   const {states, types} = project.design, bar = h("div"), search = input({placeholder: "Filter tasks", "aria-label": "Filter tasks", value: filter}), board = h("div", {class: "board", id: "board", vars: {"--columns": states.length}});
-  const lane = (state, tasks, all, row, first) => { const count = all.filter(t => t.state === state.id).length, mine = tasks.filter(t => t.state === state.id).sort((a, b) => a.position - b.position); return h("section", {class: "lane" + (state.limit && count >= state.limit ? " full" : ""), "data-state": state.id, "data-row": row, "aria-label": state.name + (row ? ", " + row : "")}, first ? h("header", {}, h("span", {class: "truncate"}, state.name), h("span", {class: "num", title: state.limit ? `Limit ${state.limit}` : ""}, state.limit ? `${count} of ${state.limit}` : mine.length)) : null, h("div", {class: "lane-cards"}, mine.map(card)),
+  const lane = (state, tasks, all, row, first) => { const count = all.filter(t => t.state === state.id).length, mine = tasks.filter(t => t.state === state.id).sort((a, b) => a.position - b.position); return h("section", {class: "lane" + (state.limit && count >= state.limit ? " full" : ""), "data-state": state.id, "data-row": row, "aria-label": state.name + (row ? ", " + row : "")}, first ? h("header", {}, h("span", {class: "truncate"}, state.name), h("span", {class: "num", title: state.limit ? `Limit ${state.limit}` : ""}, state.limit ? `${count} of ${state.limit}` : mine.length)) : null, h("div", {class: "lane-cards"}, cards(mine)),
     first && may("work.edit") && h("button", {type: "button", class: "lane-add", onclick: () => addTask(state.id)}, icon("plus", true), "Add task")); };
   const again = () => redraw();
   const fill = () => {
@@ -143,8 +150,8 @@ function taskFields(task = {}) {
     () => ({title: f.title.value, description: f.description.value, owner: f.owner.value, due: f.due.value, priority: f.priority.value, points: f.points.value, type: kind.value, parent_id: parent.value || null, fields: Object.fromEntries(extra.map(([x, box]) => [x.id, x.kind === "checkbox" ? box.checked : box.value]))})];
 }
 function addTask(state, seed) {
-  const [, body, read] = taskFields(seed);
-  dialog("Add task", body, {label: "Add task", submit: async () => { await post(`/projects/${project.id}/tasks`, {...read(), state}); await reload(); }});
+  const [, body, read] = taskFields(seed), only = canClose() ? h("input", {type: "checkbox"}) : null;
+  dialog("Add task", [body, only ? h("label", {class: "check-row"}, only, h("span", {}, "Confidential. Only I see it, until I add people")) : null], {label: "Add task", submit: async () => { await post(`/projects/${project.id}/tasks`, {...read(), state, confidential: !!only?.checked}); await reload(); }});
 }
 function taskPanel(whole) {
   const task = selected, [, body, read] = taskFields(task), status = select(project.design.states.map(x => [x.id, x.name]), task.state), error = h("p", {class: "error-text", role: "alert"});

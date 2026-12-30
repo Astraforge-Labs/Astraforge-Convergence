@@ -16,6 +16,7 @@ from typing import Callable, Iterator, Mapping, Protocol
 from urllib.parse import parse_qsl, quote
 
 from . import access, modules, monitor
+from .guard import TooFast
 from .errors import AppError, Forbidden, NotFound
 
 WEB = Path(__file__).resolve().parent / "web"
@@ -103,7 +104,10 @@ def respond(app, gate: Gate, request: Request) -> Response:
     try:
         return _respond(app, gate, request)
     except AppError as exc:
-        return json_response(exc.status, {"error": str(exc)})
+        answer = json_response(exc.status, {"error": str(exc)})
+        if isinstance(exc, TooFast):
+            answer.headers["Retry-After"] = str(exc.wait)
+        return answer
     except (KeyError, TypeError, ValueError) as exc:
         monitor.event("bad_request", "warning", error=type(exc).__name__) if monitor.on else print(f"Bad request to {request.path!r}: {type(exc).__name__}", file=sys.stderr)
         return json_response(400, {"error": "Something in that request was missing or not valid."})
@@ -118,7 +122,7 @@ def respond(app, gate: Gate, request: Request) -> Response:
 
 
 def _respond(app, gate: Gate, request: Request) -> Response:
-    from .server import dispatch, source_zip
+    from .server import source_zip
     early = gate.before(request)
     if early:
         return early
@@ -137,6 +141,18 @@ def _respond(app, gate: Gate, request: Request) -> Response:
     else:
         body = own_body(gate, request)
     path = request.path.replace("/api/v1/", "/api/", 1)
+    if app.guard:
+        app.guard.pass_(("token:" if request.token else "") + person.id)  # a script that runs wild does not stop its person
+    try:
+        return _run(app, request, person, path, body)
+    except (Forbidden, NotFound) as exc:
+        if app.guard:
+            app.guard.refused(person, f"{request.method} {monitor.route() or '/'.join(path.split('/')[:3])}"[:200], isinstance(exc, NotFound))
+        raise
+
+
+def _run(app, request: Request, person, path: str, body: dict) -> Response:
+    from .server import dispatch
     if request.token:
         with access.using_token():
             result = dispatch(app, person, request.method, path, body, request.headers.get("astraforge-team") or None)

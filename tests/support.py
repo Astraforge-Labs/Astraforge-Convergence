@@ -88,6 +88,8 @@ class AppCase(unittest.TestCase):
             self.addCleanup(pg.drop, pg.made())  # runs last, after the connection is closed
         self.app = App(db=open_database(folder), protector=open_protector(folder))
         self.addCleanup(self.app.db.close)
+        if self.app.guard:
+            self.app.guard.limit = 10**9  # a test sends thousands of requests in a minute, and each has to reach its own check. test_limits sets the real one
         self.app.jobs.person = lambda person: access.LOCAL_PERSON if person == "local" else self.app.people.actor(person)
         person = access.acting_as(access.LOCAL_PERSON)  # tests that call a service directly act as the built-in person
         person.__enter__()

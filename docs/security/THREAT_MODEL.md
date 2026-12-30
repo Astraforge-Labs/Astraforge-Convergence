@@ -7,7 +7,8 @@ What AstraForge protects, from whom, and how. Read it with [the point-by-point r
 | Level | Examples | Protection |
 | --- | --- | --- |
 | Secret | Keys of models and services, authenticator secrets, signing keys | Encrypted with AES-256-GCM, never sent to a browser, never in logs or backups in readable form |
-| Restricted | Findings, code, tickets, comments, files, evidence | Only the team, checked in the service and again by row rules in PostgreSQL. Turn on disk encryption for the database |
+| Confidential | Tickets, projects and issues that someone has closed | Only the people on the list, kept by row rules in PostgreSQL. No role goes around it, not even in a whole organization |
+| Restricted | Findings, code, tickets, comments, files, evidence | Only the team, and there only people with a right for this area. Checked in the service and again by row rules in PostgreSQL. Turn on disk encryption for the database |
 | Internal | Names, roles, history, totals | People with that permission. Totals of small teams are hidden |
 | Open | The name and colour on the sign-in page, whether the server is alive | None |
 
@@ -18,7 +19,9 @@ What AstraForge protects, from whom, and how. Read it with [the point-by-point r
 | A visitor without an account | Guess a password, use a stolen link, read a page | Every request needs a session. Attempts are limited for each account and address. Links work once |
 | A person of another team | Open a record by its id, search for it, count its totals | The same answer as for a record that does not exist. The isolation test tries every role with every request |
 | A person of the same team | Approve their own request, lower the rules for a moment, make a second account, hide a change | Whoever asks does not decide, also through a service account of their own. Weaker protection needs a second person, and new accounts need an administrator. An approval ends when its facts change. The history is sealed every minute |
-| A manager or administrator | Read work that is not theirs, give themselves rights | They have totals only. Strong rights, any right for oneself, and a sign-in link for someone with strong rights need a second administrator. **Not stopped:** an administrator who is alone. The history says so |
+| A manager or administrator | Read work that is not theirs, give themselves rights, sign in as someone else | They have totals only. Strong rights, any right for oneself, a sign-in link for someone with strong rights or confidential items, and handing over confidential items need a second administrator. **Not stopped:** an administrator who is alone. The history says so |
+| Someone who wants to hide a problem | Make a serious issue confidential, so that nobody asks about it | Only whoever answers for risks can do that. The issue still counts and still holds back a release, and the history says who closed one, without its title. Calling it harmless needs a second person who can see it |
+| Someone who looks around | Try many pages and ids | Refused attempts are in the history, and administrators get a message when there are many |
 | Another website | Use the session of a signed-in person | Origin, content type and SameSite=Strict |
 | A stolen token or pipeline key | Approve, change an account, make more tokens | Tokens cannot do these at all, and the rights to decide cannot be given to one. Tokens and service accounts have scopes and an end date |
 | Someone who starts the pipeline in the other tool | Go past the approvals | The pipeline asks AstraForge before it deploys, see [Releases](../RELEASES.md). **Not stopped** when the pipeline does not ask, or when someone removes the question |
@@ -43,8 +46,16 @@ What AstraForge protects, from whom, and how. Read it with [the point-by-point r
 | Session | Ends after 30 minutes without use, and after 8 hours. Several at once are allowed. A disabled person is out with the next request |
 | Invitation, reset link | Work once. A reset link ends after 24 hours |
 | Jobs that take long | Scans, imports, sync and evidence run in the background, five tries each |
+| Requests | 600 a minute for each person and each token, on each server. `ASTRAFORGE_REQUESTS_PER_MINUTE` changes it |
 
-A request limit for signed-in people belongs into your proxy. `deploy/container/Caddyfile` has none.
+A limit against visitors who are not signed in belongs into your proxy. `deploy/container/Caddyfile` has none.
+
+## What confidential does not mean
+
+- Whoever runs the database or has a backup can read everything in it.
+- What left before stays where it is: an email, a message in a channel, a file, a signed proof, an AI answer in the chat of someone else.
+- Totals count confidential items, so that nobody is told that all is well when it is not. In a small team, a number can say that something exists.
+- An AI model gets the text when a person on the list asks about it. The rules for models say which one may see what.
 
 ## Ways to sign in
 
@@ -69,5 +80,5 @@ There is no other way in.
 
 - The checks were written by the same hands as the code. A second person and a penetration test are still missing.
 - Files are not scanned for malware.
-- Wrong requests of a signed-in person are counted, not limited.
+- Refused attempts wait up to a minute in memory before they are written. When the server is killed in that minute, they are lost.
 - The personal edition trusts every program that runs under the same account.

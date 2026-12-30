@@ -6,13 +6,18 @@ holds the database owner, which the running app never needs, so only the adminis
 """
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -184,11 +189,42 @@ def _failed(name: str, text: bytes) -> SystemExit:
     return SystemExit(f"{name} failed: {text.decode('utf-8', 'replace').strip()[:1000]}")
 
 
-def _load(file: Path) -> None:
+def _through(command: str) -> list[str]:
+    """A program of the operator, such as age or gpg, that encrypts or opens a backup. It never runs through a shell."""
+    parts = shlex.split(command)
+    return [_program(parts[0]), *parts[1:]] if parts else []
+
+
+END = b"\nASTRAFORGE-BACKUP-COMPLETE "  # with a checksum, behind the data that passes another program. pg_restore would take a cut file for a whole one
+
+
+def _pour(source, target, keep: int = 0) -> tuple[bytes, str]:
+    """Copies everything, except the last `keep` bytes. Returns those, and the checksum of the rest."""
+    held, check = b"", hashlib.sha256()
+    with contextlib.suppress(OSError):  # the other program stopped early and has said why
+        while part := source.read(1 << 20):
+            held += part
+            ready, held = (held[:-keep], held[-keep:]) if keep else (held, b"")
+            check.update(ready)
+            target.write(ready)
+    return held, check.hexdigest()
+
+
+def _load(file: Path, through: str = "") -> None:
     """Runs the backup as one transaction, so that a problem leaves the database empty."""
     address, env = _connection()
     with tempfile.TemporaryFile() as notes:
-        reader = subprocess.Popen([_program("pg_restore"), "--no-owner", "--no-privileges", "--file", "-", str(file)], stdout=subprocess.PIPE, stderr=notes)
+        whole, copier, sealed = [not through], None, file.open("rb") if through else None
+        opener = subprocess.Popen(_through(through), stdin=sealed, stdout=subprocess.PIPE, stderr=notes) if through else None
+        reader = subprocess.Popen([_program("pg_restore"), "--no-owner", "--no-privileges", "--file", "-", *([] if opener else [str(file)])], stdin=subprocess.PIPE if opener else None, stdout=subprocess.PIPE, stderr=notes)
+        if opener:
+            def feed() -> None:
+                end, check = _pour(opener.stdout, reader.stdin, len(END) + 64)
+                with contextlib.suppress(OSError):
+                    reader.stdin.close()
+                whole[0] = end == END + check.encode()
+            copier = threading.Thread(target=feed, daemon=True)
+            copier.start()
         writer = subprocess.Popen([_program("psql"), "--no-psqlrc", "--quiet", "--set", "ON_ERROR_STOP=1", "--dbname", address], env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=notes)
         settings = True
         try:
@@ -198,19 +234,25 @@ def _load(file: Path) -> None:
                 if settings and line.startswith(b"SET transaction_timeout"):
                     continue  # written by version 17 and unknown to an older server
                 writer.stdin.write(line)
-            if reader.wait() == 0:
+            if copier:
+                copier.join()
+            if reader.wait() == 0 and (not opener or opener.wait() == 0) and whole[0]:
                 writer.stdin.write(b"COMMIT;\n")  # without it, the end of the connection undoes everything
             writer.stdin.close()
         except OSError:
             pass  # psql stopped early and has said why
         reader.stdout.close()
-        codes = reader.wait(), writer.wait()
-        if any(codes):
+        codes = reader.wait(), writer.wait(), opener.wait() if opener else 0
+        if sealed:
+            sealed.close()
+        if any(codes) or not whole[0]:
             notes.seek(0)
-            raise _failed("The restore", notes.read())
+            raise _failed("The restore", notes.read() or b"The backup is cut off, or it was not opened with the right program and key.")
 
 
-def backup(file: Path) -> int:
+def backup(file: Path, through: str = "") -> int:
+    """With `through` the data passes a program on its way, so that it never lies on the disk unprotected."""
+    through, began = through or os.environ.get("ASTRAFORGE_BACKUP_THROUGH", ""), time.time()
     file = Path(str(file).replace("{date}", time.strftime("%Y-%m-%d-%H%M")))
     if file.exists():
         raise SystemExit(f"{file} exists already. Choose a new name.")
@@ -218,18 +260,37 @@ def backup(file: Path) -> int:
     os.close(os.open(unfinished, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600))
     try:
         address, env = _connection()
-        done = subprocess.run([_program("pg_dump"), "--dbname", address, "--format=custom", "--no-owner", "--no-privileges", "--file", str(unfinished)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        if done.returncode:
-            raise _failed("pg_dump", done.stderr)
+        command = [_program("pg_dump"), "--dbname", address, "--format=custom", "--no-owner", "--no-privileges"]
+        with tempfile.TemporaryFile() as notes, unfinished.open("wb") as out:
+            if through:
+                seal = subprocess.Popen(_through(through), stdin=subprocess.PIPE, stdout=out, stderr=notes)
+                dump = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=notes)
+                check = _pour(dump.stdout, seal.stdin)[1]
+                dump.stdout.close()  # so that pg_dump ends when the other program did
+                with contextlib.suppress(OSError):
+                    if dump.wait() == 0:
+                        seal.stdin.write(END + check.encode())
+                    seal.stdin.close()
+                codes = seal.wait(), dump.wait()
+            else:
+                codes = (subprocess.run([*command, "--file", str(unfinished)], env=env, stdout=subprocess.DEVNULL, stderr=notes).returncode,)
+            if any(codes):
+                notes.seek(0)
+                raise _failed("The backup" if through else "pg_dump", notes.read())
+        if not unfinished.stat().st_size or through and unfinished.open("rb").read(5) == b"PGDMP":
+            raise SystemExit("The program did not encrypt the backup, so nothing was kept. Check the command.")
         os.replace(unfinished, file)
     finally:
         unfinished.unlink(missing_ok=True)
-    print(f"Saved the database to {file}.\nIt does not contain the master key. Keep a copy of {os.environ.get('ASTRAFORGE_KEY_FILE', 'the key file')} somewhere else.")
+    with psycopg.connect(_owner(), connect_timeout=10) as db:  # the page System shows it, and warns when it gets old
+        db.execute("INSERT INTO settings VALUES('last_backup',%s) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps({"time": time.time(), "encrypted": bool(through)}),))
+    print(f"Saved the database to {file} in {time.time() - began:.0f} seconds" + (", encrypted." if through else ". It is not encrypted. docs/SERVER.md shows how to add that.") + f"\nIt does not contain the master key. Keep a copy of {os.environ.get('ASTRAFORGE_KEY_FILE', 'the key file')} somewhere else.")
     return 0
 
 
-def restore(file: Path) -> int:
+def restore(file: Path, through: str = "") -> int:
     """Only into a database without tables, so that a wrong command cannot replace live data."""
+    through, began = through or os.environ.get("ASTRAFORGE_RESTORE_THROUGH", ""), time.time()
     from .teamserver import protector
     if not file.is_file():
         raise SystemExit(f"{file} was not found.")
@@ -237,7 +298,7 @@ def restore(file: Path) -> int:
     with psycopg.connect(owner, connect_timeout=10) as db:
         if db.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r'").fetchone()[0]:
             raise SystemExit("This database already has tables. Restore only into an empty one. docs/SERVER.md explains how to make it.")
-    _load(file)
+    _load(file, through)
     update_tables()
     db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=2)
     try:
@@ -252,7 +313,7 @@ def restore(file: Path) -> int:
         return 1
     finally:
         db.close()
-    print(f"Restored. {found['events']} events in the history" + (", with problems: " + " ".join(found["problems"][:5]) if found["problems"] else ", all in order."))
+    print(f"Restored in {time.time() - began:.0f} seconds. {found['events']} events in the history" + (", with problems: " + " ".join(found["problems"][:5]) if found["problems"] else ", all in order."))
     return 1 if found["problems"] else 0
 
 

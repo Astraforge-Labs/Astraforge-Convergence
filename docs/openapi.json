@@ -1109,6 +1109,107 @@
     }
    }
   },
+  "/api/v1/closed/{kind}/{id}": {
+   "get": {
+    "operationId": "get_api_v1_closed_kind_id",
+    "tags": [
+     "closed"
+    ],
+    "summary": "Show closed",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_closed_kind_id",
+    "tags": [
+     "closed"
+    ],
+    "summary": "Set closed",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/code/add": {
    "post": {
     "operationId": "post_api_v1_code_add",
@@ -1640,9 +1741,9 @@
      "connections"
     ],
     "summary": "Add connection",
-    "description": "Permissions: connection.manage",
+    "description": "Permissions: connection.read",
     "x-permissions": [
-     "connection.manage"
+     "connection.read"
     ],
     "responses": {
      "200": {
@@ -1720,9 +1821,9 @@
      "connections"
     ],
     "summary": "Sign in services",
-    "description": "Permissions: connection.manage",
+    "description": "Permissions: connection.read",
     "x-permissions": [
-     "connection.manage"
+     "connection.read"
     ],
     "responses": {
      "200": {
@@ -1749,9 +1850,9 @@
      "connections"
     ],
     "summary": "Start sign in",
-    "description": "Permissions: connection.manage",
+    "description": "Permissions: connection.read",
     "x-permissions": [
-     "connection.manage"
+     "connection.read"
     ],
     "responses": {
      "200": {
@@ -1789,9 +1890,9 @@
      "connections"
     ],
     "summary": "Finish sign in",
-    "description": "Permissions: connection.manage",
+    "description": "Permissions: connection.read",
     "x-permissions": [
-     "connection.manage"
+     "connection.read"
     ],
     "responses": {
      "200": {
@@ -1829,9 +1930,9 @@
      "connections"
     ],
     "summary": "Change connection",
-    "description": "Permissions: connection.manage",
+    "description": "Permissions: connection.read",
     "x-permissions": [
-     "connection.manage"
+     "connection.read"
     ],
     "responses": {
      "200": {
@@ -1875,9 +1976,9 @@
      "connections"
     ],
     "summary": "Remove connection",
-    "description": "Permissions: connection.manage",
+    "description": "Permissions: connection.read",
     "x-permissions": [
-     "connection.manage"
+     "connection.read"
     ],
     "responses": {
      "200": {
@@ -2107,9 +2208,9 @@
      "connections"
     ],
     "summary": "Test connection",
-    "description": "Permissions: connection.manage",
+    "description": "Permissions: connection.read",
     "x-permissions": [
-     "connection.manage"
+     "connection.read"
     ],
     "responses": {
      "200": {

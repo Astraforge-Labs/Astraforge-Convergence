@@ -14,14 +14,14 @@ import * as teams from "./teams.js";
 import * as settings from "./settings.js";
 import * as waiting from "./waiting.js";
 
-const SECTIONS = [["home", "Home", "house", {open: id => may("model.use") ? chat.open(id) : home.open()}, "app.use"], ["made", "Documents", "file-text", made, "app.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["waiting", "Second person", "users", waiting, "app.use"], ["admin", "Administration", "shield-check", settings.administration, [...settings.ORGANIZATION, "history.read"]], ["settings", "Settings", "settings", settings, "app.use"]];
+const SECTIONS = [["home", "Home", "house", {open: id => may("model.use") ? chat.open(id) : home.open()}, "app.use"], ["made", "Documents", "file-text", made, "app.use"], ["orchestrator", "Orchestrator", "kanban", orchestrator, "work.read"], ["workbench", "Workbench", "code-xml", workbench, "code.read"], ["cops", "Cops", "shield-check", cops, "scan.read"], ["deploy", "Deploy", "rocket", deploy, "pipeline.read"], ["applications", "Applications", "layers", applications, "application.read"], ["connections", "Connections", "plug", connections, "connection.read"], ["models", "Models", "box", models, "model.read"], ["teams", "Teams", "users", teams, "team.read"], ["waiting", "Second person", "users", waiting, ["team.manage", "org.manage", "org.roles", "org.signin", "risk.approve", "release.manage", "release.approve"]], ["admin", "Administration", "shield-check", settings.administration, [...settings.ORGANIZATION, "history.read"]], ["settings", "Settings", "settings", settings, "app.use"]];
 const PLACES = [["Home", "Go to", "home", "house"], ["Feedback", "Settings", "settings/feedback", "message-square"], ["Issues", "cops", "cops/issues", "shield-alert"], ["Exceptions", "cops", "cops/exceptions", "clock"], ["Changes to review", "deploy", "deploy/changes", "git-compare"], ["Releases", "deploy", "deploy/releases", "rocket"], ["Tests", "orchestrator", "orchestrator//tests", "list-checks"], ["New conversation", "Home", "home", "square-pen"], ["Plan", "orchestrator", "orchestrator//plan", "list-checks"], ["Board", "orchestrator", "orchestrator//board", "kanban"], ["Files", "workbench", "workbench", "code-xml"], ["Findings", "cops", "cops/findings", "shield-alert"], ["Compare branches", "cops", "cops/compare", "git-compare"], ["Pipelines", "deploy", "deploy/pipelines", "workflow"], ["Infrastructure", "deploy", "deploy/infrastructure", "cloud-cog"], ["Policies", "deploy", "deploy/policies", "scroll-text"], ["Runs", "deploy", "deploy/runs", "rocket"], ["Applications", "Go to", "applications", "layers"], ["Connections", "Go to", "connections", "plug"], ["Models", "Go to", "models", "box"], ["Teams", "Go to", "teams", "users"], ["Second person", "Go to", "waiting", "users"], ["Settings", "Go to", "settings", "settings"], ["Administration", "Go to", "admin", "shield-check"], ["History", "Go to", "settings/history", "history"]];
 
 /** Pages of modules. Their script and style are loaded when someone opens them. */
 function addPages(modules) {
   for (const {id, page, switch: feature} of modules.filter(m => m.page)) {
     const at = SECTIONS.findIndex(s => s[0] === page.after);
-    SECTIONS.splice(at < 0 ? SECTIONS.length - 1 : at + 1, 0, [id, page.label, page.icon, {open: async (...parts) => (await loadModule(id, page)).open(...parts)}, page.permission, feature]);
+    SECTIONS.splice(at < 0 ? SECTIONS.length - 1 : at + 1, 0, [id, page.label, page.icon, {open: async (...parts) => (await loadModule(id, page)).open(...parts)}, page.permission.split(" "), feature]);
     PLACES.push([page.label, "Go to", id, page.icon]);
     (GROUPS.find(g => g[0] === page.group) || GROUPS[4])[3].push([id, page.label, id]);
   }
@@ -172,6 +172,7 @@ addEventListener("resize", () => { if (innerWidth > 1240) $("#app").classList.re
 settings.applyLook();
 /** Lets someone with several teams look at one of them. New work goes to the chosen team. */
 async function teamSwitch() {
+  if (!may("team.read")) return;
   const everywhere = (await get("/me")).everywhere.includes("team.read"), list = (await get("/organization")).teams;
   if (chosenTeam() && !list.some(t => t.id === chosenTeam())) chooseTeam("");
   if (list.length < 2 && !(everywhere && list.length)) return;

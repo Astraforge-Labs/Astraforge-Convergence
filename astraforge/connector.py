@@ -115,14 +115,32 @@ class Connectors:
     # -- saved connections --------------------------------------------------
     def list(self) -> list[dict]:
         where, teams = access.only("connection.read")
-        rows = self.db.rows(f"SELECT id,team_id AS team,connector,name,config,status,checked,allowed,read_only,owner,owner_id,keyed,created FROM connections WHERE {where} ORDER BY name", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
-        return [{**r, "config": json.loads(r["config"]), "allowed": json.loads(r["allowed"]), "read_only": bool(r["read_only"]), "keyed": r["keyed"] or r["created"]} for r in rows if r["connector"] in catalog()]
+        rows = self.db.rows(f"SELECT id,team_id AS team,connector,name,config,status,checked,allowed,read_only,personal,owner,owner_id,keyed,created FROM connections WHERE {where} ORDER BY name", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        return [{**r, "config": json.loads(r["config"]), "allowed": json.loads(r["allowed"]), "read_only": bool(r["read_only"]), "personal": bool(r["personal"]), "keyed": r["keyed"] or r["created"]} for r in rows if r["connector"] in catalog()]
 
     def get(self, connection_id: str) -> dict:
         row = self.db.one("SELECT * FROM connections WHERE id=?", connection_id)
         # Code, scans and pipelines are reached through a connection, so their permissions count in its team.
         access.reach(row and row["team_id"], "connection.read", ("connection", "code", "scan", "pipeline"), "That connection no longer exists.")
         return {**row, "config": json.loads(row["config"]), "allowed": json.loads(row["allowed"])}
+
+    @staticmethod
+    def place(data: dict) -> str:
+        """The team for a new connection, by the right that its kind needs."""
+        return access.team_for_new("connection.own" if data.get("personal") else "connection.manage", data.get("team"))
+
+    @staticmethod
+    def shared(row: dict) -> dict:
+        """For something that works for the whole team, also when this person is away."""
+        if row["personal"]:
+            raise AppError("This works for the whole team, so it needs a connection of the team and not one that belongs to one person.")
+        return row
+
+    def owned(self, connection_id: str) -> dict:
+        """For changing it. A personal one belongs to its person, and the others to whoever manages connections."""
+        row = self.get(connection_id)
+        access.require("connection.own" if row["personal"] else "connection.manage", row["team_id"])
+        return row
 
     # -- limits -------------------------------------------------------------------
     @staticmethod
@@ -158,7 +176,7 @@ class Connectors:
 
     def change(self, connection_id: str, data: dict) -> dict:
         """A new name, new limits or a new key. The connection stays the same, so nothing that uses it has to be set up again."""
-        row = self.get(connection_id)
+        row = self.owned(connection_id)
         info, me = manifest(row["connector"]), access.current()
         name = (" ".join(str(data.get("name") or row["name"]).split()))[:80]
         allowed = self.limits(row["connector"], data["allowed"]) if "allowed" in data else row["allowed"]
@@ -187,21 +205,21 @@ class Connectors:
             log(db, "connection.changed", name, "new key" if secret else "done", row["team_id"], connection_id, {"allowed": ", ".join(row["allowed"]) or "everything", "reading only": bool(row["read_only"])}, {"allowed": ", ".join(allowed) or "everything", "reading only": bool(read_only), "by": me.name})
         return {"id": connection_id}
 
-    def save(self, connector: str, name: str, given: dict, team: str | None = None, allowed=None, read_only: bool = False) -> dict:
-        info, team = manifest(connector), access.team_for_new("connection.manage", team)
+    def save(self, connector: str, name: str, given: dict, team: str | None = None, allowed=None, read_only: bool = False, personal: bool = False) -> dict:
+        info, team = manifest(connector), self.place({"team": team, "personal": personal})
         values, limits, me = check_fields(info["fields"], given), self.limits(connector, allowed), access.current()
         secret_ids = {f["id"] for f in info["fields"] if f.get("type") == "secret"}
         ref = self.vault.put({k: v for k, v in values.items() if k in secret_ids})
         config = {k: v for k, v in values.items() if k not in secret_ids}
         row = {"id": new_id(), "connector": connector, "name": (name.strip() or info["name"])[:80]}
         with self.db.write() as db:
-            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,allowed,read_only,owner_id,owner,keyed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                       (row["id"], connector, row["name"], json.dumps(config), ref, time.time(), team, json.dumps(limits), int(bool(read_only)), me.id, me.name, time.time()))
-            log(db, "connection.added", row["name"], team=team, item=row["id"], after={"service": info["name"], "limited to": ", ".join(limits) or "nothing", "reading only": bool(read_only)})
+            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,allowed,read_only,owner_id,owner,keyed,personal) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (row["id"], connector, row["name"], json.dumps(config), ref, time.time(), team, json.dumps(limits), int(bool(read_only)), me.id, me.name, time.time(), int(bool(personal))))
+            log(db, "connection.added", row["name"], team=team, item=row["id"], after={"service": info["name"], "limited to": ", ".join(limits) or "nothing", "reading only": bool(read_only), "only for": me.name if personal else "the team"})
         return row
 
     def remove(self, connection_id: str) -> None:
-        row = self.get(connection_id)
+        row = self.owned(connection_id)
         with self.db.write() as db:
             db.execute("DELETE FROM connections WHERE id=?", (connection_id,))
             log(db, "connection.removed", row["name"], team=row["team_id"], item=connection_id)
@@ -209,7 +227,7 @@ class Connectors:
         self.tokens.pop(connection_id, None)
 
     def test(self, connection_id: str) -> dict:
-        row = self.get(connection_id)
+        row = self.owned(connection_id)
         info = manifest(row["connector"])
         try:
             self.call(row, info["test"], {})

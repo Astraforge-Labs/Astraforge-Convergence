@@ -31,7 +31,7 @@ NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/st
 PRIVATE = {"PUT /api/day/settings", "POST /api/todos", "PUT /api/todos/<id>", "DELETE /api/todos/<id>", "POST /api/todos/tomorrow", "POST /api/suggestions", "POST /api/events", "DELETE /api/events/<id>", "PUT /api/events/<id>", "POST /api/events/<id>/answer",
            "POST /api/memories", "PUT /api/memories/<id>", "DELETE /api/memories/<id>", "POST /api/made", "PUT /api/made/<id>", "DELETE /api/made/<id>", "POST /api/plans/<id>/no", "POST /api/plans/<id>/stop", "POST /api/views/<name>", "POST /api/made/<id>/report"}
 SEVERAL = {"POST /api/plans/<id>/yes", "POST /api/plans/<id>/undo"}  # the plan and each of its changes. tests/test_plans.py checks this
-SERVER_ONLY = {"PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "POST /api/clients/<id>/renew", "DELETE /api/clients/<id>", "POST /api/second/<id>/decide", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
+SERVER_ONLY = {"PUT /api/closed/<kind>/<id>", "PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "POST /api/clients/<id>/renew", "DELETE /api/clients/<id>", "POST /api/second/<id>/decide", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
 
 
 class EveryChangeTests(AppCase):
@@ -182,6 +182,10 @@ class EveryChangeTests(AppCase):
         do("POST /api/teams/<id>/invitations", {"name": "Ben", "email": "ben@example.com", "role": "qa"}, id=team)
         do("DELETE /api/invitations/<id>", id=self.app.people.invitations(team)[0]["id"])
         do("PUT /api/people/<id>", {"status": "disabled"}, id=person)
+        with access.acting_as(access.SYSTEM):
+            after = self.app.people.add_person("Eve", "eve@example.com")
+        do("POST /api/people/<id>/hand-over", {"to": after}, id=person)
+        do("PUT /api/kept", {"chats": 30})
         role = do("POST /api/roles", {"name": "Reader", "permissions": ["work.read"]})["id"]
         do("PUT /api/roles/<id>", {"name": "Reader", "permissions": ["work.read", "scan.read"]}, id=role)
         do("DELETE /api/roles/<id>", id=role)

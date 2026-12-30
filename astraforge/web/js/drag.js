@@ -36,8 +36,8 @@ export function enableDrag(board, drop) {
     const cards = [...lane.querySelectorAll(".task:not(.dragging)")];
     const next = cards.find(c => { const b = c.getBoundingClientRect(); return y < b.top + b.height / 2; });
     state.lane = lane;
-    state.before = next?.dataset.id || null;
-    lane.querySelector(".lane-cards").insertBefore(line, next || null);
+    state.before = next?.dataset.id || lane.querySelector(".lane-more")?.dataset.next || null;  // behind the last one shown is not the end when there are more
+    lane.querySelector(".lane-cards").insertBefore(line, next || lane.querySelector(".lane-more"));
   }
   function edges() {
     const scroller = board.parentElement, b = scroller.getBoundingClientRect(), push = (at, low, high) => at < low + EDGE ? -10 : at > high - EDGE ? 10 : 0;

@@ -41,7 +41,7 @@ class Watches:
 
     def add(self, connection: str, repo: str) -> dict:
         """Whoever adds it lends it their rights: it stops when this person may no longer edit work in the team."""
-        row = self.connectors.get(connection)
+        row = self.connectors.shared(self.connectors.get(connection))
         repo = check_any_repo(str(repo or "").strip())
         if row["connector"] not in HOSTS:
             raise AppError("Choose a GitHub, GitLab or Azure DevOps connection.")

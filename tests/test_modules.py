@@ -65,7 +65,7 @@ class BorderTests(unittest.TestCase):
                     self.assertRegex(web.static(f"/modules/{m.id}/{script}").body.decode(), rf"export (async )?function {place}\(")
             if m.page:
                 self.assertIn(f'id="i-{m.page.icon}"', icons)
-                self.assertIn(m.page.permission, access.PERMISSIONS)
+                self.assertLessEqual(set(m.page.permission.split(" ")), access.PERMISSIONS.keys())
 
     def test_only_files_for_the_browser_are_served(self):
         for path in ("/modules/reports/measures.py", "/modules/reports/../measures.py", "/modules/reports/web/page.js", "/modules/nothing/page.js", "/modules/../server.py", "/modules/reports/%2e%2e/measures.py", "/modules/__init__.py", "/modules/reports/"):

@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     scan.add_argument("--offline", action="store_true", help="skip the online dependency check")
     backup = commands.add_parser("backup", help="copy your data to a new file")
     backup.add_argument("file", type=Path)
+    backup.add_argument("--through", default="", metavar="COMMAND", help="server edition: a program that encrypts it, such as \"age -r KEY\"")
     keys = commands.add_parser("keys", help="server edition: manage the master key file")
     keys.add_argument("action", choices=["create", "rotate", "prune"])
     keys.add_argument("file", type=Path, nargs="?", help="for create")
@@ -31,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     history.add_argument("action", choices=["check"])
     restore = commands.add_parser("restore", help="server edition: put a backup into an empty database")
     restore.add_argument("file", type=Path)
+    restore.add_argument("--through", default="", metavar="COMMAND", help="the program that opens it again, such as \"age -d -i FILE\"")
     server = commands.add_parser("server", help="server edition: set up, check or update")
     server.add_argument("action", choices=["init", "check", "update", "activate"])
     server.add_argument("release", nargs="?", help="for activate: the release that runs the jobs from now on")
@@ -102,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command in ("server", "restore", "move"):
         from . import install
         if args.command == "restore":
-            return install.restore(args.file)
+            return install.restore(args.file, args.through)
         if args.command == "move":
             return install.move_in(args.folder, args.team, args.person)
         if args.action == "activate":
@@ -134,8 +136,10 @@ def main(argv: list[str] | None = None) -> int:
             db.close()
     if args.command == "backup" and os.environ.get("ASTRAFORGE_DATABASE"):
         from .install import backup as save
-        return save(args.file)
+        return save(args.file, args.through)
     if args.command == "backup":
+        if args.through:
+            parser.error("--through is for the server edition. Encrypt the file of the personal edition after you made it.")
         from .db import Database
         Database.open_default().backup(args.file)
         print(f"Saved a copy to {args.file}. Saved keys are not readable on another Windows account.")

@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 import re
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Iterator
 
@@ -21,7 +21,7 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from . import access
 from .db import MIGRATIONS, Database, checked, default_folder
 from .errors import AppError, ServiceError
-from .rowrules import PERSON, TEAM, rule
+from .rowrules import AREAS, FUNCTIONS, PERSON, PROJECT, TEAM, area, places, renew, rule, shown
 
 MIGRATION_LOCK = 0x4173747261  # any fixed number, so that two starts wait for each other
 TYPES = (("INTEGER PRIMARY KEY", "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"), ("REAL", "DOUBLE PRECISION"), ("BLOB", "BYTEA"))
@@ -33,7 +33,22 @@ CREATE TRIGGER {name}_no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON {name} FO
 """
 
 # Row rules, added after the migration with that number. Each transaction names its person and teams (see `_session`).
-ROW_RULES = {26: rule("seconds", f"({TEAM} OR asked_by = current_setting('app.person', true))"), 25: rule("bin", f"(person_id<>'' AND {PERSON} OR person_id='' AND {TEAM})"), 24: rule("plans", PERSON), 23: "".join(rule(t, PERSON) for t in ("todos", "todo_refused", "memories", "person_settings", "events")) + rule("leavers", "current_setting('app.person', true)='system'")
+ROW_RULES = {28: FUNCTIONS + rule("named", "may_open(kind, item_id)")
+        + renew("projects", f"{area('work')} AND (closed=0 OR may_open('project', id))", area("work"))
+        + renew("tasks", f"{PROJECT} AND (closed=0 OR may_open('ticket', id))", PROJECT)
+        + "".join(renew(t, "EXISTS(SELECT 1 FROM tasks t WHERE t.id=task_id)") for t in ("task_links", "comments", "watchers", "attachments", "linked_work"))
+        + renew("task_moves", f"({PROJECT} AND {shown('task_id')})")
+        + renew("bin", f"(person_id<>'' AND {PERSON} OR person_id='' AND {area('work')}) AND (closed=0 OR may_open('ticket', record))")
+        + renew("issues", f"{area('scan')} AND (closed=0 OR may_open('issue', id))", area("scan"))
+        + renew("exceptions", f"{area('scan')} AND {shown('issue_id')}", area("scan"))
+        + renew("findings", "EXISTS(SELECT 1 FROM scans s WHERE s.id=scan_id) AND (closed='' OR may_open('issue', closed))", "EXISTS(SELECT 1 FROM scans s WHERE s.id=scan_id)")
+        + "".join(renew(t, area("scan")) for t in ("scans", "repo_branches", "issue_deadlines", "proofs"))
+        + "".join(renew(t, area("pipeline")) for t in ("environments", "freezes", "releases"))
+        + "".join(renew(t, area("application")) for t in ("applications", "application_repos"))
+        + renew("connections", f"{area('connection')} AND (personal=0 OR owner_id=current_setting('app.person', true) OR current_setting('app.person', true)='system')")
+        + renew("models", area("model"))
+        + f"DROP POLICY own ON activity; CREATE POLICY own ON activity FOR SELECT USING ({area('history')} AND {shown('item')} OR {PERSON} OR EXISTS(SELECT 1 FROM tasks t WHERE t.id=item));",
+    26: rule("seconds", f"({TEAM} OR asked_by = current_setting('app.person', true))"), 25: rule("bin", f"(person_id<>'' AND {PERSON} OR person_id='' AND {TEAM})"), 24: rule("plans", PERSON), 23: "".join(rule(t, PERSON) for t in ("todos", "todo_refused", "memories", "person_settings", "events")) + rule("leavers", "current_setting('app.person', true)='system'")
         + f"ALTER TABLE made ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON made USING ({PERSON}) WITH CHECK ({PERSON}); CREATE POLICY shared ON made FOR SELECT USING (shared=1 AND {TEAM});", 3: "".join([
     *(rule(t, TEAM) for t in ("projects", "models", "connections", "scans")),
     *(rule(t, PERSON) for t in ("conversations", "drafts", "approvals", "jobs")),
@@ -99,6 +114,7 @@ class Session:
 
     def __init__(self, connection: psycopg.Connection):
         self.connection = connection
+        self.whole = 0  # how deep inside `everything`
 
     def execute(self, query: str, values=()):
         if not values:
@@ -157,8 +173,7 @@ class PostgresDatabase(Database):
         try:
             with self.pool.connection() as connection:
                 person = access.nobody_or_current()
-                teams = "*" if access.EVERYWHERE in person.rights or person is access.SYSTEM else ",".join(person.rights)
-                connection.execute("SELECT set_config('app.person',%s,true), set_config('app.teams',%s,true)", (person.id, teams))
+                self._name(connection, person)
                 yield Session(connection)
         except PoolTimeout:
             raise ServiceError("The database is busy. Try again in a moment.") from None
@@ -168,6 +183,29 @@ class PostgresDatabase(Database):
             raise ServiceError("Someone else is changing this right now. Try again.") from None
 
     read = write = _session
+    NAMES = "SELECT set_config('app.person',%s,true), set_config('app.teams',%s,true), " + ", ".join(f"set_config('app.{name}',%s,true)" for name in AREAS)
+
+    def _name(self, connection, person) -> None:
+        """Tells the row rules who asks, until the end of this transaction."""
+        if person is access.SYSTEM:
+            values = ["system", *["*"] * (len(AREAS) + 1)]
+        else:
+            values = [person.id, "*" if access.EVERYWHERE in person.rights else ",".join(person.rights), *places(person.rights, access.EVERYWHERE).values()]
+        connection.execute(self.NAMES, values)
+
+    @contextmanager
+    def everything(self, db: Session) -> Iterator[None]:
+        db.whole += 1  # one part can lie inside another
+        self._name(db.connection, access.SYSTEM)
+        try:
+            yield
+        except BaseException:
+            db.whole -= 1
+            with suppress(psycopg.Error):  # after an error of the database the transaction is over, and with it what was set here
+                self._name(db.connection, access.SYSTEM if db.whole else access.nobody_or_current())
+            raise
+        db.whole -= 1
+        self._name(db.connection, access.SYSTEM if db.whole else access.nobody_or_current())
 
     def lock(self, db: Session, table: str, record: str) -> None:
         db.connection.execute(sql.SQL("SELECT 1 FROM {} WHERE id=%s FOR UPDATE").format(sql.Identifier(table)), (record,))

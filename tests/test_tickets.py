@@ -288,8 +288,8 @@ class SearchTests(TicketCase):
             with self.subTest(text):
                 self.assertEqual(set(self.find(self.ben, text)), titles)
                 self.assertEqual(self.find(self.eve, text), [])
-        manager = self.person("Mia", ("manager", self.red))
-        self.assertEqual(self.find(manager, "login"), ["Login shop"])
+        executive = self.person("Mia", ("executive", self.red))  # totals only
+        self.assertEqual(self.find(executive, "login"), ["Login shop"])
 
 
 del PeopleCase

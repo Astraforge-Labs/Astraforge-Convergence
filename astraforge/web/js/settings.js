@@ -3,9 +3,9 @@ import {$, button, confirmDialog, del, dialog, empty, facts, field, get, h, head
 import {feedback, updates} from "./feedback.js";
 
 const COLOURS = [["Ember", "#ff9a3c"], ["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["start", "First setup"], ["users", "Users"], ["day", "Your day"], ["bin", "Bin"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
-const OFFICE = ["general", "start", "users", "mail", "history", "updates", "system"];  // on a server these belong to administrators, on a page of their own
-const RIGHT = {general: "app.manage", users: "org.manage", mail: "app.system", history: "history.read", updates: "app.system", system: "app.system"};
+const TABS = [["general", "General"], ["start", "First setup"], ["users", "Users"], ["day", "Your day"], ["bin", "Bin"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["kept", "Kept data"], ["system", "System"], ["about", "About"]];
+const OFFICE = ["general", "start", "users", "mail", "history", "updates", "kept", "system"];  // on a server these belong to administrators, on a page of their own
+const RIGHT = {general: "app.manage", users: "org.manage", mail: "app.system", history: "history.read", updates: "app.system", system: "app.system", kept: "app.manage"};
 export const ORGANIZATION = ["org.manage", "org.roles", "org.signin", "app.manage", "app.system", "app.ai"];
 const office = () => ORGANIZATION.some(may);
 export const look = {name: "AstraForge Convergence", brand: "#ff9a3c", mode: "dark", density: "comfortable", sections: {}};
@@ -127,14 +127,24 @@ async function tokens() {
     list.length ? table(["Name", "Kind", "Permissions", "Last used", "Ends", "Action"], list.map(t => h("tr", {}, h("td", {}, h("strong", {}, t.name)), h("td", {}, t.kind === "device" ? "Device" : "Token"), h("td", {class: "num", title: t.scopes.map(s => me.permissions[s]).join(", ")}, t.scopes.length), h("td", {class: "muted"}, t.used ? when(t.used) : "Never"), h("td", {class: "muted"}, when(t.expires)), h("td", {}, button("Revoke", async () => { await del("/tokens/" + t.id); await render(); }))))) : empty("No tokens", "Make one for a script, or sign in from the command line with: astraforge login"));
 }
 async function system() {
-  const s = await get("/system"), hours = n => n < 3600 ? `${Math.round(n / 60)} minutes` : n < 86400 ? `${n / 3600} hours` : `${n / 86400} days`;
+  const s = await get("/system"), hours = n => n < 3600 ? `${Math.round(n / 60)} minutes` : n < 86400 ? `${n / 3600} ${n === 3600 ? "hour" : "hours"}` : `${n / 86400} ${n === 86400 ? "day" : "days"}`;
   return h("div", {class: "stack"}, h("div", {class: "pad"}, s.problems.length ? s.problems.map(p => h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, p))) : h("p", {class: "note note-success"}, icon("circle-check", true), h("span", {}, "Everything works."))),
-    h("div", {class: "pad"}, facts([["Version", s.version], ["Table version", s.tables], ["Active release", s.active || "Every server"], ["Jobs waiting", s.waiting], ["Jobs running", s.running]])),
+    h("div", {class: "pad"}, facts([["Version", s.version], ["Table version", s.tables], ["Active release", s.active || "Every server"], ["Jobs waiting", s.waiting], ["Jobs running", s.running], ["Last backup", s.backup ? `${when(s.backup.time)}${s.backup.encrypted ? ", encrypted" : ", not encrypted"}` : "None made with AstraForge"]])),
     h("section", {}, h("h2", {class: "pad"}, "Servers"), table(["Release", "Version", "Started", "Last seen"], s.servers.map(x => h("tr", {}, h("td", {}, x.release, s.active === x.release ? h("span", {class: "tag tag-success"}, "Active") : null), h("td", {}, x.version), h("td", {class: "muted"}, when(x.started)), h("td", {class: "muted"}, when(x.seen)))))),
     s.dead.length ? h("section", {}, h("h2", {class: "pad"}, "Failed jobs"), table(["Job", "Why", "Tries", "When", "Action"], s.dead.map(j => h("tr", {}, h("td", {}, j.kind), h("td", {}, j.error), h("td", {class: "num"}, j.attempts), h("td", {class: "muted"}, when(j.finished)), h("td", {}, button("Try again", async () => { await post(`/jobs/${j.id}/retry`); await render(); })))))) : null,
     h("section", {}, h("h2", {class: "pad"}, "Schedules"), table(["Job", "Runs every", "Last run"], s.schedules.map(x => h("tr", {}, h("td", {}, x.kind), h("td", {}, hours(x.every)), h("td", {class: "muted"}, x.last ? when(x.last) : "Not yet", x.late ? h("span", {class: "tag tag-warning"}, "Late") : null))))));
 }
-const KIND = {assigned: "You get a ticket", mentioned: "Someone mentions you", commented: "A comment on a ticket you own or watch", moved: "A move of a ticket you own or watch", due: "A ticket of yours is due tomorrow", rule: "A rule writes to you", waiting: "Something waits for your decision", decided: "Someone answered your request"};
+/** How long personal data stays. */
+async function kept() {
+  const now = await get("/kept"), boxes = now.rules.map(r => [r, input({type: "number", min: 0, max: 3650, value: r.days, "aria-label": `${r.name}, days`})]);
+  const saveIt = async () => { const shorter = boxes.filter(([r, b]) => Number(b.value) && (!r.days || Number(b.value) < r.days)), send = async () => { await put("/kept", Object.fromEntries(boxes.map(([r, b]) => [r.id, Number(b.value) || 0]))); toast("Saved"); await render(); };
+    if (!shorter.length) return send();
+    confirmDialog("Delete older data?", `From the next night on this deletes for everyone: ${shorter.map(([r, b]) => `${r.name[0].toLowerCase()}${r.name.slice(1)} for ${b.value} days`).join(", ")}. Nobody can bring it back.`, "Save and delete", send); };
+  return h("div", {class: "page-narrow stack"}, h("h2", {}, "Kept data"), h("p", {class: "muted"}, "Choose after how many days personal data is deleted. 0 keeps it until someone deletes it."),
+    table(["What", "Days"], boxes.map(([r, b]) => h("tr", {}, h("td", {class: "wrap"}, r.name), h("td", {}, b)))), h("div", {}, button("Save", saveIt, {kind: "primary"})),
+    h("h3", {}, "What has a fixed time"), facts(Object.entries(now.always)));
+}
+const KIND = {refused: "Someone tries many things they may not do", assigned: "You get a ticket", mentioned: "Someone mentions you", commented: "A comment on a ticket you own or watch", moved: "A move of a ticket you own or watch", due: "A ticket of yours is due tomorrow", rule: "A rule writes to you", waiting: "Something waits for your decision", decided: "Someone answered your request"};
 async function notices(edition) {
   const now = await get("/notifications/settings"), here = Intl.DateTimeFormat().resolvedOptions().timeZone || "", mails = edition === "server";
   const boxes = now.kinds.map(k => [k, h("input", {type: "checkbox", checked: now.app.includes(k), "aria-label": `${KIND[k]}, in the app`}), mails ? h("input", {type: "checkbox", checked: now.email.includes(k), "aria-label": `${KIND[k]}, by email`}) : null]);
@@ -179,7 +189,7 @@ function visible() {
 async function render() {
   const status = await get("/status"), list = visible();
   if (!list.some(t => t[0] === tab)) tab = list[0]?.[0] || "about";
-  const extra = moduleTabs("settings").find(m => m.id === tab), again = render, pages = {start: firstSetup, users: () => users(shared), day: yourDay, bin: binPage, account, tokens, system, mail: async () => h("div", {class: "page-narrow"}, await mailServer()), feedback: () => feedback(again), updates: () => updates(again, shared), notifications: () => notices(status.edition), history,
+  const extra = moduleTabs("settings").find(m => m.id === tab), again = render, pages = {start: firstSetup, users: () => users(shared), day: yourDay, bin: binPage, account, tokens, system, kept, mail: async () => h("div", {class: "page-narrow"}, await mailServer()), feedback: () => feedback(again), updates: () => updates(again, shared), notifications: () => notices(status.edition), history,
     about: () => h("div", {class: "page-narrow stack"}, h("h2", {}, `AstraForge Convergence ${status.version}`), h("p", {}, "Free software under the GNU Affero General Public License, version 3. You can use, study, share and change it. If you share it or let others use it over a network, you must offer them the source code under the same licence."), h("p", {}, "It comes with no warranty."), h("div", {class: "btn-row"}, h("a", {class: "btn btn-primary", href: "/source.zip"}, "Download source code")), h("p", {class: "muted small"}, "Service names and logos belong to their owners. Their use here does not mean they endorse AstraForge."))};
   const body = extra ? await (await loadModule(extra.id, extra.tab)).tab({again}) : pages[tab] ? await pages[tab]() : general(status), place = admin ? "admin" : "settings", title = admin ? "Administration" : "Settings";
   if (location.hash.startsWith("#" + place)) layout({main: [head(title, "", [], {plain: true}), tabs(title, list, tab, id => { location.hash = `${place}/${id}`; }), scroll(title, body)]});

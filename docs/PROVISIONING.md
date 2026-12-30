@@ -57,7 +57,7 @@ Then set up the source:
 
 1. **Test the connection** and discover the schema. `userName` is the account name, `id` the account ID.
 2. **Correlation:** match `externalId` with the ID that you use for people, for example the employee number. Use the email address only when nothing better exists, because it can change hands.
-3. **Aggregate accounts**, then **entitlements** of the type group. Each entitlement is named after a team and a role, for example `Payments: Developer`. The name `Everywhere: Platform administrator` gives full control, so mark it as privileged and require approval.
+3. **Aggregate accounts**, then **entitlements** of the type group. Each entitlement is named after a team and a role, for example `Payments: Developer`. A role for all teams of a division is called `Division Shops: Developer`. The name `Everywhere: Platform administrator` gives full control, so mark it as privileged and require approval.
 4. **Create profile:** `userName`, `externalId`, `displayName`, `emails` and `active`.
 5. **Access profiles:** put the entitlements of a job into an access profile, such as "Payments developer".
 6. **Certification:** when a reviewer revokes an entitlement, SailPoint removes the person from the group, and the right ends with their next click.

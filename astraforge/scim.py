@@ -370,7 +370,7 @@ class Scim:
         rows = self.db.rows(f"""SELECT p.id,p.name,p.email,p.status,p.created,s.data,s.version,s.updated,s.deleted FROM people p LEFT JOIN scim_users s ON s.person_id=p.id
                                 WHERE {where} AND (s.deleted IS NULL OR s.deleted=0) ORDER BY p.created,p.id""", *values)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
         groups: dict[str, list] = {}
-        for m in self.db.rows("SELECT m.person_id,m.team_id,m.role_id,t.name AS team,r.name AS role FROM memberships m JOIN roles r ON r.id=m.role_id LEFT JOIN teams t ON t.id=m.team_id WHERE ?='' OR m.person_id=?", person or "", person or ""):
+        for m in self.db.rows("SELECT m.person_id,m.team_id,m.role_id,coalesce(t.name,'Division '||d.name) AS team,r.name AS role FROM memberships m JOIN roles r ON r.id=m.role_id LEFT JOIN teams t ON t.id=m.team_id LEFT JOIN divisions d ON d.id=m.team_id WHERE ?='' OR m.person_id=?", person or "", person or ""):
             groups.setdefault(m["person_id"], []).append({"value": self._pair(m["team_id"], m["role_id"]), "display": f"{m['team'] or 'Everywhere'}: {m['role']}", "type": "direct"})
         return [self._shape_user(r, groups.get(r["id"], [])) for r in rows]
 
@@ -481,7 +481,7 @@ class Scim:
         return f"{'everywhere' if team == access.EVERYWHERE else team}.{role}"
 
     def _groups(self, client: dict, members: bool = True, only: str | None = None) -> list[dict]:
-        teams = [{"id": access.EVERYWHERE, "name": "Everywhere", "created": 0}, *self.db.rows("SELECT id,name,created FROM teams ORDER BY lower(name)")]
+        teams = [{"id": access.EVERYWHERE, "name": "Everywhere", "created": 0}, *self.db.rows("SELECT id,'Division '||name AS name,created FROM divisions ORDER BY lower(name)"), *self.db.rows("SELECT id,name,created FROM teams ORDER BY lower(name)")]
         roles = self.db.rows("SELECT id,name FROM roles ORDER BY lower(name)")
         found = [{"id": self._pair(t["id"], r["id"]), "displayName": f"{t['name']}: {r['name']}", "created": t["created"], "version": 0} for t in teams for r in roles] if client["everyone"] else []
         found += [{"id": g["id"], "displayName": g["name"], "externalId": g["external_id"], "created": g["created"], "version": g["version"]} for g in self.db.rows("SELECT * FROM scim_groups WHERE client_id=? ORDER BY lower(name)", client["id"])]

@@ -158,9 +158,11 @@ class Releases:
             if checks - set(self.checks) - (required(old) if environment else set()):
                 raise NotFound("That check is not part of this copy.")
             if connection:
-                row = db.execute("SELECT team_id,connector FROM connections WHERE id=?", (connection,)).fetchone()
+                row = db.execute("SELECT team_id,connector,personal FROM connections WHERE id=?", (connection,)).fetchone()
                 if not row or row["team_id"] != team or row["connector"] not in ("github", "gitlab", "azure-devops") or not workflow:
                     raise NotFound("Choose a code connection of this team, and a pipeline.")
+                if row["personal"]:
+                    raise AppError("Releases go on when someone is away, so an environment needs a connection of the team.")
             if environment:
                 db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,days=?,alone=?,checks=?,needs_change=? WHERE id=?", (*values.values(), environment))
                 log(db, "environment.changed", name, team=team, item=environment, **changes(old, values))
@@ -224,7 +226,14 @@ class Releases:
 
     # -- releases ------------------------------------------------------------------------
     def _problems(self, db, place, row: dict) -> list[str]:
-        """Everything that stands in the way now. Checked again when the release starts."""
+        """Everything that stands in the way now. Checked again when the release starts.
+
+        It counts everything, also what this person may not see. What comes back are sentences without titles.
+        """
+        with self.db.everything(db):
+            return self._all_problems(db, place, row)
+
+    def _all_problems(self, db, place, row: dict) -> list[str]:
         found, now = [], time.time()
         if place["locked"]:
             found.append(f"{place['name']} is locked by {place['locked_by']}: {place['locked']}")
@@ -441,7 +450,8 @@ class Releases:
 
     def guards(self, repo: str, workflow: int) -> str:
         """The environment that this pipeline belongs to, if one does. Then it starts only through a release."""
-        found = self.db.one("SELECT name FROM environments WHERE lower(repo)=lower(?) AND workflow=? ORDER BY position DESC LIMIT 1", repo, workflow)
+        with access.acting_as(access.SYSTEM):  # also when it belongs to another team that works on the same repository
+            found = self.db.one("SELECT name FROM environments WHERE lower(repo)=lower(?) AND workflow=? ORDER BY position DESC LIMIT 1", repo, workflow)
         return found["name"] if found else ""
 
     def finish(self, release: str, data: dict) -> None:

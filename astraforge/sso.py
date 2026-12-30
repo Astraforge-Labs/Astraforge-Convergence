@@ -45,7 +45,7 @@ class Directory:
         wanted = set()
         for m in mappings[:2000]:
             value, team, role = str(m.get("value") or "").strip()[:300], m.get("team"), m.get("role")
-            if not value or not db.execute("SELECT 1 FROM roles WHERE id=?", (role,)).fetchone() or team != access.EVERYWHERE and not db.execute("SELECT 1 FROM teams WHERE id=?", (team,)).fetchone():
+            if not value or not db.execute("SELECT 1 FROM roles WHERE id=?", (role,)).fetchone() or team != access.EVERYWHERE and not db.execute("SELECT 1 AS ok FROM teams WHERE id=? UNION SELECT 1 FROM divisions WHERE id=?", (team, team)).fetchone():
                 raise AppError("Each mapping needs a group or role name, a team and a role.")
             wanted.add((provider, value, team, role))
         db.execute("DELETE FROM role_mappings WHERE provider_id=?", (provider,))
@@ -68,10 +68,10 @@ class Directory:
                     log(db, "membership.kept", f"{roles[role]} for {name}, the last administrator", "kept", item=person)
                     continue
                 db.execute("DELETE FROM memberships WHERE person_id=? AND team_id=? AND role_id=? AND source=?", (person, team, role, source))
-                log(db, "membership.removed", f"{roles[role]} from {name}", team="" if team == access.EVERYWHERE else team, item=person, before={"source": "company sign-in"})
+                log(db, "membership.removed", f"{roles[role]} from {name}", team="" if self.people._wide(team) else team, item=person, before={"source": "company sign-in"})
             for team, role in sorted(wanted - now):
                 if db.execute("INSERT INTO memberships VALUES(?,?,?,?,NULL,?) ON CONFLICT(person_id,team_id,role_id) DO NOTHING", (person, team, role, source, time.time())).rowcount:
-                    log(db, "membership.given", f"{roles[role]} to {name}", team="" if team == access.EVERYWHERE else team, item=person, after={"role": roles[role], "source": "company sign-in"})
+                    log(db, "membership.given", f"{roles[role]} to {name}", team="" if self.people._wide(team) else team, item=person, after={"role": roles[role], "source": "company sign-in"})
 
 
 class SignOn:

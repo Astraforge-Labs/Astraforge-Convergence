@@ -20,6 +20,11 @@ class Proofs:
         """Keeps the result of a comparison with its signature."""
         kept = {k: result[k] for k in ("repo", "before", "after", "complete", "reasons", "totals", "checks", "checks_after")}
         kept |= {"items": [{"result": i["result"], **{k: (i["before"] or i["after"])[k] for k in ("rule", "title", "path", "line", "severity", "fingerprint")}} for i in result["items"]], "time": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"), "by": access.current().name}
+        with self.db.read() as db:  # everyone in the team reads a proof later, also those who may not know of a confidential issue
+            closed = {r["fingerprint"] for r in db.execute("SELECT fingerprint FROM findings WHERE scan_id IN (?,?) AND closed<>''", (result["before"]["id"], result["after"]["id"])).fetchall()}
+        if left_out := [i for i in kept["items"] if i["fingerprint"] in closed]:
+            kept["items"] = [i for i in kept["items"] if i["fingerprint"] not in closed]
+            kept["left_out"] = len(left_out)
         proof, data = new_id(), plain(kept)
         signature = self.signer.sign(data)
         with self.db.write() as db:

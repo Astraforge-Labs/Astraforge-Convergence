@@ -70,4 +70,4 @@ def share_goal(app, q, id):
 module = Module(
     id="goals", name="Goals", about="Work that goes on for days, step by step, until it is proven.",
     start=start, routes=routes, changes=(TABLES,), moves=("goals",), events={"goal.started": "Started a goal", "goal.state": "Changed a goal", "goal.finished": "Finished a goal", "goal.shared": "Shared a goal"},
-    page=Page("Goals", "list-checks", "app.use", after="made", group="insights", style="page.css"))
+    page=Page("Goals", "list-checks", "goal.run work.read", after="made", group="insights", style="page.css"))

@@ -41,7 +41,7 @@ Keep the black window open while you use AstraForge, and close it to stop.
 | For | One person | Teams, up to a few hundred people at once |
 | Needs | Python, nothing else | Linux, Windows Server or containers, and PostgreSQL |
 | Sign-in | The browser that the launcher opened | Password and authenticator, or your company sign-in (Entra ID, Okta, Keycloak and others), with provisioning |
-| Rights | Everything | 17 roles, or your own. Teams do not see each other's work |
+| Rights | Everything | 17 roles, or your own, in a team, a division or everywhere. Teams do not see each other's work, and tickets, projects and issues can be confidential |
 | Start | `Start-Astraforge.cmd` | [docs/SERVER.md](docs/SERVER.md), or [docs/AZURE.md](docs/AZURE.md) |
 
 Work from a PC can move into a team later.

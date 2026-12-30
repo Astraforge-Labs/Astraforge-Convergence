@@ -52,6 +52,10 @@ class Issues:
         """Called inside the write that stores a scan. `before` holds the version that each scanner had last time."""
         if not self.follow(db, team, repo, branch):
             return {}
+        with self.db.everything(db):  # a confidential issue is found again too, whoever scans
+            return self._update(db, team, repo, scan, result, application, before)
+
+    def _update(self, db, team: str, repo: str, scan: str, result: dict, application: dict | None, before: dict[str, str]) -> dict:
         now, days = time.time(), self._days(db, team)
         old = {r["mark"]: dict(r) for r in db.execute("SELECT * FROM issues WHERE team_id=? AND repo=?", (team, repo)).fetchall()}
         seen, added, back = set(), 0, 0
@@ -73,6 +77,10 @@ class Issues:
                 db.execute("""INSERT INTO issues(id,team_id,repo,mark,tool,rule,type,severity,title,advice,path,line,numbers,package,state,first_seen,last_seen,due,application_id,joined_to,why,fingerprint)
                               VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?,?,?,?,?)""", (issue, team, repo, mark, tool, f["rule"], f["type"], f["severity"], f["title"], f["advice"], f["path"], f["line"], row["numbers"], package, now, now, limit, application and application["id"], into, why, f["fingerprint"]))
                 old[mark], added = row, added + 1
+                if into and (first := next(r for r in old.values() if r["id"] == into)).get("closed"):  # another scanner found what is confidential
+                    row["closed"] = 1
+                    db.execute("UPDATE issues SET closed=1 WHERE id=?", (issue,))
+                    db.execute("INSERT INTO named(kind,item_id,person_id,added) SELECT kind,?,person_id,added FROM named WHERE kind='issue' AND item_id=?", (issue, first["id"]))
             else:
                 again = row["state"] == "fixed"
                 back += again
@@ -156,19 +164,37 @@ class Issues:
         if state != "all":
             where += " AND i.state=?"
             values.append(state if state in STATES else "open")
+        fields = {"text": ("lower(i.title) LIKE ? ESCAPE '\\'", "lower(i.repo) LIKE ? ESCAPE '\\'", "lower(i.path) LIKE ? ESCAPE '\\'"), "repository": ("lower(i.repo) LIKE ? ESCAPE '\\'",),
+                  "owner": ("i.application_id IN (SELECT o.id FROM applications o WHERE lower(o.owner) LIKE ? ESCAPE '\\')",)}
+        for name, places in fields.items():
+            for word in str(q.get(name) or "").lower().split()[:5]:
+                where += f" AND ({' OR '.join(places)})"
+                values += ["%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"] * len(places)
+        if q.get("late"):
+            where += " AND i.state='open' AND i.due<?"
+            values.append(datetime.date.today().isoformat())
+        levels = {str(r["severity"]): r["n"] for r in self.db.rows(f"SELECT i.severity,count(*) AS n FROM issues i WHERE {where} GROUP BY i.severity", *values)}  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        total = levels
+        for name, sign in (("severity", ">="), ("level", "=")):
+            if str(q.get(name) or "") in ("1", "2", "3", "4"):
+                where += f" AND i.severity{sign}?"
+                values.append(int(q[name]))
+                total = {k: n for k, n in total.items() if (int(k) >= int(q[name]) if name == "severity" else k == q[name])}
+        limit, start = (max(low, min(high, int(q[name]))) if str(q.get(name) or "").isdigit() else usual for name, low, high, usual in (("limit", 1, 3000, 3000), ("start", 0, 10**7, 0)))
         rows = self.db.rows(f"""SELECT i.*,a.name AS application,a.owner FROM issues i LEFT JOIN applications a ON a.id=i.application_id
-                                WHERE {where} ORDER BY i.severity DESC,i.due,i.id LIMIT 3000""", *values)
+                                WHERE {where} ORDER BY i.severity DESC,i.due,i.id LIMIT ? OFFSET ?""", *values, limit, start)
         inside: dict[str, list[dict]] = {}
         own, teams = access.only("scan.read")
-        for r in self.db.rows(f"SELECT id,tool,rule,title,why,joined_to FROM issues WHERE {own} AND joined_to IS NOT NULL LIMIT 5000", *teams):  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        ids = [r["id"] for r in rows]
+        for r in (r for n in range(0, len(ids), 500) for r in self.db.rows(f"SELECT id,tool,rule,title,why,joined_to FROM issues WHERE {own} AND joined_to IN ({','.join('?' * len(ids[n:n + 500]))})", *teams, *ids[n:n + 500])):  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
             inside.setdefault(r.pop("joined_to"), []).append(r)
         today = datetime.date.today().isoformat()
-        return {"issues": [{**self._shape(r, today), "also": inside.get(r["id"], [])} for r in rows]}
+        return {"issues": [{**self._shape(r, today), "also": inside.get(r["id"], [])} for r in rows], "total": sum(total.values()), "levels": levels}
 
     @staticmethod
     def _shape(r: dict, today: str) -> dict:
         kept = ("id", "repo", "tool", "rule", "type", "severity", "title", "advice", "path", "line", "state", "first_seen", "last_seen", "due", "fixed_at", "note", "why", "joined_to", "task_id", "application", "owner")
-        return {**{k: r.get(k) for k in kept}, "team": r["team_id"], "late": r["state"] == "open" and r["due"] < today}
+        return {**{k: r.get(k) for k in kept}, "team": r["team_id"], "late": r["state"] == "open" and r["due"] < today, "closed": bool(r["closed"])}
 
     def _row(self, db, issue: str, missing: str = GONE):
         row = db.execute("SELECT * FROM issues WHERE id=?", (issue or "",)).fetchone()
@@ -200,7 +226,9 @@ class Issues:
         with self.db.read() as db:
             row = self._row(db, issue)
         if wrong and row["state"] == "open" and row["severity"] >= 3:
-            waits = self.second.need("issue.wrong", row["team_id"], issue, f"Not a problem: {row['title']}", [f"{LEVELS[row['severity']]} issue in {row['repo']}", *([f"Reason: {note}"] if note else [])], {})
+            with self.db.read() as db:
+                only = self.notices.closed.only(db, ("issue", issue))
+            waits = self.second.need("issue.wrong", row["team_id"], issue, "Not a problem: a confidential issue" if row["closed"] else f"Not a problem: {row['title']}", [f"{LEVELS[row['severity']]} issue in {row['repo']}", *([f"Reason: {note}"] if note and not row["closed"] else [])], {}, only)
             if waits:
                 return waits
         with self.db.write() as db:
@@ -212,13 +240,13 @@ class Issues:
 
     def to_task(self, issue: str, project: str, owner: str = "", due: str | None = None) -> dict:
         with self.db.read() as db:
-            row = dict(self._row(db, issue))
+            row, only = dict(self._row(db, issue)), self.notices.closed.only(db, ("issue", issue))
         target = self.db.one("SELECT team_id FROM projects WHERE id=?", project)
         if not target or target["team_id"] != row["team_id"]:
             raise NotFound("That project no longer exists.")
         design = self.projects.get(project)["design"]
         place = f"{row['path']}{':' + str(row['line']) if row['line'] else ''}"
-        made = self.projects.add_task(project, {"title": f"Fix: {row['title']}", "description": f"{row['repo']} {place}\n\n{row['advice']}\n\nRule: {row['rule']}", "priority": row["severity"], "owner": owner, "due": due or row["due"], "type": "finding" if "finding" in design["types"] else None})
+        made = self.projects.add_task(project, {"title": f"Fix: {row['title']}", "description": f"{row['repo']} {place}\n\n{row['advice']}\n\nRule: {row['rule']}", "priority": row["severity"], "owner": owner, "due": due or row["due"], "type": "finding" if "finding" in design["types"] else None, "confidential": sorted(only or [])})
         with self.db.write() as db:
             db.execute("UPDATE issues SET task_id=? WHERE id=?", (made["id"], issue))
         return {**made, "project": project}
@@ -259,7 +287,7 @@ class Issues:
                 raise Conflict("This issue is not open, or someone has asked already.")
             db.execute("INSERT INTO exceptions(id,team_id,issue_id,reason,until,state,asked_by,asked_name,created) VALUES(?,?,?,?,?,'asked',?,?,?)", (wish, row["team_id"], issue, reason, end.isoformat(), person.id, person.name, time.time()))
             log(db, "exception.asked", row["title"], f"until {end}", row["team_id"], issue)
-            self.notices.wait(db, row["team_id"], "risk.approve", f"Exception: {row['title']}", "cops/exceptions")
+            self.notices.wait(db, row["team_id"], "risk.approve", f"Exception: {row['title']}", "cops/exceptions", about=(("issue", issue),))
         return {"id": wish}
 
     def exceptions(self) -> list[dict]:
@@ -284,7 +312,7 @@ class Issues:
             if yes and row["now"] == "open":
                 db.execute("UPDATE issues SET state='accepted' WHERE id=?", (row["issue_id"],))
             log(db, "exception.decided", row["title"], "approved" if yes else "refused", row["team_id"], row["issue_id"])
-            self.notices.say(db, row["team_id"], {row["asked_by"]}, "decided", f"Exception {'approved' if yes else 'refused'}: {row['title']}", "cops/exceptions")
+            self.notices.say(db, row["team_id"], {row["asked_by"]}, "decided", f"Exception {'approved' if yes else 'refused'}: {row['title']}", "cops/exceptions", about=(("issue", row["issue_id"]),))
 
     def end(self, wish: str) -> None:
         """Whoever asked, or whoever may decide, can end it early."""
@@ -312,7 +340,7 @@ class Issues:
                     self._ended(db, row)
                 else:
                     db.execute("UPDATE exceptions SET reminded=1 WHERE id=?", (row["id"],))
-                self.notices.say(db, row["team_id"], {row["asked_by"], row["decided_by"] or row["asked_by"]}, "decided", f"Exception {'ended' if over else 'ends on ' + row['until']}: {row['title']}", "cops/exceptions")
+                self.notices.say(db, row["team_id"], {row["asked_by"], row["decided_by"] or row["asked_by"]}, "decided", f"Exception {'ended' if over else 'ends on ' + row['until']}: {row['title']}", "cops/exceptions", about=(("issue", row["issue_id"]),))
             ended, told = ended + over, told + (not over)
         return {"ended": ended, "reminded": told}
 

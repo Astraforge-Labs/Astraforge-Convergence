@@ -12,10 +12,10 @@ This is a review by the makers. It does not replace a review by someone else or 
 
 | Result | Points |
 | --- | --- |
-| Tested | 160 |
+| Tested | 162 |
 | Read | 34 |
 | Your setup | 13 |
-| Gap | 10 |
+| Gap | 8 |
 | Does not apply | 36 |
 
 | Point | Topic | Result | Proof or reason |
@@ -57,7 +57,7 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 2.3.2 | Limits of the work | Tested | `board.test_a_limit_holds_also_at_the_same_moment`, `rules.test_many_rules_cannot_flood_a_ticket` |
 | 2.3.3 | All or nothing | Tested | `database.test_a_failed_write_leaves_nothing_behind`, `catalog.test_import_is_all_or_nothing` |
 | 2.3.4 | No double use | Tested | `database.test_an_approval_runs_once_when_confirmed_many_times_at_once` |
-| 2.4.1 | Too many calls | Gap | Sign-in, device codes, AI use, feedback and rules are limited. Other requests of a signed-in person are not; set a limit in the proxy |
+| 2.4.1 | Too many calls | Tested | `limits.test_too_many_requests_wait`, for each person and token. Visitors are limited at sign-in, and otherwise in your proxy |
 | 3.2.1 | Files shown as something else | Tested | `tickets.test_files_cannot_run`, `web.test_every_reply_carries_the_safety_headers` |
 | 3.2.2 | Text shown as text | Tested | `server.test_interface_never_builds_html_from_text` |
 | 3.3.1 | Cookies | Tested | `review.test_the_session_cookie` |
@@ -153,9 +153,9 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 8.1.2 | Rules for single fields | Read | docs/plan/ARCHITECTURE.md, Built-in roles |
 | 8.2.1 | Access to functions | Tested | `access.test_every_route_is_on_the_reviewed_list`, `people.test_each_role_against_each_permission` |
 | 8.2.2 | Access to records | Tested | `isolation.test_every_role_with_every_request` |
-| 8.2.3 | Access to fields | Tested | `keys.test_no_route_returns_a_saved_key`, `security.test_a_manager_sees_numbers_only` |
+| 8.2.3 | Access to fields | Tested | `keys.test_no_route_returns_a_saved_key`, `security.test_a_manager_sees_numbers_only`, `closed.test_only_named_people_see_a_ticket_in_any_answer` |
 | 8.3.1 | The server decides | Tested | `access.test_server_answers_403_and_changes_nothing` |
-| 8.4.1 | Teams are apart | Tested | `isolation.test_every_role_with_every_request`, `isolation.test_looking_at_the_other_team_is_refused` |
+| 8.4.1 | Teams are apart | Tested | `isolation.test_every_role_with_every_request`, `isolation.test_looking_at_the_other_team_is_refused`, `closed.test_the_database_keeps_areas_apart_when_the_app_forgets` |
 | 9.1.1 | Signed tokens | Tested | `sso.test_wrong_tokens_are_refused`, `sso.test_a_token_signed_by_someone_else_is_refused` |
 | 9.1.2 | Signed tokens | Tested | `sso.test_wrong_tokens_are_refused`, `sso.test_a_token_signed_by_someone_else_is_refused` |
 | 9.1.3 | Signed tokens | Tested | `sso.test_wrong_tokens_are_refused`, `sso.test_a_token_signed_by_someone_else_is_refused` |
@@ -170,7 +170,7 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 10.3.1 | Tokens for this API | Tested | `tokens.test_a_token_does_what_its_owner_may_do_within_its_scope`, `tokens.test_wrong_ended_and_revoked_tokens` |
 | 10.3.2 | Tokens for this API | Tested | `tokens.test_a_token_does_what_its_owner_may_do_within_its_scope`, `tokens.test_wrong_ended_and_revoked_tokens` |
 | 10.3.3 | Tokens for this API | Tested | `tokens.test_a_token_does_what_its_owner_may_do_within_its_scope`, `tokens.test_wrong_ended_and_revoked_tokens` |
-| 10.3.4 | Strength of a token | Does not apply | A token cannot approve or change an account at all |
+| 10.3.4 | Strength of a token | Does not apply | A token cannot approve, decide or change an account |
 | 10.4.1 | Return addresses | Does not apply | AstraForge offers only the device flow and client credentials |
 | 10.4.2 | Authorization codes | Does not apply | As above |
 | 10.4.3 | Authorization codes | Does not apply | As above |
@@ -258,7 +258,7 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 16.2.5 | Secrets in logs | Tested | `operations.test_a_new_field_needs_a_look_first` |
 | 16.3.1 | Sign-ins | Tested | `accounts.test_the_whole_way_in_and_out`, `review.test_refused_sign_ins_are_kept` |
 | 16.3.2 | Refused requests | Tested | `review.test_refused_requests_are_counted` |
-| 16.3.3 | Attempts to get around a check | Gap | Refused sign-ins and approvals are kept. Wrong values are only counted |
+| 16.3.3 | Attempts to get around a check | Tested | `limits.test_a_refused_attempt_is_in_the_history_once`, `limits.test_administrators_hear_of_someone_who_searches` |
 | 16.3.4 | Unexpected errors | Tested | `updates.test_a_failing_request_is_counted_without_its_content` |
 | 16.4.1 | Lines in logs | Tested | `operations.test_a_wrong_trace_from_outside_is_replaced` |
 | 16.4.2 | Changed logs | Tested | `history.test_a_changed_event_is_found`, `database.test_the_app_account_cannot_change_tables_or_history` |

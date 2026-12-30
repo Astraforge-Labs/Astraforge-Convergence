@@ -94,6 +94,9 @@ class Syncs:
             fields[str(there)] = {"here": here["here"], "kind": here["kind"]}
         settings = {"fields": fields, "project": self._name(data.get("project")), "states": maps, "types": types, "owners": owners, "people": people, "comments": bool(data.get("comments")), "files": bool(data.get("files")), "send_new": bool(data.get("send_new")), "points_field": points}
         self.allowed(connection, settings)
+        self.connectors.shared(connection)
+        if self.db.one("SELECT closed FROM projects WHERE id=?", project)["closed"]:
+            raise AppError("This project is confidential. A sync would show it to everyone who can read the project in the other tool.")
         person, now = access.current(), time.time()
         with self.db.write() as db:
             design = board.read(db.execute("SELECT design FROM projects WHERE id=?", (project,)).fetchone()["design"])

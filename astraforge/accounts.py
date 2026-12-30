@@ -89,6 +89,13 @@ class Accounts:
             raise NotFound("This invitation is not valid any more. Ask for a new one.")
         return self._begin("join", password, {"secret": secret, "name": row["name"], "email": self._login(row["email"])})
 
+    def _private(self, person: str) -> list[str]:
+        """What even an administrator does not see, and would see with the sign-in of this person."""
+        with access.acting_as(access.SYSTEM):
+            named = self.db.one("SELECT count(*) AS n FROM named WHERE person_id=?", person)["n"]
+            own = self.db.one("SELECT count(*) AS n FROM connections WHERE owner_id=? AND personal=1", person)["n"]
+        return [*(["Confidential items"] if named else []), *(["Own connections to other tools"] if own else [])]
+
     def make_reset(self, person: str) -> dict:
         """For an administrator, who passes the link on. The person's sessions end when they use it."""
         secret = secrets.token_urlsafe(32)
@@ -97,8 +104,9 @@ class Accounts:
             raise NotFound("That person does not exist.")
         holder = self.people.actor(person)
         strong = self.people.strong(set().union(*holder.rights.values()) if holder and holder.rights else ())
-        if strong and self.people.second:  # whoever holds the link can sign in as this person
-            waits = self.people.second.need("person.reset", access.EVERYWHERE, person, f"Reset the sign-in of {row['name']}", ["Whoever has the link can sign in as this person", *strong], {})
+        private = self._private(person)
+        if (strong or private) and self.people.second:  # whoever holds the link can sign in as this person
+            waits = self.people.second.need("person.reset", access.EVERYWHERE, person, f"Reset the sign-in of {row['name']}", ["Whoever has the link can sign in as this person", *strong, *private], {})
             if waits:
                 return waits
         with access.acting_as(access.SYSTEM):
