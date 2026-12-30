@@ -57,7 +57,7 @@ class YesTests(PlanCase):
             with self.subTest(data["do"]):
                 plan = self.do(self.lea, data)
                 self.assertEqual((plan["status"], everything() == before), ("waiting", True))
-        self.assertEqual({d["do"] for d in EVERY(self)} | {"scan.run", "sprint.run", "sprint.change", "sprint.remove", "ticket.plan", "ticket.free", "service.change", "code.change", "code.publish", "list.change", "list.done", "list.remove", "calendar.change", "calendar.remove", "memory.change", "memory.remove", "made.remove", "bin.restore", "bin.empty"}, set(ABILITIES))
+        self.assertEqual({d["do"] for d in EVERY(self)} | {"scan.run", "sprint.run", "sprint.change", "sprint.remove", "ticket.plan", "ticket.free", "service.change", "code.change", "code.publish", "list.change", "list.done", "list.remove", "calendar.change", "calendar.remove", "memory.change", "memory.remove", "made.remove", "document.change", "sheet.change", "bin.restore", "bin.empty"}, set(ABILITIES))
 
     def test_a_yes_works_once_for_one_person_and_not_for_long(self):
         plan = self.do(self.lea, {"do": "ticket.close", "items": [1]})
@@ -413,7 +413,8 @@ def EVERY(self) -> list[dict]:
     """One request for each ability that needs no outside service."""
     return [{"do": "project.create", "name": "New", "tickets": [{"title": "A"}]}, {"do": "ticket.create", "project": "Payments", "title": "A"}, {"do": "ticket.change", "items": [1], "set": {"priority": "low"}}, {"do": "ticket.move", "items": [1], "to": "Review"}, {"do": "ticket.close", "items": [1]}, {"do": "ticket.delete", "items": [1]}, {"do": "project.delete", "project": "Payments"},
             {"do": "ticket.comment", "items": [1], "text": "Hi"}, {"do": "ticket.wait", "items": [1], "for": 2}, {"do": "sprint.create", "project": "Payments", "name": "S"}, {"do": "issue.give", "items": [3]}, {"do": "issue.exception", "items": [3], "reason": "Later", "until": SOON},
-            {"do": "release.ask", "environment": "Live", "version": "9", "commit": "c" * 40}, {"do": "list.add", "text": "x"}, {"do": "calendar.add", "title": "x", "starts": "2027-01-19T14:00", "ends": "2027-01-19T15:00"}, {"do": "memory.add", "text": "x"}]
+            {"do": "release.ask", "environment": "Live", "version": "9", "commit": "c" * 40}, {"do": "list.add", "text": "x"}, {"do": "calendar.add", "title": "x", "starts": "2027-01-19T14:00", "ends": "2027-01-19T15:00"}, {"do": "memory.add", "text": "x"},
+            {"do": "document.make", "title": "x", "text": "x"}, {"do": "sheet.make", "title": "x", "rows": [["x", 1]]}]
 
 
 del AskCase, PlanCase

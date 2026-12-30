@@ -10,7 +10,7 @@ For whoever runs AstraForge for a team. The details are in [SERVER.md](SERVER.md
 4. **Decide two numbers:** how much work you may lose, and how long you may be without AstraForge. With a daily backup you can lose a day. A good start for a trial is one day and four hours.
 5. **Models, Rules:** choose which model may see which data. Without a rule for sensitive data, think of everything as sensitive.
 6. **Connections:** give each one only the repositories or projects that it needs, and tick *For reading only* where that is enough.
-7. **Administration, Kept data:** choose how long chats and other personal data stay.
+7. **Administration, Kept data:** choose how long chats, files and other personal data stay, and how much space each person has for files. To keep files outside the database or to scan them for malware, see [SERVER.md](SERVER.md).
 8. **Pipelines:** add the question to AstraForge, see [RELEASES.md](RELEASES.md). Without it, someone can start a deployment in GitHub or Azure DevOps and go past the approvals.
 
 ## Every week

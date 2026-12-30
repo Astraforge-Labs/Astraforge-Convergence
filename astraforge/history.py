@@ -40,7 +40,7 @@ EVENTS = {
     "division.created": "Added division", "draft.discarded": "Discarded a draft", "draft.saved": "Saved a draft",
     "board.designed": "Changed the board design", "view.removed": "Removed a board view", "view.saved": "Saved a board view",
     "channel.removed": "Removed the team channel", "channel.saved": "Saved the team channel", "comment.added": "Added a comment", "comment.changed": "Changed a comment", "comment.removed": "Removed a comment",
-    "library.added": "Added an own file", "library.changed": "Renamed an own file", "library.removed": "Deleted an own file", "file.added": "Added a file", "file.removed": "Removed a file", "mail.saved": "Saved the mail server", "work.linked": "Linked work",
+    "folder.added": "Added an own folder", "folder.changed": "Changed an own folder", "folder.removed": "Removed an own folder", "library.added": "Added an own file", "library.changed": "Renamed an own file", "library.removed": "Deleted an own file", "file.added": "Added a file", "file.removed": "Removed a file", "mail.saved": "Saved the mail server", "work.linked": "Linked work",
     "project.shared": "Changed what other teams see", "sprint.added": "Added a sprint", "sprint.changed": "Changed a sprint",
     "sprint.closed": "Closed a sprint", "sprint.removed": "Removed a sprint", "sprint.started": "Started a sprint", "task.planned": "Planned a task", "task.waits": "Set a task to wait", "task.waits_not": "Ended the wait of a task",
     "change.asked": "Asked for a change review", "change.decided": "Decided about a change", "deadlines.saved": "Saved the deadlines for issues",

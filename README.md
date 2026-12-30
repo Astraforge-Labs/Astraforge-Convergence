@@ -9,6 +9,7 @@ An open-source workspace for planning, building, checking and releasing software
 | Section | What it does |
 | --- | --- |
 | **Home** | Your day, your own list, what waits for you, and one place to ask. Answers link to the exact items, and the AI sees only what you may see |
+| **Files and documents** | Give the chat a PDF, Word, Excel or PowerPoint file or a picture. Get documents and tables back, save them as Word, Excel or PDF, and find everything again under My files |
 | **Goals** | Work that goes on for days: from a finding to its owner, the fix, the proof and the release |
 | **Views** | Pages with numbers, lists, boards and a burndown with a forecast, by asking or by hand. Pin, share, print, or make a report |
 | **Calendar** | Your events with Outlook or Google, sprints, freezes, releases, and who is away |

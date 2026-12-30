@@ -137,7 +137,7 @@ EXPECTED = {
     "PUT /api/models/<id>": "model.manage", "DELETE /api/models/<id>": "model.manage", "POST /api/models/<id>/test": "model.manage",
     "POST /api/chatgpt/start": "model.manage", "POST /api/chatgpt/sign-out": "model.manage",
     "GET /api/conversations": "model.use", "POST /api/conversations": "model.use", "GET /api/conversations/<id>": "model.use", "PUT /api/conversations/<id>": "model.use",
-    "DELETE /api/conversations/<id>": "model.use", "POST /api/room": "model.use", "POST /api/conversations/<id>/send": "model.use",
+    "DELETE /api/conversations/<id>": "model.use", "POST /api/room": "model.use", "POST /api/conversations/<id>/send": "model.use", "GET /api/folders": "model.use", "POST /api/folders": "model.use", "POST /api/conversations/<id>/share": "model.use work.edit", "PUT /api/folders/<id>": "model.use", "DELETE /api/folders/<id>": "model.use",
     "GET /api/my-files": "app.use", "POST /api/my-files": "app.use", "GET /api/my-files/<id>": "app.use", "GET /api/my-files/<id>/content": "app.use", "PUT /api/my-files/<id>": "app.use", "DELETE /api/my-files/<id>": "app.use",
     "GET /api/conversations/<id>/file/<name>": "model.use", "GET /api/made/<id>/file/<name>": "app.use", "GET /api/made/<id>/values": "app.use", "GET /api/made/<id>/versions": "app.use", "GET /api/made/<id>/versions/<name>": "app.use", "POST /api/made/<id>/versions/<name>": "app.use",
     "GET /api/projects": "work.read", "POST /api/projects": "work.manage", "GET /api/projects/<id>": "work.read", "PUT /api/projects/<id>": "work.manage",

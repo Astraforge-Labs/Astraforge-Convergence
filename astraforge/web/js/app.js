@@ -122,11 +122,12 @@ async function jump() {
   const [talks, projects] = await Promise.all([may("model.use") ? get("/conversations") : [], may("work.read") ? get("/projects") : []]).catch(() => [[], []]);
   const all = [...PLACES.filter(p => open.some(s => s[0] === p[2].split("/")[0])).map(p => [p[0], section(p[1]), ...p.slice(2)]), ...projects.map(p => [p.name, "Project", "orchestrator/" + p.id, "kanban"]), ...talks.map(c => [c.title, "Conversation", "chat/" + c.id, "message-square"])];
   let at = 0, shown = [], deep = [];
-  const box = h("input", {placeholder: "Search tickets, comments, findings and screens", role: "combobox", "aria-expanded": "true", "aria-controls": "jumpList", "aria-label": "Search", autocomplete: "off"}), list = h("div", {role: "listbox", id: "jumpList", "aria-label": "Results"}), dialog = h("dialog", {class: "palette", "aria-label": "Search or jump to"}, box, list);
+  const box = h("input", {placeholder: "Search tickets, chats, files, findings and screens", role: "combobox", "aria-expanded": "true", "aria-controls": "jumpList", "aria-label": "Search", autocomplete: "off"}), list = h("div", {role: "listbox", id: "jumpList", "aria-label": "Results"}), dialog = h("dialog", {class: "palette", "aria-label": "Search or jump to"}, box, list);
   const pick = i => { if (!shown[i]) return; dialog.close(); const next = shown[i][2]; if (location.hash.slice(1) === next) route(); else location.hash = next; };
   const fill = () => {
     const q = box.value.toLowerCase();
-    shown = [...all.filter(a => (a[0] + " " + a[1]).toLowerCase().includes(q)).slice(0, deep.length ? 6 : 14), ...deep];
+    const here = all.filter(a => (a[0] + " " + a[1]).toLowerCase().includes(q)).slice(0, deep.length ? 6 : 14);
+    shown = [...here, ...deep.filter(d => !here.some(a => a[2] === d[2] && a[0] === d[0]))];
     at = Math.min(at, Math.max(0, shown.length - 1));
     list.replaceChildren(...(shown.length ? shown.map((a, i) => h("div", {role: "option", id: "jump" + i, "aria-selected": String(i === at), onclick: () => pick(i)}, icon(a[3]), h("span", {class: "truncate"}, a[0]), h("small", {}, a[1]))) : [h("div", {role: "option", "aria-disabled": "true", "aria-selected": "false"}, "Nothing matches yet. Try another word.")]));
     box.setAttribute("aria-activedescendant", shown.length ? "jump" + at : "");
@@ -136,7 +137,7 @@ async function jump() {
   box.addEventListener("input", () => {
     at = 0; deep = []; fill(); clearTimeout(wait);
     const q = box.value.trim();
-    if (q.length > 1) wait = setTimeout(async () => { const found = await get("/search?q=" + encodeURIComponent(q)).catch(() => []); if (box.value.trim() !== q) return; deep = found.filter(f => !all.some(a => a[2] === f.place && a[0] === f.title)).map(f => [f.title, f.kind, f.place, f.icon, f.team]); fill(); }, 180);
+    if (q.length > 1) wait = setTimeout(async () => { const found = await get("/search?q=" + encodeURIComponent(q)).catch(() => []); if (box.value.trim() !== q) return; deep = found.map(f => [f.title, f.kind, f.place, f.icon, f.team]); fill(); }, 180);
   });
   box.addEventListener("keydown", event => { const step = {ArrowDown: 1, ArrowUp: -1}[event.key]; if (step && shown.length) { event.preventDefault(); at = (at + step + shown.length) % shown.length; fill(); } if (event.key === "Enter") { event.preventDefault(); pick(at); } });
   dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });

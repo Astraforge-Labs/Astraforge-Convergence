@@ -24,7 +24,7 @@ READABLE = {"pdf": (b"%PDF-", "application/pdf"), "docx": (b"PK", "application/v
 OLD = {"doc": "docx", "xls": "xlsx", "ppt": "pptx"}
 TEXT = "text/plain"
 SPACE, COUNT = 1024, 5000  # MB and number of files for one person, unless the organization sets another space
-AT_ONCE = 10  # files of one message
+AT_ONCE, IN_FOLDER = 10, 40  # files of one message, and of one folder
 GONE = "That file does not exist any more."
 PIECE = 1200  # characters of one passage
 SMALL = {"the", "and", "for", "with", "from", "what", "which", "that", "this", "are", "was", "has", "have", "how", "who", "when", "where", "does", "about", "file", "document", "please", "tell", "show", "give", "there", "into", "all", "any", "can", "you"}
@@ -78,6 +78,18 @@ def look_of(kind: str) -> str:
 
 
 # ---- finding a place in a long text ------------------------------------------------------------------
+def search_words(text: str) -> list[str]:
+    """Patterns for LIKE, in small letters. A sign with a meaning in a pattern stands for itself."""
+    return ["%" + re.sub(r"([\\%_])", r"\\\1", w[:60]) + "%" for w in str(text or "").lower().split()[:6]]
+
+
+def around(text: str, words: str, size: int = 140) -> str:
+    """The place where the first of these words stands, in one line."""
+    at = min((i for w in words.lower().split() if (i := text.lower().find(w)) >= 0), default=0)
+    start = max(0, at - size // 3)
+    return ("…" if start else "") + " ".join(text[start:start + size].split()) + ("…" if start + size < len(text) else "")
+
+
 MARK = re.compile(r"^(?:\[((?:Page|Slide) \d+)[^\]\n]*\]|## (Sheet: .{1,60}))$", re.M)
 
 
@@ -197,7 +209,7 @@ class Files:
             raise NotFound(GONE)
         return row
 
-    SHOWN = "id,name,type,size,note,pages,created,conversation_id,length(text) AS letters"
+    SHOWN = "id,name,type,size,note,pages,created,conversation_id,folder_id,length(text) AS letters"
 
     @staticmethod
     def _shape(row: dict) -> dict:
@@ -209,9 +221,9 @@ class Files:
     def list(self, text: str = "", look: str = "") -> list[dict]:
         """Newest first. The words can stand in the name or in the file."""
         given, values = "", [self.me()]
-        for w in text.lower().split()[:6]:
+        for w in search_words(text):
             given += " AND (lower(f.name) LIKE ? ESCAPE '\\' OR lower(f.text) LIKE ? ESCAPE '\\')"
-            values += ["%" + re.sub(r"([\\%_])", r"\\\1", w[:60]) + "%"] * 2
+            values += [w, w]
         if look == "picture":
             given += " AND f.type LIKE 'image/%'"
         elif look in READABLE:
@@ -233,6 +245,21 @@ class Files:
         return answer(row["name"], row["type"], self.store.get(row["stored_id"]))
 
     # -- changes ----------------------------------------------------------------------------------------
+    def in_folders(self, folder: str | None = None) -> list[dict]:
+        """The files of one folder, or of all folders of this person."""
+        rows = self.db.rows(f"SELECT {self.SHOWN} FROM files WHERE person_id=? AND " + ("folder_id=?" if folder else "folder_id IS NOT NULL") + " ORDER BY created", self.me(), *([folder] if folder else []))  # astraforge-ignore: python-sql-text the columns are our own text
+        return [self._shape(r) for r in rows]
+
+    def put_in(self, file: str, folder: str | None) -> dict:
+        """The caller has checked that the folder belongs to this person."""
+        self._row(file, "id")
+        if folder and len(self.in_folders(folder)) >= IN_FOLDER:
+            raise AppError(f"A folder can have up to {IN_FOLDER} files.")
+        with self.db.write() as db:
+            db.execute("UPDATE files SET folder_id=? WHERE id=? AND person_id=?", (folder, file, self.me()))
+            log(db, "library.changed", "their own file", item=file)
+        return self.get(file)
+
     def rename(self, file: str, name) -> dict:
         old = self._row(file, "name")["name"]
         new, ending = clean_name(name), "." + old.rsplit(".", 1)[-1] if "." in old else ""

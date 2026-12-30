@@ -59,6 +59,7 @@ class Look(NamedTuple):
     find: Callable  # (app, filters) -> items and how many there are in all
     rows: Callable | None = None  # (filters) -> Rows
     strange: bool = False  # it brings long text of others, who could have hidden an order in it. What others can see waits for a yes then
+    inside: bool = False  # only for the chat of AstraForge. Another assistant with a token does not get what someone gave to this one
 
 
 def _words(value, *columns: str) -> tuple[str, list[str]]:
@@ -259,6 +260,19 @@ def _my_files(app, q: dict) -> tuple[list[Item], int]:
     return [Item(f"{f['name']} | {f['look']}{', ' + str(f['pages']) + ' pages' if f['pages'] else ''}, added {time.strftime('%Y-%m-%d', time.gmtime(f['created']))}{' in the conversation ' + f['talk'] if f['talk'] else ''}", "upload", f["id"]) for f in rows[:SHOWN]], len(rows)
 
 
+def _my_chats(app, q: dict) -> tuple[list[Item], int]:
+    """Earlier conversations of this person. One of them comes with the passages that fit to the words."""
+    named, words, room = q.get("ref") or [""], str(q.get("text") or "")[:200], max(600, min(30_000, int(q.get("room") or 6000)) - 300)
+    if named[0] == "chat":
+        found = app.chat.get(named[1])
+        text = "\n\n".join(f"{'Person' if m['role'] == 'user' else 'Answer'}, {time.strftime('%Y-%m-%d', time.gmtime(m['created']))}: {m['content']}" for m in found["messages"])
+        shown = files.passages(text, words, room) if words else []
+        said = "\n[...]\n".join(p.strip() for _, p in shown) or text[-room:]
+        return [Item(f"{found['title']} | {files.plain(said, 'application/pdf')}", "chat", found["id"], raw=True)], 1
+    rows = [r for r in app.chat.list(words) if r["id"] != q.get("here")]
+    return [Item(f"{r['title']} | {time.strftime('%Y-%m-%d', time.gmtime(r['updated']))}{' | ' + r['found'] if r.get('found') else ''}", "chat", r["id"]) for r in rows[:SHOWN]], len(rows)
+
+
 def _my_file(app, q: dict) -> tuple[list[Item], int]:
     """One file: the passages that fit to some words, one page, or the text from a place on."""
     named, room = q.get("ref") or [""], max(600, min(60_000, int(q.get("room") or 6000)) - 400)
@@ -313,9 +327,10 @@ LOOKS = {
     "my_list": Look("Your list", "app.use", "done (true, for what was done today too). The own to-do list", _list_of_mine),
     "my_calendar": Look("Your calendar", "app.use", "days (from today on, 7 without a number). The own calendar of this person", _calendar, strange=True),
     "documents": Look("Documents and tables", "app.use", "text (words of the title) or item. One brings its text", _documents, strange=True),
-    "my_files": Look("Your files", "app.use", "text", _my_files),
-    "my_file": Look("A file of yours", "app.use", "item, text or page", _my_file, strange=True),
-    "my_changes": Look("What the AI changed", "app.use", "text (words of the title). What the AI has changed for this person in the last month, newest first", _changed),
+    "my_files": Look("Your files", "app.use", "text", _my_files, inside=True),
+    "my_chats": Look("Earlier chats", "model.use", "text or item", _my_chats, strange=True, inside=True),
+    "my_file": Look("A file of yours", "app.use", "item, text or page", _my_file, strange=True, inside=True),
+    "my_changes": Look("What the AI changed", "app.use", "text (words of the title). What the AI changed in the last month", _changed),
     "bin": Look("Bin", "app.use", "text (words of the title). What was deleted in the last 30 days and can come back", _bin),
     "history": Look("History", "history.read", "text. Who did what, newest first", _history),
 }
@@ -324,7 +339,7 @@ LOOKS = {
 # what models call these when they do not remember the name
 ALSO = {**dict.fromkeys(("todo", "todos", "to_do", "to_dos", "to_do_list", "todo_list", "list", "mylist", "my_todo", "my_todos", "my_tasks"), "my_list"),
         **dict.fromkeys(("events", "my_events", "meetings", "my_meetings", "agenda", "schedule", "mycalendar"), "my_calendar"),
-        **dict.fromkeys(("vulnerabilities", "findings", "security_issues"), "issues"), **dict.fromkeys(("files", "uploads", "attachments"), "my_files"), **dict.fromkeys(("attachment", "read_file", "upload"), "my_file"), "repos": "repositories", "docs": "documents", "apps": "applications", "bugs": "tickets", "tasks": "tickets", **dict.fromkeys(("trash", "deleted", "recycle_bin"), "bin"), **dict.fromkeys(("changes_by_ai", "my_plans", "undo"), "my_changes")}
+        **dict.fromkeys(("vulnerabilities", "findings", "security_issues"), "issues"), **dict.fromkeys(("files", "uploads", "attachments"), "my_files"), **dict.fromkeys(("chats", "conversations", "chat", "my_chat", "earlier_chats"), "my_chats"), **dict.fromkeys(("attachment", "read_file", "upload"), "my_file"), "repos": "repositories", "docs": "documents", "apps": "applications", "bugs": "tickets", "tasks": "tickets", **dict.fromkeys(("trash", "deleted", "recycle_bin"), "bin"), **dict.fromkeys(("changes_by_ai", "my_plans", "undo"), "my_changes")}
 READ_ONLY = " | from another calendar, can only be read"
 PRIVATE = ("help", "my_list", "my_changes", "goals", "my_calendar")  # nobody else writes what these bring. An outside calendar counts as strange
 UNDO = ("undo", "take_back", "revert", "undo.last", "plan.undo", "change.undo", "changes.undo")
@@ -585,7 +600,7 @@ These examples show exactly what you write. An instruction stands alone, with no
         with access.acting_as(person, access.needed()):
             try:
                 named = self.refs.get(int(str(data.get("item")).strip("[] ")), [""]) if str(data.get("item") or "").strip("[] ").isdigit() else [""]
-                items, total = look.find(self.app, {**data, "offset": self.offset, "ref": named, "room": int(room * 3)})
+                items, total = look.find(self.app, {**data, "offset": self.offset, "ref": named, "room": int(room * 3), "here": self.conversation})
                 self.said.looked = self.said.looked or name not in PRIVATE
                 self.said.strange = self.said.strange or look.strange and (name != "my_calendar" or any(READ_ONLY in i.text for i in items))
                 lines, hidden, left = [], 0, max(0, int(room * 3))

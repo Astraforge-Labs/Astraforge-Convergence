@@ -269,4 +269,7 @@ def search(app, text: str) -> list[dict]:
          lambda r: {"title": r["name"], "kind": "Application", "place": "applications", "team": r["team_id"], "icon": "layers"})
     look("scan.read", "s.team_id", ("f.title", "f.path", "s.repo"), "SELECT f.title,f.path,s.repo,s.team_id,s.id FROM findings f JOIN scans s ON s.id=f.scan_id WHERE {where} AND s.created=(SELECT max(x.created) FROM scans x WHERE x.team_id=s.team_id AND x.repo=s.repo AND x.branch=s.branch) ORDER BY f.severity DESC LIMIT 6",
          lambda r: {"title": r["title"], "kind": f"{r['repo']} {r['path']}", "place": f"cops/findings/{r['id']}", "team": r["team_id"], "icon": "shield-alert"})
+    if person.can("model.use"):  # what belongs to this person alone
+        found += [{"title": c["title"], "kind": c["found"] or "Chat", "place": f"chat/{c['id']}", "team": "", "icon": "message-square"} for c in app.chat.list(text)[:6]]
+    found += [{"title": f["name"], "kind": "My files", "place": f"files/{f['id']}", "team": "", "icon": "folder"} for f in app.files.list(text)[:6]]
     return list({(f["place"], f["title"], f["kind"]): f for f in found}.values())

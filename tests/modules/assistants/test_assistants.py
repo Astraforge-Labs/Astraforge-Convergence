@@ -64,6 +64,14 @@ class AssistantTests(AskCase):
         self.app.db.set_setting("assistants_level", "off")
         self.assertIn("turned off", self.rpc(self.ben, "tools/call", {"name": "look_up", "arguments": {"what": "tickets"}})["error"]["message"])
 
+    def test_private_chats_and_files_stay_in_astraforge(self):
+        with access.acting_as(self.ben):
+            self.app.files.add("diary.txt", b"private words")
+        for what in ("my_files", "my_file", "my_chats"):
+            self.assertNotIn(what, json.dumps(self.rpc(self.ben, "tools/list")))
+            said, _ = self.tool(self.ben, "look_up", what=what, filters={"item": "diary"})
+            self.assertIn("does not exist", said)
+
     def test_strange_calls(self):
         for name, given in (("look_up", {}), ("look_up", {"what": "secrets"}), ("look_up", {"what": "tickets", "filters": "x"}), ("prepare_change", {}), ("prepare_change", {"do": "release.approve"}), ("prepare_change", {"do": "ticket.close", "values": []}), ("plan_status", {"plan": "x"})):
             with self.subTest(name=name, given=given):

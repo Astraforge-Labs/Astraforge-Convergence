@@ -29,6 +29,9 @@ What AstraForge protects, from whom, and how. Read it with [the point-by-point r
 | Someone with the database and the master key | Everything | **Not stopped.** Use a key vault and keep the two apart |
 | Text in tickets, code, feedback or service replies | Give orders to an AI model | A model can only name one of a few fixed lookups, which read and never change anything, with the rights of the person who asks. Its answer is text, or one of a few fixed changes, which run with the rights of that person. Fixed rules, and not the model, decide which of them wait for a yes: everything that reaches other people or other tools, that cannot be taken back, or that is more than 20 changes. After the model has read anything that others wrote, a change starts only when the person has asked for such a change in their own words, and after long text only on an item that the person has named or has open. An attached file does not count as the words of the person. **What is left:** when the person asks to close some tickets, a hidden order in a title could add up to 20 others to it. The person sees each of them and can take them back. Addresses that it writes are not links |
 | A changed link, such as `../../etc/passwd` in place of an id | Open a file, another page or someone else's item | A link is a kind from a fixed list and an id of 32 characters. Anything else is refused before the database or a file is asked. The right to see the item is checked each time |
+| A file with a trap | Fill the memory, break the reader, read other files, run a macro or a formula, show a page as AstraForge | Files are read in a process of its own with limits, and own XML definitions are refused. Nothing in a file is run. Every file is given out as a download that cannot run in the page. In made files a text never becomes a formula, and a formula can only calculate |
+| Someone with access to the bucket for files | Read or swap files, learn whose they are | The names there are random. A file whose checksum changed is not given out. **Not stopped:** reading them. Limit who can open the bucket, and let the cloud encrypt it |
+| Words in a file that speak to the AI | Give orders in the name of the person | Text of a file counts as text of others. After it, every change that others can see waits for a yes. Text that Word hides is left out |
 | A connected service that was taken over | Send wrong data, lead the server to an inner address | Addresses are checked, redirects stop, answers have a size limit and are read as data |
 | A changed release of AstraForge | Run other code on your server | Signed releases that are checked before installation, packages pinned by hash |
 
@@ -37,7 +40,9 @@ What AstraForge protects, from whom, and how. Read it with [the point-by-point r
 | What | Limit |
 | --- | --- |
 | Request body | 30 MB |
-| Attachment | 10 MB, always offered as a download, never opened by the server |
+| File in a ticket | 10 MB, always offered as a download, never opened by the server |
+| File of a person | 20 MB, and 1 GB for each person unless an administrator changes it. Its name must fit to its content |
+| Reading a file | In a process of its own: 40 seconds, 1 GB of memory on Linux, 300 MB unpacked, 2 million letters. No settings, keys or database there |
 | Files from scanners | 30 MB and 50,000 results. XML with its own definitions is refused |
 | Answer of a service | 20 MB, with a time limit |
 | Repository for a scan | Checked for its size before and while it is unpacked |
@@ -79,6 +84,7 @@ There is no other way in.
 ## Known gaps
 
 - The checks were written by the same hands as the code. A second person and a penetration test are still missing.
-- Files are not scanned for malware.
+- Files are scanned for malware only when ClamAV is set up.
+- On Windows and macOS the process that reads a file has a limit for time and for what it unpacks, but none for its memory.
 - Refused attempts wait up to a minute in memory before they are written. When the server is killed in that minute, they are lost.
 - The personal edition trusts every program that runs under the same account.

@@ -60,7 +60,8 @@ class LinkTests(AskCase):
             todo, event = self.app.day.add({"text": "Call Ben"})["id"], self.app.day.add_event({"title": "Talk", "starts": 2e9, "ends": 2e9 + 60})["id"]
             binned, plan = self.app.day.remove(self.app.day.add({"text": "Old"})["id"]), self.app.plans.prepare({"do": "list.add", "text": "x"})["id"]
             upload = self.app.files.add("a.txt", b"x")["id"]
-        self.items |= {"upload": (upload, f"files/{upload}"), "todo": (todo, "home"), "event": (event, "home"), "plan": (plan, "home"), "binned": (binned, "settings/bin")}
+            talk = self.app.chat.create(None)["id"]
+        self.items |= {"chat": (talk, f"chat/{talk}"), "upload": (upload, f"files/{upload}"), "todo": (todo, "home"), "event": (event, "home"), "plan": (plan, "home"), "binned": (binned, "settings/bin")}
         self.assertEqual(set(self.items), set(places.KINDS))
         for kind, (record, place) in self.items.items():
             with self.subTest(kind):

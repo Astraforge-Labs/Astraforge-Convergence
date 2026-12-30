@@ -663,12 +663,12 @@ def stop_ai(app, q):
 # Chat
 @route("GET", "/api/conversations", "model.use")
 def conversations(app, q):
-    return app.chat.list()
+    return app.chat.list(str(q.get("text") or ""))
 
 
 @route("POST", "/api/conversations", "model.use")
 def new_conversation(app, q):
-    return app.chat.create(q.get("model"))
+    return app.chat.create(q.get("model"), q.get("folder") or None)
 
 
 @route("GET", "/api/conversations/<id>", "model.use")
@@ -678,7 +678,36 @@ def conversation(app, q, id):
 
 @route("PUT", "/api/conversations/<id>", "model.use")
 def rename(app, q, id):
-    app.chat.rename(id, str(q.get("title", "")))
+    if "title" in q:
+        app.chat.rename(id, str(q["title"]))
+    else:
+        app.chat.place(id, q)
+    return {}
+
+
+@route("POST", "/api/conversations/<id>/share", "model.use", "work.edit")
+def share_conversation(app, q, id):
+    return app.chat.share(id, str(q.get("team") or ""))
+
+
+@route("GET", "/api/folders", "model.use")
+def folders(app, q):
+    return app.chat.folders()
+
+
+@route("POST", "/api/folders", "model.use")
+def new_folder(app, q):
+    return app.chat.save_folder(q)
+
+
+@route("PUT", "/api/folders/<id>", "model.use")
+def change_folder(app, q, id):
+    return app.chat.save_folder(q, id)
+
+
+@route("DELETE", "/api/folders/<id>", "model.use")
+def remove_folder(app, q, id):
+    app.chat.remove_folder(id)
     return {}
 
 
@@ -716,6 +745,8 @@ def my_file_content(app, q, id):
 
 @route("PUT", "/api/my-files/<id>", "app.use")
 def rename_my_file(app, q, id):
+    if "folder" in q:
+        return app.files.put_in(id, app.chat.folder(q["folder"])["id"] if q["folder"] else None)
     return app.files.rename(id, q.get("name"))
 
 
@@ -727,12 +758,12 @@ def remove_my_file(app, q, id):
 
 @route("POST", "/api/room", "model.use")
 def room(app, q):
-    return app.chat.room(q.get("conversation"), q.get("model", ""), str(q.get("text", "")), q.get("files"))
+    return app.chat.room(q.get("conversation"), q.get("model", ""), str(q.get("text", "")), q.get("files"), q.get("folder") or None)
 
 
 @route("POST", "/api/conversations/<id>/send", "model.use")
 def send(app, q, id):
-    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""), q.get("files"))
+    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""), q.get("files"), q.get("instead"))
 
 
 # Changes that the AI has prepared. Each belongs to the person who asked for it

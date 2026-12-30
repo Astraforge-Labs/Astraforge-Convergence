@@ -411,6 +411,15 @@ UPDATE models SET sees=1 WHERE provider IN ('openai','chatgpt','anthropic','gemi
 """, """
 -- What a document, a table or a view looked like before each change.
 CREATE TABLE made_versions(made_id TEXT NOT NULL REFERENCES made(id) ON DELETE CASCADE, version INTEGER NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(made_id, version));
+""", """
+-- Folders for conversations, with what the AI should know in each of them.
+CREATE TABLE folders(id TEXT PRIMARY KEY, person_id TEXT NOT NULL, name TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
+CREATE INDEX folders_by_person ON folders(person_id);
+ALTER TABLE conversations ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE files ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
+CREATE INDEX conversations_by_folder ON conversations(folder_id);
+CREATE INDEX files_by_folder ON files(folder_id);
 """]
 
 

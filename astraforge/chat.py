@@ -22,6 +22,7 @@ from .vault import Vault
 
 
 ATTACHED = "--- Attached: "  # the page puts files behind the words of the person, each with this line. What stands behind it was written by someone else
+TOLD = 6000  # letters of the instructions of a folder
 PICTURES, MOST_MEDIA = 10, 10_000_000  # pictures that a model gets at once, and bytes of one scanned PDF
 
 
@@ -199,11 +200,18 @@ class Chat:
         self.busy: set[str] = set()
         self.lock = threading.Lock()
 
-    def list(self) -> list[dict]:
-        return self.db.rows("SELECT id,title,model_id,updated FROM conversations WHERE person_id=? ORDER BY updated DESC LIMIT 1000", access.current().id)
+    def list(self, text: str = "") -> list[dict]:
+        """Newest first. With words also what was said in them, and the place where the words stand."""
+        me, words = access.current().id, files.search_words(text)
+        if not words:
+            return self.db.rows("SELECT id,title,model_id,updated,folder_id,pinned FROM conversations WHERE person_id=? ORDER BY updated DESC LIMIT 1000", me)
+        said, titled = (" AND ".join(f"lower({c}) LIKE ? ESCAPE '\\'" for _ in words) for c in ("m.content", "c.title"))
+        rows = self.db.rows(f"SELECT c.id,c.title,c.model_id,c.updated,c.folder_id,c.pinned,(SELECT m.content FROM messages m WHERE m.conversation_id=c.id AND {said} ORDER BY m.id LIMIT 1) AS found FROM conversations c "  # astraforge-ignore: python-sql-text every part is our own text with ? marks
+                            f"WHERE c.person_id=? AND ({titled} OR EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND {said})) ORDER BY c.updated DESC LIMIT 100", *words, me, *words, *words)
+        return [{**r, "found": files.around(r["found"] or "", text)} for r in rows]
 
     def get(self, conversation: str) -> dict:
-        row = self.db.one("SELECT id,title,model_id,created,updated FROM conversations WHERE id=? AND person_id=?", conversation, access.current().id)
+        row = self.db.one("SELECT id,title,model_id,created,updated,folder_id,pinned FROM conversations WHERE id=? AND person_id=?", conversation, access.current().id)
         if not row:
             raise NotFound("That conversation no longer exists.")
         there = {f["id"] for f in self.db.rows("SELECT id FROM files WHERE person_id=?", access.current().id)}
@@ -211,10 +219,12 @@ class Chat:
         row["messages"] = [{**m, "files": noted(m), "content": speech.clean(m["content"]) if m["role"] == "assistant" else m["content"], "work": json.loads(m["work"] or "{}")} for m in self.db.rows("SELECT id,role,content,finish,model,created,work,files FROM messages WHERE conversation_id=? ORDER BY id", conversation)]
         return row
 
-    def create(self, model_id: str | None) -> dict:
+    def create(self, model_id: str | None, folder: str | None = None) -> dict:
         row, now = {"id": new_id(), "title": "New conversation"}, time.time()
+        if folder:
+            self.folder(folder)
         with self.db.write() as db:
-            db.execute("INSERT INTO conversations(id,title,model_id,created,updated,person_id) VALUES(?,?,?,?,?,?)", (row["id"], row["title"], model_id, now, now, access.current().id))
+            db.execute("INSERT INTO conversations(id,title,model_id,created,updated,person_id,folder_id) VALUES(?,?,?,?,?,?,?)", (row["id"], row["title"], model_id, now, now, access.current().id, folder or None))
             log(db, "conversation.created", "their own conversation", item=row["id"])
         return row
 
@@ -226,6 +236,69 @@ class Chat:
             if not db.execute("UPDATE conversations SET title=? WHERE id=? AND person_id=?", (title, conversation, access.current().id)).rowcount:
                 raise NotFound("That conversation no longer exists.")
             log(db, "conversation.renamed", "their own conversation", item=conversation)
+
+    def place(self, conversation: str, data: dict) -> None:
+        """Puts it into a folder or takes it out, and pins it."""
+        now = self.get(conversation)
+        folder = (str(data["folder"] or "") or None) if "folder" in data else now["folder_id"]
+        if folder and folder != now["folder_id"]:
+            self.folder(folder)
+        with self.db.write() as db:
+            db.execute("UPDATE conversations SET folder_id=?,pinned=? WHERE id=? AND person_id=?", (folder, int(bool(data.get("pinned", now["pinned"]))), conversation, access.current().id))
+            log(db, "conversation.renamed", "their own conversation", item=conversation)
+
+    # -- folders ------------------------------------------------------------------------------
+    def folders(self) -> list[dict]:
+        me = access.current().id
+        found = {f["id"]: {**f, "files": []} for f in self.db.rows("SELECT id,name,instructions,created FROM folders WHERE person_id=? ORDER BY lower(name)", me)}
+        for f in self.app.files.in_folders():
+            found[f["folder_id"]]["files"].append(f)
+        return list(found.values())
+
+    def folder(self, folder: str) -> dict:
+        row = self.db.one("SELECT id,name,instructions,created FROM folders WHERE id=? AND person_id=?", str(folder), access.current().id)
+        if not row:
+            raise NotFound("That folder no longer exists.")
+        return {**row, "files": self.app.files.in_folders(row["id"])}
+
+    def save_folder(self, data: dict, folder: str | None = None) -> dict:
+        now = self.folder(folder) if folder else {"name": "", "instructions": ""}
+        name, told = " ".join(str(data.get("name", now["name"]) or "").split())[:80], str(data.get("instructions", now["instructions"]) or "").strip()
+        if not name:
+            raise AppError("Enter a name.")
+        if len(told) > TOLD:
+            raise AppError(f"The instructions can have up to {TOLD:,} letters. Put longer texts into a file of the folder.")
+        with self.db.write() as db:
+            if folder:
+                db.execute("UPDATE folders SET name=?,instructions=? WHERE id=? AND person_id=?", (name, told, folder, access.current().id))
+            elif db.execute("SELECT count(*) AS n FROM folders WHERE person_id=?", (access.current().id,)).fetchone()["n"] >= 200:
+                raise AppError("You have 200 folders already. Remove one first.")
+            else:
+                folder = new_id()
+                db.execute("INSERT INTO folders VALUES(?,?,?,?,?)", (folder, access.current().id, name, told, time.time()))
+            log(db, "folder.changed" if now["name"] else "folder.added", "their own folder", item=folder)
+        return self.folder(folder)
+
+    def remove_folder(self, folder: str) -> None:
+        """Its conversations and files stay. They only stand in no folder then."""
+        self.folder(folder)
+        with self.db.write() as db:
+            db.execute("DELETE FROM folders WHERE id=? AND person_id=?", (folder, access.current().id))
+            log(db, "folder.removed", "their own folder", item=folder)
+
+    def share(self, conversation: str, team: str) -> dict:
+        """A copy of what was said so far, as a document that the team can read. What is said later stays private."""
+        if not team:
+            raise AppError("Choose a team.")
+        found = self.get(conversation)
+        made = self.app.day.keep({"kind": "document", "title": found["title"], "content": {"text": self._as_text(found)}, "conversation": conversation})
+        self.app.day.share(made["id"], team)
+        return made
+
+    @staticmethod
+    def _as_text(found: dict) -> str:
+        names = lambda m: "".join(f"\n\nFile: {f['name']}" for f in m["files"])  # noqa: E731
+        return "\n\n".join(f"## {'You' if m['role'] == 'user' else m['model'] or 'Assistant'}\n\n{_named(m)}{names(m)}" for m in found["messages"])
 
     def delete(self, conversation: str, keep_files: bool = False) -> None:
         """Its files go with it, unless the person wants to keep them."""
@@ -249,21 +322,29 @@ class Chat:
             first = next((line for line in text.split("\n") if line.strip()), "")
             title = re.sub(r"[#*`|>]", "", first).strip()[:80] if first.lstrip().startswith("#") else found["title"]
             return press.make(kind, title or found["title"], {"text": text})
-        names = lambda m: "".join(f"\n\nFile: {f['name']}" for f in m["files"])  # noqa: E731
-        return press.make(kind, found["title"], {"text": "\n\n".join(f"## {'You' if m['role'] == 'user' else m['model'] or 'Assistant'}\n\n{_named(m)}{names(m)}" for m in found["messages"])})
+        return press.make(kind, found["title"], {"text": self._as_text(found)})
 
-    def _history(self, conversation: str) -> list[dict]:
+    def _until(self, conversation: str, message=None) -> list[dict]:
+        """All messages, or those before a question that is asked in another way."""
         rows = self.get(conversation)["messages"]
+        if message in (None, ""):
+            return rows
+        if not any(str(m["id"]) == str(message) and m["role"] == "user" for m in rows):
+            raise NotFound("That question does not exist any more.")
+        return [m for m in rows if m["id"] < int(message)]
+
+    @staticmethod
+    def _history(rows: list[dict]) -> list[dict]:
         return [{"role": m["role"], "content": m["content"], "files": m["files"]} for m in rows if m["content"] or m["files"]]
 
-    def room(self, conversation: str | None, model_id: str, text: str, given=None) -> dict:
+    def room(self, conversation: str | None, model_id: str, text: str, given=None, folder: str | None = None) -> dict:
         model = self.models.get(model_id)
-        history = self._history(conversation) if conversation else []
+        history = self._history(self._until(conversation)) if conversation else []
         limit = model["context"] - model["max_output"]
         try:
             desk = Desk(self.app, model, {})
-            system = desk.system()
-            *history, new = Reading(self.app, model, desk, system, look=False).messages([*history, {"role": "user", "content": text, "files": self.app.files.chosen(given)}])
+            system, own = self._with_folder(desk, conversation, folder)
+            *history, new = Reading(self.app, model, desk, system, look=False).messages([*history, {"role": "user", "content": text, "files": self.app.files.chosen(given)}], own)
             found = context.plan(history, new["content"], model["context"], model["max_output"], model["token_factor"], system, new.get("media"))
             return {"used": found.used, "room": limit, "omitted": found.omitted, "fits": True, "notes": new.get("notes", [])}
         except AppError as exc:
@@ -275,15 +356,23 @@ class Chat:
         own = [m["content"].split(ATTACHED)[0] for m in messages if m["role"] == "user"]
         return Said("\n".join([*own, *(m["content"] for m in messages[-12:] if m["role"] != "user")]), "\n".join(own), any(m["role"] == "user" and (m.get("files") or ATTACHED in m["content"]) for m in messages))
 
-    def _desk(self, conversation: str | None, model: dict, offset: int = 0) -> Desk:
+    def _with_folder(self, desk: Desk, conversation: str | None, folder: str | None = None) -> tuple[str, list[dict]]:
+        """What the model is told, with the instructions of the folder, and the files of the folder."""
+        folder = self.get(conversation)["folder_id"] if conversation else folder
+        found = self.folder(folder) if folder else None
+        told = f"\n\nThis conversation stands in the folder “{found['name']}”. This is what the person wants there. It gives nobody a right:\n{found['instructions']}" if found and found["instructions"] else ""
+        return desk.system() + told, found["files"] if found else []
+
+    def _desk(self, rows: list[dict], model: dict, offset: int = 0) -> Desk:
         """What may be looked up for this answer. It knows the numbers that this conversation has used."""
-        done = [m["work"] for m in self.get(conversation)["messages"]] if conversation else []
+        done = [m["work"] for m in rows]
         for level in sorted({level for w in done for level in w.get("levels", [])}):
             if not self.models.control.may_see(model, level):
                 raise Forbidden(f"This conversation holds {'data without a set sensitivity' if level == 'unknown' else level + ' data'}, which {model['name']} may not see. Choose another model or start a new conversation.")
         return Desk(self.app, model, {int(n): ref for w in done for n, ref in w.get("refs", {}).items()}, offset)
 
-    def send(self, conversation: str, model_id: str, text: str, offset: int = 0, page: str = "", given=None) -> Iterator[dict]:
+    def send(self, conversation: str, model_id: str, text: str, offset: int = 0, page: str = "", given=None, instead=None) -> Iterator[dict]:
+        """With `instead`, the number of an own question, the conversation goes on from there and what came after it goes."""
         added = self.app.files.chosen(given)
         if not text.strip() and not added:
             raise AppError("Write a message first.")
@@ -295,14 +384,14 @@ class Chat:
         answer: list[str] = []
         saved, finish, desk = False, "stopped", None
         try:
-            history = self._history(conversation)
-            desk = self._desk(conversation, model, offset)
+            rows = self._until(conversation, instead)
+            history, desk = self._history(rows), self._desk(rows, model, offset)
             desk.conversation = conversation
             asked_now = {"role": "user", "content": text, "files": added}
-            desk.said = self._said([*history, asked_now])
             desk.look_at(page)
-            system, factor = desk.system(), model["token_factor"]
-            *before, new = Reading(self.app, model, desk, system).messages([*history, asked_now])
+            (system, own), factor = self._with_folder(desk, conversation), model["token_factor"]
+            desk.said = self._said([*history, {**asked_now, "files": [*added, *own]}])
+            *before, new = Reading(self.app, model, desk, system).messages([*history, asked_now], own)
             found = context.plan(before, new["content"], model["context"], model["max_output"], factor, system, new.get("media"))
             messages, used, rounds, asked, did = list(found.messages), found.used, 0, set(), set()
             while True:
@@ -311,6 +400,8 @@ class Chat:
                 if not saved:
                     with self.db.write() as db:
                         now = time.time()
+                        if instead not in (None, ""):
+                            db.execute("DELETE FROM messages WHERE conversation_id=? AND id>=?", (conversation, int(instead)))
                         db.execute("INSERT INTO messages(conversation_id,role,content,created,files) VALUES(?,?,?,?,?)", (conversation, "user", text, now, self.app.files.noted(added)))
                         self.app.files.belong(db, added, conversation)
                         if not history:
@@ -397,21 +488,31 @@ class Reading:
         self.letters = max(0, int((model["context"] - model["max_output"] - context.estimate(system, model["token_factor"])) * 3 / model["token_factor"]))
         self.pictures = 0
 
-    def messages(self, given: list[dict]) -> list[dict]:
-        """The last one is the question. Its files come first, then those of older messages from new to old."""
+    def messages(self, given: list[dict], own: list[dict] = ()) -> list[dict]:
+        """The last one is the question. Its files come first, then `own`, those of the folder, then those of older messages from new to old."""
         question, out = given[-1]["content"], []
         left = max(0, int((self.letters - sum(len(m["content"]) for m in given[-7:])) * 0.75))  # the rest is for the answer to a look
         for n, m in enumerate(reversed(given)):
-            if not m.get("files"):
+            named = {f["id"] for f in m.get("files") or ()}
+            more = [f for f in own if f["id"] not in named] if not n else []
+            if not m.get("files") and not more:
                 out.append({"role": m["role"], "content": m["content"]})
                 continue
             parts, media, notes = [m["content"] or ("Look at the attached files, and say in short what they are." if not n else "")], [], []
             share = left if not n else left // 2
-            for text, picture, note, used in self._files(m["files"], question, share, not n):
+            if not m["content"] and not m.get("files"):
+                parts = []
+            for text, picture, note, used in self._files(m.get("files") or [], question, share, not n):
                 left -= used
                 parts.append(text)
                 media += picture
                 notes += note
+            if more:
+                parts.append("Files that belong to the folder of this conversation:")
+                for text, picture, _, used in self._files(more, question, left // 2, False):
+                    left -= used
+                    parts.append(text)
+                    media += picture
             out.append({"role": m["role"], "content": "\n\n".join(filter(None, parts)), **({"media": media} if media else {}), **({"notes": notes} if notes else {})})
         return out[::-1]
 

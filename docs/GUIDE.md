@@ -26,6 +26,18 @@ A page or a view opens with a bar that says what is shown, and one button shows 
 
 What you delete stays in **Settings, Bin** for 30 days. To be asked before every change, turn on "Ask me before everything" in **Settings, Your day**. An administrator can turn this on for everyone under **AI models, Rules**. Without a model, the same things are in the menu.
 
+### Files, documents and tables
+
+- **Give it a file:** use the paper clip, drop the file on the box, or paste a picture. It takes PDF, Word, Excel, PowerPoint, pictures, and every kind of text or code, up to 20 MB each. Of a long file it reads the parts that fit to your question.
+- **Get a file:** ask “make a table of these costs” or “write this as a letter”. Then save it as Word, Excel or PDF. The arrow under an answer saves any answer.
+- **Change it:** say what should change, or change it yourself. **Earlier versions** brings back what it looked like before.
+- **Find it:** **My files** holds everything that you gave to a chat. The search box looks into your chats and files too, and the AI can look there when you ask.
+- **Folders:** put conversations about one thing into a folder. Its instructions and files count in each of them.
+- **Ask again:** the pencil at your question changes it, and the round arrow asks once more, also with another model.
+- **Share:** *Share a copy* gives your team what was said so far. Your files and what you say later stay private.
+
+Only you see your chats, files and folders. An administrator does not see them in AstraForge. Whoever runs the server can read its database.
+
 ## Developer
 
 1. **Orchestrator:** open your project and take a ticket. Drag it, or move it with the arrow keys after pressing Space.
@@ -83,6 +95,6 @@ Start with [the short guide for administrators](ADMIN.md).
 3. **Teams, Roles:** 17 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
 4. **Models, Rules:** what the AI may see and do, and a stop switch for all of it.
 5. **Teams, People:** give a role in one team, in every team of a division, or everywhere. When someone leaves, choose *Disable* and then *Hand over work*, so that connections, service accounts and syncs go on.
-6. **Administration, Kept data:** how long chats and other personal data stay.
+6. **Administration, Kept data:** how long chats, files and other personal data stay, and the space for files.
 7. **Administration, System:** see what needs attention, and when the last backup was made.
 8. **Administration, Updates:** give a new feature to a few teams first.

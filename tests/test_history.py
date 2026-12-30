@@ -87,6 +87,10 @@ class EveryChangeTests(AppCase):
         do("POST /api/conversations/<id>/send", {"model": model, "text": WORDS}, id=talk)
         do("PUT /api/conversations/<id>", {"title": WORDS}, id=talk)
         do("DELETE /api/conversations/<id>", id=talk)
+        do("POST /api/conversations/<id>/share", {"team": "personal"}, id=self.app.chat.create(model)["id"])
+        own = do("POST /api/folders", {"name": WORDS, "instructions": WORDS})["id"]
+        do("PUT /api/folders/<id>", {"name": WORDS + " 2"}, id=own)
+        do("DELETE /api/folders/<id>", id=own)
         own = do("POST /api/my-files", {"name": WORDS + ".txt", "data": "eA=="})["id"]
         do("PUT /api/my-files/<id>", {"name": WORDS + " 2.txt"}, id=own)
         do("DELETE /api/my-files/<id>", id=own)

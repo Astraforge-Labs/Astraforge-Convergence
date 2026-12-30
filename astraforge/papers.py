@@ -447,7 +447,7 @@ class Name(str):
 
 
 SPACE = b" \t\r\n\f\0"
-TOKEN = re.compile(rb"[\s\0]*(?:%[^\r\n]*[\s\0]*)*(?:(<<)|(>>)|(\[)|(\])|(\()|<([0-9A-Fa-f\s]*)>|/([^\s\0()<>\[\]{}/%]*)|([+-]?(?:\d+\.?\d*|\.\d+))(?=[\s\0()<>\[\]{}/%]|$)|([^\s\0()<>\[\]{}/%]+)|([{})>]))")
+TOKEN = re.compile(rb"[\s\0]*(?:%[^\r\n]*(?:[\r\n][\s\0]*|\Z))*(?:(<<)|(>>)|(\[)|(\])|(\()|<([0-9A-Fa-f\s]*)>|/([^\s\0()<>\[\]{}/%]*)|([+-]?(?:\d+\.?\d*|\.\d+))(?=[\s\0()<>\[\]{}/%]|$)|([^\s\0()<>\[\]{}/%]+)|([{})>]))")
 REFERENCE = re.compile(rb"[\s\0]+(\d+)[\s\0]+R(?=[\s\0()<>\[\]{}/%]|$)")
 ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
 
@@ -1039,7 +1039,7 @@ def work(kind: str, data: bytes, seconds: float = SECONDS) -> dict:
         found = KINDS[kind](data, Clock(seconds))
     except Unreadable as exc:
         return {"text": "", "pages": 0, "note": str(exc)}
-    except (tree.ParseError, zipfile.BadZipFile, zlib.error, struct.error, EOFError, OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, OverflowError, ArithmeticError, NotImplementedError, UnicodeError):
+    except (tree.ParseError, zipfile.BadZipFile, zlib.error, struct.error, EOFError, OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError, OverflowError, ArithmeticError, NotImplementedError, UnicodeError):
         return {"text": "", "pages": 0, "note": BROKEN}
     except MemoryError:
         return {"text": "", "pages": 0, "note": "This file is too large to read."}

@@ -52,7 +52,7 @@ class Assistants:
     # -- the tools --------------------------------------------------------------------------
     def tools(self) -> list[dict]:
         me = access.current()
-        looks = {n: x for n, x in self.app.looks.items() if me.can(x.right)}
+        looks = {n: x for n, x in self.app.looks.items() if me.can(x.right) and not x.inside}
         able = {n: a for n, a in self.app.plans.abilities.items() if me.can(a.right)}
         text = lambda items: "\n".join(f"- {n}: {i}" for n, i in items)  # noqa: E731
         return [
@@ -80,11 +80,11 @@ class Assistants:
 
     def look(self, given: dict) -> str:
         look, filters = self.app.looks.get(str(given.get("what"))), given.get("filters") or {}
-        if not look or not access.current().can(look.right):
+        if not look or look.inside or not access.current().can(look.right):
             raise NotFound("This look does not exist, or this person may not use it.")
         if not isinstance(filters, dict):
             raise AppError("filters is an object.")
-        items, total = look.find(self.app, {k: v for k, v in filters.items() if k != "most"})
+        items, total = look.find(self.app, {k: v for k, v in filters.items() if k not in ("most", "ref", "room", "here")})  # these come from the chat itself
         lines, hidden = [], 0
         for item in items[:40]:
             level = item.level

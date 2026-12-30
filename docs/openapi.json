@@ -2575,6 +2575,55 @@
     }
    }
   },
+  "/api/v1/conversations/{id}/share": {
+   "post": {
+    "operationId": "post_api_v1_conversations_id_share",
+    "tags": [
+     "conversations"
+    ],
+    "summary": "Share conversation",
+    "description": "Permissions: model.use, work.edit",
+    "x-permissions": [
+     "model.use",
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/dashboards": {
    "post": {
     "operationId": "post_api_v1_dashboards",
@@ -3865,6 +3914,169 @@
     "description": "Permissions: work.edit",
     "x-permissions": [
      "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/folders": {
+   "get": {
+    "operationId": "get_api_v1_folders",
+    "tags": [
+     "folders"
+    ],
+    "summary": "Folders",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_folders",
+    "tags": [
+     "folders"
+    ],
+    "summary": "New folder",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/folders/{id}": {
+   "put": {
+    "operationId": "put_api_v1_folders_id",
+    "tags": [
+     "folders"
+    ],
+    "summary": "Change folder",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_api_v1_folders_id",
+    "tags": [
+     "folders"
+    ],
+    "summary": "Remove folder",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
     ],
     "responses": {
      "200": {

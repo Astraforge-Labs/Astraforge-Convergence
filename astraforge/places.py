@@ -42,6 +42,7 @@ KINDS = {
     # what belongs to one person
     "todo": Kind("app.use", "SELECT id,text AS title,person_id,'' AS team_id,'unknown' AS level FROM todos WHERE id=?", ("home",), lambda r: "To-do", lambda r: r["title"], lambda r: r["person_id"] == access.current().id),
     "event": Kind("app.use", "SELECT id,title,person_id,'' AS team_id,'unknown' AS level FROM events WHERE id=?", ("home",), lambda r: "Event", lambda r: r["title"], lambda r: r["person_id"] == access.current().id),
+    "chat": Kind("model.use", "SELECT id,title,person_id,'' AS team_id,'unknown' AS level FROM conversations WHERE id=?", ("chat", ":id"), lambda r: "Chat", lambda r: r["title"], lambda r: r["person_id"] == access.current().id),
     "upload": Kind("app.use", "SELECT id,name AS title,person_id,'' AS team_id,'unknown' AS level FROM files WHERE id=?", ("files", ":id"), lambda r: "File", lambda r: r["title"], lambda r: r["person_id"] == access.current().id),
     "plan": Kind("app.use", "SELECT id,title,person_id,'' AS team_id,'unknown' AS level FROM plans WHERE id=?", ("home",), lambda r: "Change", lambda r: r["title"], lambda r: r["person_id"] == access.current().id),
     "binned": Kind("app.use", "SELECT id,title,person_id,team_id,'unknown' AS level FROM bin WHERE id=?", ("settings", "bin"), lambda r: "Bin", lambda r: r["title"],

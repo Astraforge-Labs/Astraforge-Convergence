@@ -30,6 +30,7 @@ It goes deep in four places: application catalogue, fix verification, change rev
 | Linking a person | A fixed company identifier (`external_id`). Never the email address alone |
 | Provisioning | SCIM 2.0. Each team and role pair is a group. Disabling ends sessions and tokens. Accounts are never fully deleted while history needs them |
 | Keys | One AES-256-GCM data key for each secret, wrapped by a master key from a file, Azure Key Vault or HashiCorp Vault |
+| Files | `files.py` knows whose a file is, `store.py` where its content lies, and `papers.py` reads it in a process of its own that imports nothing from the app. The content is asked for only after the row of the file was found with the rights of the person. `press.py` and `sheets.py` make files |
 | Background work | A jobs table, claimed with `FOR UPDATE SKIP LOCKED`. Every job can run twice without harm. Only the active version runs jobs |
 | History | Add-only events with person, time, team, action, before and after, linked by hash. Copied to outside storage when set |
 | AI | A person sees only models that their team may use. Record model, person, team, size and purpose, and never the text unless the organization turns that on |

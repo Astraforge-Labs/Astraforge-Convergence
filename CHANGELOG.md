@@ -137,3 +137,7 @@ First version of AstraForge Convergence: Chat, Astra Orchestrator, Astra Workben
 - The AI writes documents and makes tables with formulas, and changes them later. Each can be saved as Word, Excel, PDF, Markdown or CSV, and so can every answer and a whole conversation. Undo takes a change back.
 - Documents, tables and views keep their last 50 versions. Look at an earlier one and go back to it, without losing the present one.
 - A formula can only calculate. Anything that could reach a file, a program or the network is kept as text, also in the Excel file. Links that a model wrote stand as text in Word and PDF files.
+- The search looks into your chats and files, and so does the AI when you ask about something from before. The chat list shows the place where your words were said.
+- Folders for conversations, each with instructions and files that count in every conversation there. Pin a conversation to keep it on top.
+- Change an earlier question, or ask once more, also with another model. The conversation goes on from there.
+- Give your team a copy of a conversation as a document. What you say later and your files stay private.

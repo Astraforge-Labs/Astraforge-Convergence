@@ -10,7 +10,9 @@
 | ServiceNow (T44) | A developer instance |
 | GitHub, GitLab and Azure Repos, also watching a repository (T45) | A test repository in each |
 | Company sign-in and provisioning | Entra ID, Okta and SailPoint. Keycloak was tested as a real server |
-| AI providers and the ChatGPT plan | One real answer from each |
+| AI providers and the ChatGPT plan | One real answer from each, and one picture and one scanned PDF for each that can see |
+| Files in Amazon S3 and Azure Blob | A real bucket and a real container. The S3 signature was compared with the one of Amazon's own library. Both were tried with local stand-ins: moto, and Azurite from Microsoft |
+| ClamAV | A real one. The test speaks its protocol |
 | 45 connections | A real account for each |
 | Email | A real mail server, also for an invitation to a meeting |
 | **The AI interface** | One real model with the questions in [GUIDE.md](../GUIDE.md). It decides whether a model picks the right look, page and change |
@@ -31,9 +33,14 @@
 
 ## Known limits
 
-- Uploaded files are not scanned for malware.
+- Files are scanned for malware only when you set up ClamAV. See [SERVER.md](../SERVER.md).
 - A person or token may make 600 requests a minute on each server. Visitors who are not signed in are limited only at sign-in. Set a limit in the proxy.
-- Files lie in the database, up to 10 MB each, so many large ones make it and its backups big.
+- Files lie in the database until you choose another place. Files in tickets can have 10 MB, and files in a chat 20 MB.
+- When files lie in a bucket or a container, a backup of the database does not hold them.
+- AstraForge reads the text of PDF, Word, Excel and PowerPoint files, but no text in pictures. A scanned PDF needs a model that can look at pictures. Protected files and the old formats of Office cannot be read.
+- A PDF that AstraForge makes knows the letters of western languages. For others use Word, or print the page.
+- Tables know 25 functions of Excel. Another formula stays as text.
+- A shared conversation is a copy. Two people cannot write in the same one. Folders of conversations belong to one person.
 - Whoever sees a project belongs to its team. There are no guests for one project yet.
 - A pipeline that does not ask AstraForge can still be started in GitHub or Azure DevOps. [Releases](../RELEASES.md) shows the question.
 - The company sign-in does not tell AstraForge which factors were used.
@@ -48,4 +55,4 @@
 - A file with checksums or a lock file is not changed by AstraForge. It writes a ticket with the command.
 - AstraForge loads its own new version and checks it, and a person installs it.
 
-[The security review](../security/ASVS.md) lists 8 gaps of 253 points with the reason for each.
+[The security review](../security/ASVS.md) lists 7 gaps of 253 points with the reason for each.

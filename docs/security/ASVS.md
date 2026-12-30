@@ -12,10 +12,10 @@ This is a review by the makers. It does not replace a review by someone else or 
 
 | Result | Points |
 | --- | --- |
-| Tested | 162 |
-| Read | 34 |
+| Tested | 164 |
+| Read | 33 |
 | Your setup | 13 |
-| Gap | 8 |
+| Gap | 7 |
 | Does not apply | 36 |
 
 | Point | Topic | Result | Proof or reason |
@@ -89,13 +89,13 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 4.4.4 | GraphQL and WebSocket | Does not apply | Not used |
 | 5.1.1 | File kinds and sizes, written down | Read | docs/security/THREAT_MODEL.md |
 | 5.2.1 | File size | Tested | `web.test_a_too_large_body_is_refused_before_it_is_read`, `security.test_dangerous_and_wrong_files` |
-| 5.2.2 | Kind of a file | Read | Readers go by content. Attachments are never opened, only offered as a download |
-| 5.2.3 | Packed files | Tested | `work.test_archive_links_are_not_followed`, `review.test_a_packed_bomb_is_refused` |
+| 5.2.2 | Kind of a file | Tested | `files.test_the_content_must_fit_to_the_name`. Readers go by content |
+| 5.2.3 | Packed files | Tested | `work.test_archive_links_are_not_followed`, `review.test_a_packed_bomb_is_refused`, `files.test_a_file_that_grows_inside_is_stopped` |
 | 5.3.1 | Files that run | Tested | `tickets.test_files_cannot_run` |
-| 5.3.2 | Paths | Tested | `web.test_files_outside_the_page_folder_stay_private`, `work.test_unsafe_paths` |
+| 5.3.2 | Paths | Tested | `files.test_nothing_leads_out_of_the_folder`, `web.test_files_outside_the_page_folder_stay_private`, `work.test_unsafe_paths` |
 | 5.4.1 | File names | Tested | `tickets.test_files_cannot_run` |
 | 5.4.2 | File names | Tested | `tickets.test_files_cannot_run` |
-| 5.4.3 | Malware scan | Gap | Uploaded files are not scanned. Scan the database backup or the download on the computers of people |
+| 5.4.3 | Malware scan | Tested | `files.test_a_scanner_decides_and_no_answer_means_no`. It works when you set up ClamAV, see docs/SERVER.md |
 | 6.1.1 | Protection against guessing, written down | Read | docs/security/THREAT_MODEL.md |
 | 6.1.2 | Words that a password may not have | Read | docs/security/THREAT_MODEL.md |
 | 6.1.3 | All ways to sign in, written down | Read | docs/security/THREAT_MODEL.md |

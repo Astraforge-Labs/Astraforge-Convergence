@@ -38,7 +38,7 @@ class Block(NamedTuple):
     mark: str = ""  # the number of an item in an ordered list
 
 
-INLINE = re.compile(r"(`+)([\s\S]+?)\1|\*\*([^*\n]+)\*\*|(?<![\w*])\*([^*\s][^*\n]*)\*(?!\w)|\[([^\]\n]+)\]\((https?://[^\s)]+)\)")
+INLINE = re.compile(r"(`{1,9})([\s\S]{1,1000}?)\1|\*\*([^*\n]{1,1000})\*\*|(?<![\w*])\*([^*\s][^*\n]{0,1000})\*(?!\w)|\[([^\]\n]{1,300})\]\((https?://[^\s)]{1,2000})\)")
 ITEM = re.compile(r"^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$")
 RULE = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 
@@ -334,7 +334,7 @@ class Sheet:
                 if n:
                     out.append(line)
                     line, used = [], 0.0
-                for word in re.findall(r" +|[^ ]+", piece):
+                for word in re.findall(r" +|[^ ]{1,200}", piece):
                     part = run._replace(text=word)
                     w = self.wide(part, size)
                     if used + w > width and word.strip():
@@ -342,7 +342,12 @@ class Sheet:
                             out.append(line)
                             line, used = [], 0.0
                         while w > width and len(word) > 1:
-                            fit = max(1, next((k for k in range(1, len(word)) if self.wide(run._replace(text=word[:k + 1]), size) > width), len(word)))
+                            fit, sofar = 0, 0.0
+                            for c in word:
+                                sofar += self.wide(run._replace(text=c), size)
+                                if sofar > width and fit:
+                                    break
+                                fit += 1
                             out.append([(run._replace(text=word[:fit]), 0.0)])
                             word = word[fit:]
                             part = run._replace(text=word)
@@ -421,6 +426,8 @@ class Sheet:
 
 
 def pdf(title: str, text: str) -> bytes:
+    if len(text) > 1_500_000:
+        raise AppError("This is too long for a PDF. Save it as Word.")
     sheet, blocks = Sheet(), read(text)
     if blocks and blocks[0].kind == "head" and "".join(r.text for r in blocks[0].runs).strip().lower() == title.strip().lower():
         blocks = blocks[1:]
