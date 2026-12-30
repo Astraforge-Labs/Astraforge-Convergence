@@ -56,6 +56,14 @@ function thread() {
     : h("div", {class: "thread talk-start"}, h("p", {class: "muted"}, "Ask about what you see here, or for something else."), STARTERS.filter(x => may(x[2])).map(([symbol, text]) => h("button", {type: "button", class: "btn", onclick: () => send(text)}, icon(symbol, true), text))));
 }
 const noModel = () => models.length ? null : h("div", {class: "home-try ask-model"}, h("p", {}, h("strong", {}, "Add an AI model, then ask for what you need here."), " Use your own API key, your ChatGPT plan, or a free model on this PC."), may("model.manage") && button("Add a model", () => { location.hash = "models"; }, {kind: "primary"}));
+/** Shows the end, also when a card below the answer needs a moment to load. It stops as soon as the person moves. */
+function atEnd(scroller) {
+  const down = () => { scroller.scrollTop = scroller.scrollHeight; }, watch = new ResizeObserver(down), stop = () => watch.disconnect();
+  down();
+  watch.observe(scroller.firstElementChild);
+  for (const name of ["wheel", "touchmove", "keydown", "pointerdown"]) scroller.addEventListener(name, stop, {once: true, passive: true});
+  setTimeout(stop, 4000);
+}
 function render() {
   if (where === "home" && !current) home.show(day, {box: composer(day.sentence.rule === "after" ? "Write what was said and decided" : "What do you need?"), again: () => open(), ask: text => send(text), write: text => { draft = text; $("#message").value = text; $("#message").focus(); measure(); }, missing: noModel(), models: models.length});
   else if (where === "side") {
@@ -65,7 +73,8 @@ function render() {
     head(current?.title || "Chat", "", current ? [iconButton("pencil", "Rename", rename), iconButton("download", "Export as Markdown", save)] : [], {list: true, side: !!current}), noModel(), thread(), composer("What do you need?")]});
   chips();
   const scroller = $("#chatScroll");
-  if (scroller) scroller.scrollTop = current?.messages.length ? scroller.scrollHeight : 0;
+  if (scroller) scroller.scrollTop = 0;
+  if (scroller && current?.messages.length) atEnd(scroller);
   measure();
 }
 /** Keeps an answer as an own document. The numbers of the links become plain names, because a document has no conversation behind it. */

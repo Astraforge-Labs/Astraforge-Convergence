@@ -306,7 +306,7 @@ class AnswerTests(AskCase):
 
     def test_an_instruction_from_an_older_version_is_not_shown(self):
         self.ask("Hello.")
-        with self.app.db.write() as db:
+        with access.acting_as(self.lea), self.app.db.write() as db:
             db.execute("UPDATE messages SET content=? WHERE role='assistant'", ('LOOK {"what": "help", "about": "my_list"} To see what you need to do today, please.',))
         with access.acting_as(self.lea):
             self.assertEqual(self.app.chat.get(self.chat)["messages"][-1]["content"], "To see what you need to do today, please.")

@@ -431,7 +431,7 @@ dialog::backdrop{background:var(--scrim)}
 .dialog-body{display:grid;gap:var(--s4);padding:var(--s5)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:var(--s2)}
 dialog[open]{animation:rise .16s ease-out} dialog[open]::backdrop{animation:fade .16s ease-out}
-@keyframes rise{from{opacity:0;translate:0 8px}} @keyframes fade{from{opacity:0}}
+@keyframes rise{from{translate:0 8px}} @keyframes fade{from{opacity:0}}
 .picker{position:fixed;inset:auto;margin:0;width:304px;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-composer);background:var(--raised);color:var(--text);box-shadow:var(--shadow);font-size:var(--text-sm);font-weight:400}
 .picker:popover-open{animation:rise .14s ease-out}
 .picker-head{display:flex;align-items:center;gap:2px;margin-bottom:var(--s1)}
