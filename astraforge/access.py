@@ -11,42 +11,70 @@ from .errors import AppError, Forbidden, NotFound
 
 PERMISSIONS = {
     "app.use": "Open the app",
-    "app.manage": "Change the look and settings for everyone",
-    "org.manage": "Manage divisions, teams, people and roles",
+    "app.manage": "Change the name, the colour and what everyone sees",
+    "app.system": "See the system page, updates, failed jobs and the mail server",
+    "app.ai": "Set the rules, limits and the stop switch for AI",
+    "org.manage": "Manage divisions, teams and people, and give any role",
+    "org.roles": "Make and change roles",
+    "org.signin": "Set up company sign-in, provisioning and service accounts",
     "team.read": "See a team and its members",
     "team.manage": "Add and remove members of a team",
-    "report.read": "See totals for a team",
+    "access.review": "Review who has access to a team",
+    "report.read": "See totals of the work of a team",
+    "report.security": "See security totals of a team, without the issues",
+    "report.release": "See release totals of a team, without the releases",
     "history.read": "Read the activity history",
+    "history.export": "Save the activity history as a file",
+    "evidence.read": "See the evidence of a release",
+    "evidence.export": "Save signed evidence for auditors",
     "model.read": "See which AI models are available",
-    "model.use": "Send text to an AI model",
+    "model.use": "Ask an AI model",
+    "ai.change": "Let the chat prepare and make changes",
+    "goal.run": "Give the AI goals that go on for days",
     "model.manage": "Add, change and remove AI models and their keys",
     "application.read": "See the application catalogue",
     "application.manage": "Add, change and remove applications",
-    "work.read": "See projects and tasks",
-    "work.edit": "Add, change, move and delete tasks",
-    "work.manage": "Create, change and delete projects",
+    "work.read": "See projects and tickets",
+    "work.comment": "Comment on tickets",
+    "work.edit": "Add, change and move tickets",
+    "work.delete": "Delete tickets",
+    "work.plan": "Plan, start and close sprints",
+    "work.manage": "Create projects, and change their board, rules and channel",
+    "work.remove": "Delete whole projects",
     "connection.read": "See which services are connected",
     "connection.use": "Read data from a connected service",
     "connection.change": "Prepare and approve a change in a connected service",
-    "connection.manage": "Add and remove connections and their keys",
+    "connection.manage": "Add and remove connections, their limits and their keys",
     "code.read": "See repositories, files and test results",
     "code.edit": "Edit files as drafts",
     "code.publish": "Create draft pull requests",
-    "scan.read": "See scans and findings",
+    "scan.read": "See scans and security issues",
     "scan.run": "Run and import scans",
-    "pipeline.read": "See pipelines, runs and starter files",
-    "pipeline.run": "Start a pipeline",
     "risk.approve": "Decide about exceptions for security issues",
+    "pipeline.read": "See pipelines, runs and releases",
+    "pipeline.run": "Start a pipeline and an approved release",
     "change.review": "Decide about infrastructure, pipeline and access changes",
+    "release.ask": "Ask for a release",
     "release.approve": "Approve releases",
     "release.manage": "Set up environments, locks and freezes",
+    "release.emergency": "Release alone in an emergency, where the environment allows it",
 }
+# How the list is shown when someone makes a role
+AREAS = (("Everyone", ("app.use",)), ("Planning", ("work.",)), ("Security", ("scan.", "risk.")), ("Code", ("code.",)), ("Delivery", ("pipeline.", "change.", "release.")), ("AI", ("model.read", "model.use", "ai.", "goal.")),
+         ("Reports and evidence", ("report.", "history.", "evidence.")), ("Applications and connections", ("application.", "connection.", "model.manage")), ("Teams", ("team.", "access.")), ("The whole organization", ("org.", "app.manage", "app.system", "app.ai")))
+# A right that does nothing without another one
+WITH = {"work.comment": "work.read", "work.edit": "work.read", "work.delete": "work.read", "work.plan": "work.read", "work.manage": "work.read", "work.remove": "work.manage", "scan.run": "scan.read", "risk.approve": "scan.read", "code.edit": "code.read", "code.publish": "code.edit",
+        "pipeline.run": "pipeline.read", "change.review": "work.read", "release.ask": "pipeline.read", "release.approve": "pipeline.read", "release.manage": "pipeline.read", "release.emergency": "release.ask", "model.use": "model.read", "ai.change": "model.use", "goal.run": "ai.change", "model.manage": "model.read",
+        "connection.use": "connection.read", "connection.change": "connection.use", "connection.manage": "connection.read", "application.manage": "application.read", "team.manage": "team.read", "access.review": "team.read", "history.export": "history.read", "evidence.export": "evidence.read", "evidence.read": "team.read",
+        "org.manage": "team.manage", "org.roles": "team.read", "org.signin": "team.read"}
 APPROVAL_RIGHTS = {"connector": "connection.change", "pull_request": "code.publish", "workflow": "pipeline.run", "release": "pipeline.run"}
 EVERYWHERE = "*"
 PERSONAL_TEAM = "personal"
 REFUSED = "You do not have access to do this."
 
-ORGANIZATION = {"org.manage", "app.manage"}  # these change something for every team
+DECIDES = {"risk.approve", "change.review", "release.approve"}  # the word of a person. A token never has these
+ORGANIZATION = {"org.manage", "org.roles", "org.signin", "app.manage", "app.system", "app.ai"}  # these change something for every team
+STRONG = DECIDES | ORGANIZATION | {"release.emergency"}  # an administrator gives these only with a second one
 
 
 @dataclass(frozen=True)
@@ -99,6 +127,14 @@ def acting_as(person: Actor, needed: tuple[str, ...] = ()) -> Iterator[Actor]:
 def nobody_or_current() -> Actor:
     """For the history and the database session, which also work before sign-in."""
     return _actor.get() or Actor("", "", {})
+
+
+def complete(permissions) -> set[str]:
+    """The permissions with everything that they need, so that no role holds a right that does nothing."""
+    found = set(permissions) | {"app.use"}
+    while more := {WITH[p] for p in found if p in WITH} - found:
+        found |= more
+    return found
 
 
 def needed() -> tuple[str, ...]:

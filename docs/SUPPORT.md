@@ -25,6 +25,6 @@ Before 1.0, a change of the second number can change how something works. From 1
 1. Read `CHANGELOG.md` for the new version.
 2. Update a test server first, with a copy of the data.
 3. Follow the update steps for your installation in `docs/SERVER.md` or `docs/AZURE.md`. Each makes a backup.
-4. Open Settings, System, and check that nothing needs attention.
+4. Open Administration, System, and check that nothing needs attention.
 
 The version before works on the new tables, so you can go back without a restore until you update again. Going back further needs the backup.

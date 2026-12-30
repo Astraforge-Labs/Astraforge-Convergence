@@ -133,7 +133,7 @@ class Improve:
         if not plan:
             return {}
         owner = access.LOCAL_PERSON if plan["owner"] == access.LOCAL_PERSON.id and not self.db.shared else self.people.actor(plan["owner"])
-        done, needed = [], ("app.manage", "model.use", "model.read")
+        done, needed = [], ("app.system", "model.use", "model.read")
         try:
             if not owner or not all(owner.can(p, access.EVERYWHERE) for p in needed):
                 raise AppError(f"{plan['owner_name']} may not do this any more. Someone else has to save the schedule.")

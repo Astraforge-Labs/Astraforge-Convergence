@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {approve, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, logo, may, moduleParts, panel, place, post, scroll, select, table, toast, when} from "./ui.js";
+import {approve, area, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, link, logo, may, moduleParts, panel, place, post, put, scroll, select, table, toast, when} from "./ui.js";
 
 let catalog = [], connections = [], extras = [], current = null, operation = null, rows = null, params = {}, filter = "";
 const byId = id => catalog.find(c => c.id === id);
@@ -16,12 +16,26 @@ async function githubApp(done) {
   const make = button("Open the prepared form on GitHub", async () => { window.open(`https://github.com/${org.value.trim() ? "organizations/" + encodeURIComponent(org.value.trim()) + "/" : ""}settings/apps/new?name=${encodeURIComponent("AstraForge for " + (org.value.trim() || "me"))}&url=${encodeURIComponent(location.origin)}&${rights}`, "_blank", "noopener"); });
   dialog("Connect with a GitHub App", [h("ol", {class: "steps-list"}, h("li", {}, field("Organization", org), make), h("li", {}, "On GitHub: create the app, generate a private key, then install the app for the repositories you need."), h("li", {}, field("App ID", id), field("Private key", key, "The whole file. It is stored encrypted."), field("Installed for", account, "Only needed when it is installed in several places.")))], {label: "Connect", busy: "Checking", submit: async () => { const made = await post("/connections/github-app", {app_id: id.value, key: key.value, account: account.value}); toast("GitHub is connected"); await done(made); }});
 }
+/** What a connection may be used for, whatever its key can open. */
+function limitBoxes(info, c) {
+  const list = area({rows: 3, placeholder: "Everything that the key can open"}), only = h("input", {type: "checkbox", checked: !!c.read_only});
+  list.value = c.allowed.join("\n");
+  return [[info.limit ? field(`${info.limit.word} it may be used for`, list, `One in each line: ${info.limit.help}. Leave it empty for no limit.`) : null, info.operations.some(o => o.writes) || info.limit ? h("label", {class: "check-row"}, only, h("span", {}, "For reading only")) : null], () => ({allowed: info.limit ? list.value.split("\n").map(x => x.trim()).filter(Boolean) : [], read_only: only.checked})];
+}
+function changeConnection(c, info) {
+  const name = input({value: c.name, maxlength: 80}), [limits, readLimits] = limitBoxes(info, c), secrets = c.config.service || c.config.app ? [] : info.fields.filter(f => f.type === "secret").map(f => [f, input({type: "password", autocomplete: "new-password", placeholder: "Leave empty to keep the saved one"})]);
+  dialog(`Change ${c.name}`, [field("Name", name), limits, secrets.map(([f, box]) => field(`New ${f.label.toLowerCase()}`, box))], {label: "Save", busy: "Checking", submit: async () => {
+    const {allowed, read_only} = readLimits();
+    await put("/connections/" + c.id, {name: name.value, ...(info.limit ? {allowed} : {}), read_only, fields: Object.fromEntries(secrets.map(([f, box]) => [f.id, box.value]))});
+    toast("Saved"); await open(c.id);
+  }});
+}
 export function connectDialog(info, done) {
   const other = SIGN_IN.includes(info.id) ? button("Sign in instead of using a key", async () => { box.close(); await signIn(info.id); }) : info.id === "github" && place() === "the server" ? button("Use a GitHub App", () => { box.close(); githubApp(done); }) : null;
-  const boxes = info.fields.map(f => [f, input({type: f.type === "secret" ? "password" : "text", value: f.default || "", placeholder: f.optional && !f.default ? "Optional" : "", autocomplete: f.type === "secret" ? "new-password" : "off"})]), name = input({value: info.name, maxlength: 80});
-  const box = dialog("Connect " + info.name, [other, boxes.map(([f, box]) => field(f.label, box, f.help)), field("Name for this connection", name), info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
+  const boxes = info.fields.map(f => [f, input({type: f.type === "secret" ? "password" : "text", value: f.default || "", placeholder: f.optional && !f.default ? "Optional" : "", autocomplete: f.type === "secret" ? "new-password" : "off"})]), name = input({value: info.name, maxlength: 80}), [limits, readLimits] = limitBoxes(info, {allowed: [], read_only: place() === "the server"});
+  const box = dialog("Connect " + info.name, [other, boxes.map(([f, box]) => field(f.label, box, f.help)), field("Name for this connection", name), limits, info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
     h("p", {class: "muted small"}, `Use an account or key with the fewest permissions you need. Keys stay on ${place()}. `, link(info.docs, "Where to find these values"))], {label: "Connect", busy: "Checking", submit: async () => {
-    const made = await post("/connections", {connector: info.id, name: name.value, fields: Object.fromEntries(boxes.map(([f, box]) => [f.id, box.value]))});
+    const made = await post("/connections", {connector: info.id, name: name.value, fields: Object.fromEntries(boxes.map(([f, box]) => [f.id, box.value])), ...readLimits()});
     try { await post(`/connections/${made.id}/test`); } catch (error) { await del("/connections/" + made.id); throw error; }
     toast(`${info.name} is connected`);
     await done(made);
@@ -76,7 +90,7 @@ function connectionView() {
   const load = async () => { params = readInputs(boxes); rows = await post(`/connections/${current.id}/read`, {operation: operation.id, params}); show(); };
   show();
   const loadButton = button("Load", load, {kind: "primary", busy: "Loading"});
-  return h("form", {class: "view", onsubmit: e => { e.preventDefault(); loadButton.click(); }}, h("div", {class: "toolbar"}, select(reads.map(o => [o.id, o.label]), operation.id, {class: "select select-auto", "aria-label": "Action", onchange: e => { operation = info.operations.find(o => o.id === e.target.value); rows = null; render(); }}), boxes.map(([p, b]) => { b.classList.add("select-auto"); b.setAttribute("aria-label", p.label); b.placeholder = p.label; return b; }), loadButton, h("span", {class: "grow"}), may("connection.change") && writes.map(o => button(o.label, () => write(o)))), result);
+  return h("form", {class: "view", onsubmit: e => { e.preventDefault(); loadButton.click(); }}, h("div", {class: "toolbar"}, select(reads.map(o => [o.id, o.label]), operation.id, {class: "select select-auto", "aria-label": "Action", onchange: e => { operation = info.operations.find(o => o.id === e.target.value); rows = null; render(); }}), boxes.map(([p, b]) => { b.classList.add("select-auto"); b.setAttribute("aria-label", p.label); b.placeholder = p.label; return b; }), loadButton, h("span", {class: "grow"}), may("connection.change") && !current.read_only && writes.map(o => button(o.label, () => write(o)))), result);
 }
 function write(op) {
   const boxes = paramInputs(op), connection = current;
@@ -88,8 +102,8 @@ function write(op) {
 function render() {
   if (!current) return layout({list: listView(), main: may("connection.manage") ? [head("Add a connection", "", [], {list: true}), catalogView()] : [head("Connections", "", [], {list: true}), scroll("Connections", empty("Choose a connection", connections.length ? "Pick one on the left to load data from it." : "Your team has no connections yet. Ask a tech lead or an administrator to add one."))]});
   const info = byId(current.connector);
-  layout({list: listView(), main: [head(current.name, "", [], {list: true, side: true}), connectionView()], side: panel("Connection", facts([["Service", info.name], ["Status", {working: "Working", failing: "Not working", untested: "Not tested"}[current.status]], ["Last checked", current.checked && when(current.checked)], ...(current.config.signed_name ? [["Signed in by", current.config.signed_name]] : []), ...(current.config.account ? [["GitHub App for", current.config.account]] : []), ...Object.entries(current.config).filter(([k]) => info.fields.some(f => f.id === k)).map(([k, v]) => [info.fields.find(f => f.id === k)?.label, v])]),
-    h("div", {class: "stack stack-tight"}, may("connection.manage") && button("Test connection", async () => { await post(`/connections/${current.id}/test`); toast("The connection works"); await open(current.id); }, {busy: "Testing"}), link(info.docs, "Service documentation")), extras, info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
+  layout({list: listView(), main: [head(current.name, "", [], {list: true, side: true}), connectionView()], side: panel("Connection", facts([["Service", info.name], ["Status", {working: "Working", failing: "Not working", untested: "Not tested"}[current.status]], ["Last checked", current.checked && when(current.checked)], ["Used for", current.allowed.length ? current.allowed.join(", ") : "Everything that its key can open"], ["May change things", current.read_only ? "No, reading only" : "Yes, after a yes"], ["Owner", current.owner || "Nobody"], ["Key saved", when(current.keyed)], ...(current.config.signed_name ? [["Signed in by", current.config.signed_name]] : []), ...(current.config.account ? [["GitHub App for", current.config.account]] : []), ...Object.entries(current.config).filter(([k]) => info.fields.some(f => f.id === k)).map(([k, v]) => [info.fields.find(f => f.id === k)?.label, v])]),
+    h("div", {class: "stack stack-tight"}, may("connection.manage") && button("Change", () => changeConnection(current, info), {symbol: "pencil"}), may("connection.manage") && button("Test connection", async () => { await post(`/connections/${current.id}/test`); toast("The connection works"); await open(current.id); }, {busy: "Testing"}), link(info.docs, "Service documentation")), extras, info.note && h("p", {class: "note"}, icon("info", true), h("span", {}, info.note)),
     may("connection.manage") && current.config.service ? button("Sign in again", () => signIn(current.config.service, current)) : null,
     may("connection.manage") && button("Remove connection", () => confirmDialog("Remove this connection?", `The saved key for ${current.name} will be deleted from ${place()}. Unpublished code drafts for it will be deleted too. Revoke the key in ${info.name} if you no longer need it.`, "Remove", async () => { await del("/connections/" + current.id); location.hash = "connections"; }), {kind: "danger", symbol: "trash-2"}))});
 }

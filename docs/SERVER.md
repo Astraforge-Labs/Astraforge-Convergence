@@ -179,7 +179,7 @@ The lower rows are estimates from the first. Run `tools/load.py` on your own mac
 
 ## Watch it
 
-- **Settings, System** shows servers, failed jobs, late schedules and other problems.
+- **Administration, System** shows servers, failed jobs, late schedules and other problems.
 - The log has one JSON line for each request and job, without names, addresses or content. Lines with the same `trace_id` belong together, also when a job continues a request. A `traceparent` header from your proxy is used.
 - Set `ASTRAFORGE_METRICS_TOKEN` to a long random text to open `/metrics` for Prometheus or the OpenTelemetry Collector, with that text as bearer token. Alert on `astraforge_jobs_dead`, on `astraforge_errors_total`, and on slow `astraforge_request_seconds`.
 

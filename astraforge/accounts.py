@@ -95,6 +95,12 @@ class Accounts:
         row = self.db.one("SELECT name FROM people WHERE id=? AND status='active'", person)
         if not row:
             raise NotFound("That person does not exist.")
+        holder = self.people.actor(person)
+        strong = self.people.strong(set().union(*holder.rights.values()) if holder and holder.rights else ())
+        if strong and self.people.second:  # whoever holds the link can sign in as this person
+            waits = self.people.second.need("person.reset", access.EVERYWHERE, person, f"Reset the sign-in of {row['name']}", ["Whoever has the link can sign in as this person", *strong], {})
+            if waits:
+                return waits
         with access.acting_as(access.SYSTEM):
             if not self.db.one("SELECT 1 AS ok FROM credentials WHERE person_id=?", person):
                 raise AppError("This person signs in another way.")

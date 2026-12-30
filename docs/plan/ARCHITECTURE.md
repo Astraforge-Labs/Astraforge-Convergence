@@ -20,7 +20,7 @@ It goes deep in four places: application catalogue, fix verification, change rev
 | Access | The app checks a named permission for the person and the team. PostgreSQL row rules check it again. The app's database account does not own the tables and cannot skip the rules |
 | Outside access to a record | Return "not found", never "forbidden", so that names do not leak |
 | Personal edition access | One built-in person with every permission, using the same code path |
-| Roles | Sets of named permissions. The 13 built-in roles are data, and an organization can copy and change them. Nobody can give a right that they do not hold, except organization administrators |
+| Roles | Sets of named permissions. The 17 built-in roles are data, and an organization can copy and change them. Nobody can give a right that they do not hold, except organization administrators |
 | Own work | The author of a change cannot approve it, whatever roles they hold |
 | Sign-in | OIDC with code flow and PKCE. SAML through Keycloak. Local accounts with Argon2id and a time-based code, for setup and emergencies |
 | Sessions | Random token, only its SHA-256 stored. 8 hours, 30 minutes idle, new token after sign-in and after a change of rights |
@@ -49,9 +49,13 @@ Versions are pinned with hashes in `requirements-server.txt`. For tests only: Py
 
 ## Built-in roles
 
-Developer, QA engineer, DevOps engineer, Tech lead, App development lead, Scrum master, Manager, Security champion, AppSec lead, Cloud security reviewer, Auditor, Compliance, Platform administrator.
+Executive, Manager, Product owner, Scrum master, Developer, QA engineer, DevOps engineer, Tech lead, App development lead, Security champion, AppSec lead, Cloud security reviewer, Auditor, Compliance, Access administrator, Integration owner, Platform administrator.
 
-- New projects are private to their team. Managers see totals only, for teams with at least five people. The minimum can be raised but not lowered below three.
+The table in `tests/test_people.py` lists what each may do. A right is added only when two roles differ in it, or when an attack needs it. `WITH` in `access.py` says which right needs another one.
+
+A strong right (deciding, releasing alone, anything for the whole organization) is given with a second administrator, see `second.py`.
+
+- New projects are private to their team. Managers see tickets of their teams. Executives see totals only, and not of teams with fewer than four people.
 - Auditors and compliance read. An auditor's access has an end date.
 - A platform administrator who opens team content must give a reason, which the team can see.
 

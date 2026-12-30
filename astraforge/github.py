@@ -59,6 +59,7 @@ class GitHub:
         self.db, self.connectors = db, connectors
         self.applications, self.tickets = applications, tickets
         self.approvals = approvals
+        self.guards = lambda repo, workflow: ""  # set by the app: the environment that a pipeline belongs to
         approvals.handlers["pull_request"] = self._publish
         approvals.handlers["workflow"] = self._dispatch
 
@@ -69,8 +70,9 @@ class GitHub:
         return net.request_json(API + path, data=data, method=method or ("GET" if data is None else "POST"), headers=self._headers(self.connectors.token(row)))
 
     def _host(self, connection_id: str, repo: str):
-        """GitLab or Azure Repos, or None for GitHub."""
+        """GitLab or Azure Repos, or None for GitHub. Every request about a repository comes past here, so its limits are checked here."""
         row = self.connectors.get(connection_id)
+        self.connectors.within(row, repo)
         if row["connector"] == "gitlab":
             check_any_repo(repo)
             return GitLab(row["config"].get("url") or "https://gitlab.com", self.connectors.token(row))
@@ -170,6 +172,7 @@ class GitHub:
     # -- publishing -----------------------------------------------------------
     def prepare(self, connection: str, repo: str, branch: str, title: str, body: str) -> dict:
         repo, branch = check_any_repo(repo), check_branch(branch)
+        self.connectors.writes(self.connectors.get(connection))
         title = " ".join((title or "").split())[:200]
         if not title:
             raise AppError("Enter a title for the pull request.")
@@ -193,6 +196,7 @@ class GitHub:
 
     def _publish(self, p: dict) -> dict:
         connection, repo = p["connection"], p["repo"]
+        self.connectors.writes(self.connectors.get(connection))
         current = self.commit(connection, repo, p["base"])
         if current["sha"] != p["head"]:
             raise Conflict(f"{p['base']} moved while you were reviewing. Review the change again.")
@@ -307,6 +311,9 @@ class GitHub:
 
     def prepare_run(self, connection: str, repo: str, workflow: int, branch: str) -> dict:
         repo, branch = check_any_repo(repo), check_branch(branch)
+        self.connectors.writes(self.connectors.get(connection))
+        if place := self.guards(repo, workflow):
+            raise Conflict(f"This pipeline releases to {place}. Ask for a release there, and start it from the release.")
         found = next((w for w in self.workflows(connection, repo) if w["id"] == workflow), None)
         if not found:
             raise NotFound("That workflow is not available.")
@@ -315,6 +322,7 @@ class GitHub:
         return {**ticket, "details": [{"label": "Workflow", "value": found["path"]}, {"label": "Branch", "value": branch}]}
 
     def _dispatch(self, p: dict) -> dict:
+        self.connectors.writes(self.connectors.get(p["connection"]))
         if host := self._host(p["connection"], p["repo"]):
             return {"message": "Run requested", "url": host.dispatch(p["repo"], p["workflow"], p["branch"])}
         self._call(p["connection"], f"/repos/{p['repo']}/actions/workflows/{p['workflow']}/dispatches", {"ref": p["branch"]})

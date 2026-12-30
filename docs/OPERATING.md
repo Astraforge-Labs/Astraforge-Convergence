@@ -16,7 +16,7 @@ Everyone can write and vote in **Settings, Feedback**. Administrators answer, hi
 
 ## Unexpected errors
 
-**Settings, Updates** lists errors by kind, place in the code, version, and how often. It never keeps the message, the values or a name. Entries are removed after 30 days.
+**Administration, Updates** lists errors by kind, place in the code, version, and how often. It never keeps the message, the values or a name. Entries are removed after 30 days.
 
 ## Features for some teams first
 
@@ -36,6 +36,6 @@ These commands need the package `cryptography`, which the server edition has.
 
 Put the public key into `ASTRAFORGE_RELEASE_KEYS`. For `sign`, set `ASTRAFORGE_RELEASE_PRIVATE_KEY` for that one command. Keep the private key offline.
 
-Before you sign, you can write `release.json` with `{"version": "1.2.0", "security": true, "deadline": "2027-03-01", "notes": "..."}`. An administrator can read the signed list in **Settings, Updates**. After the deadline, the system page shows a warning until the new version runs.
+Before you sign, you can write `release.json` with `{"version": "1.2.0", "security": true, "deadline": "2027-03-01", "notes": "..."}`. An administrator can read the signed list in **Administration, Updates**. After the deadline, the system page shows a warning until the new version runs.
 
 AstraForge does not look for updates and does not install any by itself.

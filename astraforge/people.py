@@ -13,25 +13,35 @@ from .access import EVERYWHERE, PERMISSIONS, PERSONAL_TEAM, Actor
 from .db import Database, new_id
 from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import log
+from .access import STRONG
 
 INVITATION_LIFE = 7 * 86400
-_BASE = "app.use application.read team.read model.read work.read connection.read scan.read"
-_CODE = f"{_BASE} model.use work.edit connection.use code.read code.edit code.publish scan.run pipeline.read"
-_READ = "pipeline.read app.use team.read application.read history.read work.read connection.read scan.read"
+_BASE = "app.use application.read team.read model.read work.read"
+_AI = "model.use ai.change goal.run"
+_WORK = "work.comment work.edit work.delete"
+_LINKS = "connection.read connection.use"
+_CODE = f"{_BASE} {_AI} {_WORK} {_LINKS} scan.read code.read code.edit code.publish scan.run pipeline.read release.ask"
+_TOTALS = "report.read report.security report.release"
+_READ = "app.use team.read application.read work.read scan.read pipeline.read history.read history.export evidence.read evidence.export " + _TOTALS
+_ORGANIZATION = "app.use team.read team.manage org.manage org.roles org.signin access.review history.read history.export"
 BUILT_IN = {role: (name, frozenset(text.split())) for role, name, text in (
+    ("executive", "Executive", f"app.use application.read team.read {_TOTALS}"),
+    ("manager", "Manager", f"{_BASE} {_AI} work.comment {_TOTALS}"),
+    ("product_owner", "Product owner", f"{_BASE} {_AI} {_WORK} work.plan work.manage report.read report.release"),
+    ("scrum_master", "Scrum master", f"{_BASE} {_AI} {_WORK} work.plan work.manage report.read"),
     ("developer", "Developer", _CODE),
-    ("qa", "QA engineer", f"{_BASE} model.use work.edit connection.use code.read pipeline.read"),
-    ("devops", "DevOps engineer", f"{_CODE} connection.change pipeline.run change.review release.manage"),
-    ("tech_lead", "Tech lead", f"{_CODE} application.manage connection.change connection.manage model.manage pipeline.run work.manage team.manage history.read change.review release.approve release.manage"),
-    ("app_lead", "App development lead", f"{_BASE} application.manage model.use work.edit work.manage connection.use code.read pipeline.read team.manage history.read report.read release.approve"),
-    ("scrum_master", "Scrum master", f"{_BASE} model.use work.edit work.manage connection.use report.read"),
-    ("manager", "Manager", "app.use application.read team.read report.read"),
-    ("champion", "Security champion", f"{_BASE} model.use work.edit connection.use code.read scan.run"),
-    ("appsec_lead", "AppSec lead", f"{_BASE} application.manage model.use work.edit connection.use code.read scan.run pipeline.read history.read report.read risk.approve change.review"),
-    ("cloud_reviewer", "Cloud security reviewer", f"{_BASE} model.use connection.use code.read pipeline.read change.review"),
+    ("qa", "QA engineer", f"{_BASE} {_AI} {_WORK} {_LINKS} code.read pipeline.read"),
+    ("devops", "DevOps engineer", f"{_CODE} connection.change pipeline.run change.review release.manage release.emergency"),
+    ("tech_lead", "Tech lead", f"{_CODE} application.manage connection.change connection.manage model.manage pipeline.run work.plan work.manage work.remove team.manage access.review report.read history.read evidence.read change.review release.approve release.manage release.emergency"),
+    ("app_lead", "App development lead", f"{_BASE} {_AI} {_WORK} {_LINKS} {_TOTALS} scan.read application.manage work.plan work.manage work.remove code.read pipeline.read release.ask team.manage access.review history.read evidence.read release.approve"),
+    ("champion", "Security champion", f"{_BASE} {_AI} {_WORK} {_LINKS} scan.read code.read scan.run"),
+    ("appsec_lead", "AppSec lead", f"{_BASE} {_AI} {_WORK} {_LINKS} {_TOTALS} scan.read application.manage code.read scan.run pipeline.read history.read evidence.read risk.approve change.review"),
+    ("cloud_reviewer", "Cloud security reviewer", f"{_BASE} {_AI} {_LINKS} scan.read code.read pipeline.read change.review"),
     ("auditor", "Auditor", _READ),
-    ("compliance", "Compliance", f"{_READ} work.edit report.read"),
-    ("platform_admin", "Platform administrator", "app.use app.manage team.read team.manage org.manage application.read application.manage history.read model.read model.manage connection.read connection.manage"),
+    ("compliance", "Compliance", f"{_READ} work.comment access.review"),
+    ("access_admin", "Access administrator", _ORGANIZATION),
+    ("integration_owner", "Integration owner", "app.use team.read application.read connection.read connection.manage model.read model.manage app.ai"),
+    ("platform_admin", "Platform administrator", f"{_ORGANIZATION} app.manage app.system app.ai application.read application.manage model.read model.manage connection.read connection.manage"),
 )}
 ADMIN = "platform_admin"
 
@@ -54,9 +64,34 @@ class People:
     def __init__(self, db: Database):
         self.db = db
         with access.acting_as(access.SYSTEM), db.write() as open_db:
+            before = {r["id"]: r for r in open_db.execute("SELECT id,name,permissions FROM roles").fetchall()}
             for role, (name, rights) in BUILT_IN.items():
-                open_db.execute("INSERT INTO roles VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET permissions=excluded.permissions",
-                                (role, name, json.dumps(sorted(rights)), time.time()))
+                old = before.get(role)
+                if old and any(r["name"] == name and r["id"] != role for r in before.values()):
+                    name = old["name"]  # an own role has the new name already
+                open_db.execute("INSERT INTO roles VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET permissions=excluded.permissions,name=excluded.name",
+                                (role, name if old or all(r["name"] != name for r in before.values()) else f"{name} (built in)", json.dumps(sorted(rights)), time.time()))
+                now = set(json.loads(old["permissions"])) if old else rights
+                if now != rights:  # a new version changed it, so whoever looks finds out what
+                    log(open_db, "role.updated", name, "changed by a new version of AstraForge", item=role, before={"lost": sorted(now - rights)}, after={"new": sorted(rights - now)})
+
+        self.second = None  # set by the app
+
+    def join(self, second) -> None:
+        """Strong rights, and anything that an administrator does for themselves, need a second administrator."""
+        self.second, rights = second, ("org.manage",)
+        second.handle("role.give", rights, lambda item, p: self.give(item, p["role"], p["team"], p["ends"]))
+        second.handle("role.change", ("org.roles",), lambda item, p: self.save_role(p["name"], p["permissions"], item))
+        second.handle("person.invite", rights, lambda item, p: self.invite(p["name"], p["email"], p["role"], p["team"]), "team.manage")
+
+    def _wait(self, kind: str, item: str, title: str, lines: list[str], payload: dict) -> dict | None:
+        return self.second.need(kind, EVERYWHERE, item, title, lines, payload) if self.second else None
+
+    def _place(self, team: str) -> str:
+        return "everywhere" if team == EVERYWHERE else f"in {(self.db.one('SELECT name FROM teams WHERE id=?', team) or {'name': 'a team'})['name']}"
+
+    def strong(self, permissions) -> list[str]:
+        return [PERMISSIONS[p] for p in PERMISSIONS if p in permissions and p in STRONG]
 
     # -- who may do what ------------------------------------------------------
     def actor(self, person_id: str) -> Actor | None:
@@ -84,7 +119,7 @@ class People:
     def me(self) -> dict:
         person = access.current()
         names = {t["id"]: t["name"] for t in self.db.rows("SELECT id,name FROM teams")}
-        return {"id": person.id, "name": person.name, "permissions": PERMISSIONS, "everywhere": sorted(person.rights.get(EVERYWHERE, ())),
+        return {"id": person.id, "name": person.name, "permissions": PERMISSIONS, "tokens": sorted(PERMISSIONS.keys() - access.ORGANIZATION - access.DECIDES), "everywhere": sorted(person.rights.get(EVERYWHERE, ())),
                 "teams": [{"id": t, "name": names[t], "permissions": sorted(p)} for t, p in sorted(person.rights.items()) if t in names]}
 
     # -- structure --------------------------------------------------------------
@@ -175,7 +210,7 @@ class People:
             raise Forbidden("This role has rights that you do not have. Ask a platform administrator.")
         return found
 
-    def give(self, person: str, role: str, team: str, ends: float | None = None, source: str = "manual") -> None:
+    def give(self, person: str, role: str, team: str, ends: float | None = None, source: str = "manual") -> dict | None:
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
         found = self._grantable(role, team)
         who = self.db.one("SELECT name FROM people WHERE id=? AND status='active'", person)
@@ -183,6 +218,11 @@ class People:
             raise NotFound("That person does not exist.")
         if ends is not None and ends <= time.time():
             raise AppError("Choose an end date in the future.")
+        strong, me = self.strong(json.loads(found["permissions"])), access.current()
+        if source == "manual" and me.can("org.manage", EVERYWHERE) and (strong or person == me.id):
+            waits = self._wait("role.give", person, f"{who['name']} becomes {found['name']} {self._place(team)}", [*(["They ask for themselves"] if person == me.id else []), *strong], {"role": role, "team": team, "ends": ends})
+            if waits:
+                return waits
         with self.db.write() as db:
             db.execute("INSERT INTO memberships VALUES(?,?,?,?,?,?) ON CONFLICT(person_id,team_id,role_id) DO UPDATE SET ends=excluded.ends",
                        (person, team, role, source, ends, time.time()))
@@ -215,14 +255,16 @@ class People:
         row = db.execute("SELECT name FROM people WHERE id=?", (person,)).fetchone()
         return row["name"] if row else "someone"
 
-    def keep_an_admin(self, db, person: str, role: str = ADMIN, team: str = EVERYWHERE) -> None:
-        if (role, team) != (ADMIN, EVERYWHERE):
+    def keep_an_admin(self, db, person: str, role: str = "", team: str = EVERYWHERE) -> None:
+        """Someone who may give roles has to stay. Without `role`, the person loses all of them."""
+        if team != EVERYWHERE:
             return
         self.db.lock(db, "roles", ADMIN)  # so that two administrators cannot remove each other at the same moment
-        others = db.execute("""SELECT count(*) FROM memberships m JOIN people p ON p.id=m.person_id WHERE m.role_id=? AND m.team_id=? AND m.person_id<>?
-                               AND p.status='active' AND m.ends IS NULL""", (ADMIN, EVERYWHERE, person)).fetchone()[0]
-        mine = db.execute("SELECT 1 FROM memberships WHERE role_id=? AND team_id=? AND person_id=?", (ADMIN, EVERYWHERE, person)).fetchone()
-        if mine and not others:
+        rows = db.execute("""SELECT m.person_id,m.role_id,r.permissions FROM memberships m JOIN people p ON p.id=m.person_id JOIN roles r ON r.id=m.role_id
+                             WHERE m.team_id=? AND p.status='active' AND m.ends IS NULL""", (EVERYWHERE,)).fetchall()
+        able = [r for r in rows if "org.manage" in json.loads(r["permissions"])]
+        gone = [r for r in able if r["person_id"] == person and role in ("", r["role_id"])]
+        if gone and len(gone) == len(able):
             raise Conflict("This is the last platform administrator. Give the role to someone else first.")
 
     # -- roles ----------------------------------------------------------------------
@@ -235,7 +277,15 @@ class People:
             raise AppError("Built-in roles cannot be changed. Copy it and change the copy.")
         if not isinstance(permissions, list) or not permissions or not set(permissions) <= PERMISSIONS.keys():
             raise AppError("Choose at least one permission from the list.")
-        name, rights = _name(name), json.dumps(sorted(set(permissions)))
+        permissions = sorted(access.complete(permissions))
+        name, rights = _name(name), json.dumps(permissions)
+        before = role and self.db.one("SELECT permissions FROM roles WHERE id=?", role)
+        if before:  # a role that people hold gives its new rights to all of them at once
+            more, holders = set(permissions) - set(json.loads(before["permissions"])), {r["person_id"] for r in self.db.rows("SELECT person_id FROM memberships WHERE role_id=?", role)}
+            if more and holders and (access.current().id in holders or self.strong(more)):
+                waits = self._wait("role.change", role, f"The role {name} gets more rights", [f"{len(holders)} {'person has' if len(holders) == 1 else 'people have'} it", *(PERMISSIONS[p] for p in sorted(more))], {"name": name, "permissions": sorted(set(permissions))})
+                if waits:
+                    return waits
         with self.db.write() as db:
             old = db.execute("SELECT permissions FROM roles WHERE id=?", (role or "",)).fetchone()
             if db.execute("SELECT 1 FROM roles WHERE name=? AND id<>?", (name, role or "")).fetchone():
@@ -265,8 +315,13 @@ class People:
     def invite(self, name, email, role: str, team: str) -> dict:
         """The secret is shown once. Only its hash is stored."""
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
-        self._grantable(role, team)
+        found = self._grantable(role, team)
         name, email, secret = _name(name), _email(email), secrets.token_urlsafe(32)
+        strong = self.strong(json.loads(found["permissions"]))
+        if strong or not access.current().can("org.manage", EVERYWHERE):  # nobody makes a second account for themselves
+            waits = self._wait("person.invite", "", f"Invite {name} as {found['name']} {self._place(team)}", [email, *strong], {"name": name, "email": email, "role": role, "team": team})
+            if waits:
+                return waits
         with self.db.write() as db:
             db.execute("INSERT INTO invitations(id,secret_hash,name,email,team_id,role_id,invited_by,expires,created) VALUES(?,?,?,?,?,?,?,?,?)",
                        (new_id(), _hash(secret), name, email, team, role, access.current().id, time.time() + INVITATION_LIFE, time.time()))

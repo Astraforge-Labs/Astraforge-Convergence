@@ -286,11 +286,11 @@ def help_(app, q: dict) -> tuple[list[Item], int]:
     about, me = str(q.get("about") or "").lower(), access.current()
     if about == "view":
         return [Item(app.views.manual(me), raw=True)], 1
-    if about in app.plans.abilities and me.can(app.plans.abilities[about].right):
+    if about in app.plans.able():
         return [Item(f'{app.plans.abilities[about].title}: DO {{"do": "{about}", ...}} with {app.plans.abilities[about].form}')], 1
     if about in app.focus.pages and me.can(app.focus.pages[about].right):
         return [Item(f"{about}: {json.dumps(app.focus.pages[about].filters) or 'no filters'}{', and project' if '{project}' in app.focus.pages[about].place else ''}")], 1
-    raise AppError("There is help about: view, " + ", ".join([*(n for n, a in app.plans.abilities.items() if me.can(a.right)), *(n for n, p in app.focus.pages.items() if me.can(p.right))]) + ".")
+    raise AppError("There is help about: view, " + ", ".join([*app.plans.able(), *(n for n, p in app.focus.pages.items() if me.can(p.right))]) + ".")
 
 
 def wanted(reply: str) -> list[dict]:
@@ -332,14 +332,14 @@ class Desk:
     def system(self) -> str:
         person = self.person()
         looks, known = [f"- {name}: {look.filters}" for name, look in self.app.looks.items() if look.filters and person.can(look.right)], self.app.day.known()
-        here, able = clock({"offset": self.offset}).here, [f"- {name}: {a.form}" for name, a in self.app.plans.abilities.items() if person.can(a.right)]
+        here, able = clock({"offset": self.offset}).here, [f"- {name}: {self.app.plans.abilities[name].form}" for name in self.app.plans.able()]
         small = self.model["context"] < SMALL  # it gets the names, and asks for the rest when it needs it, so that there is room for the work itself
         with access.acting_as(person):
             tools = outside.connected(self.app)
         tools = f"Connected tools of the company: {', '.join(c['name'] + ' (' + c['service'] + ')' for c in tools)}. When the question is about something that lives there, look there with the looks services and service. When it could be in AstraForge or there, say where you looked." if tools else ""
         pages = [f"- {name}{': ' + ', '.join(f'{k}' + (f' ({chr(47).join(v)})' if isinstance(v, tuple) else ' (true)' if v == 'true' else '') for k, v in p.filters.items()) if p.filters else ''}{' (needs project)' if '{project}' in p.place else ''}" for name, p in self.app.focus.pages.items() if person.can(p.right)]
         if small:
-            able = [", ".join(name for name, a in self.app.plans.abilities.items() if person.can(a.right)), 'To see what one needs, write LOOK {"what": "help", "about": "ticket.close"} first.']
+            able = [", ".join(self.app.plans.able()), 'To see what one needs, write LOOK {"what": "help", "about": "ticket.close"} first.']
             pages = [", ".join(name for name, p in self.app.focus.pages.items() if person.can(p.right)) + '. Their filters: LOOK {"what": "help", "about": "board"}']
         return f"""{context.SYSTEM}
 

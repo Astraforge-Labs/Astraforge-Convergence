@@ -16,8 +16,8 @@ CREATE TABLE IF NOT EXISTS access_reviews(id TEXT PRIMARY KEY, team_id TEXT NOT 
 
 def card(add, person) -> None:
     """On the first page of auditors and managers."""
-    if person.can("history.read") and not person.can("work.edit") or person.can("report.read") and person.can("history.read"):
-        add("evidence", "Latest releases for evidence", "history.read", "r.team_id", "SELECT r.id,r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('done','failed') ORDER BY r.finished DESC LIMIT 50",
+    if person.can("evidence.read") and (not person.can("work.edit") or person.can("report.read")):
+        add("evidence", "Latest releases for evidence", "evidence.read", "r.team_id", "SELECT r.id,r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('done','failed') ORDER BY r.finished DESC LIMIT 50",
             lambda r: {"text": f"{r['version']} to {r['name']}", "note": "Released" if r["state"] == "done" else "Failed", "to": f"evidence/release/{r['id']}"}, "There are no finished releases yet.", to="evidence")
 
 
@@ -26,27 +26,27 @@ def start(app) -> Evidence:
     return Evidence(app.db, app.people, app.proofs.signer, app.history)
 
 
-@routes("GET", "/api/evidence", "history.read")
+@routes("GET", "/api/evidence", "evidence.read")
 def list_evidence(app, q):
     return app.part("evidence").list()
 
 
-@routes("GET", "/api/evidence/<id>", "history.read")
+@routes("GET", "/api/evidence/<id>", "evidence.read")
 def evidence_of(app, q, id):
     return app.part("evidence").show(id)
 
 
-@routes("POST", "/api/evidence/<id>/export", "history.read")
+@routes("POST", "/api/evidence/<id>/export", "evidence.export")
 def export_evidence(app, q, id):
     return app.part("evidence").package(id)
 
 
-@routes("POST", "/api/teams/<id>/access-reviews", "team.manage")
+@routes("POST", "/api/teams/<id>/access-reviews", "access.review")
 def start_access_review(app, q, id):
     return app.part("evidence").start_review(id)
 
 
-@routes("POST", "/api/access-reviews/<id>/finish", "team.manage")
+@routes("POST", "/api/access-reviews/<id>/finish", "access.review")
 def finish_access_review(app, q, id):
     return app.part("evidence").finish_review(id, q.get("decisions"))
 
@@ -54,4 +54,4 @@ def finish_access_review(app, q, id):
 module = Module(
     id="evidence", name="Evidence", about="The record of each release for auditors, and reviews of access.",
     start=start, routes=routes, changes=(TABLES,), events={"evidence.exported": "Exported evidence", "access.review_finished": "Finished an access review", "access.review_started": "Started an access review"},
-    page=Page("Evidence", "file-text", "history.read", after="applications"))
+    page=Page("Evidence", "file-text", "evidence.read", after="applications"))

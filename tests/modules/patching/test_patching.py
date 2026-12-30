@@ -267,7 +267,7 @@ class OwnTests(PatchCase):
         self.app.db.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.served = {}
         self.publish("9.0.0", b"wheel")
-        self.admin = access.Actor("admin", "Ada", {access.EVERYWHERE: frozenset({"app.use", "app.manage", "scan.read"})})
+        self.admin = access.Actor("admin", "Ada", {access.EVERYWHERE: frozenset({"app.use", "app.system", "scan.read"})})
 
     def publish(self, version, data, sign=None):
         import hashlib

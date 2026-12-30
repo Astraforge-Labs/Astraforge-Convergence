@@ -21,6 +21,9 @@ def page(app) -> dict:
     ticket = lambda r: {"text": f"#{r['number']} {r['title']}", "note": r["name"], "due": r["due"], "late": bool(r["due"] and r["due"] < today), "to": f"orchestrator/{r['project_id']}/ticket/{r['id']}", "ref": ("ticket", r["id"])}  # noqa: E731
     who = "local" if person.id == access.LOCAL_PERSON.id else person.id
 
+    waits = [w for w in app.second.list() if not w["own"]] if app.db.shared else []
+    if waits:
+        cards.append({"id": "second", "title": "Needs you as the second person", "count": len(waits), "items": [{"text": w["title"], "note": f"{w['asked_name']} asked", "to": "waiting"} for w in waits[:8]], "empty": "", "to": "waiting"})
     if person.can("risk.approve"):
         card("exceptions", "Exceptions to decide", "risk.approve", "e.team_id", "SELECT e.id,e.issue_id,i.title,i.severity,e.until,e.asked_name FROM exceptions e JOIN issues i ON i.id=e.issue_id WHERE {where} AND e.state='asked' AND (e.asked_by<>? OR ?='local') ORDER BY i.severity DESC,e.created LIMIT 200",
              lambda r: {"text": r["title"], "note": f"{r['asked_name']} asks until {r['until']}", "severity": r["severity"], "to": "cops/exceptions", "ref": ("issue", r["issue_id"])}, "Nobody waits for a decision about an exception.", who, who, to="cops/exceptions")
@@ -35,10 +38,10 @@ def page(app) -> dict:
              ticket, "No open ticket has your name.", who, who, to="orchestrator")
         card("failing", "Tickets with failing tests or runs", "work.read", "p.team_id", "SELECT DISTINCT t.id,t.project_id,t.number,t.title,t.due,p.name,w.label,w.status FROM linked_work w JOIN tasks t ON t.id=w.task_id JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage<3 AND w.kind IN ('test','run') AND (w.status LIKE '%fail%' AND w.status NOT LIKE '0 %') AND w.time>? ORDER BY t.number LIMIT 200",  # astraforge-ignore: python-sql-text a name, not SQL
              lambda r: {**ticket(r), "note": f"{r['label']}: {r['status']}"}, "No linked test or run has failed in the last two weeks.", time.time() - 14 * 86400)
-    if person.can("work.manage"):
-        card("sprints", "Running sprints", "work.manage", "p.team_id", "SELECT s.name,s.ends,p.name AS project,p.id,(SELECT count(*) FROM tasks t WHERE t.sprint_id=s.id) AS total,(SELECT count(*) FROM tasks t WHERE t.sprint_id=s.id AND t.stage=3) AS done FROM sprints s JOIN projects p ON p.id=s.project_id WHERE {where} AND s.state='active' ORDER BY s.ends LIMIT 100",
+    if person.can("work.plan"):
+        card("sprints", "Running sprints", "work.plan", "p.team_id", "SELECT s.name,s.ends,p.name AS project,p.id,(SELECT count(*) FROM tasks t WHERE t.sprint_id=s.id) AS total,(SELECT count(*) FROM tasks t WHERE t.sprint_id=s.id AND t.stage=3) AS done FROM sprints s JOIN projects p ON p.id=s.project_id WHERE {where} AND s.state='active' ORDER BY s.ends LIMIT 100",
              lambda r: {"text": f"{r['project']}: {r['name']}", "note": f"{r['done']} of {r['total']} tickets done", "due": r["ends"], "late": bool(r["ends"] and r["ends"] < today), "to": f"orchestrator/{r['id']}/plan", "ref": ("project", r["id"])}, "No sprint is running.")
-        card("unowned", "Late or without an owner", "work.manage", "p.team_id", "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage IN (0,1,2) AND (t.due<? OR t.stage>0 AND t.owner='') ORDER BY t.due LIMIT 200", ticket, "Every running ticket has an owner and is on time.", today)
+        card("unowned", "Late or without an owner", "work.plan", "p.team_id", "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage IN (0,1,2) AND (t.due<? OR t.stage>0 AND t.owner='') ORDER BY t.due LIMIT 200", ticket, "Every running ticket has an owner and is on time.", today)
     if person.can("scan.run") or person.can("risk.approve") or person.can("change.review"):
         card("issues", "Security issues past their deadline or soon", "scan.read", "team_id", "SELECT id,title,severity,repo,due FROM issues WHERE {where} AND state='open' AND joined_to IS NULL AND due<=? ORDER BY severity DESC,due LIMIT 200",
              lambda r: {"text": r["title"], "note": r["repo"], "severity": r["severity"], "due": r["due"], "late": r["due"] < today, "to": f"cops/issues/{r['id']}", "ref": ("issue", r["id"])}, "No issue is due within a week.", (datetime.date.today() + datetime.timedelta(days=7)).isoformat(), to="cops/issues")
@@ -51,11 +54,11 @@ def page(app) -> dict:
         where, teams = access.only("report.read", "t.id") if app.db.shared or access.EVERYWHERE not in person.teams("report.read") else ("1=1", [])
         names = {r["id"]: r["name"] for r in db.rows(f"SELECT t.id,t.name FROM teams t WHERE {where}", *teams)}  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
         found = totals(app, set(names))
-        cards.append({"id": "totals", "title": "Your teams", "count": len(found), "items": [{"text": names[t], "note": f"{n['open']} open tickets, {n['done']} done in 30 days, {n['issues']} open security issues", "to": "teams"} for t, n in sorted(found.items(), key=lambda x: names[x[0]].lower())][:50], "empty": "You have no team yet.", "to": ""})
-    if app.db.shared and person.can("app.manage"):
+        cards.append({"id": "totals", "title": "Your teams", "count": len(found), "items": [{"text": names[t], "note": f"{n['open']} open tickets, {n['done']} done in 30 days" + (f", {n['issues']} open security issues" if person.can('report.security', t) or person.can('scan.read', t) else ""), "to": "teams"} for t, n in sorted(found.items(), key=lambda x: names[x[0]].lower())][:50], "empty": "You have no team yet.", "to": ""})
+    if app.db.shared and person.can("app.system"):
         with access.acting_as(access.SYSTEM):
             dead = db.rows("SELECT kind,error FROM jobs WHERE status='dead' ORDER BY finished DESC LIMIT 100")
-        cards.append({"id": "system", "title": "Failed background jobs", "count": len(dead), "items": [{"text": r["kind"], "note": r["error"] or "", "to": "settings/system"} for r in dead[:8]], "empty": "Every background job works.", "to": "settings/system"})
+        cards.append({"id": "system", "title": "Failed background jobs", "count": len(dead), "items": [{"text": r["kind"], "note": r["error"] or "", "to": "admin/system"} for r in dead[:8]], "empty": "Every background job works.", "to": "admin/system"})
     cards.sort(key=lambda c: c["count"] == 0)
     return {"name": person.name, "cards": cards}
 

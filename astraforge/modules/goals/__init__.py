@@ -23,8 +23,8 @@ CREATE INDEX goals_running ON goals(state, updated);
 
 def start(app) -> Goals:
     goals = Goals(app)
-    app.plans.abilities["goal.start"] = Ability("Start a goal that goes on for days", "work.edit", ability.__doc__ or "", ability, "You can pause or stop it at any time. What it has done by then stays.", says="goal start find fix prove track follow until")
-    app.plans.abilities["goal.change"] = Ability("Pause a goal, let it go on, or stop it", "work.edit", 'item (its number in goals), action ("pause", "go on" or "stop")', steer, says="goal pause stop resume continue cancel")
+    app.plans.abilities["goal.start"] = Ability("Start a goal that goes on for days", "goal.run", ability.__doc__ or "", ability, "You can pause or stop it at any time. What it has done by then stays.", says="goal start find fix prove track follow until")
+    app.plans.abilities["goal.change"] = Ability("Pause a goal, let it go on, or stop it", "goal.run", 'item (its number in goals), action ("pause", "go on" or "stop")', steer, says="goal pause stop resume continue cancel")
     app.plans.abilities["issue.return"] = Ability("Send tickets of security issues back to their owners", "work.edit", "items: issues whose fix did not work, text (why)", give_back, says="return send back reopen again")
     app.looks["goals"] = Look("Goals", "app.use", "no filters. What runs for this person over days, how far it is, and what it waits for", look)
     app.places.kinds["goal"] = Kind("app.use", "SELECT g.id,g.title,g.person_id,g.shared,g.team_id,'unknown' AS level FROM goals g WHERE g.id=?", ("goals", ":id"), lambda r: "Goal", lambda r: r["title"],
@@ -39,7 +39,7 @@ def list_goals(app, q):
     return app.part("goals").list()
 
 
-@routes("POST", "/api/goals", "work.edit")
+@routes("POST", "/api/goals", "goal.run")
 def add_goal(app, q):
     return app.part("goals").add(q)
 
@@ -49,7 +49,7 @@ def show_goal(app, q, id):
     return app.part("goals").show(id)
 
 
-@routes("PUT", "/api/goals/<id>", "work.edit")
+@routes("PUT", "/api/goals/<id>", "goal.run")
 def change_goal(app, q, id):
     app.part("goals").change(id, q)
     return {}

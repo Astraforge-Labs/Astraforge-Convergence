@@ -49,6 +49,7 @@ from .views import Views
 from .jobs import Jobs, Worker
 from .people import People
 from .routing import Routes
+from .second import Second
 from .places import Places
 from .planning import Planning
 from .quality import Quality
@@ -70,6 +71,8 @@ class App:
         self.people = People(self.db)
         self.jobs = Jobs(self.db, self.people.actor if self.db.shared else {access.LOCAL_PERSON.id: access.LOCAL_PERSON}.get)
         self.notices = notices.Notices(self.db, self.vault, self.people, self.jobs, os.environ.get("ASTRAFORGE_URL", "").rstrip("/") if self.db.shared else "")
+        self.second = Second(self.db, self.people, self.notices)  # weaker protection and strong rights wait for a second person
+        self.people.join(self.second)
         self.projects = projects.Projects(self.db, self.people, self.notices)
         self.tickets = tickets.Tickets(self.db, self.people, self.notices)
         self.planning = self.projects.planning = self.tickets.planning = Planning(self.db, self.projects)
@@ -81,11 +84,13 @@ class App:
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
         self.applications = Catalog(self.db)
         self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications, self.tickets)
-        self.issues = Issues(self.db, self.people, self.notices, self.jobs, self.projects)
+        self.issues = Issues(self.db, self.people, self.notices, self.jobs, self.projects, self.second)
         self.cops = Cops(self.db, self.github, self.applications, self.issues)
         self.reviews = Reviews(self.db, self.applications, self.notices, self.tickets)
         self.quality = Quality(self.db, self.tickets)
-        self.releases = Releases(self.db, self.applications, self.github, self.approvals, self.reviews, self.quality, self.notices, self.tickets)
+        self.releases = Releases(self.db, self.applications, self.github, self.approvals, self.reviews, self.quality, self.notices, self.tickets, self.second)
+        self.github.guards = self.releases.guards
+        self.jobs.every("releases.expire", 3600, lambda payload, job: self.releases.expire())
         self.grants = Grants(self.db, self.vault, self.connectors, self.people, self.notices.url)
         self.port = 0  # known when the server starts
         self.errors = Errors(self.db, self.jobs)
@@ -151,6 +156,9 @@ class App:
         self.sso = SignOn(self.db, self.vault, self.people, self.accounts, url)
         self.scim = Scim(self.db, self.people, self.sso.directory, url)
         self.tokens = Tokens(self.db, self.people, url)
+        self.tokens.notices = self.notices
+        self.second.handle("person.reset", ("org.manage",), lambda item, p: self.accounts.make_reset(item))
+        self.second.handle("signin.mappings", ("org.signin",), lambda item, p: self.sso.map(item, p["mappings"]))
         self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
         for name, seconds, service in (("accounts.clean", 86400, self.accounts), ("sso.clean", 3600, self.sso), ("tokens.clean", 3600, self.tokens)):
             self.jobs.every(name, seconds, lambda payload, job, service=service: service.clean())
@@ -165,7 +173,7 @@ def check_routes() -> None:
             raise RuntimeError(f"{r.method} {r.path} does not declare a known permission.")
 
 
-TEAM_AREAS = {"application", "work", "model", "connection", "code", "scan", "pipeline"}
+TEAM_AREAS = {"application", "work", "model", "connection", "code", "scan", "pipeline", "goal", "release"}
 
 
 def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict, team: str | None = None):
@@ -244,7 +252,7 @@ def appearance(app, q):
     return {}
 
 
-@route("GET", "/api/system", "app.manage")
+@route("GET", "/api/system", "app.system")
 def system_page(app, q):
     accounts(app)
     return system(app)
@@ -256,7 +264,7 @@ def list_history(app, q):
     return app.history.list(q)
 
 
-@route("GET", "/api/history/export", "history.read")
+@route("GET", "/api/history/export", "history.export")
 def export_history(app, q):
     return app.history.export(q)
 
@@ -330,17 +338,22 @@ def allow_device(app, q):
     return {}
 
 
-@route("GET", "/api/clients", "org.manage")
+@route("GET", "/api/clients", "org.signin")
 def list_clients(app, q):
     return tokens(app).clients()
 
 
-@route("POST", "/api/clients", "org.manage")
+@route("POST", "/api/clients", "org.signin")
 def add_client(app, q):
-    return tokens(app).add_client(q.get("name"), q.get("scopes"))
+    return tokens(app).add_client(q.get("name"), q.get("scopes"), q.get("days"))
 
 
-@route("DELETE", "/api/clients/<id>", "org.manage")
+@route("POST", "/api/clients/<id>/renew", "org.signin")
+def renew_client(app, q, id):
+    return tokens(app).renew_client(id, q.get("days"))
+
+
+@route("DELETE", "/api/clients/<id>", "org.signin")
 def remove_client(app, q, id):
     tokens(app).remove_client(id)
     return {}
@@ -358,47 +371,47 @@ def sso(app):
     return app.sso
 
 
-@route("GET", "/api/identity/providers", "org.manage")
+@route("GET", "/api/identity/providers", "org.signin")
 def providers_list(app, q):
     return sso(app).list()
 
 
-@route("POST", "/api/identity/providers", "org.manage")
+@route("POST", "/api/identity/providers", "org.signin")
 def add_provider(app, q):
     return sso(app).save(q)
 
 
-@route("PUT", "/api/identity/providers/<id>", "org.manage")
+@route("PUT", "/api/identity/providers/<id>", "org.signin")
 def change_provider(app, q, id):
     return sso(app).save(q, id)
 
 
-@route("DELETE", "/api/identity/providers/<id>", "org.manage")
+@route("DELETE", "/api/identity/providers/<id>", "org.signin")
 def remove_provider(app, q, id):
     sso(app).remove(id)
     return {}
 
 
-@route("GET", "/api/identity/provisioning", "org.manage")
+@route("GET", "/api/identity/provisioning", "org.signin")
 def provisioning(app, q):
     accounts(app)
     return app.scim.clients()
 
 
-@route("POST", "/api/identity/provisioning", "org.manage")
+@route("POST", "/api/identity/provisioning", "org.signin")
 def add_provisioning(app, q):
     accounts(app)
     return app.scim.add_client(q)
 
 
-@route("DELETE", "/api/identity/provisioning/<id>", "org.manage")
+@route("DELETE", "/api/identity/provisioning/<id>", "org.signin")
 def remove_provisioning(app, q, id):
     accounts(app)
     app.scim.remove_client(id)
     return {}
 
 
-@route("POST", "/api/identity/provisioning/<id>/resume", "org.manage")
+@route("POST", "/api/identity/provisioning/<id>/resume", "org.signin")
 def resume_provisioning(app, q, id):
     accounts(app)
     app.scim.resume(id)
@@ -433,8 +446,7 @@ def members(app, q, id):
 
 @route("POST", "/api/teams/<id>/members", "team.manage")
 def give_role(app, q, id):
-    app.people.give(q["person"], q["role"], id, float(q["ends"]) if q.get("ends") else None)
-    return {}
+    return app.people.give(q["person"], q["role"], id, float(q["ends"]) if q.get("ends") else None) or {}
 
 
 @route("DELETE", "/api/teams/<id>/members/<person>/<role>", "team.manage")
@@ -482,23 +494,34 @@ def reset_person(app, q, id):
 
 @route("GET", "/api/roles", "team.read")
 def roles(app, q):
-    return {"roles": app.people.roles(), "permissions": access.PERMISSIONS}
+    return {"roles": app.people.roles(), "permissions": access.PERMISSIONS, "areas": [{"name": n, "permissions": [p for p in access.PERMISSIONS if any(p == w or w.endswith(".") and p.startswith(w) for w in which)]} for n, which in access.AREAS]}
 
 
-@route("POST", "/api/roles", "org.manage")
+@route("POST", "/api/roles", "org.roles")
 def add_role(app, q):
     return app.people.save_role(q.get("name"), q.get("permissions"))
 
 
-@route("PUT", "/api/roles/<id>", "org.manage")
+@route("PUT", "/api/roles/<id>", "org.roles")
 def change_role(app, q, id):
     return app.people.save_role(q.get("name"), q.get("permissions"), id)
 
 
-@route("DELETE", "/api/roles/<id>", "org.manage")
+@route("DELETE", "/api/roles/<id>", "org.roles")
 def remove_role(app, q, id):
     app.people.remove_role(id)
     return {}
+
+
+# What waits for a second person
+@route("GET", "/api/second", "app.use")
+def waiting_changes(app, q):
+    return app.second.list()
+
+
+@route("POST", "/api/second/<id>/decide", "app.use")
+def decide_second(app, q, id):
+    return app.second.decide(id, bool(q.get("yes")), q.get("note"))
 
 
 # Background jobs
@@ -507,12 +530,12 @@ def job(app, q, id):
     return app.jobs.status(id)
 
 
-@route("GET", "/api/jobs", "app.manage")
+@route("GET", "/api/jobs", "app.system")
 def dead_jobs(app, q):
     return app.jobs.dead()
 
 
-@route("POST", "/api/jobs/<id>/retry", "app.manage")
+@route("POST", "/api/jobs/<id>/retry", "app.system")
 def retry_job(app, q, id):
     app.jobs.retry(id)
     return {}
@@ -574,7 +597,7 @@ def ai_policy(app, q):
     return app.models.control.policy()
 
 
-@route("PUT", "/api/ai/policy", "app.manage")
+@route("PUT", "/api/ai/policy", "app.ai")
 def set_ai_policy(app, q):
     app.models.control.set_policy(q)
     return {}
@@ -585,9 +608,15 @@ def ai_usage(app, q):
     return app.models.control.usage()
 
 
-@route("PUT", "/api/ai/limits/<id>", "app.manage")
+@route("PUT", "/api/ai/limits/<id>", "app.ai")
 def ai_limit(app, q, id):
-    app.models.control.set_limit(id, q.get("tokens"), q.get("cost"))
+    app.models.control.set_limit(id, q.get("tokens"), q.get("cost"), q.get("person_tokens"))
+    return {}
+
+
+@route("POST", "/api/ai/stop", "app.ai")
+def stop_ai(app, q):
+    app.models.control.stop(bool(q.get("on")))
     return {}
 
 
@@ -768,7 +797,7 @@ def link_task(app, q, id):
     return {}
 
 
-@route("DELETE", "/api/tasks/<id>", "work.edit")
+@route("DELETE", "/api/tasks/<id>", "work.delete")
 def delete_task(app, q, id):
     return {"id": app.projects.delete_task(id, q.get("version")), "bin": True}
 
@@ -776,7 +805,8 @@ def delete_task(app, q, id):
 # Connections
 @route("GET", "/api/connectors", "connection.read")
 def connectors(app, q):
-    return [{k: v for k, v in c.items() if k not in ("auth", "test", "headers", "base")} for c in connector.catalog().values()]
+    limits = {k: {"word": v["word"], "help": v["help"]} for k, v in connector.LIMITS.items()}
+    return [{**{k: v for k, v in c.items() if k not in ("auth", "test", "headers", "base")}, "limit": limits.get(c["id"])} for c in connector.catalog().values()]
 
 
 @route("GET", "/api/connections", "connection.read")
@@ -786,7 +816,12 @@ def connections(app, q):
 
 @route("POST", "/api/connections", "connection.manage")
 def add_connection(app, q):
-    return app.connectors.save(q.get("connector", ""), str(q.get("name", "")), q.get("fields") or {}, q.get("team"))
+    return app.connectors.save(q.get("connector", ""), str(q.get("name", "")), q.get("fields") or {}, q.get("team"), q.get("allowed"), bool(q.get("read_only")))
+
+
+@route("PUT", "/api/connections/<id>", "connection.manage")
+def change_connection(app, q, id):
+    return app.connectors.change(id, q)
 
 
 @route("DELETE", "/api/connections/<id>", "connection.manage")
@@ -901,18 +936,18 @@ def project_people(app, q, id):
     return app.tickets.team(id)
 
 
-@route("POST", "/api/tasks/<id>/comments", "work.edit")
+@route("POST", "/api/tasks/<id>/comments", "work.comment")
 def add_comment(app, q, id):
     return app.tickets.comment(id, q.get("text"))
 
 
-@route("PUT", "/api/comments/<id>", "work.edit")
+@route("PUT", "/api/comments/<id>", "work.comment")
 def edit_comment(app, q, id):
     app.tickets.edit_comment(id, q.get("text"))
     return {}
 
 
-@route("DELETE", "/api/comments/<id>", "work.edit")
+@route("DELETE", "/api/comments/<id>", "work.comment")
 def remove_comment(app, q, id):
     app.tickets.remove_comment(id)
     return {}
@@ -950,29 +985,29 @@ def link_work(app, q):
 
 
 # Planning
-@route("POST", "/api/projects/<id>/sprints", "work.manage")
+@route("POST", "/api/projects/<id>/sprints", "work.plan")
 def add_sprint(app, q, id):
     return app.planning.add(id, q)
 
 
-@route("PUT", "/api/sprints/<id>", "work.manage")
+@route("PUT", "/api/sprints/<id>", "work.plan")
 def change_sprint(app, q, id):
     app.planning.change(id, q)
     return {}
 
 
-@route("DELETE", "/api/sprints/<id>", "work.manage")
+@route("DELETE", "/api/sprints/<id>", "work.plan")
 def remove_sprint(app, q, id):
     app.planning.remove(id)
     return {}
 
 
-@route("POST", "/api/sprints/<id>/start", "work.manage")
+@route("POST", "/api/sprints/<id>/start", "work.plan")
 def start_sprint(app, q, id):
     return app.planning.start(id)
 
 
-@route("POST", "/api/sprints/<id>/close", "work.manage")
+@route("POST", "/api/sprints/<id>/close", "work.plan")
 def close_sprint(app, q, id):
     return app.planning.close(id, q.get("to"))
 
@@ -1023,18 +1058,18 @@ def save_notice_settings(app, q):
     return {}
 
 
-@route("GET", "/api/mail", "app.manage")
+@route("GET", "/api/mail", "app.system")
 def mail_server(app, q):
     return {k: v for k, v in app.notices.mail_settings().items() if k != "secret_ref"}
 
 
-@route("PUT", "/api/mail", "app.manage")
+@route("PUT", "/api/mail", "app.system")
 def save_mail_server(app, q):
     app.notices.save_mail(q)
     return {}
 
 
-@route("POST", "/api/mail/test", "app.manage")
+@route("POST", "/api/mail/test", "app.system")
 def test_mail(app, q):
     person = app.db.one("SELECT email FROM people WHERE id=?", access.current().id)
     if not person:
@@ -1284,8 +1319,7 @@ def split_issue(app, q, id):
 
 @route("POST", "/api/issues/<id>/mark", "risk.approve", "scan.read")
 def mark_issue(app, q, id):
-    app.issues.mark(id, bool(q.get("wrong")))
-    return {}
+    return app.issues.mark(id, bool(q.get("wrong")), q.get("note")) or {}
 
 
 @route("POST", "/api/issues/<id>/task", "work.edit", "scan.read")
@@ -1392,9 +1426,14 @@ def list_releases(app, q):
     return app.releases.overview()
 
 
-@route("POST", "/api/releases", "pipeline.read", "work.edit")
+@route("POST", "/api/releases", "pipeline.read", "release.ask")
 def ask_release(app, q):
     return app.releases.ask(q)
+
+
+@route("POST", "/api/releases/go", "pipeline.run")
+def release_go(app, q):
+    return app.releases.may_go(q)
 
 
 @route("POST", "/api/releases/<id>/decide", "release.approve")
@@ -1432,14 +1471,12 @@ def change_environment(app, q, id):
 
 @route("DELETE", "/api/environments/<id>", "release.manage")
 def remove_environment(app, q, id):
-    app.releases.remove_place(id)
-    return {}
+    return app.releases.remove_place(id) or {}
 
 
 @route("POST", "/api/environments/<id>/lock", "release.manage")
 def lock_environment(app, q, id):
-    app.releases.lock(id, q.get("reason"))
-    return {}
+    return app.releases.lock(id, q.get("reason")) or {}
 
 
 @route("POST", "/api/freezes", "release.manage")
@@ -1449,8 +1486,7 @@ def add_freeze(app, q):
 
 @route("DELETE", "/api/freezes/<id>", "release.manage")
 def end_freeze(app, q, id):
-    app.releases.end_freeze(id)
-    return {}
+    return app.releases.end_freeze(id) or {}
 
 
 # Sign-in to other services
@@ -1519,24 +1555,24 @@ def browser_error(app, q):
     return {}
 
 
-@route("GET", "/api/updates", "app.manage")
+@route("GET", "/api/updates", "app.system")
 def updates_page(app, q):
     return app.updates.page()
 
 
-@route("PUT", "/api/updates/teams/<id>", "app.manage")
+@route("PUT", "/api/updates/teams/<id>", "app.system")
 def set_update_group(app, q, id):
     app.updates.set_group(id, q.get("group"))
     return {}
 
 
-@route("PUT", "/api/updates/features/<name>", "app.manage")
+@route("PUT", "/api/updates/features/<name>", "app.system")
 def set_feature(app, q, name):
     app.updates.set_feature(name, q.get("stage"))
     return {}
 
 
-@route("POST", "/api/updates/release", "app.manage")
+@route("POST", "/api/updates/release", "app.system")
 def known_release(app, q):
     return app.updates.tell(str(q.get("manifest") or ""), str(q.get("signature") or ""))
 

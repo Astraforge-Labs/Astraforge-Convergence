@@ -282,7 +282,7 @@ class Patching:
         me, read = access.current(), self.db.setting("patching_attacks_read")
         issues = [i for team in sorted({t["id"] for t in self.db.rows("SELECT id FROM teams")} | {access.PERSONAL_TEAM}) if me.can("scan.read", team) for i in self._issues(team)]
         return {"items": self.items({}), "issues": issues, "places": places, "machines": [{**m, "restart": bool(m["restart"]), "silent": bool(m["reported"]) and time.time() - m["reported"] > QUIET} for m in machines], "attacks_read": int(read) if read else None,
-                "own": self.own() if me.can("app.manage") else None}
+                "own": self.own() if me.can("app.system") else None}
 
     # -- where, how and when ----------------------------------------------------------------------
     @staticmethod

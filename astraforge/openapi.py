@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from . import __version__
+from . import __version__, access
 
 SESSION_ONLY = {"/api/account/password", "/api/account/sign-out-everywhere", "/api/tokens", "/api/tokens/<id>", "/api/device", "/api/device/look", "/api/approvals/<id>/confirm"}
 HIDDEN = ("/api/identity", "/api/clients", "/api/chatgpt", *SESSION_ONLY)
@@ -13,7 +13,7 @@ HIDDEN = ("/api/identity", "/api/clients", "/api/chatgpt", *SESSION_ONLY)
 def describe(routes) -> dict:
     paths: dict = {}
     for r in routes:
-        if r.path.startswith(HIDDEN) or {"org.manage", "app.manage"} & set(r.permissions):
+        if r.path.startswith(HIDDEN) or access.ORGANIZATION & set(r.permissions):
             continue
         path = re.sub(r"<(\w+)>", r"{\1}", r.path.replace("/api/", "/api/v1/", 1))
         words = r.function.__name__.replace("_", " ").strip()

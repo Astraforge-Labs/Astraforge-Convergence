@@ -88,7 +88,14 @@ class TokenTests(AppCase):
         self.assertEqual(self.ask("GET", "/api/v1/projects", token=token)[0], 401)
 
     def test_a_token_cannot_make_tokens_approve_changes_or_change_the_account(self):
-        token = self.make(*sorted(access.PERMISSIONS.keys() - {"org.manage", "app.manage"}))
+        token = self.make(*sorted(access.PERMISSIONS.keys() - access.ORGANIZATION - access.DECIDES))
+        for right in access.DECIDES:
+            self.assertEqual(self.ask("POST", "/api/tokens", {"name": "Script", "scopes": [right], "days": 1}, cookie=self.session)[0], 400)
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:  # one from before this rule has none of them either
+            db.execute("UPDATE api_tokens SET scopes=?", (json.dumps(sorted(access.PERMISSIONS)),))
+        self.assertFalse(any(self.app.tokens.who("Bearer " + token).can(right) for right in access.DECIDES))
+        for path in ("/api/v1/releases/x/decide", "/api/v1/changes/x/decide", "/api/v1/exceptions/x/decide", "/api/v1/issues/x/mark"):
+            self.assertEqual(self.ask("POST", path, {"yes": True}, token=token)[0], 403)
         for method, path in (("POST", "/api/tokens"), ("GET", "/api/tokens"), ("POST", "/api/device"), ("POST", "/api/account/password"), ("POST", "/api/account/sign-out-everywhere"), ("GET", "/api/people"), ("GET", "/api/clients")):
             with self.subTest(path):
                 self.assertIn(self.ask(method, path, token=token)[0], (401, 403))

@@ -14,7 +14,8 @@ from .errors import AppError, Forbidden, NotFound
 from .history import log
 
 LEVEL = {name: i for i, name in enumerate(SENSITIVITY)}  # unknown is lowest here, and the policy says what it counts as
-START = {"own_models": True, "unknown_as": "internal", "ask_all": False}  # ask_all: the AI waits for a yes before every change
+STOPPED = "An administrator has stopped all AI work. The rest of AstraForge works as usual."
+START = {"own_models": True, "unknown_as": "internal", "ask_all": False, "stopped": False}  # ask_all: the AI waits for a yes before every change
 
 
 def is_local(address: str) -> bool:
@@ -35,27 +36,36 @@ class AiControl:
 
     def set_policy(self, data: dict) -> None:
         old = self.policy()
-        new = {"own_models": bool(data.get("own_models")), "unknown_as": data.get("unknown_as"), "ask_all": bool(data.get("ask_all", old["ask_all"]))}
+        new = {"own_models": bool(data.get("own_models")), "unknown_as": data.get("unknown_as"), "ask_all": bool(data.get("ask_all", old["ask_all"])), "stopped": old["stopped"]}
         if new["unknown_as"] not in SENSITIVITY[1:]:
             raise AppError("Choose a value from the list.")
         self.db.set_setting("ai_policy", json.dumps(new))
         with self.db.write() as db:
             log(db, "ai.policy", "AI rules", before=old, after=new)
 
-    def set_limit(self, team: str, tokens, cost) -> None:
+    def stopped(self) -> bool:
+        return self.policy()["stopped"]
+
+    def stop(self, on: bool) -> None:
+        """For an emergency: no question to a model, no change by the chat and no step of a goal, for everyone, from the next request on."""
+        self.db.set_setting("ai_policy", json.dumps({**self.policy(), "stopped": bool(on)}))
+        with self.db.write() as db:
+            log(db, "ai.stopped", "All AI work", "stopped" if on else "goes on")
+
+    def set_limit(self, team: str, tokens, cost, person_tokens=None) -> None:
         try:
-            tokens, cost = int(tokens or 0) or None, float(cost or 0) or None
+            tokens, cost, each = int(tokens or 0) or None, float(cost or 0) or None, int(person_tokens or 0) or None
         except (TypeError, ValueError):
             raise AppError("Enter numbers for the limits.") from None
-        if (tokens or 0) < 0 or (cost or 0) < 0:
+        if (tokens or 0) < 0 or (cost or 0) < 0 or (each or 0) < 0:
             raise AppError("A limit cannot be below zero.")
         row = self.db.one("SELECT name FROM teams WHERE id=?", team)
         if not row and team != access.PERSONAL_TEAM:
             raise NotFound("That team does not exist.")
         with self.db.write() as db:
-            old = db.execute("SELECT tokens,cost FROM ai_limits WHERE team_id=?", (team,)).fetchone()
-            db.execute("INSERT INTO ai_limits VALUES(?,?,?) ON CONFLICT(team_id) DO UPDATE SET tokens=excluded.tokens,cost=excluded.cost", (team, tokens, cost))
-            log(db, "ai.limit", row["name"] if row else "This PC", team=team, before={"tokens": old and old["tokens"], "cost": old and old["cost"]}, after={"tokens": tokens, "cost": cost})
+            old = db.execute("SELECT tokens,cost,person_tokens FROM ai_limits WHERE team_id=?", (team,)).fetchone()
+            db.execute("INSERT INTO ai_limits(team_id,tokens,cost,person_tokens) VALUES(?,?,?,?) ON CONFLICT(team_id) DO UPDATE SET tokens=excluded.tokens,cost=excluded.cost,person_tokens=excluded.person_tokens", (team, tokens, cost, each))
+            log(db, "ai.limit", row["name"] if row else "This PC", team=team, before={"tokens": old and old["tokens"], "cost": old and old["cost"], "each person": old and old["person_tokens"]}, after={"tokens": tokens, "cost": cost, "each person": each})
 
     # -- one place that every request to a model passes --------------------------------
     def team_for(self, model: dict, team: str | None = None) -> str:
@@ -65,6 +75,8 @@ class AiControl:
         return team or access.team_for_new("model.use", None)
 
     def allow(self, model: dict, team: str, sensitivity: str) -> None:
+        if self.stopped():
+            raise Forbidden(STOPPED)
         if model["team_id"] == access.EVERYWHERE:
             allowed = json.loads(model["teams"] or "[]")
             if allowed and team not in allowed:
@@ -75,11 +87,13 @@ class AiControl:
         if LEVEL[level] > LEVEL[model["max_sensitivity"]]:
             said = f"{level} data" if sensitivity != "unknown" else f"data without a set sensitivity, which counts as {level}"
             raise Forbidden(f"{model['name']} may only see {model['max_sensitivity']} data, and this is {said}. Choose another model.")
-        limit = self.db.one("SELECT tokens,cost FROM ai_limits WHERE team_id=?", team)
+        limit = self.db.one("SELECT tokens,cost,person_tokens FROM ai_limits WHERE team_id=?", team)
         if limit:
             used = self.db.one("SELECT coalesce(sum(tokens_in+tokens_out),0) AS tokens,coalesce(sum(cost),0) AS cost FROM ai_usage WHERE team_id=? AND time>=?", team, month())
             if limit["tokens"] and used["tokens"] >= limit["tokens"] or limit["cost"] and used["cost"] >= limit["cost"]:
                 raise Forbidden("Your team has reached its AI limit for this month. An administrator can raise it.")
+            if limit["person_tokens"] and self.db.one("SELECT coalesce(sum(tokens_in+tokens_out),0) AS n FROM ai_usage WHERE team_id=? AND person_id=? AND time>=?", team, access.current().id, month())["n"] >= limit["person_tokens"]:
+                raise Forbidden("You have reached your own AI limit for this month. An administrator can raise it.")
 
     def may_see(self, model: dict, sensitivity: str) -> bool:
         return LEVEL[self.policy()["unknown_as"] if sensitivity == "unknown" else sensitivity] <= LEVEL[model["max_sensitivity"]]
@@ -96,6 +110,6 @@ class AiControl:
         rows = self.db.rows(f"SELECT u.team_id AS team,u.model_name AS model,u.purpose,count(*) AS uses,sum(u.tokens_in) AS tokens_in,sum(u.tokens_out) AS tokens_out,sum(u.cost) AS cost FROM ai_usage u WHERE {where} AND u.time>=? GROUP BY u.team_id,u.model_name,u.purpose ORDER BY sum(u.tokens_in+u.tokens_out) DESC",  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
                             *teams, month())
         where, teams = access.only("report.read", "l.team_id")
-        limits = self.db.rows(f"SELECT l.team_id AS team,l.tokens,l.cost FROM ai_limits l WHERE {where}", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        limits = self.db.rows(f"SELECT l.team_id AS team,l.tokens,l.cost,l.person_tokens FROM ai_limits l WHERE {where}", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
         names = {t["id"]: t["name"] for t in self.db.rows("SELECT id,name FROM teams")}
-        return {"since": month(), "rows": [{**r, "tokens_in": int(r["tokens_in"]), "tokens_out": int(r["tokens_out"]), "team_name": names.get(r["team"], "This PC")} for r in rows], "limits": {r["team"]: {"tokens": r["tokens"], "cost": r["cost"]} for r in limits}}
+        return {"since": month(), "rows": [{**r, "tokens_in": int(r["tokens_in"]), "tokens_out": int(r["tokens_out"]), "team_name": names.get(r["team"], "This PC")} for r in rows], "limits": {r["team"]: {"tokens": r["tokens"], "cost": r["cost"], "person_tokens": r["person_tokens"]} for r in limits}}

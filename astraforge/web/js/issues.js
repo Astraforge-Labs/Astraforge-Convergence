@@ -37,6 +37,11 @@ export async function deadlines() {
   const {days} = await get("/issue-deadlines"), f = Object.fromEntries([4, 3, 2, 1].map(n => [n, input({type: "number", min: 1, max: 3650, value: days[n]})]));
   dialog("Deadlines", [h("p", {class: "muted small"}, "Days to fix an issue in an application of normal importance. A critical application gets half the time, one of low importance half as much again."), h("div", {class: "form-row"}, field("Critical", f[4]), field("High", f[3])), h("div", {class: "form-row"}, field("Medium", f[2]), field("Low", f[1]))], {submit: async () => { await put("/issue-deadlines", Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]))); toast("Deadlines saved"); dispatchEvent(new HashChangeEvent("hashchange")); }});
 }
+function markIssue(i, again) {
+  if (i.state !== "open") return post(`/issues/${i.id}/mark`, {wrong: false}).then(again);
+  const note = area({rows: 3});
+  dialog("Not a problem?", [h("p", {}, i.title), i.severity >= 3 ? h("p", {class: "muted small"}, "This is a serious finding. When someone else in your team may decide about risks, they have to agree.") : null, field("Why?", note)], {label: "Not a problem", submit: async () => { await post(`/issues/${i.id}/mark`, {wrong: true, note: note.value}); await again(); }});
+}
 export async function issuePanel(id, again) {
   const i = await get("/issues/" + id);
   const toTask = async () => { const projects = (await get("/projects")).filter(p => p.team === i.team); if (!projects.length) return dialog("Add to board", h("p", {}, `Create a project for this team in ${section("orchestrator")} first.`)); const to = select(projects.map(p => [p.id, p.name]), recall("project") || projects[0].id); dialog("Add to board", field("Project", to), {label: "Add task", submit: async () => { await post(`/issues/${id}/task`, {project: to.value}); toast("Added to the backlog"); await again(); }}); };
@@ -45,7 +50,7 @@ export async function issuePanel(id, again) {
     i.also.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Joined with this issue"), i.also.map(a => h("div", {class: "row-line"}, h("div", {class: "grow small"}, `${a.tool}: ${a.title}`, h("div", {class: "muted"}, a.why)), may("scan.run") ? button("Split", async () => { await post(`/issues/${a.id}/split`); await again(); }) : null))) : null,
     i.exceptions.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Exceptions"), i.exceptions.map(e => h("div", {class: "small"}, h("span", {class: "tag " + ASKED[e.state][1]}, ASKED[e.state][0]), ` ${e.asked_name}, until ${e.until}`, h("div", {class: "muted"}, e.reason)))) : null,
     h("div", {class: "stack stack-tight"}, i.task ? h("a", {class: "btn", href: `#orchestrator/${i.task.project_id}/ticket/${i.task.id}`}, `Open ticket #${i.task.number}`) : i.state === "open" && may("work.edit") ? button("Add to board", toTask, {kind: "primary", symbol: "plus"}) : null, i.state === "open" && may("work.edit") && !i.exceptions.some(e => e.state === "asked") ? button("Ask for an exception", ask, {symbol: "clock"}) : null,
-      may("risk.approve") && ["open", "wrong"].includes(i.state) ? button(i.state === "open" ? "Not a problem" : "Open it again", async () => { await post(`/issues/${id}/mark`, {wrong: i.state === "open"}); await again(); }) : null));
+      may("risk.approve") && ["open", "wrong"].includes(i.state) ? button(i.state === "open" ? "Not a problem" : "Open it again", () => markIssue(i, again)) : null));
 }
 export async function exceptionsView(again) {
   const all = await get("/exceptions"), names = Object.fromEntries(Object.entries(ASKED).map(([k, v]) => [k, v[0]])), kept = askedList("cops/exceptions", all, {words: e => `${e.title} ${e.reason} ${e.asked_name}`, states: names, state: e => e.state});

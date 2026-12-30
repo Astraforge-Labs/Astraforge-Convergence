@@ -3,14 +3,14 @@ import {button, confirmDialog, del, dialog, empty, facts, field, get, h, head, i
 import {permissionBoxes, showOnce} from "./settings.js";
 
 const EVERYWHERE = "*";
-let tab = "team", org = {divisions: [], teams: []}, team = null, members = [], waiting = [], roles = [], names = {}, me = null, person = null, people = [], role = null, signOn = {providers: [], redirect: ""}, provisioning = {clients: []}, clients = [];
+let tab = "team", org = {divisions: [], teams: []}, team = null, members = [], waiting = [], roles = [], names = {}, me = null, person = null, people = [], areas = [], role = null, signOn = {providers: [], redirect: ""}, provisioning = {clients: []}, clients = [];
 
 const can = permission => me.everywhere.includes(permission) || me.teams.find(t => t.id === team?.id)?.permissions.includes(permission);
 const roleName = id => roles.find(r => r.id === id)?.name || id, teamName = id => id === EVERYWHERE ? "Everywhere" : org.teams.find(t => t.id === id)?.name || "Another team";
 const roleBox = (value = "developer") => select(roles.map(r => [r.id, r.name]), value);
 const until = e => e.value ? new Date(e.value + "T23:59:59").getTime() / 1000 : null;
 
-function secretLink(title, text, kind, secret) {
+export function secretLink(title, text, kind, secret) {
   const address = `${location.origin}/#${kind}=${secret}`, box = input({value: address, readonly: true, "aria-label": "Link"});
   dialog(title, [h("p", {}, text), box, h("div", {class: "btn-row"}, button("Copy link", async () => { await navigator.clipboard.writeText(address); say("Link copied"); toast("Link copied"); }, {symbol: "copy", kind: "primary"}))]);
 }
@@ -35,7 +35,7 @@ function invite() {
   dialog(`Invite to ${team.name}`, [field("Name", name), field("Email address", email), field("Role", pick)], {label: "Make invitation", submit: async () => {
     const made = await post(`/teams/${team.id}/invitations`, {name: name.value, email: email.value, role: pick.value});
     await load();
-    secretLink("Invitation ready", `Send this link to ${name.value}. It works once, for 7 days, and is not shown again.`, "join", made.secret);
+    if (made.secret) secretLink("Invitation ready", `Send this link to ${name.value}. It works once, for 7 days, and is not shown again.`, "join", made.secret);
   }});
 }
 async function addMember() {
@@ -63,19 +63,19 @@ function personPanel() {
   const give = () => { const where = select([[EVERYWHERE, "Everywhere"], ...org.teams.map(t => [t.id, t.name])], org.teams[0]?.id || EVERYWHERE), pick = roleBox(), ends = input({type: "date"}); dialog(`Give ${p.name} a role`, [field("Role", pick), field("Team", where), field("Until", ends, "Leave empty for no end date.")], {label: "Give role", submit: async () => { await post(`/teams/${encodeURIComponent(where.value)}/members`, {person: p.id, role: pick.value, ends: until(ends)}); await load(); }}); };
   return panel("Person", h("strong", {}, p.name), facts([["Email", p.email], ["Status", active ? "Active" : "Disabled"]]),
     h("div", {class: "side-list"}, h("h3", {}, "Roles"), p.roles.map(r => h("div", {class: "row-line"}, h("span", {class: "grow"}, `${roleName(r.role)}, ${teamName(r.team)}`), iconButton("x", `Remove ${roleName(r.role)}, ${teamName(r.team)}`, async () => { await del(`/teams/${encodeURIComponent(r.team)}/members/${p.id}/${r.role}`); await load(); })))),
-    h("div", {class: "stack stack-tight"}, active && button("Give a role", give, {symbol: "plus"}), active && button("Reset sign-in", async () => { const made = await post(`/people/${p.id}/reset`); secretLink("Reset link ready", `Send this link to ${p.name} in a way you trust. It works once, for 24 hours.`, "reset", made.secret); }, {symbol: "key-round"}),
+    h("div", {class: "stack stack-tight"}, active && button("Give a role", give, {symbol: "plus"}), active && button("Reset sign-in", async () => { const made = await post(`/people/${p.id}/reset`); if (made.secret) secretLink("Reset link ready", `Send this link to ${p.name} in a way you trust. It works once, for 24 hours.`, "reset", made.secret); }, {symbol: "key-round"}),
       active ? button("Disable", () => confirmDialog(`Disable ${p.name}?`, "They are signed out at once and cannot sign in. Their work stays.", "Disable", async () => { await put("/people/" + p.id, {status: "disabled"}); await load(); }), {kind: "danger"}) : button("Enable", async () => { await put("/people/" + p.id, {status: "active"}); await load(); })));
 }
 function editRole(from, copy) {
   const name = input({value: copy ? `${from.name} copy` : from?.name || "", maxlength: 80}), boxes = Object.entries(names).map(([id, text]) => [id, h("input", {type: "checkbox", checked: !!from?.permissions.includes(id)}), text]);
-  dialog(from && !copy ? "Edit role" : "New role", [field("Name", name), h("fieldset", {class: "check-list"}, h("legend", {}, "What this role may do"), boxes.map(([id, box, text]) => h("label", {class: "check-row"}, box, h("span", {}, text))))], {wide: true, label: "Save role", submit: async () => {
+  dialog(from && !copy ? "Edit role" : "New role", [field("Name", name), h("p", {class: "muted small"}, "A right that needs another one brings it along when you save."), areas.map(a => h("fieldset", {class: "check-list"}, h("legend", {}, a.name), a.permissions.map(id => boxes.find(b => b[0] === id)).map(([, box, text]) => h("label", {class: "check-row"}, box, h("span", {}, text)))))], {wide: true, label: "Save role", submit: async () => {
     const body = {name: name.value, permissions: boxes.filter(b => b[1].checked).map(b => b[0])}, made = from && !copy ? await put("/roles/" + from.id, body) : await post("/roles", body);
     await load(); role = roles.find(r => r.id === made.id); render();
   }});
 }
 function rolePanel() {
-  return panel("Role", h("strong", {}, role.name), h("p", {class: "muted small"}, role.built_in ? "Built in. It cannot be changed, but you can copy it." : "Made by your organization."), h("div", {class: "side-list"}, h("h3", {}, "May do"), role.permissions.map(p => h("div", {}, names[p]))),
-    may("org.manage") ? h("div", {class: "btn-row"}, button("Copy", () => editRole(role, true), {symbol: "copy"}), role.built_in ? null : button("Edit", () => editRole(role), {symbol: "pencil"}), role.built_in ? null : button("Remove", () => confirmDialog("Remove this role?", `${role.name} disappears from the list. This works only when nobody has it.`, "Remove role", async () => { await del("/roles/" + role.id); role = null; await load(); }), {kind: "danger"})) : null);
+  return panel("Role", h("strong", {}, role.name), h("p", {class: "muted small"}, role.built_in ? "Built in. It cannot be changed, but you can copy it." : "Made by your organization."), areas.map(a => [a.name, a.permissions.filter(p => role.permissions.includes(p))]).filter(a => a[1].length).map(([name, list]) => h("div", {class: "side-list"}, h("h3", {}, name), list.map(p => h("div", {}, names[p])))),
+    may("org.roles") ? h("div", {class: "btn-row"}, button("Copy", () => editRole(role, true), {symbol: "copy"}), role.built_in ? null : button("Edit", () => editRole(role), {symbol: "pencil"}), role.built_in ? null : button("Remove", () => confirmDialog("Remove this role?", `${role.name} disappears from the list. This works only when nobody has it.`, "Remove role", async () => { await del("/roles/" + role.id); role = null; await load(); }), {kind: "danger"})) : null);
 }
 function rolesView() {
   return scroll("Roles", table(["Role", "Kind", "Permissions"], roles.map(r => h("tr", {"aria-selected": r.id === role?.id ? "true" : null}, h("td", {}, h("button", {type: "button", class: "link", onclick: () => { role = r; render(); setSide(rolePanel(), true); }}, r.name)), h("td", {class: "muted"}, r.built_in ? "Built in" : "Own"), h("td", {class: "num"}, r.permissions.length)))));
@@ -127,30 +127,34 @@ function provisioningTable() {
     : h("p", {class: "pad muted"}, "A tool such as Entra ID, Okta or SailPoint can add people, change their access and disable them."));
 }
 function addClient() {
-  const name = input({maxlength: 80, placeholder: "Build pipeline"}), [list, read] = permissionBoxes(names, ["scan.run", "scan.read"]);
-  dialog("New service account", [field("Name", name), list, h("p", {class: "muted small"}, "Then give it a role in each team under People. It can do only what both its roles and this list allow.")], {wide: true, label: "Create", submit: async () => { const made = await post("/clients", {name: name.value, scopes: read()}); await load(); showOnce("Save these values now", "They are shown once. The tool gets a token that lasts one hour from the token address.", {"Token address": location.origin + "/oauth/token", "Client ID": made.client_id, "Client secret": made.client_secret}); }});
+  const name = input({maxlength: 80, placeholder: "Build pipeline"}), days = select([["30", "30 days"], ["90", "90 days"], ["180", "Half a year"], ["366", "One year"]], "180"), [list, read] = permissionBoxes(names, ["scan.run", "scan.read"]);
+  dialog("New service account", [h("div", {class: "form-row"}, field("Name", name), field("Ends after", days)), list, h("p", {class: "muted small"}, "You own it. It can never approve or decide anything. Then give it a role in each team under People. It can do only what both its roles and this list allow.")], {wide: true, label: "Create", submit: async () => { const made = await post("/clients", {name: name.value, scopes: read(), days: days.value}); await load(); showOnce("Save these values now", "They are shown once. The tool gets a token that lasts one hour from the token address.", {"Token address": location.origin + "/oauth/token", "Client ID": made.client_id, "Client secret": made.client_secret}); }});
+}
+function renewClient(c) {
+  const days = select([["30", "30 days"], ["90", "90 days"], ["180", "Half a year"], ["366", "One year"]], "180");
+  dialog(`Renew ${c.name}`, [h("p", {}, "It gets a new secret, and you become its owner. The secret before stops working at once."), field("Ends after", days)], {label: "Renew", submit: async () => { const made = await post(`/clients/${c.id}/renew`, {days: days.value}); await load(); showOnce("Save these values now", "They are shown once.", {"Token address": location.origin + "/oauth/token", "Client ID": made.client_id, "Client secret": made.client_secret}); }});
 }
 function clientTable() {
-  return h("section", {}, h("div", {class: "pad row-line"}, h("h2", {class: "grow"}, "Service accounts"), button("New service account", addClient, {symbol: "plus"})), clients.length ? table(["Name", "Permissions", "Created", "Action"], clients.map(c => h("tr", {}, h("td", {}, h("strong", {}, c.name)), h("td", {class: "num"}, c.scopes.length), h("td", {class: "muted"}, when(c.created)), h("td", {}, button("Remove", () => confirmDialog(`Remove ${c.name}?`, "Its tokens stop working at once.", "Remove", async () => { await del("/clients/" + c.id); await load(); })))))) : h("p", {class: "pad muted"}, "A pipeline or script that does not belong to one person gets an account of its own."));
+  return h("section", {}, h("div", {class: "pad row-line"}, h("h2", {class: "grow"}, "Service accounts"), button("New service account", addClient, {symbol: "plus"})), clients.length ? table(["Name", "Permissions", "Owner", "Ends", "Action"], clients.map(c => h("tr", {}, h("td", {}, h("strong", {}, c.name)), h("td", {class: "num"}, c.scopes.length), h("td", {}, c.owner || h("span", {class: "tag tag-warning"}, "Nobody")), h("td", {class: "muted"}, c.ends ? when(c.ends) : h("span", {class: "tag tag-warning"}, "Never")), h("td", {}, h("div", {class: "btn-row"}, button("Renew", () => renewClient(c)), button("Remove", () => confirmDialog(`Remove ${c.name}?`, "Its tokens stop working at once.", "Remove", async () => { await del("/clients/" + c.id); await load(); }))))))) : h("p", {class: "pad muted"}, "A pipeline or script that does not belong to one person gets an account of its own."));
 }
 function signOnView() {
   if (!signOn.providers.length) return scroll("Company sign-in", empty("Let people use their company account", "Connect Entra ID, Okta, Ping, Keycloak or another OpenID Connect provider. Groups or app roles decide who gets which role.", button("Add company sign-in", () => editProvider(), {kind: "primary"})), provisioningTable(), clientTable());
   return scroll("Company sign-in", h("div", {class: "stack"}, table(["Name", "Issuer", "Mappings", "Status", "Action"], signOn.providers.map(p => h("tr", {}, h("td", {}, h("button", {type: "button", class: "link", onclick: () => editProvider(p)}, p.name)), h("td", {class: "muted"}, h("span", {class: "truncate"}, p.issuer)), h("td", {class: "num"}, p.mappings.length), h("td", {}, p.enabled ? "On" : h("span", {class: "tag"}, "Off")), h("td", {}, button("Remove", () => confirmDialog(`Remove ${p.name}?`, "People lose the roles they got through it and are signed out. Their work stays.", "Remove", async () => { await del("/identity/providers/" + p.id); await load(); })))))), provisioningTable(), clientTable()));
 }
 async function render() {
-  const shown = [["team", "Members"], ...(may("org.manage") ? [["people", "People"]] : []), ["roles", "Roles"], ...(can("team.manage") || may("org.manage") ? [["access", "Check access"]] : []), ...(may("org.manage") ? [["signin", "Company sign-in"]] : [])];
+  const shown = [["team", "Members"], ...(may("org.manage") ? [["people", "People"]] : []), ["roles", "Roles"], ...(can("team.manage") || may("org.manage") ? [["access", "Check access"]] : []), ...(may("org.signin") ? [["signin", "Company sign-in"]] : [])];
   if (!shown.some(t => t[0] === tab)) tab = "team";
   const body = tab === "people" ? peopleView() : tab === "roles" ? rolesView() : tab === "access" ? await whyView() : tab === "signin" ? signOnView() : teamView(), side = tab === "people" && person ? personPanel() : tab === "roles" && role ? rolePanel() : null;
-  const actions = tab === "team" && team && can("team.manage") ? [may("org.manage") ? button("Add person", addMember, {symbol: "plus"}) : null, button("Invite", invite, {kind: "primary"})] : tab === "roles" && may("org.manage") ? [button("New role", () => editRole(null), {kind: "primary", symbol: "plus"})] : tab === "signin" && signOn.providers.length ? [button("Add company sign-in", () => editProvider(), {kind: "primary", symbol: "plus"})] : [];
+  const actions = tab === "team" && team && can("team.manage") ? [may("org.manage") ? button("Add person", addMember, {symbol: "plus"}) : null, button("Invite", invite, {kind: "primary"})] : tab === "roles" && may("org.roles") ? [button("New role", () => editRole(null), {kind: "primary", symbol: "plus"})] : tab === "signin" && signOn.providers.length ? [button("Add company sign-in", () => editProvider(), {kind: "primary", symbol: "plus"})] : [];
   layout({list: listView(), side, main: [head(tab === "team" ? team?.name || "Teams" : "Organization", "", actions, {plain: true, list: true, side: !!side}), tabs("Teams", shown, tab, id => { location.hash = `teams/${id}${team ? "/" + team.id : ""}`; }), body]});
 }
 async function load(id) {
   let list;
   [org, list, me] = await Promise.all([get("/organization"), get("/roles"), get("/me")]);
-  roles = list.roles; names = list.permissions;
+  roles = list.roles; names = list.permissions; areas = list.areas;
   team = org.teams.find(t => t.id === (id || team?.id)) || org.teams[0] || null;
   [members, waiting, people] = await Promise.all([team ? get(`/teams/${team.id}/members`) : [], team && can("team.manage") ? get(`/teams/${team.id}/invitations`) : [], may("org.manage") ? get("/people") : []]);
-  if (may("org.manage")) [signOn, provisioning, clients] = await Promise.all([get("/identity/providers"), get("/identity/provisioning"), get("/clients")]);
+  if (may("org.signin")) [signOn, provisioning, clients] = await Promise.all([get("/identity/providers"), get("/identity/provisioning"), get("/clients")]);
   person = people.find(p => p.id === person?.id) || null;
   await render();
 }

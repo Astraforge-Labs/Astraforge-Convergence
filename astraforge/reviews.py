@@ -158,7 +158,7 @@ class Reviews:
             row = db.execute("SELECT * FROM changes WHERE id=?", (change,)).fetchone()
             if row["state"] != "asked":
                 raise Conflict("A newer commit replaced this request." if row["state"] == "replaced" else "Someone has decided this already.")
-            not_own(row["asked_by"])
+            not_own(row["asked_by"], db)
             shape = self._shape(dict(row))
             names = [n.lower() for n in shape["reviewers"]]
             if names and person.name.lower() not in names and person.id != access.LOCAL_PERSON.id:

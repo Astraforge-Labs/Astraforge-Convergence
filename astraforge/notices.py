@@ -65,12 +65,19 @@ class Notices:
             with access.acting_as(access.SYSTEM):
                 self.jobs.add("channel", {"channel": row["id"], "number": task["number"], "title": task["title"], "text": text, "place": PLACE.format(project_id=task["project_id"], id=task["id"])}, db=db)
 
+    @staticmethod
+    def _still(person, r) -> bool:
+        """Whether someone may still read what they were told. Rights are checked now, not only when it was written."""
+        if r["team_id"] == access.EVERYWHERE:
+            return any(person.can(right) for right in access.ORGANIZATION)
+        return person.can("app.use" if r["kind"] in ("waiting", "decided") else "work.read", r["team_id"])
+
     # -- reading ----------------------------------------------------------------------
     def list(self) -> dict:
         person = access.current()
         wanted = set(self.settings()["app"])
         rows = self.db.rows("SELECT id,team_id,kind,title,note,by_person,place,created,seen FROM notifications WHERE person_id=? ORDER BY created DESC LIMIT 100", person.id)
-        rows = [{**r, "team": r.pop("team_id"), "text": KINDS[r["kind"]]} for r in rows if r["kind"] in wanted and (r["kind"] == "soon" or person.can("app.manage" if r["team_id"] == access.EVERYWHERE else "work.read", r["team_id"]))]
+        rows = [{**r, "team": r.pop("team_id"), "text": KINDS[r["kind"]]} for r in rows if r["kind"] in wanted and (r["kind"] == "soon" or self._still(person, r))]
         return {"unread": sum(r["seen"] is None for r in rows), "items": rows}
 
     def seen(self, notice: str | None) -> None:
@@ -136,7 +143,7 @@ class Notices:
                 continue  # it goes out with the first run after the quiet hours
             waiting = self.db.rows("SELECT id,team_id,kind,title,note,by_person,place FROM notifications WHERE person_id=? AND mailed=0 AND seen IS NULL ORDER BY created LIMIT 50", row["person_id"])
             to = self.db.one("SELECT email FROM people WHERE id=? AND status='active'", row["person_id"])
-            items = [n for n in waiting if person and n["kind"] in settings["email"] and person.can("work.read", n["team_id"])]
+            items = [n for n in waiting if person and n["kind"] in settings["email"] and self._still(person, n)]
             if mail["host"] and to and items:
                 lines = [f"{n['by_person'] + ' ' if n['kind'] not in ('due', 'ready') else ''}{KINDS[n['kind']]}: {n['title']}\n{self.url}/#{n['place']}" for n in items]
                 self.email(to["email"], items[0]["title"] if len(items) == 1 else f"{len(items)} updates", "\n\n".join(lines) + "\n\nChange what you receive in Settings, Notifications.")

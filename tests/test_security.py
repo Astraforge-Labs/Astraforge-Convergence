@@ -426,7 +426,10 @@ class ReleaseTests(ReleaseCase):
         self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test two", "repo": "o/r", "checks": ["quiet"]})  # other changes stay possible
         with self.assertRaisesRegex(Conflict, "requires the check quiet"):
             self.do(self.ops, release["id"], "start")
-        self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test", "repo": "o/r", "checks": []})  # a person with the right decides
+        self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test", "repo": "o/r", "checks": []})  # fewer checks, so a second person agrees
+        with self.assertRaisesRegex(Conflict, "requires the check quiet"):
+            self.do(self.ops, release["id"], "start")
+        self.call(self.lead, "POST", f"/api/second/{self.call(self.lead, 'GET', '/api/second')[0]['id']}/decide", {"yes": True})
         self.do(self.ops, release["id"], "start")
 
     def test_the_box_of_older_versions_still_counts(self):
@@ -461,13 +464,16 @@ class ReleaseTests(ReleaseCase):
         with self.assertRaises(AppError):
             self.ask(self.live, who=self.lead, emergency=True, reason="now")
         release = self.ask(self.live, who=self.lead, emergency=True, reason="Customers cannot pay")["id"]
+        with self.assertRaises(Conflict):
+            self.do(self.lead, release, "start")
+        second = self.person("Lea", ("app_lead", self.red))
+        self.do(second, release, "decide", yes=True)
         self.do(self.lead, release, "start")
         self.do(self.lead, release, "finish", result="done")
         shown = self.shown(release)
         self.assertEqual((shown["emergency"], shown["needs_review"], len(shown["problems"])), (True, True, 3))
         with self.assertRaisesRegex(AppError, "Someone else"):
             self.do(self.lead, release, "review", text="It was all fine")
-        second = self.person("Lea", ("app_lead", self.red))
         self.assertIn("releases", [c["id"] for c in self.call(second, "GET", "/api/home")["cards"] if c["count"]])
         self.do(second, release, "review", text="A payment key had expired")
         self.assertEqual((self.shown(release)["needs_review"], self.shown(release)["emergency"], self.shown(release)["reviewed_name"]), (False, True, "Lea"))

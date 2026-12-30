@@ -56,6 +56,7 @@ class Syncs:
         row = self.connectors.get(connection)
         if row["connector"] not in self.trackers:
             raise AppError("Choose a Jira or Azure DevOps connection.")
+        self.connectors.within(row, self._name(project))
         return self.trackers[row["connector"]](self.connectors, row, {"project": self._name(project)}).look()
 
     @staticmethod
@@ -92,6 +93,7 @@ class Syncs:
                 raise AppError("Match fields of the same kind, and each one only once.")
             fields[str(there)] = {"here": here["here"], "kind": here["kind"]}
         settings = {"fields": fields, "project": self._name(data.get("project")), "states": maps, "types": types, "owners": owners, "people": people, "comments": bool(data.get("comments")), "files": bool(data.get("files")), "send_new": bool(data.get("send_new")), "points_field": points}
+        self.allowed(connection, settings)
         person, now = access.current(), time.time()
         with self.db.write() as db:
             design = board.read(db.execute("SELECT design FROM projects WHERE id=?", (project,)).fetchone()["design"])
@@ -108,6 +110,12 @@ class Syncs:
                 db.execute("INSERT INTO syncs(id,project_id,connection_id,kind,settings,active,cursor,owner_id,owner,secret,created) VALUES(?,?,?,?,?,?,0,?,?,?,?)", (sync, project, connection["id"], connection["connector"], json.dumps(settings), 1, person.id, person.name, "", now))
             log(db, "sync.saved", settings["project"], "on" if data.get("active", True) is not False else "off", row["team_id"], project)
         return {"id": sync}
+
+    def allowed(self, connection: dict, settings: dict) -> None:
+        """The limits of the connection, asked again at every run, because they may have changed."""
+        self.connectors.within(connection, settings["project"])
+        if connection["read_only"] and (settings["send_new"] or settings["comments"] or settings["files"] or any(o in ("both", "here") for o in settings["owners"].values())):
+            raise AppError(f"{connection['name']} is for reading only. Let the other side win for every field, and turn off new tickets, comments and files.")
 
     def remove(self, sync: str) -> None:
         """Both sides keep their items. Only the connection between them ends."""
@@ -172,6 +180,7 @@ class Syncs:
             self.switch.need("sync", row["team_id"])
             me = self._actor(row)
             with access.acting_as(me, ("work.edit", "connection.use")):
+                self.allowed(self.connectors.get(row["connection_id"]), row["settings"])
                 count = _Run(self, row).all()
         except AppError as exc:
             error = str(exc)

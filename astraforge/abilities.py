@@ -21,7 +21,8 @@ from typing import Callable, NamedTuple
 
 from . import access, board, coding, outside
 from .db import new_id
-from .errors import AppError, Conflict, Missing, NotFound
+from .ai import STOPPED
+from .errors import AppError, Conflict, Forbidden, Missing, NotFound
 from .history import log
 
 LIFE, MOST, AT_ONCE = 900, 500, 20  # how long a yes is possible, changes in one plan, and how many run while the person waits or without a yes
@@ -156,11 +157,11 @@ class Draft:
     def project(self, value) -> dict:
         return self.app.projects.get(self.app.focus.project({"project": value}, self.known))
 
-    def ticket(self, record: str) -> dict:
+    def ticket(self, record: str, right: str = "work.edit") -> dict:
         row = self.app.db.one("SELECT t.*,p.team_id,p.code,p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", record)
         if not row or not access.current().can("work.read", row["team_id"]):
             raise NotFound("That ticket does not exist any more.")
-        if not access.current().can("work.edit", row["team_id"]):
+        if not access.current().can(right, row["team_id"]):
             raise AppError(f"This person may not change {row['code']}-{row['number']}.")
         return row
 
@@ -331,7 +332,7 @@ def _comment(d: Draft, q: dict) -> None:
         raise AppError("A comment needs a text.")
     if re.search(r"(?<!\w)@\w", text):
         d.why = "This tells the people that the comment names."
-    for t in [d.ticket(i) for i in d.many(q, "ticket")]:
+    for t in [d.ticket(i, "work.comment") for i in d.many(q, "ticket")]:
         d.add(t["title"], "POST", f"/api/tasks/{t['id']}/comments", {"text": text}, ["ticket", t["id"]], [["Comment", None, text]], back=["DELETE", "/api/comments/$id", {}])
     d.title = d.label = f"Write {plural(len(d.steps), 'comment')}"
 
@@ -369,7 +370,7 @@ def _delete(d: Draft, q: dict) -> None:
 
 def _delete_project(d: Draft, q: dict) -> None:
     p = d.project(q.get("project") or q.get("item") or q.get("name"))
-    if not access.current().can("work.manage", p["team_id"]):
+    if not access.current().can("work.remove", p["team_id"]):
         raise AppError("This person may not delete that project.")
     tickets, sprints = len(p["tasks"]), len(p["sprints"])
     d.add(p["name"], "DELETE", f"/api/projects/{p['id']}", {}, ["project", p["id"]], check={"kind": "project", "id": p["id"], "tickets": tickets})
@@ -392,7 +393,7 @@ def _plan(d: Draft, q: dict) -> None:
 
 def _new_sprint(d: Draft, q: dict) -> None:
     project = d.project(q.get("project"))
-    if not access.current().can("work.manage", project["team_id"]):
+    if not access.current().can("work.plan", project["team_id"]):
         raise AppError("This person may not plan sprints there.")
     body = {"name": str(q.get("name") or "").strip()[:80], "goal": str(q.get("goal") or "")[:1000], "starts": day(q.get("starts")), "ends": day(q.get("ends"))}
     if not body["name"]:
@@ -406,7 +407,7 @@ SPRINT = ("name", "goal", "starts", "ends")
 
 def _change_sprint(d: Draft, q: dict) -> None:
     project = d.project(q.get("project"))
-    if not access.current().can("work.manage", project["team_id"]):
+    if not access.current().can("work.plan", project["team_id"]):
         raise AppError("This person may not plan sprints there.")
     sprint, wanted = _sprint(project, q.get("sprint") or "running"), q.get("set") if isinstance(q.get("set"), dict) else {k: q[k] for k in SPRINT if k in q}
     row = d.app.db.one("SELECT * FROM sprints WHERE id=?", sprint["id"])
@@ -421,7 +422,7 @@ def _change_sprint(d: Draft, q: dict) -> None:
 
 def _remove_sprint(d: Draft, q: dict) -> None:
     project = d.project(q.get("project"))
-    if not access.current().can("work.manage", project["team_id"]):
+    if not access.current().can("work.plan", project["team_id"]):
         raise AppError("This person may not plan sprints there.")
     sprint = _sprint(project, q.get("sprint"))
     if sprint["state"] != "planned":
@@ -433,7 +434,7 @@ def _remove_sprint(d: Draft, q: dict) -> None:
 
 def _run_sprint(d: Draft, q: dict) -> None:
     project, start = d.project(q.get("project")), q.get("action") != "close"
-    if not access.current().can("work.manage", project["team_id"]):
+    if not access.current().can("work.plan", project["team_id"]):
         raise AppError("This person may not run sprints there.")
     sprint = _sprint(project, q.get("sprint") or ("next" if start else "running"))
     if (sprint["state"] == "planned") != start:
@@ -732,26 +733,26 @@ def _event(d: Draft, q: dict) -> None:
 ABILITIES = {
     "service.change": Ability("Change something in a connected tool", "connection.change", "connection (its name), change (as listed by the look services), params. Only when the person wants it in that tool", outside.change, "AstraForge cannot take this back in the other tool. It can send a correction.", "This changes something in another tool."),
     "project.create": Ability("Create a project", "work.manage", 'name, code (short name such as PAY), tickets (as in ticket.create)', _new_project),
-    "project.delete": Ability("Delete a project", "work.manage", "project. Everything in it is lost for good", _delete_project, NEVER, "This cannot be brought back."),
+    "project.delete": Ability("Delete a project", "work.remove", "project. Everything in it is lost for good", _delete_project, NEVER, "This cannot be brought back."),
     "ticket.create": Ability("Create tickets", "work.edit", 'project, under (number or key of the parent), sprint (its name, "running" or "next"), tickets: a list of {"title", "description", "owner", "due", "priority", "points", "type" (epic, feature, story, task, bug), "tickets": the ones below it}', _new_tickets),
     "ticket.change": Ability("Change tickets", "work.edit", 'items or where, set: {"owner", "due", "priority", "points", "title", "description", "type", "parent"}', _change),
     "ticket.move": Ability("Move tickets", "work.edit", 'items or where, to (the name of a state, such as "In progress" or "Done")', _move),
     "ticket.close": Ability("Close tickets", "work.edit", 'items or where. For all tickets of an epic: "where": {"under": "PAY-3"}', lambda d, q: _move(d, q, "done")),
-    "ticket.comment": Ability("Comment on tickets", "work.edit", "items or where, text. @Name tells a person", _comment, SOME),
+    "ticket.comment": Ability("Comment on tickets", "work.comment", "items or where, text. @Name tells a person", _comment, SOME),
     "ticket.wait": Ability("Link tickets that wait", "work.edit", "items or where, for (the ticket that has to be finished first)", _wait),
     "ticket.free": Ability("Take away links of tickets that wait", "work.edit", "items or where, for (the ticket that they waited for, or nothing for all)", _free),
-    "ticket.delete": Ability("Delete tickets", "work.edit", "items or where. They stay in the bin for 30 days", _delete),
+    "ticket.delete": Ability("Delete tickets", "work.delete", "items or where. They stay in the bin for 30 days", _delete),
     "ticket.plan": Ability("Plan tickets into a sprint", "work.edit", 'items or where, sprint (its name, "running", "next" or "backlog")', _plan),
-    "sprint.create": Ability("Create a sprint", "work.manage", "project, name, starts, ends, goal", _new_sprint),
-    "sprint.change": Ability("Change a sprint", "work.manage", "project, sprint, set: {name, goal, starts, ends}", _change_sprint),
-    "sprint.remove": Ability("Remove a sprint that has not started", "work.manage", "project, sprint", _remove_sprint, NEVER, "This cannot be brought back."),
-    "sprint.run": Ability("Start or close a sprint", "work.manage", 'project, sprint, action ("start" or "close")', _run_sprint, NEVER, "The report of the sprint is fixed at this moment."),
+    "sprint.create": Ability("Create a sprint", "work.plan", "project, name, starts, ends, goal", _new_sprint),
+    "sprint.change": Ability("Change a sprint", "work.plan", "project, sprint, set: {name, goal, starts, ends}", _change_sprint),
+    "sprint.remove": Ability("Remove a sprint that has not started", "work.plan", "project, sprint", _remove_sprint, NEVER, "This cannot be brought back."),
+    "sprint.run": Ability("Start or close a sprint", "work.plan", 'project, sprint, action ("start" or "close")', _run_sprint, NEVER, "The report of the sprint is fixed at this moment."),
     "issue.give": Ability("Give security issues to their owners as tickets", "work.edit", "items or where (filters of issues), due, owner and project only when someone names them", _give),
     "issue.exception": Ability("Ask for an exception for an issue", "work.edit", "items, reason, until. Someone else decides", _exception, NEVER, "Someone else is asked to decide."),
     "code.change": Ability("Change code", "code.edit", 'repository, branch, files: a list of {"path", "edits": a list of {"find": text that is in the file exactly once, "replace"}}. Look at each file first. For a new file, find is empty. It becomes a draft of the person', coding.change, "You can undo this. A file that you have changed since is left alone.", own=True),
     "code.publish": Ability("Open a pull request", "code.publish", "repository, branch, title (starts with the key of the ticket, such as PAY-12), text. It holds all drafts of the person for this branch", coding.publish, "Close the pull request in your code tool to take it back.", "This changes something in another tool."),
     "scan.run": Ability("Scan a branch", "scan.run", "repository, branch, connection", _scan, NEVER),
-    "release.ask": Ability("Ask for a release", "work.edit", "environment, version, commit (at least 7 characters), repository. A person approves and starts it", _release, "You can stop the request in Releases.", "Other people are asked to approve it."),
+    "release.ask": Ability("Ask for a release", "release.ask", "environment, version, commit (at least 7 characters), repository. A person approves and starts it", _release, "You can stop the request in Releases.", "Other people are asked to approve it."),
     "list.add": Ability("Add to the own list", "app.use", 'tasks: a list of {"text", "due"}. Only for the person who asks', _todo, own=True),
     "list.change": Ability("Change the own list", "app.use", 'items (numbers of my_list), and what changes: "text", "due", "done" (true or false)', _change_todo, own=True),
     "list.done": Ability("Tick off tasks of the own list", "app.use", 'items (numbers of my_list), or "all": true for every open one', lambda d, q: _change_todo(d, {**{k: v for k, v in q.items() if k not in ("due", "set", "new_text")}, "done": True}), own=True),
@@ -807,14 +808,23 @@ class Plans:
         app.jobs.handlers["plan"] = lambda payload, job: self._run(payload["plan"], bool(payload.get("back")), bool(payload.get("all")))
         app.jobs.every("plans.clean", 86400, lambda payload, job: self._clean())
 
+    def able(self) -> list[str]:
+        """What this person may do through the AI. Their own rights always count too."""
+        me = access.current()
+        return [n for n, a in self.abilities.items() if me.can(a.right)] if me.can("ai.change") and not self.app.models.control.stopped() else []
+
     # -- making ---------------------------------------------------------------------------
     def prepare(self, data: dict, known: dict | None = None, offset: int = 0, conversation: str | None = None, life: int = LIFE, source: str = "", said: Said | None = None) -> dict:
         """With `said`, what the person asked for in the chat, small changes start at once. Everything else waits for the yes."""
         name = str(data.get("do")).strip()
         name = name if name in self.abilities else ALSO.get(name.lower().replace(" ", "_"), "")
         ability = self.abilities.get(name)
+        if self.app.models.control.stopped():
+            raise AppError(STOPPED)
+        if not access.current().can("ai.change"):
+            raise Forbidden("Your role lets you ask the AI, but not change anything through it. You can make this change yourself in the tab.")
         if not ability or not access.current().can(ability.right):
-            raise NotFound("That is not possible here, or this person may not do it. AstraForge has these: " + ", ".join(n for n, a in self.abilities.items() if access.current().can(a.right)) + ".")
+            raise NotFound("That is not possible here, or this person may not do it. AstraForge has these: " + ", ".join(self.able()) + ".")
         draft = Draft(self.app, known or {})
         draft.offset, draft.undo = offset, ability.undo
         ability.prepare(draft, data)
@@ -912,6 +922,8 @@ class Plans:
     def yes(self, plan: str) -> dict:
         if access.through_token():
             raise AppError("A yes is given in AstraForge itself, after someone has looked at the changes.")
+        if self.app.models.control.stopped():
+            raise AppError(STOPPED)
         self._start(plan, "plan.agreed")
         return self.get(plan)
 

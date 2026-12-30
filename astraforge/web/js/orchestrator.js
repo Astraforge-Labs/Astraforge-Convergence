@@ -27,7 +27,7 @@ async function editProject(existing) {
   const shares = select([["nothing", "Nothing about the ticket"], ["state", "Only how far it is"], ["title", "Its title, date and how far it is"]], existing?.shares || "nothing");
   const box = dialog(existing ? "Project details" : "New project", [h("div", {class: "form-row"}, field("Name", f.name), field("Short name", f.code, "Stands in ticket numbers, such as PAY-12.")), apps.length ? field("Application", f.application) : null, existing ? field("When another team waits for a ticket here, it sees", shares) : null,
     existing && button("Team channel", () => { box.close(); teamChannel(existing); }, {symbol: "bell"}),
-    existing && button("Delete project", () => { box.close(); confirmDialog("Delete this project?", `This deletes ${existing.name} with ${existing.tasks.length} ${existing.tasks.length === 1 ? "ticket" : "tickets"} and ${existing.sprints.length} ${existing.sprints.length === 1 ? "sprint" : "sprints"}, with all comments and files. Nobody can bring it back.`, "Delete project", async () => { await del("/projects/" + existing.id); remember("project", null); location.hash = "orchestrator"; await open(); }); }, {kind: "danger"})],
+    existing && (may("work.remove") || !existing.tasks.length) && button("Delete project", () => { box.close(); confirmDialog("Delete this project?", `This deletes ${existing.name} with ${existing.tasks.length} ${existing.tasks.length === 1 ? "ticket" : "tickets"} and ${existing.sprints.length} ${existing.sprints.length === 1 ? "sprint" : "sprints"}, with all comments and files. Nobody can bring it back.`, "Delete project", async () => { await del("/projects/" + existing.id); remember("project", null); location.hash = "orchestrator"; await open(); }); }, {kind: "danger"})],
     {label: existing ? "Save changes" : "Create project", submit: async () => {
       const data = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]));
       if (existing) { await put("/projects/" + existing.id, data); if (shares.value !== existing.shares) await put(`/projects/${existing.id}/shares`, {shares: shares.value}); await reload(); } else { const made = await post("/projects", data); go(made.id, "board"); }
@@ -160,11 +160,11 @@ function taskPanel(whole) {
       toast("Task saved");
     } catch (failure) { error.textContent = failure.message; saveBtn.disabled = false; }
   }}, field("Status", status), body, error, may("work.edit") && saveBtn);
-  if (whole) return h("div", {class: "stack"}, form, may("work.edit") && button("Delete task", () => bin("/tasks/" + task.id, toBoard(project.id)), {kind: "danger", symbol: "trash-2"}));
+  if (whole) return h("div", {class: "stack"}, form, may("work.delete") && button("Delete task", () => bin("/tasks/" + task.id, toBoard(project.id)), {kind: "danger", symbol: "trash-2"}));
   const below = project.tasks.filter(t => t.parent_id === task.id);
   return panel(`${TYPE[task.type]} #${task.number}`, h("a", {class: "btn", href: `#orchestrator/${project.id}/ticket/${task.id}`}, icon("message-square", true), "Comments, files and history"), form, below.length ? h("div", {class: "side-list"}, h("h3", {}, `${below.filter(t => t.stage === 3).length} of ${below.length} items below are done`), below.map(t => h("button", {type: "button", class: "link truncate", onclick: () => pick(t)}, `#${t.number} ${t.title}`))) : null,
     task.source_url || task.links.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Linked work"), task.source_url ? link(task.source_url, "Open the original item") : null, workLines(task.links)) : null,
-    may("work.edit") && button("Delete task", () => bin("/tasks/" + task.id, async () => { selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
+    may("work.delete") && button("Delete task", () => bin("/tasks/" + task.id, async () => { selected = null; await reload(); }), {kind: "danger", symbol: "trash-2"}));
 }
 /** After a ticket has gone or come back: to the board, or the board once more. */
 const toBoard = id => async () => { selected = null; const to = `#orchestrator/${id}/board`; if (location.hash === to) document.dispatchEvent(new Event("work")); else location.hash = to; };

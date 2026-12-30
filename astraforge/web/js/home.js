@@ -3,7 +3,7 @@
 import {$, area, bin, button, dialog, field, get, h, icon, iconButton, input, layout, level, offset, post, put, recall, remember, say, scroll, SEVERITY, toast, together} from "./ui.js";
 import {planCard} from "./agree.js";
 
-const SYMBOL = {exceptions: "shield-alert", changes: "git-compare", releases: "rocket", mine: "list-checks", failing: "circle-alert", sprints: "kanban", unowned: "clock", issues: "shield-alert", ready: "rocket", totals: "users", system: "settings"};
+const SYMBOL = {second: "users", exceptions: "shield-alert", changes: "git-compare", releases: "rocket", mine: "list-checks", failing: "circle-alert", sprints: "kanban", unowned: "clock", issues: "shield-alert", ready: "rocket", totals: "users", system: "settings"};
 const line = i => h("li", {}, h("a", {href: "#" + i.to, class: "home-line"}, i.severity ? h("span", {class: "level-label"}, level(i.severity), h("span", {class: "sr-only"}, SEVERITY[i.severity])) : null, h("span", {class: "grow"}, h("span", {class: "home-text"}, i.text), i.note ? h("span", {class: "muted small"}, i.note) : null), i.due ? h("span", {class: i.late ? "tag tag-danger" : "tag"}, i.late ? `Late, ${i.due}` : i.due) : i.late ? h("span", {class: "tag tag-danger"}, "Urgent") : null));
 /** The first steps with one's own work, until they are done or someone hides them. */
 function start(steps, again) {

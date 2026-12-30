@@ -19,6 +19,7 @@ from .history import log
 DAYS = {"4": 7, "3": 30, "2": 90, "1": 180}  # by severity, for an application of normal importance
 PACE = {1: 1.5, 2: 1, 3: 0.75, 4: 0.5}  # by importance of the application
 MAIN = ("main", "master", "trunk")
+LEVELS = {4: "Critical", 3: "High", 2: "Medium", 1: "Low"}
 STATES = ("open", "accepted", "fixed", "wrong")
 LONGEST = 366
 REMIND = 7
@@ -32,7 +33,9 @@ def _tool(rule: str, checks: str) -> str:
 
 
 class Issues:
-    def __init__(self, db: Database, people, notices, jobs, projects):
+    def __init__(self, db: Database, people, notices, jobs, projects, second):
+        self.second = second
+        second.handle("issue.wrong", ("risk.approve",), lambda item, p: self.mark(item, True))
         self.db, self.people, self.notices, self.projects = db, people, notices, projects
         jobs.every("exceptions.check", 3600, lambda payload, job: self.check())
 
@@ -191,8 +194,15 @@ class Issues:
             db.execute("UPDATE issues SET joined_to=NULL,why='',apart=1 WHERE id=?", (issue,))
             log(db, "issue.split", row["title"], team=row["team_id"], item=issue)
 
-    def mark(self, issue: str, wrong: bool) -> None:
-        """A finding that is not a problem. It stays on record and opens again when someone takes this back."""
+    def mark(self, issue: str, wrong: bool, note="") -> dict | None:
+        """A finding that is not a problem. It stays on record and opens again when someone takes this back. From high on, two people say so."""
+        note = " ".join(str(note or "").split())[:300]
+        with self.db.read() as db:
+            row = self._row(db, issue)
+        if wrong and row["state"] == "open" and row["severity"] >= 3:
+            waits = self.second.need("issue.wrong", row["team_id"], issue, f"Not a problem: {row['title']}", [f"{LEVELS[row['severity']]} issue in {row['repo']}", *([f"Reason: {note}"] if note else [])], {})
+            if waits:
+                return waits
         with self.db.write() as db:
             row = self._row(db, issue)
             if row["state"] not in ("open", "wrong"):
@@ -267,7 +277,7 @@ class Issues:
             row = db.execute("SELECT e.*,i.title,i.state AS now FROM exceptions e JOIN issues i ON i.id=e.issue_id WHERE e.id=?", (wish,)).fetchone()
             if row["state"] != "asked":
                 raise Conflict("Someone has decided this already.")
-            not_own(row["asked_by"])
+            not_own(row["asked_by"], db)
             if yes and row["until"] <= datetime.date.today().isoformat():
                 raise Conflict("The end date has passed. Ask again.")
             db.execute("UPDATE exceptions SET state=?,decided_by=?,decided_name=?,note=?,decided=? WHERE id=?", ("approved" if yes else "refused", person.id, person.name, str(note or "")[:2000], time.time(), wish))
@@ -307,7 +317,14 @@ class Issues:
         return {"ended": ended, "reminded": told}
 
 
-def not_own(asked_by: str) -> None:
-    """Four eyes. The personal edition has only one person, so there the record says that it was the same one."""
-    if asked_by == access.current().id != access.LOCAL_PERSON.id:
+def not_own(asked_by: str, db) -> None:
+    """Four eyes. The personal edition has only one person, so there the record says that it was the same one.
+
+    What a service account asked for, its owner asked for.
+    """
+    me = access.current().id
+    if me == access.LOCAL_PERSON.id:
+        return
+    owner = db.execute("SELECT owner_id FROM api_clients WHERE person_id=?", (asked_by,)).fetchone()
+    if asked_by == me or owner and owner["owner_id"] == me:
         raise AppError("Someone else has to decide this, because you asked for it.")

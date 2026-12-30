@@ -26,6 +26,8 @@ class Outside(Check):
         approvals.accept("outside_change", "connection.change", self._create)
 
     def _call(self, row: dict, path: str, data=None, **query):
+        if data is not None:
+            self.connectors.writes(row)
         values = {**row["config"], **self.connectors.vault.get(row["secret_ref"])}
         headers = {"Accept": "application/json", **self.connectors._auth(row, manifest("servicenow"), values)}
         return net.request_json(f"https://{quote(row['config']['instance'])}.service-now.com/api/now/table/{path}" + ("?" + urlencode(query) if query else ""), data=data, headers=headers)["result"]

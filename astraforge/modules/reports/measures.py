@@ -38,6 +38,10 @@ MEASURES = {
     "emergencies": ("Emergency releases", "flow", "down", "Releases that used the emergency path."),
     "failed_tests": ("Failed tests", "share", "down", "Failed tests as a part of all passed and failed tests in the results that arrived on that day."),
 }
+SECURITY = {"issues_new", "issues_fixed", "issues_open", "issues_late", "days_to_fix"}
+RELEASES = {"releases", "failed_releases", "emergencies"}
+# A total needs the right for totals of its area, or the right to see what it counts
+AREAS = {"work": ("report.read", "work.read"), "security": ("report.security", "scan.read"), "release": ("report.release", "pipeline.read")}
 FOR_PROJECTS = {"added", "done", "points", "open", "running", "days_to_done"}
 VIEWS = [  # the five standard dashboards
     {"id": "delivery", "name": "Delivery", "items": ["done", "points", "added", "open"]},
@@ -53,6 +57,10 @@ def day_of(text) -> datetime.date:
         return datetime.date.fromisoformat(str(text))
     except ValueError:
         raise AppError("Enter a real date.") from None
+
+
+def area(measure: str) -> str:
+    return "security" if measure in SECURITY else "release" if measure in RELEASES else "work"
 
 
 class Measures:
@@ -155,10 +163,10 @@ class Measures:
         return rows
 
     # -- who may see what ------------------------------------------------------------------
-    def _teams(self) -> tuple[dict[str, dict], set[str]]:
-        """Teams whose totals this person may see, and those that are too small to be shown alone."""
+    def _teams(self, of: str = "work") -> tuple[dict[str, dict], set[str]]:
+        """Teams whose totals of this area this person may see, and those that are too small to be shown alone."""
         person = access.current()
-        report, member = person.teams("report.read"), person.teams("work.read")
+        report, member = (person.teams(right) for right in AREAS[of])
         teams = {r["id"]: r for r in self.db.rows("SELECT id,name,division_id AS division FROM teams")}
         if person.id == access.LOCAL_PERSON.id or access.PERSONAL_TEAM in report | member:
             teams[access.PERSONAL_TEAM] = {"id": access.PERSONAL_TEAM, "name": "Your work", "division": None}
@@ -170,17 +178,20 @@ class Measures:
         return seen, {t for t in seen if t not in inside and sizes.get(t, 0) < SMALL and t != access.PERSONAL_TEAM}
 
     def scopes(self) -> dict:
-        seen, small = self._teams()
+        areas = {a: self._teams(a) for a in AREAS}
+        seen = {t: r for a in areas.values() for t, r in a[0].items()}
+        small = {t for t in seen if all(t in a[1] for a in areas.values() if t in a[0])}
+        shown = {m for m in MEASURES if areas[area(m)][0]}
         divisions = {r["id"]: r["name"] for r in self.db.rows("SELECT id,name FROM divisions")}
         where, teams = access.only("work.read")
         projects = self.db.rows(f"SELECT id,name,team_id AS team FROM projects WHERE {where} ORDER BY lower(name)", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
-        return {"measures": [{"id": k, "name": m[0], "kind": m[1], "better": m[2], "definition": m[3]} for k, m in MEASURES.items()], "views": VIEWS, "small": SMALL,
+        return {"measures": [{"id": k, "name": m[0], "kind": m[1], "better": m[2], "definition": m[3]} for k, m in MEASURES.items() if k in shown], "views": [v for v in VIEWS if any(m in shown for m in v["items"])], "small": SMALL,
                 "teams": sorted(({"id": t["id"], "name": t["name"], "division": t["division"]} for i, t in seen.items() if i not in small), key=lambda t: t["name"].lower()),
                 "divisions": [{"id": d, "name": n} for d, n in sorted(divisions.items(), key=lambda x: x[1].lower()) if any(t["division"] == d for t in seen.values())], "projects": projects, "dashboards": self.dashboards()}
 
-    def _pick(self, q: dict) -> tuple[list[str], str, int]:
+    def _pick(self, q: dict, of: str = "work") -> tuple[list[str], str, int]:
         """The teams of the question, one project if it is about one, and how many small teams had to be left out."""
-        seen, small = self._teams()
+        seen, small = self._teams(of)
         kind, _, which = str(q.get("scope") or "all").partition(":")
         if kind == "project":
             row = self.db.one("SELECT team_id FROM projects WHERE id=?", which)
@@ -209,16 +220,29 @@ class Measures:
         step = q.get("by") if q.get("by") in ("day", "week", "month") else "week"
         if not wanted or start > end or (end - start).days > 1100:
             raise AppError("Choose measures and a period of at most three years.")
-        teams, project, hidden = self._pick(q)
+        picked, closed = {}, None
+        for a in dict.fromkeys(area(m) for m in wanted):
+            try:
+                picked[a] = self._pick(q, a)
+            except NotFound as exc:  # this area is closed to them there. The others may be open
+                closed = exc
+        if not picked:
+            raise closed
+        kept = [m for m in wanted if area(m) in picked]
+        refused, wanted = [m for m in wanted if m not in kept], kept
+        project, hidden = next(iter(picked.values()))[1], max(p[2] for p in picked.values())
         if project:  # the other measures are counted for repositories, which belong to a team
             wanted = [m for m in wanted if m in FOR_PROJECTS]
         zero = datetime.date(1970, 1, 1).toordinal()
-        where, values = f"team_id IN ({','.join('?' * len(teams))})", list(teams)
-        if project:
-            where, values = where + " AND project_id=?", [*values, project]
         found: list[dict] = []
-        if teams and wanted:
-            found = self.db.rows(f"SELECT day,measure,sum(value) AS value,sum(n) AS n FROM daily_totals WHERE day>=? AND day<=? AND measure IN ({','.join('?' * len(wanted))}) AND {where} GROUP BY day,measure ORDER BY day", start.toordinal() - zero, end.toordinal() - zero, *wanted, *values)  # astraforge-ignore: python-sql-text only our own names and ? marks are added
+        for a, (teams, _, _) in picked.items():
+            ours = [m for m in wanted if area(m) == a]
+            if not teams or not ours:
+                continue
+            where, values = f"team_id IN ({','.join('?' * len(teams))})", list(teams)
+            if project:
+                where, values = where + " AND project_id=?", [*values, project]
+            found += self.db.rows(f"SELECT day,measure,sum(value) AS value,sum(n) AS n FROM daily_totals WHERE day>=? AND day<=? AND measure IN ({','.join('?' * len(ours))}) AND {where} GROUP BY day,measure ORDER BY day", start.toordinal() - zero, end.toordinal() - zero, *ours, *values)  # astraforge-ignore: python-sql-text only our own names and ? marks are added
         slots = self._slots(start, end, step)
         slot_of = {}
         for name, (first, last) in slots.items():
@@ -235,7 +259,7 @@ class Measures:
                 rows = data[m].get(name, [])
                 points.append({"at": name, "value": self._sum(kind, rows, min(last, today).toordinal() - zero)})
             series.append({"measure": m, "points": points, "total": self._sum(kind, [x for rows in data[m].values() for x in rows], min(end, today).toordinal() - zero)})
-        return {"series": series, "since": start.isoformat(), "until": end.isoformat(), "by": step, "teams": len(teams), "hidden": hidden, "project": bool(project)}
+        return {"series": series, "since": start.isoformat(), "until": end.isoformat(), "by": step, "teams": max(len(p[0]) for p in picked.values()), "hidden": hidden, "project": bool(project), "refused": refused}
 
     @staticmethod
     def _sum(kind: str, rows: list[tuple], last: int) -> float | None:
@@ -265,7 +289,7 @@ class Measures:
         measure = str(q.get("measure") or "")
         if measure not in MEASURES:
             raise AppError("Choose a measure.")
-        seen, small = self._teams()
+        seen, small = self._teams(area(measure))
         kind, _, which = str(q.get("scope") or "all").partition(":")
         end = day_of(q["until"]) if q.get("until") else datetime.datetime.now(datetime.timezone.utc).date()
         start = day_of(q["since"]) if q.get("since") else end - datetime.timedelta(days=89)

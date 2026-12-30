@@ -22,7 +22,7 @@ AstraForge is one program with a core and modules. The core holds what everythin
 
 - **Delete it.** Remove `astraforge/modules/<name>` and `tests/modules/<name>`. The menu, the requests, the jobs and the tests of that part are gone. Everything else works, and the tests prove it.
 - **Switch it off for this start.** Set `ASTRAFORGE_WITHOUT=reports,sync` and start again. On the server, put it into the settings file.
-- **Switch it off for some teams.** On the server, use **Settings, Updates**. This needs no restart.
+- **Switch it off for some teams.** On the server, use **Administration, Updates**. This needs no restart.
 
 The data of the part stays in the database. When the part comes back, so does its data. The server edition then needs `astraforge --config FOLDER server update` once.
 
@@ -30,7 +30,7 @@ What is left behind stays safe:
 
 - An environment that requires a check from a missing part, such as ServiceNow, lets **no** release through. A person who may manage releases can add the part again, or take the check away.
 - Without `codework`, calls from a code host to its webhook address are refused; when it is back, it goes on from its last look. Without `rules`, tickets change as before and no rule runs, also not later for those changes.
-- Work that was still waiting ends with the reason "not in this copy". Under **Settings, System** it can be started again when the part is back.
+- Work that was still waiting ends with the reason "not in this copy". Under **Administration, System** it can be started again when the part is back.
 
 ## Replace a part
 

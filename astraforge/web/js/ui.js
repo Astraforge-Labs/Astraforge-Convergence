@@ -57,6 +57,7 @@ export async function api(method, path, body) {
   if (!response.ok) throw new ApiError(data.error, response.status);
   if (method !== "GET" && /^\/(models|connections)(\/[^/]+)?$/.test(path)) document.dispatchEvent(new Event("changed"));
   if (method !== "GET" && !path.startsWith("/plans/")) document.dispatchEvent(new Event("touched"));  // a change by hand, so a card that offers to undo looks again
+  if (data?.waits) setTimeout(() => toast(data.message), 300);  // after the page's own message, because nothing was changed yet
   return data;
 }
 export const get = path => api("GET", path);

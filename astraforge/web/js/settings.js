@@ -4,9 +4,13 @@ import {feedback, updates} from "./feedback.js";
 
 const COLOURS = [["Ember", "#ff9a3c"], ["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
 const TABS = [["general", "General"], ["start", "First setup"], ["users", "Users"], ["day", "Your day"], ["bin", "Bin"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
+const OFFICE = ["general", "start", "users", "mail", "history", "updates", "system"];  // on a server these belong to administrators, on a page of their own
+const RIGHT = {general: "app.manage", users: "org.manage", mail: "app.system", history: "history.read", updates: "app.system", system: "app.system"};
+export const ORGANIZATION = ["org.manage", "org.roles", "org.signin", "app.manage", "app.system", "app.ai"];
+const office = () => ORGANIZATION.some(may);
 export const look = {name: "AstraForge Convergence", brand: "#ff9a3c", mode: "dark", density: "comfortable", sections: {}};
 const dark = matchMedia("(prefers-color-scheme: dark)");
-let tab = "general";
+let tab = "general", admin = false;
 
 export function applyLook() {
   const mode = look.mode === "system" ? (dark.matches ? "dark" : "light") : look.mode;
@@ -36,8 +40,8 @@ function general(status) {
   const name = input({value: look.name, maxlength: 40, "aria-label": "Product name", onchange: async e => { if (e.target.value.trim()) await change({name: e.target.value.trim()}); }});
   const names = Object.entries(SECTION).map(([id, usual]) => [usual, input({value: section(id), maxlength: 30, placeholder: usual, "aria-label": "Name of " + usual, onchange: async e => { const text = e.target.value.trim(), {[id]: _, ...rest} = look.sections || {}; await change({sections: text && text !== usual ? {...rest, [id]: text} : rest}); document.dispatchEvent(new Event("sections")); render(); }})]);
   const custom = h("input", {type: "color", class: "color-input", value: look.brand, "aria-label": "Custom brand colour", onchange: async e => { await change({brand: e.target.value}); render(); }});
-  return h("div", {class: "page-narrow"}, h("section", {class: "setting-group"}, h("h2", {}, "Appearance"), setting("Theme", "Follow your system, or choose one.", segment("Theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]], look.mode, mode => change({mode}))), setting("Density", "Compact fits more rows on screen.", segment("Density", [["comfortable", "Comfortable"], ["compact", "Compact"]], look.density, density => change({density})))),
-    may("app.manage") && h("section", {class: "setting-group"}, h("h2", {}, "Organization branding"), setting("Product name", "Shown in the top bar and window title.", name), names.map(([usual, box]) => setting(usual, "The name of this section in the menu and on its pages. Leave it empty for the usual name.", box)), setting("Brand colour", "Shades are adjusted so text stays readable.", h("div", {class: "swatches"}, COLOURS.map(([title, colour]) => h("button", {type: "button", class: "swatch", title, "aria-label": title, "aria-pressed": String(look.brand === colour), vars: {"--swatch": colour}, onclick: async () => { await change({brand: colour}); render(); }})), custom))),
+  return h("div", {class: "page-narrow"}, admin ? null : h("section", {class: "setting-group"}, h("h2", {}, "Appearance"), setting("Theme", "Follow your system, or choose one.", segment("Theme", [["system", "System"], ["light", "Light"], ["dark", "Dark"]], look.mode, mode => change({mode}))), setting("Density", "Compact fits more rows on screen.", segment("Density", [["comfortable", "Comfortable"], ["compact", "Compact"]], look.density, density => change({density})))),
+    (admin || !shared) && may("app.manage") && h("section", {class: "setting-group"}, h("h2", {}, "Organization branding"), setting("Product name", "Shown in the top bar and window title.", name), names.map(([usual, box]) => setting(usual, "The name of this section in the menu and on its pages. Leave it empty for the usual name.", box)), setting("Brand colour", "Shades are adjusted so text stays readable.", h("div", {class: "swatches"}, COLOURS.map(([title, colour]) => h("button", {type: "button", class: "swatch", title, "aria-label": title, "aria-pressed": String(look.brand === colour), vars: {"--swatch": colour}, onclick: async () => { await change({brand: colour}); render(); }})), custom))),
     status.edition === "server" ? null : h("section", {class: "setting-group"}, h("h2", {}, "Your data"), setting("Location", "Conversations, projects, drafts and scans are stored in this folder.", h("code", {class: "small"}, status.folder)), setting("Saved keys", status.keys === "windows-account" ? "Encrypted for your Windows account on this PC." : "Protected by file permissions only on this system. Use full-disk encryption.", h("span", {class: "tag"}, status.keys === "windows-account" ? "Encrypted" : "File permissions"))));
 }
 /** What belongs to this person alone: the first page, and what the AI may remember. */
@@ -96,7 +100,7 @@ async function history() {
   await load();
   return h("div", {class: "stack"}, h("div", {class: "filter-bar"}, find, since, until, button("Export CSV", () => save("csv")), button("Export JSON", () => save("jsonl")), button("Check history", check)), list);
 }
-const NEVER = ["org.manage", "app.manage"];
+export const NEVER = [...ORGANIZATION, "risk.approve", "change.review", "release.approve"];
 let codeAsked = false;
 export function permissionBoxes(names, chosen = []) {
   const boxes = Object.entries(names).filter(([id]) => !NEVER.includes(id) && id !== "app.use").map(([id, text]) => [id, h("input", {type: "checkbox", checked: chosen.includes(id)}), text]);
@@ -140,7 +144,7 @@ async function notices(edition) {
     mails && !now.mail ? h("p", {class: "muted small"}, "Email starts when an administrator has added a mail server.") : null,
     mails ? [h("label", {class: "check-row"}, quiet, h("span", {}, "No email during quiet hours. It comes together afterwards.")), h("div", {class: "form-row"}, field("From", from), field("To", to)), h("p", {class: "muted small"}, here ? `Times are in ${here}.` : "")] : null,
     h("div", {}, button("Save", async () => { await put("/notifications/settings", {app: picked(1), email: mails ? picked(2) : now.email, zone: here, offset: -new Date().getTimezoneOffset(), quiet: quiet.checked ? [from.value, to.value] : null}); toast("Notifications saved"); }, {kind: "primary"})));
-  return h("div", {class: "page-narrow"}, mine, mails && may("app.manage") ? await mailServer() : null);
+  return h("div", {class: "page-narrow"}, mine);
 }
 async function mailServer() {
   const m = await get("/mail"), f = {host: input({value: m.host, placeholder: "smtp.example.com"}), port: select([["587", "587"], ["465", "465"], ["25", "25"], ["2525", "2525"]], String(m.port)), sender: input({type: "email", value: m.sender, placeholder: "astraforge@example.com"}), user: input({value: m.user}), password: input({type: "password", autocomplete: "new-password", placeholder: m.host ? "Leave empty to keep it" : ""})};
@@ -155,7 +159,7 @@ async function firstSetup() {
 }
 /** Who uses this AstraForge. The work with teams and roles happens on the page Teams and people. */
 async function users(server) {
-  if (!server) return h("div", {class: "page-narrow stack"}, h("h2", {}, "Users"), h("p", {}, "This copy runs on one computer for one person, so it has no sign-in and no other users."), h("p", {}, "The server edition is the same program with teams, 13 roles, company sign-in and invitations. It keeps your work: one command moves it there."), h("p", {class: "muted small"}, "Start with the file docs/START_HERE.md in the folder of AstraForge."));
+  if (!server) return h("div", {class: "page-narrow stack"}, h("h2", {}, "Users"), h("p", {}, "This copy runs on one computer for one person, so it has no sign-in and no other users."), h("p", {}, "The server edition is the same program with teams, ready-made roles, company sign-in and invitations. It keeps your work: one command moves it there."), h("p", {class: "muted small"}, "Start with the file docs/START_HERE.md in the folder of AstraForge."));
   if (!may("team.read")) return h("div", {class: "page-narrow stack"}, h("h2", {}, "Users"), h("p", {class: "muted"}, "You may not see who uses AstraForge. Ask an administrator."));
   const all = may("org.manage"), people = all ? await get("/people") : [], {teams} = await get("/organization"), active = people.filter(p => p.status === "active");
   return h("div", {class: "page-narrow stack"}, h("h2", {}, "Users"), h("p", {}, all ? `${active.length} active ${active.length === 1 ? "person" : "people"} in ${teams.length} ${teams.length === 1 ? "team" : "teams"}.` : `You see ${teams.length} ${teams.length === 1 ? "team" : "teams"}.`),
@@ -163,26 +167,33 @@ async function users(server) {
     h("div", {class: "btn-row"}, h("a", {class: "btn btn-primary", href: "#teams"}, all ? "Add people, teams and roles" : "Open Teams and people")));
 }
 let save;
-async function render() {
-  const status = await get("/status");
-  let body;
-  const extra = moduleTabs("settings").find(m => m.id === tab), visible = withModules("settings", TABS).filter(t => (!["account", "tokens"].includes(t[0]) || status.edition === "server") && (t[0] !== "history" || may("history.read")) && (t[0] !== "updates" || may("app.manage")) && (t[0] !== "system" || status.edition === "server" && may("app.manage")));
-  if (tab === "start") body = await firstSetup();
-  else if (tab === "users") body = await users(status.edition === "server");
-  else if (tab === "day") body = await yourDay();
-  else if (tab === "bin") body = await binPage();
-  else if (tab === "account" && status.edition === "server") body = await account();
-  else if (tab === "tokens" && status.edition === "server") body = await tokens();
-  else if (tab === "system" && status.edition === "server" && may("app.manage")) body = await system();
-  else if (tab === "feedback") body = await feedback(render);
-  else if (extra) body = await (await loadModule(extra.id, extra.tab)).tab({again: render});
-  else if (tab === "updates" && may("app.manage")) body = await updates(render, status.edition === "server");
-  else if (tab === "notifications") body = await notices(status.edition);
-  else if (tab === "history" && may("history.read")) {
-    body = await history();
-  } else if (tab === "about") {
-    body = h("div", {class: "page-narrow stack"}, h("h2", {}, `AstraForge Convergence ${status.version}`), h("p", {}, "Free software under the GNU Affero General Public License, version 3. You can use, study, share and change it. If you share it or let others use it over a network, you must offer them the source code under the same licence."), h("p", {}, "It comes with no warranty."), h("div", {class: "btn-row"}, h("a", {class: "btn btn-primary", href: "/source.zip"}, "Download source code")), h("p", {class: "muted small"}, "Service names and logos belong to their owners. Their use here does not mean they endorse AstraForge."));
-  } else body = general(status);
-  if (location.hash.startsWith("#settings")) layout({main: [head("Settings", "", [], {plain: true}), tabs("Settings", visible, tab, id => { location.hash = "settings/" + id; }), scroll("Settings", body)]});
+/** The tabs that this person sees here. On a server there are two places: what belongs to them, and what counts for everyone. */
+function visible() {
+  const server = shared, modules = moduleTabs("settings"), ofOffice = id => OFFICE.includes(id) || ORGANIZATION.includes(modules.find(m => m.id === id)?.tab.permission);
+  return withModules("settings", server ? [...TABS.slice(0, 7), ["mail", "Mail"], ...TABS.slice(7)] : TABS).filter(([id]) => {
+    if (!server) return !["account", "tokens", "system"].includes(id);
+    if (id === "general" && !admin) return true;
+    return ofOffice(id) === admin && (!admin || (id === "start" ? office() : !RIGHT[id] || may(RIGHT[id])));
+  });
 }
-export async function open(view) { const ask = view === "device" && !codeAsked; if (view === "device") view = "tokens"; tab = withModules("settings", TABS).some(t => t[0] === view) ? view : "general"; await render(); if (ask) device(); }
+async function render() {
+  const status = await get("/status"), list = visible();
+  if (!list.some(t => t[0] === tab)) tab = list[0]?.[0] || "about";
+  const extra = moduleTabs("settings").find(m => m.id === tab), again = render, pages = {start: firstSetup, users: () => users(shared), day: yourDay, bin: binPage, account, tokens, system, mail: async () => h("div", {class: "page-narrow"}, await mailServer()), feedback: () => feedback(again), updates: () => updates(again, shared), notifications: () => notices(status.edition), history,
+    about: () => h("div", {class: "page-narrow stack"}, h("h2", {}, `AstraForge Convergence ${status.version}`), h("p", {}, "Free software under the GNU Affero General Public License, version 3. You can use, study, share and change it. If you share it or let others use it over a network, you must offer them the source code under the same licence."), h("p", {}, "It comes with no warranty."), h("div", {class: "btn-row"}, h("a", {class: "btn btn-primary", href: "/source.zip"}, "Download source code")), h("p", {class: "muted small"}, "Service names and logos belong to their owners. Their use here does not mean they endorse AstraForge."))};
+  const body = extra ? await (await loadModule(extra.id, extra.tab)).tab({again}) : pages[tab] ? await pages[tab]() : general(status), place = admin ? "admin" : "settings", title = admin ? "Administration" : "Settings";
+  if (location.hash.startsWith("#" + place)) layout({main: [head(title, "", [], {plain: true}), tabs(title, list, tab, id => { location.hash = `${place}/${id}`; }), scroll(title, body)]});
+}
+async function show(view, office_) {
+  const ask = view === "device" && !codeAsked;
+  if (view === "device") view = "tokens";
+  if (shared && view && view !== "general" && !office_) {  // a link from before there were two places
+    admin = true;
+    if (visible().some(t => t[0] === view)) return location.replace("#admin/" + view);
+  }
+  admin = office_; tab = view || "general";
+  await render();
+  if (ask) device();
+}
+export const open = view => show(view, false);
+export const administration = {open: view => show(view, true)};

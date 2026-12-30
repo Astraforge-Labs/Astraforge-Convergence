@@ -26,6 +26,6 @@ def changes(do):
 facts = Facts(
     routes={"GET /api/patching": "scan.read", "GET /api/patching/items": "scan.read", "GET /api/patching/items/<id>": "scan.read", "POST /api/patching/items/<id>/plan": "scan.read", "POST /api/patching/places": "scan.run code.read",
             "POST /api/patching/places/<id>/look": "scan.run", "DELETE /api/patching/places/<id>": "scan.run", "POST /api/patching/machines": "scan.run", "POST /api/patching/machines/<id>/report": "scan.run", "DELETE /api/patching/machines/<id>": "scan.run",
-            "GET /api/patching/kits/<name>": "scan.read", "PUT /api/patching/own": "app.manage", "POST /api/patching/own/<step>": "app.manage"},
+            "GET /api/patching/kits/<name>": "scan.read", "PUT /api/patching/own": "app.system", "POST /api/patching/own/<step>": "app.system"},
     ids={"places": "patch_place", "machines": "patch_machine", "items": "patch_item"}, tables=("patch_places", "patch_machines", "patch_items", "patch_told"),
     no_event={"POST /api/patching/items/<id>/plan", "POST /api/patching/places/<id>/look"}, elsewhere={"POST /api/patching/places", "DELETE /api/patching/places/<id>", "POST /api/patching/own/<step>"}, sample=sample, changes=changes)

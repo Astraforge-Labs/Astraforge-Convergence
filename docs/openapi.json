@@ -27,9 +27,9 @@
      "access-reviews"
     ],
     "summary": "Finish access review",
-    "description": "Permissions: team.manage",
+    "description": "Permissions: access.review",
     "x-permissions": [
-     "team.manage"
+     "access.review"
     ],
     "responses": {
      "200": {
@@ -1517,9 +1517,9 @@
      "comments"
     ],
     "summary": "Edit comment",
-    "description": "Permissions: work.edit",
+    "description": "Permissions: work.comment",
     "x-permissions": [
-     "work.edit"
+     "work.comment"
     ],
     "responses": {
      "200": {
@@ -1563,9 +1563,9 @@
      "comments"
     ],
     "summary": "Remove comment",
-    "description": "Permissions: work.edit",
+    "description": "Permissions: work.comment",
     "x-permissions": [
-     "work.edit"
+     "work.comment"
     ],
     "responses": {
      "200": {
@@ -1823,6 +1823,52 @@
    }
   },
   "/api/v1/connections/{id}": {
+   "put": {
+    "operationId": "put_api_v1_connections_id",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Change connection",
+    "description": "Permissions: connection.manage",
+    "x-permissions": [
+     "connection.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
    "delete": {
     "operationId": "delete_api_v1_connections_id",
     "tags": [
@@ -3217,9 +3263,9 @@
      "evidence"
     ],
     "summary": "List evidence",
-    "description": "Permissions: history.read",
+    "description": "Permissions: evidence.read",
     "x-permissions": [
-     "history.read"
+     "evidence.read"
     ],
     "responses": {
      "200": {
@@ -3249,9 +3295,9 @@
      "evidence"
     ],
     "summary": "Evidence of",
-    "description": "Permissions: history.read",
+    "description": "Permissions: evidence.read",
     "x-permissions": [
-     "history.read"
+     "evidence.read"
     ],
     "responses": {
      "200": {
@@ -3289,9 +3335,9 @@
      "evidence"
     ],
     "summary": "Export evidence",
-    "description": "Permissions: history.read",
+    "description": "Permissions: evidence.export",
     "x-permissions": [
-     "history.read"
+     "evidence.export"
     ],
     "responses": {
      "200": {
@@ -3834,9 +3880,9 @@
      "goals"
     ],
     "summary": "Add goal",
-    "description": "Permissions: work.edit",
+    "description": "Permissions: goal.run",
     "x-permissions": [
-     "work.edit"
+     "goal.run"
     ],
     "responses": {
      "200": {
@@ -3913,9 +3959,9 @@
      "goals"
     ],
     "summary": "Change goal",
-    "description": "Permissions: work.edit",
+    "description": "Permissions: goal.run",
     "x-permissions": [
-     "work.edit"
+     "goal.run"
     ],
     "responses": {
      "200": {
@@ -4131,9 +4177,9 @@
      "history"
     ],
     "summary": "Export history",
-    "description": "Permissions: history.read",
+    "description": "Permissions: history.export",
     "x-permissions": [
-     "history.read"
+     "history.export"
     ],
     "responses": {
      "200": {
@@ -7278,9 +7324,9 @@
      "projects"
     ],
     "summary": "Add sprint",
-    "description": "Permissions: work.manage",
+    "description": "Permissions: work.plan",
     "x-permissions": [
-     "work.manage"
+     "work.plan"
     ],
     "responses": {
      "200": {
@@ -7688,10 +7734,50 @@
      "releases"
     ],
     "summary": "Ask release",
-    "description": "Permissions: pipeline.read, work.edit",
+    "description": "Permissions: pipeline.read, release.ask",
     "x-permissions": [
      "pipeline.read",
-     "work.edit"
+     "release.ask"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/releases/go": {
+   "post": {
+    "operationId": "post_api_v1_releases_go",
+    "tags": [
+     "releases"
+    ],
+    "summary": "Release go",
+    "description": "Permissions: pipeline.run",
+    "x-permissions": [
+     "pipeline.run"
     ],
     "responses": {
      "200": {
@@ -8550,6 +8636,85 @@
     ]
    }
   },
+  "/api/v1/second": {
+   "get": {
+    "operationId": "get_api_v1_second",
+    "tags": [
+     "second"
+    ],
+    "summary": "Waiting changes",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/second/{id}/decide": {
+   "post": {
+    "operationId": "post_api_v1_second_id_decide",
+    "tags": [
+     "second"
+    ],
+    "summary": "Decide second",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/sprints/{id}": {
    "put": {
     "operationId": "put_api_v1_sprints_id",
@@ -8557,9 +8722,9 @@
      "sprints"
     ],
     "summary": "Change sprint",
-    "description": "Permissions: work.manage",
+    "description": "Permissions: work.plan",
     "x-permissions": [
-     "work.manage"
+     "work.plan"
     ],
     "responses": {
      "200": {
@@ -8603,9 +8768,9 @@
      "sprints"
     ],
     "summary": "Remove sprint",
-    "description": "Permissions: work.manage",
+    "description": "Permissions: work.plan",
     "x-permissions": [
-     "work.manage"
+     "work.plan"
     ],
     "responses": {
      "200": {
@@ -8651,9 +8816,9 @@
      "sprints"
     ],
     "summary": "Close sprint",
-    "description": "Permissions: work.manage",
+    "description": "Permissions: work.plan",
     "x-permissions": [
-     "work.manage"
+     "work.plan"
     ],
     "responses": {
      "200": {
@@ -8699,9 +8864,9 @@
      "sprints"
     ],
     "summary": "Start sprint",
-    "description": "Permissions: work.manage",
+    "description": "Permissions: work.plan",
     "x-permissions": [
-     "work.manage"
+     "work.plan"
     ],
     "responses": {
      "200": {
@@ -9101,9 +9266,9 @@
      "tasks"
     ],
     "summary": "Delete task",
-    "description": "Permissions: work.edit",
+    "description": "Permissions: work.delete",
     "x-permissions": [
-     "work.edit"
+     "work.delete"
     ],
     "responses": {
      "200": {
@@ -9186,9 +9351,9 @@
      "tasks"
     ],
     "summary": "Add comment",
-    "description": "Permissions: work.edit",
+    "description": "Permissions: work.comment",
     "x-permissions": [
-     "work.edit"
+     "work.comment"
     ],
     "responses": {
      "200": {
@@ -9522,9 +9687,9 @@
      "teams"
     ],
     "summary": "Start access review",
-    "description": "Permissions: team.manage",
+    "description": "Permissions: access.review",
     "x-permissions": [
-     "team.manage"
+     "access.review"
     ],
     "responses": {
      "200": {

@@ -14,12 +14,20 @@ from urllib.parse import quote, urlencode, urlsplit
 from . import access, net
 from .approvals import Approvals
 from .db import Database, new_id
-from .errors import AppError, NotFound, ServiceError
+from .errors import AppError, Forbidden, NotFound, ServiceError
 from .history import log
 from .vault import Vault
 
 FOLDER = Path(__file__).parent / "connectors"
 FIELD = re.compile(r"\{([a-z_]+)\}")
+# How a connection can be limited to some repositories or projects. `asks`: where a request names one. `shows`: which part of a
+# result names it, so that the others are left out. An action that is not here does not run on a limited connection.
+LIMITS = {
+    "github": {"word": "Repositories", "help": "owner/name, or owner/* for all of one owner", "asks": {o: "{owner}/{repo}" for o in ("issues", "create_issue", "comment_issue", "close_issue")}, "shows": {"repos": "title"}},
+    "gitlab": {"word": "Projects", "help": "group/name, or group/* for all of one group", "asks": {"create_issue": "{project}", "comment_issue": "{project}"}, "shows": {"projects": "title", "issues": "detail"}},
+    "azure-devops": {"word": "Projects or repositories", "help": "Project/repository, or Project/* for a whole project", "asks": {"builds": "{project}", "repos": "{project}", "test_results": "{project}"}, "shows": {"projects": "title", "all_repos": "title"}},
+    "jira": {"word": "Projects", "help": "The key of each project, such as PAY", "asks": {"create_issue": "{project}", "comment_issue": "{key}"}, "shows": {"issues": "key"}},
+}
 PATTERNS = {"site": r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", "host": r"[A-Za-z0-9][A-Za-z0-9.-]{0,200}"}
 
 
@@ -84,6 +92,18 @@ def check_fields(fields: list[dict], given: dict) -> dict:
     return values
 
 
+def fits(allowed: list[str], connector: str, place: str) -> bool:
+    """Whether a repository or project is on the list. `Shop/*` covers everything in Shop, and Shop itself."""
+    if not allowed:
+        return True
+    name = str(place or "").strip().lower()
+    if connector == "jira":
+        name = name.split("-")[0]
+    elif "#" in name:
+        name = name.split("#")[0]
+    return bool(name) and ".." not in name and any(name == a or a.endswith("/*") and (name == a[:-2] or name.startswith(a[:-1])) for a in map(str.lower, allowed))
+
+
 class Connectors:
     def __init__(self, db: Database, vault: Vault, approvals: Approvals):
         self.db, self.vault = db, vault
@@ -95,26 +115,89 @@ class Connectors:
     # -- saved connections --------------------------------------------------
     def list(self) -> list[dict]:
         where, teams = access.only("connection.read")
-        rows = self.db.rows(f"SELECT id,team_id AS team,connector,name,config,status,checked FROM connections WHERE {where} ORDER BY name", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
-        return [{**r, "config": json.loads(r["config"])} for r in rows if r["connector"] in catalog()]
+        rows = self.db.rows(f"SELECT id,team_id AS team,connector,name,config,status,checked,allowed,read_only,owner,owner_id,keyed,created FROM connections WHERE {where} ORDER BY name", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        return [{**r, "config": json.loads(r["config"]), "allowed": json.loads(r["allowed"]), "read_only": bool(r["read_only"]), "keyed": r["keyed"] or r["created"]} for r in rows if r["connector"] in catalog()]
 
     def get(self, connection_id: str) -> dict:
         row = self.db.one("SELECT * FROM connections WHERE id=?", connection_id)
         # Code, scans and pipelines are reached through a connection, so their permissions count in its team.
         access.reach(row and row["team_id"], "connection.read", ("connection", "code", "scan", "pipeline"), "That connection no longer exists.")
-        return {**row, "config": json.loads(row["config"])}
+        return {**row, "config": json.loads(row["config"]), "allowed": json.loads(row["allowed"])}
 
-    def save(self, connector: str, name: str, given: dict, team: str | None = None) -> dict:
+    # -- limits -------------------------------------------------------------------
+    @staticmethod
+    def limits(connector: str, given) -> list[str]:
+        """The list of repositories or projects, checked. An empty one is no limit."""
+        found = list(dict.fromkeys(" ".join(str(x).split()).strip("/") for x in (given if isinstance(given, list) else str(given or "").replace(",", "\n").split("\n")) if str(x).strip()))
+        if not found:
+            return []
+        if connector not in LIMITS:
+            raise AppError("This service cannot be limited here. Use a key that can do less.")
+        if len(found) > 200 or any(len(x) > 200 or not re.fullmatch(r"[A-Za-z0-9]{1,30}" if connector == "jira" else r"[\w. -]+(/[\w. -]+)*/([\w. -]+|\*)", x) or ".." in x for x in found):
+            raise AppError(f"One entry is not valid. Write {LIMITS[connector]['help']}.")
+        return found
+
+    @staticmethod
+    def within(row: dict, place: str) -> None:
+        """Refuses a repository or project that the connection is not for, whatever its key could open."""
+        if not fits(row["allowed"], row["connector"], place):
+            raise Forbidden(f"The connection {row['name']} is limited to {', '.join(row['allowed'][:5])}{' and more' if len(row['allowed']) > 5 else ''}.")
+
+    @staticmethod
+    def writes(row: dict) -> None:
+        if row["read_only"]:
+            raise Forbidden(f"The connection {row['name']} is for reading only.")
+
+    def _bounded(self, row: dict, operation: dict, params: dict) -> None:
+        if row["allowed"]:
+            rules = LIMITS[row["connector"]]
+            if operation["id"] in rules["asks"]:
+                self.within(row, fill(rules["asks"][operation["id"]], params, encode=False))
+            elif operation["id"] not in rules["shows"]:
+                raise Forbidden(f"This is not possible with {row['name']}, because it is limited to some {rules['word'].lower()}.")
+
+    def change(self, connection_id: str, data: dict) -> dict:
+        """A new name, new limits or a new key. The connection stays the same, so nothing that uses it has to be set up again."""
+        row = self.get(connection_id)
+        info, me = manifest(row["connector"]), access.current()
+        name = (" ".join(str(data.get("name") or row["name"]).split()))[:80]
+        allowed = self.limits(row["connector"], data["allowed"]) if "allowed" in data else row["allowed"]
+        read_only = int(bool(data["read_only"])) if "read_only" in data else row["read_only"]
+        secret = {k: str(v) for k, v in (data.get("fields") or {}).items() if v}
+        config, keyed = row["config"], row["keyed"]
+        if secret:
+            if config.get("service") or config.get("app"):
+                raise AppError("Sign in again to renew this connection.")
+            ids = {f["id"] for f in info["fields"] if f.get("type") == "secret"}
+            kept = self.vault.get(row["secret_ref"])
+            values = check_fields(info["fields"], {**config, **kept, **secret})
+            new = {**row, "config": {k: v for k, v in values.items() if k not in ids}, "secret_ref": self.vault.put({k: v for k, v in values.items() if k in ids})}
+            self.tokens.pop(connection_id, None)
+            try:
+                self.call(new, {"id": "test", **info["test"]}, {})
+            except AppError:
+                self.vault.drop(new["secret_ref"])
+                self.tokens.pop(connection_id, None)
+                raise
+            self.vault.put({k: v for k, v in values.items() if k in ids}, row["secret_ref"])
+            self.vault.drop(new["secret_ref"])
+            config, keyed = new["config"], time.time()
+        with self.db.write() as db:
+            db.execute("UPDATE connections SET name=?,allowed=?,read_only=?,config=?,keyed=? WHERE id=?", (name, json.dumps(allowed), read_only, json.dumps(config), keyed, connection_id))
+            log(db, "connection.changed", name, "new key" if secret else "done", row["team_id"], connection_id, {"allowed": ", ".join(row["allowed"]) or "everything", "reading only": bool(row["read_only"])}, {"allowed": ", ".join(allowed) or "everything", "reading only": bool(read_only), "by": me.name})
+        return {"id": connection_id}
+
+    def save(self, connector: str, name: str, given: dict, team: str | None = None, allowed=None, read_only: bool = False) -> dict:
         info, team = manifest(connector), access.team_for_new("connection.manage", team)
-        values = check_fields(info["fields"], given)
+        values, limits, me = check_fields(info["fields"], given), self.limits(connector, allowed), access.current()
         secret_ids = {f["id"] for f in info["fields"] if f.get("type") == "secret"}
         ref = self.vault.put({k: v for k, v in values.items() if k in secret_ids})
         config = {k: v for k, v in values.items() if k not in secret_ids}
         row = {"id": new_id(), "connector": connector, "name": (name.strip() or info["name"])[:80]}
         with self.db.write() as db:
-            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id) VALUES(?,?,?,?,?,?,?)",
-                       (row["id"], connector, row["name"], json.dumps(config), ref, time.time(), team))
-            log(db, "connection.added", row["name"], team=team, item=row["id"], after={"service": info["name"]})
+            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,allowed,read_only,owner_id,owner,keyed) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (row["id"], connector, row["name"], json.dumps(config), ref, time.time(), team, json.dumps(limits), int(bool(read_only)), me.id, me.name, time.time()))
+            log(db, "connection.added", row["name"], team=team, item=row["id"], after={"service": info["name"], "limited to": ", ".join(limits) or "nothing", "reading only": bool(read_only)})
         return row
 
     def remove(self, connection_id: str) -> None:
@@ -215,6 +298,7 @@ class Connectors:
         if operation.get("writes"):
             raise AppError("This action changes data and needs approval.")
         params = check_fields(operation.get("params", []), given)
+        self._bounded(row, operation, params)
         items = dig(self.call(row, operation, params), operation.get("items", ""))
         if isinstance(items, dict):
             items = list(items.values()) if operation.get("values") else [items]
@@ -223,6 +307,8 @@ class Connectors:
             entry = {key: self._cell(item, path, row["config"]) for key, path in shape.items()}
             if not str(entry.get("url", "")).startswith(("https://", "http://")):
                 entry["url"] = ""
+            if row["allowed"] and operation_id in LIMITS[row["connector"]]["shows"] and not fits(row["allowed"], row["connector"], entry.get(LIMITS[row["connector"]]["shows"][operation_id], "")):
+                continue  # the key can see it, but this connection is not for it
             result.append(entry)
         return result
 
@@ -243,6 +329,8 @@ class Connectors:
         if not operation.get("writes"):
             raise AppError("This action only reads data.")
         params = check_fields(operation.get("params", []), given)
+        self.writes(row)
+        self._bounded(row, operation, params)
         ticket = approvals.ask("connector", f"{operation['label']} in {row['name']}",
                                {"connection": connection_id, "operation": operation_id, "params": params}, row["team_id"])
         shown = [{"label": f["label"], "value": params[f["id"]]} for f in operation.get("params", []) if params[f["id"]]]
@@ -251,6 +339,8 @@ class Connectors:
     def _run_write(self, payload: dict) -> dict:
         row = self.get(payload["connection"])
         operation = self._operation(manifest(row["connector"]), payload["operation"])
+        self.writes(row)  # the limits may have changed since it was prepared
+        self._bounded(row, operation, payload["params"])
         reply = self.call(row, operation, payload["params"])
         url = self._cell(reply, operation.get("result_url", ""), row["config"]) if operation.get("result_url") else ""
         return {"message": f"{operation['label']}: done", "url": url if url.startswith("https://") else ""}

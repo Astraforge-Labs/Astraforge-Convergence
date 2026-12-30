@@ -19,20 +19,22 @@ from .history import log
 from .people import People
 
 PREFIX, LONGEST, APP_LIFE, DEVICE_LIFE, DEVICE_TRY, WAIT = "afp_", 366, 3600, 30 * 86400, 900, 5
-NEVER = {"org.manage", "app.manage"}  # managing people and settings needs someone who signed in
+WARN = 14 * 86400  # before a service account ends
+NEVER = access.ORGANIZATION | access.DECIDES  # managing people and settings, and every decision, needs someone who signed in
 LETTERS = "BCDFGHJKLMNPQRSTVWXZ"  # no vowels, so that a code never spells a word
 
 
 class Tokens:
     def __init__(self, db: Database, people: People, url: str = ""):
         self.db, self.people, self.url = db, people, url
+        self.notices = None  # set by the app
 
     # -- personal tokens --------------------------------------------------------
     @staticmethod
     def _scopes(given) -> list[str]:
         scopes = sorted(set(given)) if isinstance(given, list) else []
         if not scopes or not set(scopes) <= access.PERMISSIONS.keys() - NEVER:
-            raise AppError("Choose at least one permission. A token cannot manage people or settings.")
+            raise AppError("Choose at least one permission. A token cannot manage people or settings, and it cannot decide or approve.")
         return sorted({*scopes, "app.use"})
 
     def list(self) -> list[dict]:
@@ -82,16 +84,42 @@ class Tokens:
 
     # -- service accounts ------------------------------------------------------------
     def clients(self) -> list[dict]:
-        rows = self.db.rows("SELECT c.id,c.name,c.person_id AS person,c.scopes,c.created,p.status FROM api_clients c JOIN people p ON p.id=c.person_id ORDER BY lower(c.name)")
+        rows = self.db.rows("SELECT c.id,c.name,c.person_id AS person,c.scopes,c.created,c.owner,c.ends,p.status FROM api_clients c JOIN people p ON p.id=c.person_id ORDER BY lower(c.name)")
         return [{**r, "scopes": json.loads(r["scopes"])} for r in rows]
 
-    def add_client(self, name, scopes) -> dict:
-        """Makes a person of its own for the tool. It gets roles in teams like anyone else."""
+    def add_client(self, name, scopes, days=LONGEST) -> dict:
+        """Makes a person of its own for the tool. It gets roles in teams like anyone else. Whoever makes it owns it."""
+        try:
+            days = int(days or LONGEST)
+        except (TypeError, ValueError):
+            days = 0
+        if not 1 <= days <= LONGEST:
+            raise AppError(f"A service account ends between 1 and {LONGEST} days from now.")
         scopes, secret, client = self._scopes(scopes), secrets.token_urlsafe(40), new_id()
         person = self.people.add_person(name, "service@invalid.example", "client:" + client)
         with self.db.write() as db:
-            db.execute("INSERT INTO api_clients VALUES(?,?,?,?,?,?)", (client, " ".join(str(name).split())[:80], person, digest(secret), json.dumps(scopes), time.time()))
+            me = access.current()
+            db.execute("INSERT INTO api_clients(id,name,person_id,secret_hash,scopes,created,owner_id,owner,ends) VALUES(?,?,?,?,?,?,?,?,?)",
+                       (client, " ".join(str(name).split())[:80], person, digest(secret), json.dumps(scopes), time.time(), me.id, me.name, time.time() + days * 86400))
         return {"client_id": client, "client_secret": secret, "person": person}
+
+    def renew_client(self, client: str, days=LONGEST) -> dict:
+        """A new secret and a new end. The one before stops working at once."""
+        try:
+            days = int(days or LONGEST)
+        except (TypeError, ValueError):
+            days = 0
+        if not 1 <= days <= LONGEST:
+            raise AppError(f"A service account ends between 1 and {LONGEST} days from now.")
+        secret, me = secrets.token_urlsafe(40), access.current()
+        with self.db.write() as db:
+            row = db.execute("UPDATE api_clients SET secret_hash=?,ends=?,owner_id=?,owner=? WHERE id=? RETURNING name,person_id", (digest(secret), time.time() + days * 86400, me.id, me.name, client)).fetchone()
+            if not row:
+                raise NotFound("That service account does not exist any more.")
+            log(db, "client.renewed", row["name"], item=client, after={"days": days, "owner": me.name})
+        with access.acting_as(access.SYSTEM), self.db.write() as db:
+            db.execute("DELETE FROM api_tokens WHERE person_id=? AND kind='app'", (row["person_id"],))
+        return {"client_id": client, "client_secret": secret}
 
     def remove_client(self, client: str) -> None:
         row = self.db.one("SELECT person_id FROM api_clients WHERE id=?", client)
@@ -149,6 +177,8 @@ class Tokens:
                 row = self.db.one("SELECT * FROM api_clients WHERE id=?", client)
                 if not hmac.compare_digest(row["secret_hash"] if row else "", digest(secret)):
                     return 401, {"error": "invalid_client"}
+                if row["ends"] and row["ends"] < time.time():
+                    return 401, {"error": "invalid_client", "error_description": "This service account has ended. Its owner can renew it."}
                 token = self._make(row["person_id"], row["name"], "app", json.loads(row["scopes"]), APP_LIFE)
             return 200, {"access_token": token, "token_type": "Bearer", "expires_in": APP_LIFE}
         if kind == "urn:ietf:params:oauth:grant-type:device_code":
@@ -174,6 +204,10 @@ class Tokens:
         with self.db.write() as db:
             db.execute("DELETE FROM api_tokens WHERE expires<?", (time.time(),))
             db.execute("DELETE FROM device_codes WHERE expires<?", (time.time(),))
+        if self.notices:
+            for r in self.db.rows("SELECT id,name,owner_id,ends FROM api_clients WHERE ends IS NOT NULL AND ends<?", time.time() + WARN):
+                with self.db.write() as db:
+                    self.notices.say(db, access.EVERYWHERE, {r["owner_id"]}, "ready", f"The service account {r['name']} {'has ended' if r['ends'] < time.time() else 'ends soon'}. Renew it, or remove it", "teams/signin", once=f"client:{r['id']}:{int(r['ends'])}:{int(r['ends'] < time.time())}", right="org.signin")
 
 
 def session_only() -> None:

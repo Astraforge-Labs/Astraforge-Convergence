@@ -149,6 +149,8 @@ class Projects:
 
     def delete(self, project_id: str) -> None:
         project = self.get(project_id)
+        if project["tasks"]:  # an empty one can be taken back by whoever may create one
+            access.require("work.remove", project["team_id"])
         with self.db.write() as db:
             db.execute("DELETE FROM projects WHERE id=?", (project_id,))
             log(db, "project.deleted", project["name"], f"{len(project['tasks'])} tasks", project["team_id"], project_id)

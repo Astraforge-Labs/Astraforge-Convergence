@@ -7,7 +7,7 @@ const sum = list => list.reduce((total, t) => total + t.points, 0), pts = n => `
 const capacity = s => Object.values(s.people || {}).reduce((a, b) => a + b, 0);
 
 export function planPage(project, people, {card, add, reload}) {
-  const planner = may("work.manage"), order = list => list.sort((a, b) => a.rank - b.rank || a.number - b.number), list = h("div", {class: "plan", id: "plan"});
+  const planner = may("work.plan"), order = list => list.sort((a, b) => a.rank - b.rank || a.number - b.number), list = h("div", {class: "plan", id: "plan"});
   const block = (id, title, tools, tasks, note) => h("section", {class: "plan-block", "aria-label": title}, h("header", {}, h("h2", {}, title), h("span", {class: "muted small"}, note), h("span", {class: "grow"}), tools), h("div", {class: "lane", "data-state": id, "data-row": "", "aria-label": title}, h("div", {class: "lane-cards"}, tasks.map(card)), tasks.length ? null : h("p", {class: "muted small plan-empty"}, "Drop tickets here.")));
   const open = project.sprints.filter(s => s.state !== "closed"), closed = project.sprints.filter(s => s.state === "closed").reverse();
   for (const s of open) {

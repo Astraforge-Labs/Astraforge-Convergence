@@ -136,7 +136,7 @@ class MeasureTests(MeasureCase):
         self.count()
         for n in range(4):
             self.person(f"R{n}", ("developer", self.red))
-        manager = self.person("Mia", ("manager", self.red))
+        manager = self.person("Mia", ("executive", self.red))
         self.compare(self.read(manager), red)
         with access.acting_as(manager):
             self.assertEqual([t["id"] for t in self.measures.scopes()["teams"]], [self.red])
@@ -159,7 +159,7 @@ class MeasureTests(MeasureCase):
         for n in range(4):
             self.person(f"R{n}", ("developer", self.red))
         self.person("Only", ("developer", self.blue))
-        boss = self.person("Boss", ("manager", EVERYWHERE))
+        boss = self.person("Boss", ("executive", EVERYWHERE))
         found = self.read(boss)
         self.assertEqual(found["hidden"], 1)
         self.compare(found, red)

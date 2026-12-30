@@ -335,6 +335,55 @@ CREATE INDEX bin_by_team ON bin(team_id, created);
 ALTER TABLE events ADD COLUMN sent INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE plans ADD COLUMN why TEXT NOT NULL DEFAULT '';
 ALTER TABLE plans ADD COLUMN direct INTEGER NOT NULL DEFAULT 0;
+""", """
+CREATE TABLE seconds(
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, team_id TEXT NOT NULL, item TEXT NOT NULL, title TEXT NOT NULL, lines TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL,
+  asked_by TEXT NOT NULL, asked_name TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL, decided_by TEXT, decided_name TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', decided REAL);
+CREATE INDEX seconds_waiting ON seconds(state, team_id);
+ALTER TABLE environments ADD COLUMN days INTEGER NOT NULL DEFAULT 7;
+ALTER TABLE environments ADD COLUMN alone INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE environments ADD COLUMN locked_person TEXT NOT NULL DEFAULT '';
+ALTER TABLE freezes ADD COLUMN person_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE releases ADD COLUMN needs INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE releases ADD COLUMN target TEXT NOT NULL DEFAULT '';
+ALTER TABLE api_clients ADD COLUMN owner_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE api_clients ADD COLUMN owner TEXT NOT NULL DEFAULT '';
+ALTER TABLE api_clients ADD COLUMN ends REAL;
+ALTER TABLE connections ADD COLUMN allowed TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE connections ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE connections ADD COLUMN owner_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE connections ADD COLUMN owner TEXT NOT NULL DEFAULT '';
+ALTER TABLE connections ADD COLUMN keyed REAL;
+UPDATE roles SET permissions=replace(permissions, '"work.manage"', '"work.manage", "work.remove"') WHERE permissions LIKE '%"work.manage"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"work.manage"', '"work.manage", "work.remove"') WHERE scopes LIKE '%"work.manage"%';
+UPDATE api_clients SET scopes=replace(scopes, '"work.manage"', '"work.manage", "work.remove"') WHERE scopes LIKE '%"work.manage"%';
+UPDATE roles SET permissions=replace(permissions, '"report.read"', '"report.read", "report.release", "report.security"') WHERE permissions LIKE '%"report.read"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"report.read"', '"report.read", "report.release", "report.security"') WHERE scopes LIKE '%"report.read"%';
+UPDATE api_clients SET scopes=replace(scopes, '"report.read"', '"report.read", "report.release", "report.security"') WHERE scopes LIKE '%"report.read"%';
+""", """
+-- Rights that did many things became several. Own roles, tokens and service accounts keep everything that they could do.
+UPDATE roles SET permissions=replace(permissions, '"work.edit"', '"work.edit", "goal.run", "release.ask", "work.comment", "work.delete"') WHERE permissions LIKE '%"work.edit"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"work.edit"', '"work.edit", "goal.run", "release.ask", "work.comment", "work.delete"') WHERE scopes LIKE '%"work.edit"%';
+UPDATE api_clients SET scopes=replace(scopes, '"work.edit"', '"work.edit", "goal.run", "release.ask", "work.comment", "work.delete"') WHERE scopes LIKE '%"work.edit"%';
+UPDATE roles SET permissions=replace(permissions, '"work.manage"', '"work.manage", "work.plan"') WHERE permissions LIKE '%"work.manage"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"work.manage"', '"work.manage", "work.plan"') WHERE scopes LIKE '%"work.manage"%';
+UPDATE api_clients SET scopes=replace(scopes, '"work.manage"', '"work.manage", "work.plan"') WHERE scopes LIKE '%"work.manage"%';
+UPDATE roles SET permissions=replace(permissions, '"model.use"', '"model.use", "ai.change"') WHERE permissions LIKE '%"model.use"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"model.use"', '"model.use", "ai.change"') WHERE scopes LIKE '%"model.use"%';
+UPDATE api_clients SET scopes=replace(scopes, '"model.use"', '"model.use", "ai.change"') WHERE scopes LIKE '%"model.use"%';
+UPDATE roles SET permissions=replace(permissions, '"history.read"', '"history.read", "evidence.export", "evidence.read", "history.export"') WHERE permissions LIKE '%"history.read"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"history.read"', '"history.read", "evidence.export", "evidence.read", "history.export"') WHERE scopes LIKE '%"history.read"%';
+UPDATE api_clients SET scopes=replace(scopes, '"history.read"', '"history.read", "evidence.export", "evidence.read", "history.export"') WHERE scopes LIKE '%"history.read"%';
+UPDATE roles SET permissions=replace(permissions, '"team.manage"', '"team.manage", "access.review"') WHERE permissions LIKE '%"team.manage"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"team.manage"', '"team.manage", "access.review"') WHERE scopes LIKE '%"team.manage"%';
+UPDATE api_clients SET scopes=replace(scopes, '"team.manage"', '"team.manage", "access.review"') WHERE scopes LIKE '%"team.manage"%';
+UPDATE roles SET permissions=replace(permissions, '"org.manage"', '"org.manage", "org.roles", "org.signin"') WHERE permissions LIKE '%"org.manage"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"org.manage"', '"org.manage", "org.roles", "org.signin"') WHERE scopes LIKE '%"org.manage"%';
+UPDATE api_clients SET scopes=replace(scopes, '"org.manage"', '"org.manage", "org.roles", "org.signin"') WHERE scopes LIKE '%"org.manage"%';
+UPDATE roles SET permissions=replace(permissions, '"app.manage"', '"app.manage", "app.ai", "app.system"') WHERE permissions LIKE '%"app.manage"%';
+UPDATE api_tokens SET scopes=replace(scopes, '"app.manage"', '"app.manage", "app.ai", "app.system"') WHERE scopes LIKE '%"app.manage"%';
+UPDATE api_clients SET scopes=replace(scopes, '"app.manage"', '"app.manage", "app.ai", "app.system"') WHERE scopes LIKE '%"app.manage"%';
+ALTER TABLE ai_limits ADD COLUMN person_tokens INTEGER;
 """]
 
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import re
 import secrets
 import threading
@@ -106,6 +107,7 @@ class SignOn:
         old = provider and self._row(provider)
         ref = self.vault.put({"secret": str(data["secret"]).strip()}, old and old["secret_ref"]) if data.get("secret") else old and old["secret_ref"]
         values = {"name": name[:80], "issuer": issuer, "client_id": client[:200], "claim": claim, "match_claim": match, "add_people": int(bool(data.get("add_people"))), "enabled": int(bool(data.get("enabled", True)))}
+        names = {r["id"]: r["name"] for r in self.db.rows("SELECT id,name FROM roles")}
         with self.db.write() as db:
             if old:
                 if old["issuer"] != issuer and db.execute("SELECT 1 FROM identities WHERE provider_id=?", (provider,)).fetchone():
@@ -114,11 +116,29 @@ class SignOn:
             else:
                 provider = new_id()
                 db.execute("INSERT INTO identity_providers(id,name,issuer,client_id,claim,match_claim,add_people,enabled,secret_ref,created) VALUES(?,?,?,?,?,?,?,?,?,?)", (provider, *values.values(), ref, time.time()))
-            self.directory.save(db, provider, data.get("mappings") or [])
+            given = [m for m in data.get("mappings") or [] if isinstance(m, dict)]
+            strong = self._strong(db, provider, given)
+            self.directory.save(db, provider, [m for m in given if m not in strong])
             log(db, "provider.saved", name, item=provider, after={**values, "mappings": len(data.get("mappings") or [])})
         if not values["enabled"]:
             self._end_sessions(provider)
+        if strong:  # a mapping gives a role to everyone in a group of the directory
+            waits = self.people.second.need("signin.mappings", access.EVERYWHERE, provider, f"Groups of {name} get strong roles", [f"{m['value']} gives {names[m['role']]}" for m in strong], {"mappings": given})
+            if waits:
+                return {"id": provider, **waits}
+            self.map(provider, given)
         return {"id": provider}
+
+    def _strong(self, db, provider: str, mappings: list) -> list:
+        rights = {r["id"]: json.loads(r["permissions"]) for r in db.execute("SELECT id,permissions FROM roles").fetchall()}
+        now = {(m["value"], m["team_id"], m["role_id"]) for m in db.execute("SELECT value,team_id,role_id FROM role_mappings WHERE provider_id=?", (provider,)).fetchall()}
+        return [m for m in mappings if self.people.strong(rights.get(m.get("role"), ())) and (str(m.get("value") or "").strip()[:300], m.get("team"), m.get("role")) not in now]
+
+    def map(self, provider: str, mappings: list) -> None:
+        name = self._row(provider)["name"]
+        with self.db.write() as db:
+            self.directory.save(db, provider, mappings)
+            log(db, "provider.saved", name, item=provider, after={"mappings": len(mappings)})
 
     def remove(self, provider: str) -> None:
         row = self._row(provider)

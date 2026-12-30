@@ -25,7 +25,7 @@ async function one(id) {
 }
 export async function open(id) {
   if (id) return one(id);
-  const {goals} = await get("/goals"), add = may("work.edit") ? button("New goal", start, {kind: "primary", symbol: "plus"}) : null;
+  const {goals} = await get("/goals"), add = may("goal.run") ? button("New goal", start, {kind: "primary", symbol: "plus"}) : null;
   layout({main: [head("Goals", "Work that goes on for days, step by step", [add], {plain: true}), scroll("Goals", goals.length ? h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, ["Goal", "State", "Step", "Until", "Last look"].map(t => h("th", {scope: "col"}, t)))), h("tbody", {}, goals.map(g => h("tr", {}, h("td", {}, h("a", {href: "#goals/" + g.id}, g.title), g.own ? null : h("div", {class: "small muted"}, "By " + g.author)), h("td", {}, tag(STATE, g.state), g.needs ? h("div", {class: "small muted truncate"}, g.needs) : null), h("td", {class: "num"}, `${Math.min(g.place + 1, g.steps)} of ${g.steps}`), h("td", {}, g.ends || ""), h("td", {class: "muted"}, when(g.updated))))))
     : empty("No goals yet", "Say in the chat what you want to reach, for example: find our critical issues, give them to the owners, prove the fixes, and tell me when we can release.", add))]});
 }

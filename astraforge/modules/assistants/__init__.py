@@ -27,7 +27,7 @@ def settings(app, q):
     return app.part("assistants").settings()
 
 
-@routes("PUT", "/api/assistants", "app.manage")
+@routes("PUT", "/api/assistants", "app.ai")
 def save(app, q):
     if q.get("level") not in ("off", "public", "internal", "confidential", "restricted"):
         raise AppError("Choose a value from the list.")

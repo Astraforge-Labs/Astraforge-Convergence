@@ -88,7 +88,7 @@ class Grants:
                 raise NotFound("That connection no longer exists.")
             self.vault.put(kept, old["secret_ref"])
             with self.db.write() as db:
-                db.execute("UPDATE connections SET config=?,status='working',checked=? WHERE id=?", (json.dumps(config), time.time(), old["id"]))
+                db.execute("UPDATE connections SET config=?,status='working',checked=?,keyed=? WHERE id=?", (json.dumps(config), time.time(), time.time(), old["id"]))
                 log(db, "connection.signed_in", old["name"], team=old["team_id"], item=old["id"])
             return old["id"]
         return self._store(given["service"], given["name"], config, kept, given["team"])
@@ -96,7 +96,7 @@ class Grants:
     def _store(self, connector: str, name: str, config: dict, secret: dict, team: str) -> str:
         ref, connection = self.vault.put(secret), new_id()
         with self.db.write() as db:
-            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,status,checked) VALUES(?,?,?,?,?,?,?,'working',?)", (connection, connector, name, json.dumps(config), ref, time.time(), team, time.time()))
+            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,status,checked,owner_id,owner,keyed) VALUES(?,?,?,?,?,?,?,'working',?,?,?,?)", (connection, connector, name, json.dumps(config), ref, time.time(), team, time.time(), access.current().id, access.current().name, time.time()))
             log(db, "connection.added", name, team=team, item=connection, after={"service": connector})
         return connection
 

@@ -154,13 +154,13 @@ def kit(app, q, name):
     return {"name": KITS[name][0], "text": (Path(__file__).parent / "kits" / KITS[name][0]).read_text(encoding="utf-8")}
 
 
-@routes("PUT", "/api/patching/own", "app.manage")
+@routes("PUT", "/api/patching/own", "app.system")
 def own_address(app, q):
     app.part("patching").set_address(str(q.get("address") or ""))
     return {}
 
 
-@routes("POST", "/api/patching/own/<step>", "app.manage")
+@routes("POST", "/api/patching/own/<step>", "app.system")
 def own_step(app, q, step):
     if step not in ("find", "fetch"):
         raise NotFound("That step does not exist.")

@@ -122,10 +122,12 @@ class Goals:
     # -- going on ----------------------------------------------------------------------------------
     def _all(self) -> dict:
         """Lets each running goal look again, as the person that it belongs to. Whoever left or lost the right stops it."""
+        if self.app.models.control.stopped():
+            return {"looked": 0}
         rows, found = self.db.rows("SELECT id,person_id FROM goals WHERE state IN ('running','waiting') ORDER BY updated LIMIT 5000"), 0
         for r in rows:
             person = self.app.jobs.person(r["person_id"])
-            if person is None or not person.can("work.edit"):
+            if person is None or not person.can("goal.run"):
                 self._end(r["id"], "stopped", "Stopped, because the person that it belongs to has no access any more.")
                 continue
             with access.acting_as(person):
@@ -148,7 +150,7 @@ class Goals:
             row = self._row(goal)
         except NotFound:
             return {}
-        if row["state"] not in ("running", "waiting"):
+        if row["state"] not in ("running", "waiting") or self.app.models.control.stopped():
             return {}
         place, data, events, state, needs = row["place"], row["data"], row["events"], "running", ""
         for _ in range(30):

@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Release control: environments, approvals, freezes, locks and the emergency path. A release is one exact commit."""
+"""Release control: environments, approvals, freezes, locks and the emergency path. A release is one exact commit.
+
+An approval is for this commit, in this environment as it was, by someone who may approve, and for some days. When one of these
+is not true any more, the release waits for a new approval. Whoever makes a protection weaker needs a second person.
+"""
 from __future__ import annotations
 
 import datetime
@@ -12,10 +16,12 @@ from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound
 from .history import changes, log
 from .issues import not_own
+from .second import Second
 
 GONE, NO_PLACE = "That release does not exist any more.", "That environment does not exist any more."
 LIVE = ("asked", "approved", "running")
-STUCK = 6 * 3600
+STUCK = 6 * 3600  # how long a started release answers a pipeline that asks whether it may go on
+TARGET = ("repo", "connection_id", "workflow", "branch")  # where a release goes. An approval counts only for this
 
 
 def _moment(value) -> float:
@@ -51,10 +57,16 @@ def required(place) -> set[str]:
 
 
 class Releases:
-    def __init__(self, db: Database, applications, github, approvals, reviews, quality, notices, tickets):
+    def __init__(self, db: Database, applications, github, approvals, reviews, quality, notices, tickets, second: Second):
+        self.second = second
         self.db, self.applications, self.github, self.reviews, self.quality, self.notices, self.tickets, self.approvals = db, applications, github, reviews, quality, notices, tickets, approvals
         self.checks: dict[str, Check] = {}
         approvals.handlers["release"] = self._dispatch
+        rights = ("release.manage", "release.approve")
+        second.handle("environment", rights, lambda item, p: self.save_place(p, item or None))
+        second.handle("environment.remove", rights, lambda item, p: self.remove_place(item))
+        second.handle("environment.unlock", rights, lambda item, p: self.lock(item, ""))
+        second.handle("freeze.end", rights, lambda item, p: self.end_freeze(item))
 
     # -- environments -------------------------------------------------------------------
     def _place(self, db, environment, areas=("release", "pipeline")):
@@ -75,8 +87,9 @@ class Releases:
         for check in self.checks.values():
             for release, links in check.links(where, teams).items():
                 linked.setdefault(release, []).extend(links)
-        return {"environments": [{**{k: p[k] for k in ("id", "name", "repo", "position", "approvals", "needs_tests", "locked", "locked_by", "connection_id", "workflow", "branch")}, "checks": sorted(required(p)), "team": p["team_id"], "current": now.get(p["id"])} for p in places],
-                "freezes": freezes, "releases": [{**self._shape(r, names), "links": linked.get(r["id"], [])} for r in rows],
+        ends = {p["id"]: p["days"] * 86400 for p in places}
+        return {"environments": [{**{k: p[k] for k in ("id", "name", "repo", "position", "approvals", "needs_tests", "locked", "locked_by", "connection_id", "workflow", "branch", "days", "alone")}, "checks": sorted(required(p)), "team": p["team_id"], "current": now.get(p["id"])} for p in places],
+                "freezes": freezes, "releases": [{**self._shape(r, names), "links": linked.get(r["id"], []), "valid_until": self._since(r) + ends.get(r["environment_id"], 0) if r["state"] == "approved" else None} for r in rows],
                 "checks": [{"id": c.id, "title": c.title} for c in self.checks.values()]}
 
     @staticmethod
@@ -85,20 +98,63 @@ class Releases:
         return {**{k: r[k] for k in kept}, "emergency": bool(r["emergency"]), "commit": r["commit_id"], "environment": r["environment_id"], "place": names.get(r["environment_id"], ""), "team": r["team_id"], "own": r["asked_by"] == access.current().id,
                 "approved": [a["name"] for a in json.loads(r["approved"])], "mine": any(a["id"] == access.current().id for a in json.loads(r["approved"])), "problems": json.loads(r["problems"]), "needs_review": bool(r["emergency"]) and r["state"] in ("done", "failed") and not r["reviewed_name"]}
 
+    @staticmethod
+    def _since(row) -> float:
+        """The oldest approval that counts, or the moment of the request when none was needed."""
+        return min([a["time"] for a in json.loads(row["approved"])], default=row["created"])
+
+    @staticmethod
+    def _weaker(old, new: dict, checks: set) -> list[str]:
+        """What a change of an environment makes easier for whoever releases there."""
+        def said(field: str, value) -> str:
+            return f"{field}: {old[value]} to {new[value]}"
+        found = []
+        if new["approvals"] < old["approvals"]:
+            found.append(said("Approvals needed", "approvals"))
+        if new["name"].lower() != old["name"].lower() and old["approvals"]:
+            found.append(f"{said('Name', 'name')}. A pipeline asks under this name whether it may go on")
+        if new["days"] > old["days"]:
+            found.append(said("Days that an approval lasts", "days"))
+        if new["alone"] > old["alone"]:
+            found.append("In an emergency, one named person may release alone")
+        if new["needs_tests"] < old["needs_tests"]:
+            found.append("Passing tests are not needed any more")
+        found += [f"The check {c} is not needed any more" for c in sorted(required(old) - checks)]
+        if new["position"] != old["position"]:
+            found.append(said("Order", "position"))
+        if new["repo"].lower() != old["repo"].lower():
+            found.append(said("Repository", "repo"))
+        if old["workflow"] and (new["workflow"], new["connection_id"]) != (old["workflow"], old["connection_id"]):
+            found.append("Another pipeline releases there. The one before can be started without a release then")
+        return found
+
     def save_place(self, data: dict, environment: str | None = None) -> dict:
         name, repo = str(data.get("name") or "").strip()[:60], str(data.get("repo") or "").strip()[:200]
         needed, position = int(data.get("approvals") or 0), int(data.get("position") or 0)
         if not name or not repo or not 0 <= needed <= 5 or not 0 <= position <= 50:
             raise AppError("An environment needs a name, a repository and 0 to 5 approvals.")
+        days = int(data.get("days") or 7)
+        if not 1 <= days <= 90:
+            raise AppError("An approval lasts 1 to 90 days.")
         connection, workflow = data.get("connection") or None, int(data["workflow"]) if data.get("workflow") else None
-        values = {"name": name, "repo": repo, "approvals": needed, "position": position, "needs_tests": int(bool(data.get("needs_tests"))), "connection_id": connection, "workflow": workflow, "branch": str(data.get("branch") or "main").strip()[:200]}
+        values = {"name": name, "repo": repo, "approvals": needed, "position": position, "needs_tests": int(bool(data.get("needs_tests"))), "connection_id": connection, "workflow": workflow, "branch": str(data.get("branch") or "main").strip()[:200], "days": days, "alone": int(bool(data.get("alone")))}
         checks = {str(c) for c in data.get("checks") or []} | ({"servicenow"} if data.get("needs_change") else set())
         values |= {"checks": json.dumps(sorted(checks)), "needs_change": int("servicenow" in checks)}  # the old column too, because the version before still reads it during an update
-        team = None if environment else access.team_for_new("release.manage", data.get("team"))
+        if environment:
+            with self.db.read() as db:
+                old = self._place(db, environment)
+            team, weaker = old["team_id"], self._weaker(old, values, checks)
+        else:
+            team = access.team_for_new("release.manage", data.get("team"))
+            weaker = [*(["In an emergency, one named person may release alone"] if values["alone"] else [])]
+        if not needed and workflow and self.db.one("SELECT 1 AS ok FROM environments WHERE team_id=? AND lower(repo)=lower(?) AND workflow=? AND approvals>0 AND id<>?", team, repo, workflow, environment or ""):
+            weaker.append("Nobody has to approve a release there, and the same pipeline releases to a place where someone has to")
+        waits = self.second.need("environment", team, environment or "", f"{'Change' if environment else 'Add'} the environment {name}", weaker, {**data, "team": team}) if weaker else None
+        if waits:
+            return waits
         with self.db.write() as db:
             if environment:
                 old = self._place(db, environment)
-                team = old["team_id"]
             if checks - set(self.checks) - (required(old) if environment else set()):
                 raise NotFound("That check is not part of this copy.")
             if connection:
@@ -106,26 +162,38 @@ class Releases:
                 if not row or row["team_id"] != team or row["connector"] not in ("github", "gitlab", "azure-devops") or not workflow:
                     raise NotFound("Choose a code connection of this team, and a pipeline.")
             if environment:
-                db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,checks=?,needs_change=? WHERE id=?", (*values.values(), environment))
+                db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,days=?,alone=?,checks=?,needs_change=? WHERE id=?", (*values.values(), environment))
                 log(db, "environment.changed", name, team=team, item=environment, **changes(old, values))
             else:
                 environment = new_id()
-                db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,checks,needs_change,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
+                db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,days,alone,checks,needs_change,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
                 log(db, "environment.added", name, team=team, item=environment, after=values)
         return {"id": environment}
 
-    def remove_place(self, environment: str) -> None:
+    def remove_place(self, environment: str) -> dict | None:
+        """Without it nothing asks for an approval any more, so this needs a second person too."""
+        with self.db.read() as db:
+            row = self._place(db, environment)
+        waits = self.second.need("environment.remove", row["team_id"], environment, f"Remove the environment {row['name']}", ["Its approvals and checks go with it"], {})
+        if waits:
+            return waits
         with self.db.write() as db:
             row = self._place(db, environment)
             db.execute("DELETE FROM environments WHERE id=?", (environment,))
             log(db, "environment.removed", row["name"], team=row["team_id"], item=environment)
 
-    def lock(self, environment: str, reason) -> None:
-        """With a reason nobody can release there. Without one it is open again."""
+    def lock(self, environment: str, reason) -> dict | None:
+        """With a reason nobody can release there. Without one it is open again. Only whoever locked it opens it alone."""
         reason, person = str(reason or "").strip()[:300], access.current()
+        if not reason:
+            with self.db.read() as db:
+                row = self._place(db, environment)
+            waits = self.second.need("environment.unlock", row["team_id"], environment, f"Open {row['name']} again", [f"Locked by {row['locked_by']}: {row['locked']}"], {}) if row["locked"] and row["locked_person"] != person.id else None
+            if waits:
+                return waits
         with self.db.write() as db:
             row = self._place(db, environment)
-            db.execute("UPDATE environments SET locked=?,locked_by=? WHERE id=?", (reason, person.name if reason else "", environment))
+            db.execute("UPDATE environments SET locked=?,locked_by=?,locked_person=? WHERE id=?", (reason, person.name if reason else "", person.id if reason else "", environment))
             log(db, "environment.locked", row["name"], "locked" if reason else "open", row["team_id"], environment)
 
     def freeze(self, data: dict) -> dict:
@@ -137,11 +205,17 @@ class Releases:
             place = data.get("environment") or None
             if place and self._place(db, place)["team_id"] != team:
                 raise NotFound(NO_PLACE)
-            db.execute("INSERT INTO freezes VALUES(?,?,?,?,?,?,?)", (freeze, team, place, name, starts, ends, access.current().name))
+            db.execute("INSERT INTO freezes(id,team_id,environment_id,name,starts,ends,person,person_id) VALUES(?,?,?,?,?,?,?,?)", (freeze, team, place, name, starts, ends, access.current().name, access.current().id))
             log(db, "freeze.added", name, team=team, item=freeze)
         return {"id": freeze}
 
-    def end_freeze(self, freeze: str) -> None:
+    def end_freeze(self, freeze: str) -> dict | None:
+        with self.db.read() as db:
+            row = db.execute("SELECT team_id,name,person_id FROM freezes WHERE id=?", (freeze,)).fetchone()
+            access.reach(row and row["team_id"], "pipeline.read", ("release",), "That freeze does not exist any more.")
+        waits = self.second.need("freeze.end", row["team_id"], freeze, f"End the freeze {row['name']}", ["Releases are possible again"], {}) if row["person_id"] != access.current().id else None
+        if waits:
+            return waits
         with self.db.write() as db:
             row = db.execute("SELECT team_id,name FROM freezes WHERE id=?", (freeze,)).fetchone()
             access.reach(row and row["team_id"], "pipeline.read", ("release",), "That freeze does not exist any more.")
@@ -191,12 +265,14 @@ class Releases:
                 raise Conflict("Another release to this environment is on its way. Finish or stop it first.")
             row = {"team_id": place["team_id"], "repo": place["repo"], "commit_id": commit}
             problems = self._problems(db, place, row)
-            state = "approved" if emergency or not place["approvals"] else "asked"
-            db.execute("""INSERT INTO releases(id,team_id,environment_id,repo,commit_id,version,state,emergency,reason,problems,approved,asked_by,asked_name,created) VALUES(?,?,?,?,?,?,?,?,?,?,'[]',?,?,?)""",
-                       (release, place["team_id"], place["id"], place["repo"], commit, version, state, int(emergency), reason, json.dumps(problems), person.id, person.name, time.time()))
+            alone = emergency and place["alone"] and person.can("release.emergency", place["team_id"])
+            needs = 0 if alone else min(1, place["approvals"]) if emergency else place["approvals"]  # an emergency skips the queue, not the second person
+            state = "approved" if not needs else "asked"
+            db.execute("""INSERT INTO releases(id,team_id,environment_id,repo,commit_id,version,state,emergency,reason,problems,approved,asked_by,asked_name,created,needs,target) VALUES(?,?,?,?,?,?,?,?,?,?,'[]',?,?,?,?,?)""",
+                       (release, place["team_id"], place["id"], place["repo"], commit, version, state, int(emergency), reason, json.dumps(problems), person.id, person.name, time.time(), needs, self._target(place)))
             log(db, "release.asked", f"{version} to {place['name']}", "emergency" if emergency else state, place["team_id"], release, after={"commit": commit})
             self.notices.wait(db, place["team_id"], "release.approve", f"{'EMERGENCY release' if emergency else 'Release'} {version} to {place['name']}", "deploy/releases")
-        return {"id": release, "problems": problems}
+        return {"id": release, "problems": problems, "state": state}
 
     def _release(self, db, release: str, areas=("release", "pipeline"), hold: bool = True):
         row = db.execute("SELECT team_id,environment_id FROM releases WHERE id=?", (release,)).fetchone()
@@ -205,20 +281,79 @@ class Releases:
             self.db.lock(db, "releases", release)
         return db.execute("SELECT * FROM releases WHERE id=?", (release,)).fetchone(), db.execute("SELECT * FROM environments WHERE id=?", (row["environment_id"],)).fetchone()
 
+    @staticmethod
+    def _target(place) -> str:
+        return json.dumps({k: place[k] for k in TARGET})
+
+    def _needs(self, row, place) -> int:
+        """The stricter of the two rules: the one when it was asked for, and the one now."""
+        return row["needs"] if row["emergency"] else max(row["needs"], place["approvals"])
+
+    def _counted(self, db, row, place) -> list[dict]:
+        """The approvals that still count: for this commit, not too old, and by someone who may approve today."""
+        may, oldest = {p["id"] for p in self.notices.people.who_can("release.approve", row["team_id"], db)}, time.time() - place["days"] * 86400
+        return [a for a in json.loads(row["approved"]) if a["commit"] == row["commit_id"] and a["time"] > oldest and a["id"] in may]
+
+    def _old(self, db, row, place) -> str:
+        """Why an approval does not count any more, or nothing."""
+        given = json.loads(row["approved"])
+        if row["target"] and row["target"] != self._target(place):
+            return f"{place['name']} was changed after the approval."
+        if self._since(row) <= time.time() - place["days"] * 86400:
+            return f"The approval is older than {place['days']} days."
+        if len(self._counted(db, row, place)) < min(len(given), self._needs(row, place)):
+            return "Someone who approved it may not approve releases any more."
+        if not row["emergency"] and given:
+            new = db.execute("SELECT title FROM issues WHERE team_id=? AND lower(repo)=lower(?) AND state='open' AND joined_to IS NULL AND severity=4 AND first_seen>? ORDER BY first_seen LIMIT 1", (row["team_id"], row["repo"], max(a["time"] for a in given))).fetchone()
+            if new:
+                return "A critical security issue was found after the approval."
+        return ""
+
+    def _renew(self, release: str) -> None:
+        """Before a start: takes back an approval that does not count any more, keeps that, and then says so."""
+        with self.db.write() as db:
+            found = db.execute("SELECT * FROM releases WHERE id=?", (release,)).fetchone()
+            place = found and db.execute("SELECT * FROM environments WHERE id=?", (found["environment_id"],)).fetchone()
+            why = self._old(db, found, place) if place and found["state"] == "approved" else ""
+            if why:
+                self._again(db, found, place, why)
+        if why:
+            raise Conflict(why + (" Someone has to approve it again." if self._needs(found, place) else " Ask for a new release."))
+
+    def _again(self, db, row, place, why: str) -> None:
+        state = "asked" if self._needs(row, place) else "stopped"
+        db.execute("UPDATE releases SET state=?,approved='[]',target=? WHERE id=?", (state, self._target(place), row["id"]))
+        log(db, "release.expired", f"{row['version']} to {place['name']}", why, row["team_id"], row["id"], after={"commit": row["commit_id"]})
+        if state == "asked":
+            self.notices.wait(db, row["team_id"], "release.approve", f"Release {row['version']} to {place['name']} needs a new approval", "deploy/releases")
+
+    def expire(self) -> dict:
+        """Every hour, so that the list tells the truth also when nobody presses Start."""
+        ended = 0
+        for r in self.db.rows("SELECT id FROM releases WHERE state='approved'"):
+            with self.db.write() as db:
+                row = db.execute("SELECT * FROM releases WHERE id=?", (r["id"],)).fetchone()
+                place = db.execute("SELECT * FROM environments WHERE id=?", (row["environment_id"],)).fetchone()
+                why = self._old(db, row, place) if place and row["state"] == "approved" else ""
+                if why:
+                    self._again(db, row, place, why)
+                    ended += 1
+        return {"ended": ended}
+
     def decide(self, release: str, yes: bool) -> None:
         person = access.current()
         with self.db.write() as db:
             row, place = self._release(db, release)
             if row["state"] != "asked":
                 raise Conflict("This release does not wait for a decision.")
-            not_own(row["asked_by"])
-            said = json.loads(row["approved"])
+            not_own(row["asked_by"], db)
+            said = self._counted(db, row, place) if row["target"] in ("", self._target(place)) else []  # approvals for a place that was changed since do not count
             if any(a["id"] == person.id for a in said):
                 raise Conflict("You approved this already.")
             if yes:
                 said.append({"id": person.id, "name": person.name, "time": time.time(), "commit": row["commit_id"]})
-            state = "refused" if not yes else "approved" if len(said) >= place["approvals"] else "asked"
-            db.execute("UPDATE releases SET approved=?,state=? WHERE id=?", (json.dumps(said), state, release))
+            state = "refused" if not yes else "approved" if len(said) >= self._needs(row, place) else "asked"
+            db.execute("UPDATE releases SET approved=?,state=?,target=? WHERE id=?", (json.dumps(said), state, self._target(place), release))
             log(db, "release.decided", f"{row['version']} to {place['name']}", "approved" if yes else "refused", row["team_id"], release, after={"commit": row["commit_id"]})
             self.notices.say(db, row["team_id"], {row["asked_by"]}, "decided", f"Release {row['version']}: {'approved' if yes else 'refused'}", "deploy/releases")
 
@@ -226,7 +361,7 @@ class Releases:
         row, place = self._release(db, release)
         if row["state"] != "approved":
             raise Conflict("Only an approved release can start." if row["state"] in ("asked", "refused") else "This release has started already.")
-        if len({a["id"] for a in json.loads(row["approved"]) if a["commit"] == row["commit_id"]}) < place["approvals"] and not row["emergency"]:
+        if len({a["id"] for a in self._counted(db, row, place)}) < self._needs(row, place):
             raise Conflict("This release needs more approvals.")
         problems = self._problems(db, place, dict(row))
         if problems and not row["emergency"]:
@@ -237,6 +372,7 @@ class Releases:
         """With a pipeline: asks for the last confirmation. Without one: marks the start, and the pipeline reports the end."""
         with self.db.read() as db:
             self._release(db, release, hold=False)
+        self._renew(release)
         for check in self.checks.values():
             check.refresh(release)
         with self.db.write() as db:
@@ -257,6 +393,7 @@ class Releases:
             place = row and db.execute("SELECT * FROM environments WHERE id=?", (row["environment_id"],)).fetchone()
         if not place:
             raise NotFound(GONE)
+        self._renew(row["id"])
         head = self.github.commit(place["connection_id"], row["repo"], place["branch"])["sha"]  # a pipeline runs the newest commit of a branch
         if head != row["commit_id"]:
             raise Conflict(f"{place['branch']} has a newer commit than the approved one. Ask for a new release.")
@@ -269,6 +406,43 @@ class Releases:
             with self.db.write() as db:
                 db.execute("UPDATE releases SET state='failed',finished=? WHERE id=?", (time.time(), row["id"]))
             raise
+
+    def may_go(self, data: dict) -> dict:
+        """The question of a pipeline before it deploys: may this commit go there now? Any other answer than yes is an error, so the pipeline stops.
+
+        So a run that someone started in GitHub, GitLab or Azure DevOps needs the same approved release as one that started here.
+        """
+        commit, repo, name = str(data.get("commit") or "").strip().lower(), str(data.get("repo") or "").strip(), str(data.get("environment") or "").strip()
+        where, teams = access.only("pipeline.read")
+        places = self.db.rows(f"SELECT * FROM environments WHERE {where} AND lower(repo)=lower(?) AND (lower(name)=lower(?) OR id=?)", *teams, repo, name, name)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+        if len(places) != 1:
+            raise NotFound(NO_PLACE if not places else "Several teams have an environment with this name. Use its id.")
+        place = places[0]
+        row = self.db.one("SELECT * FROM releases WHERE environment_id=? AND commit_id=? AND state IN ('approved','running') ORDER BY created DESC LIMIT 1", place["id"], commit)
+        if not row:
+            with self.db.write() as db:
+                log(db, "release.stopped", f"{commit[:12] or 'no commit'} to {place['name']}", "a pipeline asked, and there is no approved release", place["team_id"], place["id"])
+            raise Conflict(f"There is no approved release of this commit to {place['name']}. Ask for one in AstraForge.")
+        if row["state"] == "running":
+            if time.time() - row["started"] > STUCK:
+                raise Conflict("This release started too long ago. Finish it, and ask for a new one.")
+            if place["locked"]:
+                raise Conflict(f"{place['name']} is locked by {place['locked_by']}: {place['locked']}")
+        else:
+            self._renew(row["id"])
+            for check in self.checks.values():
+                check.refresh(row["id"])
+            with self.db.write() as db:
+                found, place, problems = self._ready(db, row["id"])
+                self._running(db, found, place, problems)
+        with self.db.write() as db:
+            log(db, "release.went", f"{row['version']} to {place['name']}", "a pipeline asked and may go on", row["team_id"], row["id"], after={"commit": commit})
+        return {"go": True, "release": row["id"], "version": row["version"]}
+
+    def guards(self, repo: str, workflow: int) -> str:
+        """The environment that this pipeline belongs to, if one does. Then it starts only through a release."""
+        found = self.db.one("SELECT name FROM environments WHERE lower(repo)=lower(?) AND workflow=? ORDER BY position DESC LIMIT 1", repo, workflow)
+        return found["name"] if found else ""
 
     def finish(self, release: str, data: dict) -> None:
         good, url = data.get("result") == "done", str(data.get("url") or "")
@@ -292,6 +466,6 @@ class Releases:
             row, place = self._release(db, release)
             if not row["emergency"] or row["state"] not in ("done", "failed") or row["reviewed_name"]:
                 raise Conflict("This release does not need a review.")
-            not_own(row["asked_by"])
+            not_own(row["asked_by"], db)
             db.execute("UPDATE releases SET reviewed_by=?,reviewed_name=?,review=? WHERE id=?", (person.id, person.name, text, release))
             log(db, "release.reviewed", f"{row['version']} to {place['name']}", "reviewed", row["team_id"], release)

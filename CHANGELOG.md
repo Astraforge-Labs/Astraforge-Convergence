@@ -109,3 +109,13 @@
 ## 0.1.0
 
 First version of AstraForge Convergence: Chat, Astra Orchestrator, Astra Workbench, Astra Cops, Astra Deploy, 45 connections and 11 ways to add an AI model.
+- **A second person** has to agree when someone weakens the protection of a release, gives strong rights, takes a right for themselves, resets the sign-in of someone with strong rights, or calls a serious security finding harmless. It waits under Second person.
+- Release approvals end after 7 days, and earlier when the environment, the right of the approver or the critical findings have changed. An emergency still needs one other person, unless the environment allows it alone.
+- A pipeline can ask AstraForge whether a commit may go live, so a run that was started in the other tool needs an approved release too. See `docs/RELEASES.md`.
+- **Changed for existing servers:** tokens and service accounts cannot approve anything any more, also when they were made with that right. A team lead who invites someone needs an administrator to agree. A scrum master cannot delete a project with tickets.
+- Connections have an owner, can be limited to some repositories or projects or to reading only, and get a new key without being set up again. Service accounts have an owner and an end date.
+- Reports show security and release numbers only to people with the right for them.
+- **Finer rights:** 48 instead of 30, shown by area when you make a role. Commenting, deleting, sprints, asking for a release, exporting, evidence, access reviews, goals and changes through the chat have rights of their own. Your own roles, tokens and service accounts keep everything that they could do.
+- **New ready-made roles:** Executive (totals only), Product owner, Access administrator and Integration owner. The other roles were changed so that each sees what the job needs. The history names what each role lost and got. Among other things, managers now see and comment on tickets, scrum masters and QA engineers no longer see security issues, and auditors no longer see connections.
+- **Administration** is a place of its own in the menu, only for people with a right for it. Settings hold what belongs to you.
+- AI: a stop switch for everyone, a monthly limit for each person, and a right for changes through the chat. Without it, someone can still ask.

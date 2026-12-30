@@ -31,7 +31,7 @@ NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/st
 PRIVATE = {"PUT /api/day/settings", "POST /api/todos", "PUT /api/todos/<id>", "DELETE /api/todos/<id>", "POST /api/todos/tomorrow", "POST /api/suggestions", "POST /api/events", "DELETE /api/events/<id>", "PUT /api/events/<id>", "POST /api/events/<id>/answer",
            "POST /api/memories", "PUT /api/memories/<id>", "DELETE /api/memories/<id>", "POST /api/made", "PUT /api/made/<id>", "DELETE /api/made/<id>", "POST /api/plans/<id>/no", "POST /api/plans/<id>/stop", "POST /api/views/<name>", "POST /api/made/<id>/report"}
 SEVERAL = {"POST /api/plans/<id>/yes", "POST /api/plans/<id>/undo"}  # the plan and each of its changes. tests/test_plans.py checks this
-SERVER_ONLY = {"PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "DELETE /api/clients/<id>", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
+SERVER_ONLY = {"PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "POST /api/clients/<id>/renew", "DELETE /api/clients/<id>", "POST /api/second/<id>/decide", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
 
 
 class EveryChangeTests(AppCase):
@@ -47,6 +47,8 @@ class EveryChangeTests(AppCase):
                 with zipfile.ZipFile(packed, "w") as archive:
                     archive.writestr("o-r-1/src/a.py", "x = 1\n")
                 return 200, packed.getvalue()
+            if r["path"] == "/user":
+                return 200, {}
             if r["host"] != "ai.example.com":
                 return github(r)
             sent = json.dumps(r["json"])
@@ -78,6 +80,8 @@ class EveryChangeTests(AppCase):
         do("POST /api/models/<id>/test", id=model)
         do("PUT /api/ai/policy", {"own_models": True, "unknown_as": "internal"})
         do("PUT /api/ai/limits/<id>", {"tokens": 1000000}, id="personal")
+        for on in (True, False):
+            do("POST /api/ai/stop", {"on": on})
         do("PUT /api/appearance", {"name": "Acme", "brand": "#112233", "mode": "dark", "density": "compact"})
         talk = do("POST /api/conversations", {"model": model})["id"]
         do("POST /api/conversations/<id>/send", {"model": model, "text": WORDS}, id=talk)
@@ -144,7 +148,9 @@ class EveryChangeTests(AppCase):
         do("POST /api/releases/<id>/start", id=release)
         do("POST /api/releases/<id>/finish", {"result": "done"}, id=release)
         urgent = do("POST /api/releases", {"environment": place, "version": "1.1", "commit": "b" * 40, "emergency": True, "reason": WORDS})["id"]
+        do("POST /api/releases/<id>/decide", {"yes": True}, id=urgent)
         do("POST /api/releases/<id>/start", id=urgent)
+        do("POST /api/releases/go", {"environment": "Test 2", "repo": "o/z", "commit": "b" * 40})
         do("POST /api/releases/<id>/finish", {"result": "failed"}, id=urgent)
         do("POST /api/releases/<id>/review", {"text": WORDS}, id=urgent)
         do("DELETE /api/environments/<id>", id=place)
@@ -152,6 +158,7 @@ class EveryChangeTests(AppCase):
         do("DELETE /api/bin/<id>", id=do("DELETE /api/tasks/<id>", id=task)["id"])
         do("DELETE /api/projects/<id>", id=project)
         connection = do("POST /api/connections", {"connector": "github", "fields": {"token": SECRET}})["id"]
+        do("PUT /api/connections/<id>", {"name": "Code", "allowed": ["o/r"], "fields": {"token": SECRET + "3"}}, id=connection)
         at = {"connection": connection, "repo": "o/r", "branch": "main"}
         do("POST /api/code/add", {**at, "path": "new.py", "content": WORDS})
         do("POST /api/code/discard", {**at, "path": "new.py"})

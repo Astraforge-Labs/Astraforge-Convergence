@@ -24,7 +24,7 @@ from .errors import AppError
 from .vault import Vault
 
 EVENTS = {
-    "ai.limit": "Set an AI limit", "ai.policy": "Changed the AI rules",
+    "ai.limit": "Set an AI limit", "ai.policy": "Changed the AI rules", "ai.stopped": "Stopped or started all AI work",
     "application.added": "Added application", "application.changed": "Changed application", "application.imported": "Imported applications", "application.removed": "Removed application",
     "account.failed": "Sign-in refused", "account.joined": "Joined", "account.password": "Changed their password", "account.reset": "Reset their sign-in",
     "account.reset_link": "Made a sign-in reset link", "account.setup": "Set up the first account", "account.signed_in": "Signed in",
@@ -46,7 +46,8 @@ EVENTS = {
     "change.asked": "Asked for a change review", "change.decided": "Decided about a change", "deadlines.saved": "Saved the deadlines for issues",
     "environment.added": "Added an environment", "environment.changed": "Changed an environment", "environment.locked": "Locked or opened an environment", "environment.removed": "Removed an environment",
     "exception.asked": "Asked for an exception", "exception.decided": "Decided about an exception", "exception.ended": "Ended an exception", "freeze.added": "Added a freeze", "freeze.ended": "Ended a freeze",
-    "issue.marked": "Marked an issue", "issue.split": "Split an issue", "issues.branch": "Chose the branch for issues", "proof.kept": "Kept a signed result", "release.asked": "Asked for a release", "release.decided": "Decided about a release",
+    "issue.marked": "Marked an issue", "issue.split": "Split an issue", "issues.branch": "Chose the branch for issues", "proof.kept": "Kept a signed result", "release.asked": "Asked for a release", "release.expired": "An approval ended", "release.went": "Let a pipeline go on", "release.stopped": "Stopped a pipeline",
+    "second.asked": "Asked a second person", "second.decided": "Answered as the second person", "second.nobody": "Changed something alone that needs two people", "connection.changed": "Changed a connection", "client.renewed": "Renewed a service account", "release.decided": "Decided about a release",
     "release.finished": "Finished a release", "release.reviewed": "Reviewed an emergency release", "release.started": "Started a release", "tests.added": "Added test results",
     "connection.signed_in": "Signed in to a connection again",
     "job.retried": "Started a failed job again", "look.changed": "Changed the look for everyone",
@@ -60,7 +61,7 @@ EVENTS = {
     "feedback.added": "Sent feedback", "feedback.reviewed": "Answered feedback", "feedback.removed": "Removed feedback",
     "feature.switched": "Switched a feature", "update.group": "Chose an update group", "update.known": "Read a signed release list",
     "release.activated": "Switched the release",
-    "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
+    "role.updated": "Changed a built-in role", "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
     "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.restored": "Brought back task", "task.gone": "Deleted task for good", "task.imported": "Imported tasks",
     "task.linked": "Linked task", "task.moved": "Moved task", "team.created": "Added team", "token.created": "Made a token", "token.revoked": "Revoked a token",
 }

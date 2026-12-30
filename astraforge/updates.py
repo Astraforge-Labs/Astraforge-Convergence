@@ -103,8 +103,8 @@ class Updates:
                 self._put(feature, rule["before_stage"], f"Errors rose from {before:.1f} to {after:.1f} in an hour.")
                 stopped.append(feature)
                 with self.db.write() as db:
-                    admins = {p["id"] for p in self.people.who_can("app.manage", access.EVERYWHERE, db)}
-                    self.notices.say(db, access.EVERYWHERE, admins, "waiting", f"{FEATURES[feature][0]} was stopped, because errors rose", "settings/updates", right="app.manage")
+                    admins = {p["id"] for p in self.people.who_can("app.system", access.EVERYWHERE, db)}
+                    self.notices.say(db, access.EVERYWHERE, admins, "waiting", f"{FEATURES[feature][0]} was stopped, because errors rose", "admin/updates", right="app.system")
         return {"stopped": stopped}
 
     # -- releases ---------------------------------------------------------------------------------

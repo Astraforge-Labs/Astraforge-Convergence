@@ -71,8 +71,17 @@ A pipeline with a token can send what it knows:
 POST /api/v1/tests      {"repo": "o/r", "commit": "...", "branch": "main", "text": "<JUnit XML>"}
 POST /api/v1/scans/import  {"repo": "o/r", "branch": "main", "commit": "...", "text": "<scanner file>"}
 POST /api/v1/links      {"tickets": "PAY-12", "kind": "deployment", "url": "https://...", "label": "Test", "status": "done"}
+POST /api/v1/releases/go         {"environment": "Production", "repo": "o/r", "commit": "..."}
 POST /api/v1/releases/ID/finish  {"result": "done"}
 ```
+
+`releases/go` asks whether this commit may go live now. See [Releases](RELEASES.md).
+
+## Limit a connection
+
+A connection works with everything that its key can open. For GitHub, GitLab, Azure DevOps and Jira you can name the repositories or projects it is for, and any connection can be for reading only. AstraForge refuses the rest, also in the chat. This does not replace a key with few rights, because the limit counts only inside AstraForge.
+
+A key can be replaced under **Change** without setting up the connection again.
 
 ## Visual Studio Code
 

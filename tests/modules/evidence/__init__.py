@@ -19,6 +19,6 @@ def changes(do):
 
 
 facts = Facts(
-    routes={"GET /api/evidence": "history.read", "GET /api/evidence/<id>": "history.read", "POST /api/evidence/<id>/export": "history.read",
-            "POST /api/teams/<id>/access-reviews": "team.manage", "POST /api/access-reviews/<id>/finish": "team.manage"},
+    routes={"GET /api/evidence": "evidence.read", "GET /api/evidence/<id>": "evidence.read", "POST /api/evidence/<id>/export": "evidence.export",
+            "POST /api/teams/<id>/access-reviews": "access.review", "POST /api/access-reviews/<id>/finish": "access.review"},
     ids={"evidence": "release", "access-reviews": "access_review"}, tables=("access_reviews",), sample=sample, changes=changes)

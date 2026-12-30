@@ -1,6 +1,6 @@
 # From feedback to a change, with an AI model
 
-This part is optional and off. Set `ASTRAFORGE_IMPROVE=on` and restart to get the tab **Settings, Improve** for administrators. Without it, every request to it is refused.
+This part is optional and off. Set `ASTRAFORGE_IMPROVE=on` and restart to get the tab **Administration, Improve** for administrators. Without it, every request to it is refused.
 
 | Step | Who does it | What a model sees |
 | --- | --- | --- |

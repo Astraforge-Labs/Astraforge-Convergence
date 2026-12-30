@@ -1,7 +1,7 @@
 name: Check
 on:
   push:
-    branches: [main, feature/team-edition, feature/modular, "feature/ai-first**"]
+    branches: [main, feature/team-edition, feature/modular, "feature/ai-first**", "feature/convergence-**"]
   pull_request:
   schedule:
     - cron: '17 4 * * 1'  # new vulnerabilities appear without a change here

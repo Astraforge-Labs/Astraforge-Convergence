@@ -152,7 +152,7 @@ class PolicyTests(DoCase):
                 self.assertIn("did not come up", self.go(self.lea, data, said)["why"])
 
     def test_nobody_does_more_than_they_may(self):
-        viewer = self.person("Vic", ("manager", self.red))
+        viewer = self.person("Vic", ("executive", self.red))
         for data in EVERY(self):
             if ABILITIES[data["do"]].right != "app.use":
                 with self.subTest(data["do"]), self.assertRaises(AppError):

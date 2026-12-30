@@ -58,8 +58,9 @@ The extension for Visual Studio Code in `editors/vscode` shows issues beside the
 ## DevOps engineer and cloud reviewer
 
 - **Deploy, Changes to review:** give AstraForge a Terraform or Bicep plan. It says in words what becomes public, weaker or deleted. An approval counts only for that plan and commit.
-- **Deploy, Releases:** set up environments, approvals, locks and freezes. A release starts with exactly the approved commit.
-- In an emergency, a release can go out first. It stays visible until someone else has reviewed it.
+- **Deploy, Releases:** set up environments, approvals, locks and freezes. A release starts with exactly the approved commit. An approval ends after 7 days, or when something important has changed. [How releases work with your pipeline](RELEASES.md).
+- In an emergency, a release goes past freezes and open problems. One other person still approves it, unless the environment allows it alone, and someone reviews it afterwards.
+- **Second person:** whoever weakens a protection, gives strong rights or calls a serious finding harmless needs someone else to agree.
 
 ## Auditor and compliance
 
@@ -67,11 +68,13 @@ The extension for Visual Studio Code in `editors/vscode` shows issues beside the
 
 ## Manager
 
-**Home** and **Reports** show totals of your teams, never a single ticket or person.
+**Home** and **Reports** show totals of your teams. You can open their tickets and comment on them. There are no numbers about single people. Someone who should see only totals gets the role *Executive*.
 
 ## Administrator
 
 1. **Teams:** make teams, invite people, or connect the company sign-in.
 2. **Models:** add a model for everyone, choose what data it may see, and set limits.
-3. **Settings, System:** see what needs attention.
-4. **Settings, Updates:** give a new feature to a few teams first.
+3. **Teams, Roles:** 17 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
+4. **Models, Rules:** what the AI may see and do, and a stop switch for all of it.
+5. **Administration, System:** see what needs attention.
+6. **Administration, Updates:** give a new feature to a few teams first.

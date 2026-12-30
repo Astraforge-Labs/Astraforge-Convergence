@@ -61,7 +61,7 @@ class Evidence:
 
     def record(self, release: str) -> dict:
         row = self.db.one("SELECT r.*,e.name AS place,e.approvals AS needed FROM releases r LEFT JOIN environments e ON e.id=r.environment_id WHERE r.id=?", release)
-        access.reach(row and row["team_id"], "history.read", ("history",), "That release does not exist any more.")
+        access.reach(row and row["team_id"], "evidence.read", ("evidence",), "That release does not exist any more.")
         if not self.db.shared:  # the server seals every minute by itself
             self.seals.seal()
         team, repo, commit = row["team_id"], row["repo"], row["commit_id"]
@@ -126,13 +126,13 @@ class Evidence:
         return Response(200, out.getvalue(), "application/zip", {"Content-Disposition": "attachment; filename=evidence.zip"})
 
     def list(self) -> dict:
-        where, teams = access.only("history.read", "r.team_id")
+        where, teams = access.only("evidence.read", "r.team_id")
         rows = self.db.rows(f"SELECT r.id,r.version,r.repo,r.state,r.emergency,r.created,r.finished,r.reviewed_name,e.name AS place FROM releases r LEFT JOIN environments e ON e.id=r.environment_id WHERE {where} ORDER BY r.created DESC LIMIT 300", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
         return {"releases": rows, "key": self.signer.public_key(), "reviews": self._reviews(None, 50), "note": CONTROLS["about"]}
 
     # -- access reviews ------------------------------------------------------------------
     def _reviews(self, team: str | None, limit: int) -> list[dict]:
-        where, teams = access.only("history.read") if team is None else ("team_id=?", [team])
+        where, teams = access.only("evidence.read") if team is None else ("team_id=?", [team])
         return [{**r, "created": _time(r["created"]), "finished": _time(r["finished"]), "decisions": json.loads(r["decisions"])} for r in self.db.rows(f"SELECT id,team_id AS team,name,person,decisions,created,finished FROM access_reviews WHERE {where} ORDER BY created DESC LIMIT ?", *teams, limit)]  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
 
     def start_review(self, team: str) -> dict:
@@ -151,7 +151,7 @@ class Evidence:
 
     def finish_review(self, review: str, decisions: list) -> dict:
         row = self.db.one("SELECT * FROM access_reviews WHERE id=?", review)
-        access.reach(row and row["team_id"], "team.read", ("team",), "That review does not exist any more.")
+        access.reach(row and row["team_id"], "team.read", ("team", "access"), "That review does not exist any more.")
         if row["finished"]:
             raise Conflict("This review is finished. Start a new one.")
         rows, said = json.loads(row["decisions"]), {(d.get("person"), d.get("role")): d for d in decisions or []}

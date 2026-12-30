@@ -41,7 +41,7 @@ Keep the black window open while you use AstraForge, and close it to stop.
 | For | One person | Teams, up to a few hundred people at once |
 | Needs | Python, nothing else | Linux, Windows Server or containers, and PostgreSQL |
 | Sign-in | The browser that the launcher opened | Password and authenticator, or your company sign-in (Entra ID, Okta, Keycloak and others), with provisioning |
-| Rights | Everything | 13 roles, or your own. Teams do not see each other's work |
+| Rights | Everything | 17 roles, or your own. Teams do not see each other's work |
 | Start | `Start-Astraforge.cmd` | [docs/SERVER.md](docs/SERVER.md), or [docs/AZURE.md](docs/AZURE.md) |
 
 Work from a PC can move into a team later.
@@ -160,6 +160,7 @@ Start with a test project. The full list is in [docs/launch/KNOWN_GAPS.md](docs/
 | [Guide by role](docs/GUIDE.md) | Everyone |
 | [Server](docs/SERVER.md), [Azure](docs/AZURE.md), [provisioning](docs/PROVISIONING.md), [running it over time](docs/OPERATING.md) | Whoever runs the server |
 | [Connections](docs/CONNECTORS.md), [sync, code hosts and pipelines](docs/INTEGRATIONS.md) | Whoever connects services |
+| [Releases, and what your DevOps tool does](docs/RELEASES.md) | Whoever releases software |
 | [Threat model](docs/security/THREAT_MODEL.md), [security review](docs/security/ASVS.md) | Security |
 | [Modules](docs/MODULES.md) | Whoever changes the app |
 | [Versions and support](docs/SUPPORT.md), [roadmap](docs/ROADMAP.md) | Whoever decides to use it |
