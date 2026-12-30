@@ -182,6 +182,14 @@ class MadeTests(AppCase):
             with self.assertRaises(AppError):
                 self.ask("GET", path)
 
+    def test_what_was_made_stands_under_my_files_too(self):
+        note, table = self.make(), self.make("sheet", {"rows": [["Rent", 900]]}, "Costs")
+        self.app.files.add("rent.txt", b"rent")
+        found = self.ask("GET", "/api/my-files", {"text": "rent"})
+        self.assertEqual(([f["name"] for f in found["files"]], [m["id"] for m in found["made"]]), (["rent.txt"], [table]))
+        self.assertEqual({m["id"] for m in self.ask("GET", "/api/my-files", {"look": "made"})["made"]}, {note, table})
+        self.assertEqual(self.ask("GET", "/api/my-files", {"look": "made"})["files"], [])
+
     def test_earlier_versions(self):
         item = self.make()
         for n, text in enumerate(("two", "three"), 1):

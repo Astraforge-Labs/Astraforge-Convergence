@@ -16,6 +16,7 @@ from typing import NamedTuple
 
 from . import access, home, sheets
 from .db import new_id
+from .files import search_words
 from .errors import AppError, Conflict, NotFound
 from .history import log
 
@@ -398,6 +399,15 @@ class Day:
         """Pinned first, then the newest."""
         rows = self.db.rows("SELECT id,kind,title,shared,team_id AS team,pinned,updated,opened FROM made WHERE person_id=? ORDER BY pinned DESC,updated DESC LIMIT 200", self.me())
         return [{**r, "shared": bool(r["shared"]), "pinned": bool(r["pinned"]), "own": True, "stale": r["kind"] == "view" and not r["pinned"] and not r["shared"] and time.time() - r["opened"] > 90 * 86400} for r in rows]
+
+    def library(self, text: str = "") -> list[dict]:
+        """Own documents and tables for the page My files, with words in the title or inside."""
+        words, given = search_words(text), ""
+        for _ in words:
+            given += " AND (lower(m.title) LIKE ? ESCAPE '\\' OR lower(m.content) LIKE ? ESCAPE '\\')"
+        rows = self.db.rows(f"SELECT m.id,m.title AS name,m.kind AS look,length(m.content) AS size,m.updated AS created,m.shared,m.conversation_id,c.title AS talk FROM made m LEFT JOIN conversations c ON c.id=m.conversation_id AND c.person_id=m.person_id WHERE m.person_id=? AND m.kind IN ('document','sheet'){given} ORDER BY m.updated DESC LIMIT 300",  # astraforge-ignore: python-sql-text every part is our own text with ? marks
+                            self.me(), *(w for w in words for _ in (0, 1)))
+        return [{**r, "shared": bool(r["shared"])} for r in rows]
 
     def shared(self) -> list[dict]:
         where, teams = access.only("work.read")

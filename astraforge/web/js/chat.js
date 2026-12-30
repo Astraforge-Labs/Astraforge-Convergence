@@ -74,6 +74,12 @@ function composer(placeholder) {
       h("span", {class: "grow"}), h("button", {class: "send", id: "send", "aria-label": "Send message", disabled: true}, icon("arrow-up"))));
   box.addEventListener("input", measure);
   takes(form, attach);
+  box.addEventListener("paste", event => {  // a long text is easier to read as a file, and the model finds the right part of it
+    const text = event.clipboardData?.getData("text/plain") || "";
+    if (event.clipboardData?.files.length || text.length < 8000) return;
+    event.preventDefault();
+    attach([new File([text], "Pasted text.txt", {type: "text/plain"})]);
+  });
   box.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!$("#send").disabled) form.requestSubmit(); } });
   return h("div", {class: "composer-wrap", hidden: !models.length}, h("div", {id: "chatNote"}), form, h("div", {class: "composer-foot"}, h("span", {}, "It sees only what you may see. Check important answers."), h("span", {class: "num", id: "room"})));
 }

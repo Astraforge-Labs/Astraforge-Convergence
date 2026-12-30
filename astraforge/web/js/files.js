@@ -84,17 +84,20 @@ function remove(f, then) {
   confirmDialog("Delete this file?", `${f.name} is deleted for good, also for the AI. Conversations keep its name.`, "Delete", async () => { await del("/my-files/" + f.id); await then(); toast("File deleted"); });
 }
 async function page() {
-  const {files, space} = await get(`/my-files?text=${encodeURIComponent(words)}&look=${kind}`), pick = picker(), part = Math.min(100, Math.round(space.used / space.limit * 100));
-  const search = input({value: words, placeholder: "Search names and text", "aria-label": "Search names and text", type: "search"}), looks = select([["", "Every kind"], ...Object.entries(LOOK)], kind, {"aria-label": "Kind"});
+  const {files, made, space} = await get(`/my-files?text=${encodeURIComponent(words)}&look=${kind}`), pick = picker(), part = Math.min(100, Math.round(space.used / space.limit * 100));
+  const search = input({value: words, placeholder: "Search names and text", "aria-label": "Search names and text", type: "search"}), looks = select([["", "Every kind"], ["made", "Made in AstraForge"], ...Object.entries(LOOK)], kind, {"aria-label": "Kind"});
   const fill = async () => { [words, kind] = [search.value.trim(), looks.value]; await page(); const box = document.querySelector(".file-search input"); box?.focus(); box?.setSelectionRange(words.length, words.length); };
   search.addEventListener("input", () => { clearTimeout(again); again = setTimeout(fill, 300); });
   looks.addEventListener("change", fill);
-  const list = files.length ? table(["Name", "Kind", "Size", "Added", "Came with", "Action"], files.map(f => h("tr", {}, h("td", {class: "wrap"}, h("a", {class: "file-name", href: "#files/" + f.id}, face(f), h("span", {}, f.name))), h("td", {class: "muted"}, LOOK[f.look]), h("td", {class: "num"}, size(f.size)), h("td", {class: "muted"}, when(f.created)),
-    h("td", {class: "wrap"}, f.conversation_id ? h("a", {href: "#chat/" + f.conversation_id}, f.talk) : h("span", {class: "muted"}, "No chat")), h("td", {}, h("div", {class: "btn-row"}, h("a", {class: "icon-btn", href: address(f), download: f.name, title: "Download", "aria-label": "Download " + f.name}, icon("download")), iconButton("trash-2", "Delete " + f.name, () => remove(f, page)))))))
-    : words || kind ? empty("Nothing found", "No file has these words in its name or its text.") : empty("No files yet", "What you give to a chat stays here: PDF, Word, Excel and PowerPoint files, pictures, and every kind of text or code. Only you can see it.", button("Add files", () => pick.click(), {kind: "primary"}));
+  const own = m => h("tr", {}, h("td", {class: "wrap"}, h("a", {class: "file-name", href: "#made/" + m.id}, icon(m.look === "sheet" ? "list-checks" : "file-text", true), h("span", {}, m.name))), h("td", {class: "muted"}, m.look === "sheet" ? "Table" : "Document"), h("td", {class: "num"}, size(m.size)), h("td", {class: "muted"}, when(m.created)),
+    h("td", {class: "wrap"}, m.talk ? h("a", {href: "#chat/" + m.conversation_id}, m.talk) : h("span", {class: "muted"}, "No chat")), h("td", {}, iconButton("download", "Save " + m.name + " as a file", () => saveAs(m.look === "sheet" ? ["xlsx", "csv", "pdf"] : ["docx", "pdf", "md"], k => `/made/${m.id}/file/${k}`))));
+  const given = f => h("tr", {}, h("td", {class: "wrap"}, h("a", {class: "file-name", href: "#files/" + f.id}, face(f), h("span", {}, f.name))), h("td", {class: "muted"}, LOOK[f.look]), h("td", {class: "num"}, size(f.size)), h("td", {class: "muted"}, when(f.created)),
+    h("td", {class: "wrap"}, f.conversation_id ? h("a", {href: "#chat/" + f.conversation_id}, f.talk) : h("span", {class: "muted"}, "No chat")), h("td", {}, h("div", {class: "btn-row"}, h("a", {class: "icon-btn", href: address(f), download: f.name, title: "Download", "aria-label": "Download " + f.name}, icon("download")), iconButton("trash-2", "Delete " + f.name, () => remove(f, page)))));
+  const list = files.length || made.length ? table(["Name", "Kind", "Size", "Changed", "Came with", "Action"], [...files.map(f => [f.created, given(f)]), ...made.map(m => [m.created, own(m)])].sort((a, b) => b[0] - a[0]).map(r => r[1]))
+    : words || kind ? empty("Nothing found", "No file has these words in its name or its text.") : empty("No files yet", "What you give to a chat stays here, and so does what it makes for you: documents, tables, pictures and every kind of text or code. Only you can see it.", button("Add files", () => pick.click(), {kind: "primary"}));
   const body = scroll("My files", h("div", {class: "filter-bar file-search"}, h("span", {class: "input-icon grow"}, icon("search", true), search), looks, h("div", {class: "file-space"}, h("div", {class: "meter", vars: {"--value": part + "%"}, "data-state": part > 90 ? "near" : ""}, h("i")), h("span", {class: "muted small num"}, `${size(space.used)} of ${size(space.limit)}`))), list, pick);
   takes(body, add);
-  layout({main: [head("My files", "Only you see them", [button("Add files", () => pick.click(), {kind: "primary", symbol: "plus"})]), body]});
+  layout({main: [head("My files", "Only you see this list", [button("Add files", () => pick.click(), {kind: "primary", symbol: "plus"})]), body]});
 }
 export async function open(id) {
   if (!id || id.startsWith("?")) { if (id) words = new URLSearchParams(id.slice(1)).get("text") || ""; return page(); }

@@ -725,7 +725,8 @@ def conversation_as_file(app, q, id, name):
 # Files of a person
 @route("GET", "/api/my-files", "app.use")
 def my_files(app, q):
-    return {"files": app.files.list(str(q.get("text") or ""), str(q.get("look") or "")), "space": app.files.space()}
+    text, look = str(q.get("text") or ""), str(q.get("look") or "")
+    return {"files": app.files.list(text, look) if look != "made" else [], "made": app.day.library(text) if look in ("", "made") else [], "space": app.files.space()}
 
 
 @route("POST", "/api/my-files", "app.use")

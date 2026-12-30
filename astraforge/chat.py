@@ -250,13 +250,13 @@ class Chat:
     # -- folders ------------------------------------------------------------------------------
     def folders(self) -> list[dict]:
         me = access.current().id
-        found = {f["id"]: {**f, "files": []} for f in self.db.rows("SELECT id,name,instructions,created FROM folders WHERE person_id=? ORDER BY lower(name)", me)}
+        found = {f["id"]: {**f, "files": []} for f in self.db.rows("SELECT id,name,instructions FROM folders WHERE person_id=? ORDER BY lower(name)", me)}
         for f in self.app.files.in_folders():
             found[f["folder_id"]]["files"].append(f)
         return list(found.values())
 
     def folder(self, folder: str) -> dict:
-        row = self.db.one("SELECT id,name,instructions,created FROM folders WHERE id=? AND person_id=?", str(folder), access.current().id)
+        row = self.db.one("SELECT id,name,instructions FROM folders WHERE id=? AND person_id=?", str(folder), access.current().id)
         if not row:
             raise NotFound("That folder no longer exists.")
         return {**row, "files": self.app.files.in_folders(row["id"])}
