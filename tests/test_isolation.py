@@ -5,11 +5,12 @@ The answer must be the same as for a record that does not exist: same status, sa
 """
 import json
 import re
+import time
 import unittest
 from importlib.util import find_spec
 from unittest.mock import patch
 
-from astraforge import access, people, server, web
+from astraforge import access, day, people, server, web
 from astraforge.errors import ServiceError
 from tests.modules import facts
 from tests.test_people import SeparationTests as Records
@@ -30,6 +31,11 @@ class IsolationTests(Records):
         self.who, self.key = self.asha.id, "SP-1"
         self.own_role = self.app.people.save_role("Shared role", ["work.read"])["id"]
         self.calls = 0
+        # The day page says what time it is. Both requests of a pair get the same time, so a minute that passes between them is not taken for a leak.
+        started, clock = time.time(), day.Clock
+        held = patch.object(day, "Clock", lambda moment, offset: clock(started, offset))
+        held.start()
+        self.addCleanup(held.stop)
         for name in ("read", "write"):
             real = getattr(self.app.db, name)
 
