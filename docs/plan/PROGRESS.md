@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-30, setup, kits and attacks, on `feature/ai-first-2-abilities`
+
+- **Built:** Step 8 of [AI_FIRST.md](AI_FIRST.md): first setup and users in Settings, a guide for each way to install, a pipeline template, the demonstration with teams, and attacks against the AI.
+- **Tested:** Both databases, a real browser, and the demonstration with a real PostgreSQL. The pipeline template has never run on GitHub.
+- **Open:** One real AI model, one real repository, one real calendar and one real Windows machine. See [KNOWN_GAPS.md](../launch/KNOWN_GAPS.md).
+- **For the next run:** Fix what real use shows, before anything new.
+
 ## 2026-12-30, code, patching and calendar, on `feature/ai-first-2-abilities`
 
 - **Built:** Step 7 of [AI_FIRST.md](AI_FIRST.md): questions about code and changes to it, the module `patching` with scripts for Linux and Windows, and the module `calendar`.

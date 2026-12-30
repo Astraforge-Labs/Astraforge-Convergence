@@ -2,18 +2,25 @@
 
 An open-source workspace for planning, building, checking and releasing software, with the AI model you choose. Run it on your own PC, or on a server for your teams. Keep the parts you need and change the rest.
 
-![Two branches compared: two findings fixed, one only silenced](docs/images/compare.png)
+![The first page with the line of the day, the question, and an own list](docs/images/home.png)
+
+**Say what you need, in your own words.** The AI looks it up in your work and in the tools that you have connected, opens the right page, or puts a view together. When something should change, it shows each change first and waits for your yes. Every page also works by hand and without AI.
 
 | Section | What it does |
 | --- | --- |
-| **Home** | What waits for you today, by what you may do |
-| **Home** | Ask an AI model you added about your tickets, security issues, releases and tests. It answers with links to the exact items, and sees only what you may see. Below it stands what waits for you. This part works without AI |
+| **Home** | Your day, your own list, what waits for you, and one place to ask. Answers link to the exact items, and the AI sees only what you may see |
+| **Goals** | Work that goes on for days: from a finding to its owner, the fix, the proof and the release |
+| **Views** | Pages with numbers, lists, boards and a burndown with a forecast, by asking or by hand. Pin, share, print, or make a report |
+| **Calendar** | Your events with Outlook or Google, sprints, freezes, releases, and who is away |
 | **Astra Orchestrator** | Backlog, sprints and a drag-and-drop board with your own states, fields and rules. Two-way sync with Jira and Azure Boards |
 | **Astra Workbench** | Edit files of a repository, ask AI for a change, review it, and create a draft pull request |
 | **Astra Cops** | Scan a branch, import results of other scanners, follow each issue to its deadline, and prove that a fix worked |
+| **Patching** | What is old in your repositories and on your machines, what attackers use now, and when an update fits |
 | **Astra Deploy** | Build pipeline files, review infrastructure changes, and release only what was approved and tested |
 | **Reports and Evidence** | Totals with a written definition, and signed evidence for an audit |
 | **Connections** | 45 services through one simple format |
+
+> **Not sure which way fits you?** [Start here](docs/START_HERE.md): your own computer, a server on Linux, on Windows, with containers or in Azure, or your own pipeline. Each has its own folder and guide.
 
 ## See it in ten minutes
 
@@ -120,14 +127,14 @@ Each chart says what it counts and can turn into a table. There are no numbers a
 
 - On a PC, everything is stored in `%LOCALAPPDATA%\Astraforge`. On a server, it is in your database. There is no tracking.
 - Keys are encrypted: for your Windows account on a PC, and with a master key outside the database on a server. On Linux and macOS, the PC edition protects them by file permissions only.
-- Your text goes to the AI provider you choose. Dependency scans send package names and versions to [osv.dev](https://osv.dev). Connections talk to the service you connected. Nothing else leaves.
+- Your text goes to the AI provider you choose. Dependency scans send package names and versions to [osv.dev](https://osv.dev). Patching also asks [deps.dev](https://deps.dev) for versions and [endoflife.date](https://endoflife.date) for the end of support, and reads the public list of attacked weaknesses from CISA. Connections talk to the service you connected. Nothing else leaves.
 - A change in an outside service is shown first and waits for your approval.
 - Never put the PC edition on a network. It has no accounts.
 - [SECURITY.md](SECURITY.md) says what AstraForge protects against and what not. [The review](docs/security/ASVS.md) lists the proof and the known gaps.
 
 ## Make it your own
 
-**Leave out, replace or add whole parts.** Reports, evidence, ticket rules, watched repositories, ServiceNow, the Jira and Azure Boards sync, and the improvement pipeline are modules: delete the folder and the rest still works. [docs/MODULES.md](docs/MODULES.md) shows how, with a complete example.
+**Leave out, replace or add whole parts.** Reports, evidence, goals, patching, the calendar, ticket rules, watched repositories, ServiceNow, the Jira and Azure Boards sync, and the improvement pipeline are modules: delete the folder and the rest still works. [docs/MODULES.md](docs/MODULES.md) shows how, with a complete example.
 
 Change the name and colour in **Settings**. Add a service with [one JSON file](docs/CONNECTORS.md), a pipeline starter in `astraforge/starters`, or a scanner rule in `astraforge/rules.py`. [CONTRIBUTING.md](CONTRIBUTING.md) says which file does what. The API is described in [docs/openapi.json](docs/openapi.json).
 
@@ -137,7 +144,8 @@ Two parts are optional and off: [the security lab](lab/README.md), and [the way 
 
 This is a release candidate. Its tests run against stand-ins, on SQLite and PostgreSQL. These things have not happened yet:
 
-- A test with a real account of any AI provider, code host, sign-in provider or connected service.
+- A test with a real AI model. Nobody knows yet how well one picks the right look or change.
+- A test with a real account of any calendar, code host, sign-in provider or connected service.
 - A review by a second person, and a penetration test.
 - Use by a real team for daily work.
 

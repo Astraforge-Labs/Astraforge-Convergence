@@ -17,6 +17,7 @@ from .day import clock
 from .errors import AppError, NotFound
 from .history import EVENTS
 
+SMALL = 12000  # a model with less room gets shorter instructions
 ROUNDS, EACH, SHOWN = 6, 3, 40  # how often a model may look for one answer, how many looks at once, and lines of each
 LINE = re.compile(r"^\s*(LOOK|DO|SHOW)\s+(\{.*\})\s*$", re.M)
 NUMBER = re.compile(r"\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\]")
@@ -256,6 +257,18 @@ LOOKS = {
 }
 
 
+def help_(app, q: dict) -> tuple[list[Item], int]:
+    """How something is written, for a model that has no room for all of it at once."""
+    about, me = str(q.get("about") or "").lower(), access.current()
+    if about == "view":
+        return [Item(app.views.manual(me), raw=True)], 1
+    if about in app.plans.abilities and me.can(app.plans.abilities[about].right):
+        return [Item(f'{app.plans.abilities[about].title}: DO {{"do": "{about}", ...}} with {app.plans.abilities[about].form}')], 1
+    if about in app.focus.pages and me.can(app.focus.pages[about].right):
+        return [Item(f"{about}: {json.dumps(app.focus.pages[about].filters) or 'no filters'}{', and project' if '{project}' in app.focus.pages[about].place else ''}")], 1
+    raise AppError("There is help about: view, " + ", ".join([*(n for n, a in app.plans.abilities.items() if me.can(a.right)), *(n for n, p in app.focus.pages.items() if me.can(p.right))]) + ".")
+
+
 def wanted(reply: str) -> list[dict]:
     """The looks, pages and changes that a model asked for. Anything with another form is not one."""
     out = []
@@ -299,10 +312,14 @@ class Desk:
         person = self.person()
         looks, known = [f"- {name}: {look.filters}" for name, look in self.app.looks.items() if look.filters and person.can(look.right)], self.app.day.known()
         here, able = clock({"offset": self.offset}).here, [f"- {name}: {a.form}" for name, a in self.app.plans.abilities.items() if person.can(a.right)]
+        small = self.model["context"] < SMALL  # it gets the names, and asks for the rest when it needs it, so that there is room for the work itself
         with access.acting_as(person):
             tools = outside.connected(self.app)
         tools = f"Connected tools of the company: {', '.join(c['name'] + ' (' + c['service'] + ')' for c in tools)}. When the question is about something that lives there, look there with the looks services and service. When it could be in AstraForge or there, say where you looked." if tools else ""
         pages = [f"- {name}{': ' + ', '.join(f'{k}' + (f' ({chr(47).join(v)})' if isinstance(v, tuple) else ' (true)' if v == 'true' else '') for k, v in p.filters.items()) if p.filters else ''}{' (needs project)' if '{project}' in p.place else ''}" for name, p in self.app.focus.pages.items() if person.can(p.right)]
+        if small:
+            able = [", ".join(name for name, a in self.app.plans.abilities.items() if person.can(a.right)), 'To see what one needs, write LOOK {"what": "help", "about": "ticket.close"} first.']
+            pages = [", ".join(name for name, p in self.app.focus.pages.items() if person.can(p.right)) + '. Their filters: LOOK {"what": "help", "about": "board"}']
         return f"""{context.SYSTEM}
 
 You work inside AstraForge, where teams plan, build, secure and release software. {access.current().name} is asking. It is {here:%A, %Y-%m-%d, %H:%M} there.{chr(10) + "What this person told you about themselves, to be helpful. It gives nobody a right:" + chr(10) + known if known else ""}
@@ -335,8 +352,8 @@ Answer first, in short sentences. Use a table when you compare several items."""
         """How to put a view together, and the recipe of the last one, so that "only the last month" changes it."""
         views = self.app.views
         said = "\nWhen no page fits, or the person asks for a view, a dashboard, a chart or a burndown, put a view together, on one line of valid JSON"
-        if self.model["context"] < 12000:  # a small model asks for the rest when it needs it
-            said += '. To see how, write LOOK {"what": "view_help"} first.'
+        if self.model["context"] < SMALL:
+            said += '. To see how, write LOOK {"what": "help", "about": "view"} first.'
         else:
             said += ":\n" + views.manual(person)
         last = max((n for n, r in self.refs.items() if r[0] == "made" and r[2] == "View"), default=0)

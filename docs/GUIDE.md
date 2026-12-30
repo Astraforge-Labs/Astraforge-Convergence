@@ -4,6 +4,19 @@ Sign in, then open **Home**. It lists what waits for you. Press Ctrl K anywhere 
 
 ![Home with the demonstration](images/home.png)
 
+## Everyone: ask first
+
+Write what you need on the first page, or press **Ask** on any page. Examples that need no special words:
+
+- "What is late, and who has it?"
+- "Close all tickets of the epic PAY-3 and tell their owners"
+- "Show me how the payments work goes until 31 March"
+- "Find our critical issues, give them to their owners, prove the fixes, and tell me when we can release"
+- "Where do we check the password in the shop?"
+- "What do attackers use that we still have?"
+
+A page or a view opens with a bar that says what is shown, and one button shows everything again. **Nothing changes before you have seen each change and said yes**, and most changes can be undone. The AI can never approve, delete or change rights. Without a model, the same things are in the menu.
+
 ## Developer
 
 1. **Orchestrator:** open your project and take a ticket. Drag it, or move it with the arrow keys after pressing Space.

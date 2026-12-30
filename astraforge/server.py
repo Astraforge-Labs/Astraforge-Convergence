@@ -32,7 +32,7 @@ from .cops import Cops
 from .day import Day, clock
 from .db import Database
 from .errors import AppError, Conflict, NotFound
-from .ask import LOOKS, Look
+from .ask import LOOKS, Look, help_
 from .feedback import Errors, Feedback
 from .focus import Focus
 from .grants import Grants
@@ -97,13 +97,14 @@ class App:
         self.focus, self.plans = Focus(self), Plans(self)  # pages that the AI opens, and changes that wait for a yes
         self.views = Views(self)  # pages put together from blocks
         self.looks["view"] = Look("Views", "app.use", "text (words of the title). When one is found, what it shows comes too", views.look)
-        self.looks["view_help"] = Look("How to build a view", "app.use", "", views.manual)
+        self.looks["help"] = Look("How something is written", "app.use", "", help_)
         self.day = Day(self)  # what belongs to one person: list, calendar, documents and memory
         self.accounts = self.sso = self.scim = self.tokens = None  # the personal edition has no accounts
         self.jobs.handlers["scan"] = lambda p, job: {"id": self.cops.scan(p["connection"], p["repo"], p["branch"], job)}
         if self.db.shared:
             self.add_team_services(os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
         self._listeners: dict[str, list] = {}
+        self.steps: list = []  # modules add functions that name a first step, see home.py
         self.hooks: dict = {}  # who answers /hooks/<name>/<id>, with an own secret for each id
         self.parts: dict[str, object] = {}
         for m in modules.active():

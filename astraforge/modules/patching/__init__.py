@@ -83,6 +83,7 @@ def start(app) -> Patching:
     app.focus.pages["patching"] = Shown("Patching", "scan.read", "patching", {"text": WORDS, "urgent": YES, "state": tuple(TEXT)}, "patches", "patch")
     app.views.blocks["updates"] = Block("Updates that wait", '"most"', "scan.read", lambda v, given, known: {"most": max(1, min(100, int(given.get("most") or 20)))}, _block, ("most",))
     app.views.ready["patching"] = ("Updates", "What is old, and what attackers use now", False, [{"show": "updates", "title": "Updates that wait", "wide": True, "most": 40}])
+    app.steps.append(lambda step, has: step("scan.run", "patching", "See what is old", "Libraries in your repositories and missing updates on your machines.", "patching", has("patch_places", "scan.read") or has("patch_machines", "scan.read")))
     return patching
 
 

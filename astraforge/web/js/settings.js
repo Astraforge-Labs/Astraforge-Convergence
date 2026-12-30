@@ -3,7 +3,7 @@ import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconBut
 import {feedback, updates} from "./feedback.js";
 
 const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
-const TABS = [["general", "General"], ["day", "Your day"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
+const TABS = [["general", "General"], ["start", "First setup"], ["users", "Users"], ["day", "Your day"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
 export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable", sections: {}};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
@@ -138,12 +138,29 @@ async function mailServer() {
   return h("div", {class: "setting-group stack"}, h("h2", {}, "Mail server"), h("p", {class: "muted small"}, "AstraForge sends only over an encrypted connection."), h("div", {class: "form-row"}, field("Server", f.host), field("Port", f.port)), field("Sent from", f.sender), h("div", {class: "form-row"}, field("User name", f.user), field("Password", f.password)),
     h("div", {class: "btn-row"}, button("Save mail server", async () => { await put("/mail", Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]))); toast("Mail server saved"); }, {kind: "primary"}), button("Send me a test", async () => { toast(`Sent to ${(await post("/mail/test")).to}`); })));
 }
+/** What makes AstraForge useful, in a good order, and how far it is. Everything can wait, and nothing is needed to begin. */
+async function firstSetup() {
+  const {steps} = await get("/home"), done = steps.filter(x => x.done).length;
+  return h("div", {class: "page-narrow stack"}, h("h2", {}, "First setup"), h("p", {class: "muted"}, `${done} of ${steps.length} done. Do them in any order, and leave out what you do not need.`),
+    h("ol", {class: "setup-steps"}, steps.map(x => h("li", {"data-done": String(x.done)}, icon(x.done ? "circle-check" : "square"), h("div", {class: "grow"}, h("strong", {}, x.title, h("span", {class: "sr-only"}, x.done ? ", done" : ", not done")), h("p", {class: "small muted"}, x.text)), h("a", {class: x.done ? "btn" : "btn btn-primary", href: "#" + x.to, "aria-label": `${x.done ? "Open" : "Start"}: ${x.title}`}, x.done ? "Open" : "Start")))));
+}
+/** Who uses this AstraForge. The work with teams and roles happens on the page Teams and people. */
+async function users(server) {
+  if (!server) return h("div", {class: "page-narrow stack"}, h("h2", {}, "Users"), h("p", {}, "This copy runs on one computer for one person, so it has no sign-in and no other users."), h("p", {}, "The server edition is the same program with teams, 13 roles, company sign-in and invitations. It keeps your work: one command moves it there."), h("p", {class: "muted small"}, "Start with the file docs/START_HERE.md in the folder of AstraForge."));
+  if (!may("team.read")) return h("div", {class: "page-narrow stack"}, h("h2", {}, "Users"), h("p", {class: "muted"}, "You may not see who uses AstraForge. Ask an administrator."));
+  const all = may("org.manage"), people = all ? await get("/people") : [], {teams} = await get("/organization"), active = people.filter(p => p.status === "active");
+  return h("div", {class: "page-narrow stack"}, h("h2", {}, "Users"), h("p", {}, all ? `${active.length} active ${active.length === 1 ? "person" : "people"} in ${teams.length} ${teams.length === 1 ? "team" : "teams"}.` : `You see ${teams.length} ${teams.length === 1 ? "team" : "teams"}.`),
+    all && people.length ? h("ul", {class: "setup-steps"}, people.slice(0, 50).map(p => h("li", {}, icon("users"), h("div", {class: "grow"}, h("strong", {}, p.name), h("p", {class: "small muted"}, p.email)), p.status === "active" ? null : h("span", {class: "tag"}, "Switched off")))) : null, people.length > 50 ? h("p", {class: "small muted"}, `and ${people.length - 50} more`) : null,
+    h("div", {class: "btn-row"}, h("a", {class: "btn btn-primary", href: "#teams"}, all ? "Add people, teams and roles" : "Open Teams and people")));
+}
 let save;
 async function render() {
   const status = await get("/status");
   let body;
   const extra = moduleTabs("settings").find(m => m.id === tab), visible = withModules("settings", TABS).filter(t => (!["account", "tokens"].includes(t[0]) || status.edition === "server") && (t[0] !== "history" || may("history.read")) && (t[0] !== "updates" || may("app.manage")) && (t[0] !== "system" || status.edition === "server" && may("app.manage")));
-  if (tab === "day") body = await yourDay();
+  if (tab === "start") body = await firstSetup();
+  else if (tab === "users") body = await users(status.edition === "server");
+  else if (tab === "day") body = await yourDay();
   else if (tab === "account" && status.edition === "server") body = await account();
   else if (tab === "tokens" && status.edition === "server") body = await tokens();
   else if (tab === "system" && status.edition === "server" && may("app.manage")) body = await system();

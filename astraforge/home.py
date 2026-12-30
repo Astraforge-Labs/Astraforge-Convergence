@@ -60,6 +60,9 @@ def page(app) -> dict:
     return {"name": person.name, "cards": cards}
 
 
+CORE = ("teams", "project", "model", "connection", "scan")  # who may do one of these sets AstraForge up, so the first page welcomes them
+
+
 def steps(app) -> list[dict]:
     """The first steps, by what this person may do, and which of them are done."""
     person, db, found = access.current(), app.db, []
@@ -77,6 +80,8 @@ def steps(app) -> list[dict]:
     step("model.manage", "model", "Add an AI model", "Your own key, your ChatGPT plan, or a model on this computer. You can also work without one.", "models", has("models", "model.read"))
     step("connection.manage", "connection", "Connect your code", "GitHub, GitLab or Azure Repos. Then you can scan a branch.", "connections", has("connections", "connection.read"))
     step("scan.run", "scan", "Scan a branch", "See risky code, stored secrets and vulnerable packages.", "cops", has("scans", "scan.read"))
+    for more in app.steps:  # from modules
+        more(step, has)
     return found
 
 

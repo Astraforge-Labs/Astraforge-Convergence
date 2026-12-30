@@ -292,6 +292,15 @@ class AnswerTests(AskCase):
         self.assertLess(sum(len(m["content"]) for m in self.sent()) / 3.5, 4096 - 1024)
         self.assertGreater(said.count("Long ticket"), 3)
 
+    def test_a_small_model_asks_how_something_is_written(self):
+        with access.acting_as(self.lea):
+            small = self.add_model(name="Small", context=8192, max_output=1024)
+        for about, word in (("view", '"blocks"'), ("ticket.close", '"where": {"under": "PAY-3"}'), ("issues", "severity"), ("nothing", "There is help about")):
+            self.ask('LOOK {"what": "help", "about": "%s"}' % about, "End.", model=small)
+            self.assertIn(word, self.sent()[-1]["content"])
+        self.assertIn("ticket.close", self.sent()[0]["content"])
+        self.assertLess(len(self.sent()[0]["content"]), 7000)
+
     def test_the_link_of_someone_who_left_the_team_does_not_open(self):
         with access.acting_as(self.ben):
             chat = self.app.chat.create(self.model)["id"]

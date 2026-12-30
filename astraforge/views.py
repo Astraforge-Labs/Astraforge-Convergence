@@ -598,9 +598,4 @@ def look(app, q: dict):
     return out[:40], len(out)
 
 
-def manual(app, q: dict):
-    from .ask import Item
-    return [Item(app.views.manual(access.current()))], 1
-
-
 __all__ = ["Block", "Rows", "Views", "forecast", "look"]

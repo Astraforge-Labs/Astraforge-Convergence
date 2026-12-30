@@ -12,7 +12,13 @@
 | Company sign-in and provisioning | Entra ID, Okta and SailPoint. Keycloak was tested as a real server |
 | AI providers and the ChatGPT plan | One real answer from each |
 | 45 connections | A real account for each |
-| Email | A real mail server |
+| Email | A real mail server, also for an invitation to a meeting |
+| **The AI interface** | One real model with the questions in [GUIDE.md](../GUIDE.md). It decides whether a model picks the right look, page and change |
+| Goals | One repository from a finding to its fix, with a real scan before and after |
+| Patching | deps.dev, osv.dev, endoflife.date and the list of CISA, and the script for Windows on a real Windows machine |
+| Calendar | The private address of a real Outlook and a real Google calendar |
+| Other assistants | One real assistant over the Model Context Protocol |
+| The pipeline template | One run on GitHub with an own runner |
 
 ## Not done
 
@@ -34,6 +40,9 @@
 - The state of an incident in ServiceNow is read when it is linked, not by itself.
 - Attack ideas from a model try single requests, not a chain of steps like a person would.
 - When a rollout stops because errors rose, the cause can be somewhere else.
-- The parts cannot be left out yet. This is the next step, see the roadmap.
+- The forecast of a burndown knows only the last four weeks. It names who is away and does not count it.
+- A calendar from elsewhere is read once an hour and never written.
+- A file with checksums or a lock file is not changed by AstraForge. It writes a ticket with the command.
+- AstraForge loads its own new version and checks it, and a person installs it.
 
 [The security review](../security/ASVS.md) lists 10 gaps of 253 points with the reason for each.

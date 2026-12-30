@@ -39,6 +39,6 @@ def save(app, q):
 
 module = Module(
     id="assistants", name="Other AI assistants", about="Lets assistants such as Claude, ChatGPT or an editor look things up here and prepare changes.",
-    start=Assistants, routes=routes, events={"assistants.level": "Changed what other assistants may see"},
+    start=Assistants, routes=routes, events={"assistant.looked": "Another assistant looked something up", "assistants.level": "Changed what other assistants may see"},
     tab=Tab("Other assistants", "settings", after="tokens,day"),
     commands=(Command("mcp", "answer an AI assistant on this computer (personal edition)", (), lambda: listen("/api/mcp")),))

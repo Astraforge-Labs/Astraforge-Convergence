@@ -174,12 +174,14 @@ The first page is one day of one person. A line across the top shows meetings, r
 
 ## Step 8: Ready to share
 
-- [ ] 30. Guided first setup, and a Users entry in Settings
-- [ ] 31. "Start here", with a separate folder, guide and test for each kit: `deploy/linux`, `deploy/windows`, `deploy/container`, `deploy/azure`. The app is the same in all of them
-- [ ] 32. A deployment pipeline for people who copy the repository: development, test and production as separate environments, each with its own values, secrets and approval. Placeholders are marked, and the pipeline stops with a clear message when one is left
-- [ ] 33. One command in `docs/demo` that starts the server edition with invented teams
-- [ ] 34. Try to make the AI give away data or act without a yes
-- [ ] 35. Everything again: both databases, without each module, an update from the version before, guides and pictures
+- [x] 30. Guided first setup, and a Users entry in Settings
+- [x] 31. "Start here", with a separate folder, guide and test for each kit: `deploy/linux`, `deploy/windows`, `deploy/container`, `deploy/azure`. The app is the same in all of them
+- [L] 32. A deployment pipeline for people who copy the repository: development, test and production as separate environments, each with its own values, secrets and approval. Placeholders are marked, and the pipeline stops with a clear message when one is left
+- [x] 33. One command in `docs/demo` that starts the server edition with invented teams
+- [x] 34. Try to make the AI give away data or act without a yes
+- [x] 35. Everything again: both databases, without each module, an update from the version before, guides and pictures
+
+**Notes.** Settings has "First setup" and "Users". [START_HERE.md](../START_HERE.md) leads to one folder for each way to install. The pipeline template was checked as a file and has never run. `docs/demo/teams.py` was started against a real PostgreSQL, and all six people could sign in. In `tests/test_attacks.py` the model works for the attacker, so the tests ask what AstraForge allows and not whether a model is clever. No request of the version before is gone, apart from the one for sample data, which moved to `docs/demo` as asked.
 
 ## Where each wish of the owner stands
 

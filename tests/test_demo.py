@@ -12,6 +12,7 @@ from pathlib import Path
 from astraforge import access, cops, server
 from astraforge.access import EVERYWHERE
 from astraforge.db import Database
+from astraforge.home import CORE
 from tests.support import AppCase
 from tests.test_people import PeopleCase
 
@@ -89,7 +90,7 @@ class TeamStepsTests(PeopleCase):
     def test_each_person_gets_their_own(self):
         lead, admin = self.person("Lead", ("tech_lead", self.red)), self.person("Ada", ("platform_admin", EVERYWHERE))
         self.assertIn("project", [s["id"] for s in self.call(lead, "GET", "/api/home")["steps"]])
-        self.assertEqual([s["id"] for s in self.call(admin, "GET", "/api/home")["steps"]], ["teams"] * self.app.db.shared + ["model", "connection"])
+        self.assertEqual([s["id"] for s in self.call(admin, "GET", "/api/home")["steps"] if s["id"] in CORE], ["teams"] * self.app.db.shared + ["model", "connection"])
 
 
 del PeopleCase

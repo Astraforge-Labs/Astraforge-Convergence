@@ -305,3 +305,4 @@ a.chip,button.chip{height:28px;padding:0 var(--s3);color:var(--text);text-decora
 .rail-list a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .head:has(.head-tools){height:auto;min-height:var(--head-h);flex-wrap:wrap;padding-block:var(--s2)} .head-tools{flex:0 1 auto;max-width:100%}
 .plan-diff{margin-top:var(--s2)} .plan-diff summary{cursor:pointer;color:var(--muted);min-height:24px} .agree .grow{min-width:0}
+.setup-steps{display:grid;margin:0;padding:0;list-style:none} .setup-steps li{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-top:1px solid var(--line)} .setup-steps .grow{min-width:0} .setup-steps p{margin:2px 0 0;overflow-wrap:anywhere} .setup-steps [data-done=true] .icon{color:var(--success,var(--accent))}

@@ -9,6 +9,20 @@ python docs/demo/shop.py --folder demo      # in a new folder that stays
 
 It never opens your own workspace. The address is `http://127.0.0.1:7321`, so it can run beside your own AstraForge.
 
+## With teams
+
+`teams.py` starts the server edition with two invented teams and six people with different roles, so that you can see what each of them may see. It needs PostgreSQL 15 or newer on this computer and the packages of the server edition.
+
+```sh
+python -m pip install --require-hashes -r requirements-server.txt
+export ASTRAFORGE_POSTGRES_ADMIN='host=127.0.0.1 user=postgres password=...'     # in PowerShell: $env:ASTRAFORGE_POSTGRES_ADMIN = '...'
+python docs/demo/teams.py                                                         # shows the people and their passwords
+python docs/demo/teams.py --code dev.patel                                        # a sign-in code, in a second window
+python docs/demo/teams.py --remove                                                # removes the database and the folder
+```
+
+It makes its own database and refuses one that exists, so it never touches real work.
+
 ## A tour in five minutes
 
 1. **Home:** what waits for you.

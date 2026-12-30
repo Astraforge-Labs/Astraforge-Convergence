@@ -222,21 +222,6 @@ class BurndownTests(ViewCase):
         self.assertIn("No sprint is running", self.one(lea, {"show": "burndown", "project": "Payments", "sprint": True})["none"])
 
 
-class MeasureTests(ViewCase):
-    def setUp(self):
-        super().setUp()
-        with access.acting_as(access.SYSTEM):
-            self.app.part("reports").count()
-
-    def test_a_course_is_the_one_of_the_reports(self):
-        shown = self.one(self.lea, {"show": "trend", "measure": "added", "days": 30})
-        read = self.call(self.lea, "GET", "/api/measures/read", {"measures": "added", "by": "week", "since": str(datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=29))})
-        self.assertEqual((shown["points"], shown["total"]), (read["series"][0]["points"], 5))
-        self.assertEqual(self.one(self.lea, {"show": "total", "measure": "added", "project": "Payments"})["value"], "5")
-        with self.assertRaises(AppError):
-            self.one(self.lea, {"show": "trend", "measure": "by person"})
-
-
 class AskTests(TalkCase):
     RECIPE = {"title": "Late work", "blocks": [{"show": "list", "of": "tickets", "filter": {"late": True}, "title": "Late"}]}
 

@@ -325,7 +325,7 @@ class Day:
             return say("waiting", lead + facts[0][0], " ".join(filter(None, [alone, rest])) or "Nothing else is urgent.", *actions[:2], ask("What changed since yesterday?", "What changed since yesterday that I should know about?"))
         if talks and talks[0]["unfinished"] and now - talks[0]["updated"] < 86400:
             return say("unfinished", f"You stopped in the middle of “{talks[0]['title']}”.", "Nothing is urgent, so you could go on there.", go("Go on", "chat/" + talks[0]["id"]))
-        if steps and not any(s["done"] for s in steps) and not todos and not any(e["own"] for e in marks):
+        if any(s["id"] in home.CORE for s in steps) and not any(s["done"] for s in steps) and not todos and not any(e["own"] for e in marks):
             return say("first", f"Welcome{', ' + name if name else ''}. This page learns your day from what you connect.", "Nothing is connected yet, so there is nothing to show, and nothing is made up. Start with one of these. The others can wait.", *(go(s["title"], s["to"]) for s in steps[:4]))
         done, open_ = [t for t in todos if t["done"]], [t for t in todos if not t["done"]]
         if when.here.hour * 60 + when.here.minute >= self.settings()["to"] * 60 - CLOSING / 60 and (done or open_):

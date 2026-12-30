@@ -14,7 +14,7 @@ The server edition is a release candidate. Use it for trials first, see [what wa
 | PostgreSQL client tools | `pg_dump` and `pg_restore`, at least as new as the database. Not needed with containers |
 | Address | A name such as `astraforge.example.com` that points to the server |
 | Certificate | Caddy gets one by itself for a public name. For an internal name, use a certificate from your own authority |
-| Outgoing network | Your AI provider and the services you connect, on port 443. `api.osv.dev` for known vulnerabilities |
+| Outgoing network | Your AI provider and the services you connect, on port 443. `api.osv.dev` for known vulnerabilities. For patching: `api.deps.dev`, `endoflife.date` and `www.cisa.gov`. The calendars that people add |
 | A second place | For backups, the master key and a copy of the history |
 
 Test and production need a server and a database each. Never point two environments at the same database.
