@@ -83,6 +83,9 @@ class AppCase(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         folder = Path(self.folder.name)
+        if os.environ.get("ASTRAFORGE_TEST_PG"):
+            from tests import pg
+            self.addCleanup(pg.drop, pg.made())  # runs last, after the connection is closed
         self.app = App(db=open_database(folder), protector=open_protector(folder))
         self.addCleanup(self.app.db.close)
         self.app.jobs.person = lambda person: access.LOCAL_PERSON if person == "local" else self.app.people.actor(person)

@@ -11,6 +11,7 @@ from psycopg.conninfo import make_conninfo
 
 OWNER, APP, PASSWORD = "af_test_owner", "af_test_app", "test-only"
 _made: list[str] = []
+_ready = False
 
 
 def _admin(statement: str) -> None:
@@ -24,8 +25,21 @@ def _prepare() -> None:
     atexit.register(lambda: [_admin(f"DROP DATABASE IF EXISTS {n} WITH (FORCE)") for n in _made])
 
 
+def made() -> int:
+    return len(_made)
+
+
+def drop(first: int) -> None:
+    """Removes the databases of one test. Hundreds of them at once fill the shared memory of a PostgreSQL in a container."""
+    for name in _made[first:]:
+        _admin(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+    del _made[first:]
+
+
 def new_database() -> tuple[str, str]:
-    if not _made:
+    global _ready
+    if not _ready:
+        _ready = True
         _prepare()
     name = "af_test_" + uuid.uuid4().hex[:12]
     _admin(f"CREATE DATABASE {name} OWNER {OWNER}")

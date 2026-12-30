@@ -122,8 +122,7 @@ class PostgresDatabase(Database):
             migrate(owner, conninfo_to_dict(address).get("user", ""))
         self.pool = ConnectionPool(address, min_size=1, max_size=size, timeout=10, open=False,
                                    kwargs={"row_factory": _row_factory, "options": "-c statement_timeout=30000 -c lock_timeout=10000 "
-                                                                                   "-c idle_in_transaction_session_timeout=60000 -c timezone=UTC "
-                                                                                   "-c max_parallel_workers_per_gather=0"})  # helpers share memory, and a container with little of it stops the whole database
+                                                                                   "-c idle_in_transaction_session_timeout=60000 -c timezone=UTC"})
         try:
             self.pool.open(wait=True, timeout=15)
         except PoolTimeout:

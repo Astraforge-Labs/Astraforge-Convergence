@@ -93,14 +93,6 @@ class SetupTests(AppCase):
         self.assertFalse(any(steps.values()))
 
 
-class DatabaseTests(AppCase):
-    def test_a_large_question_needs_no_shared_memory(self):
-        """In a container with 64 MB of it, parallel helpers have stopped a whole PostgreSQL."""
-        if not self.app.db.shared:
-            self.skipTest("needs the server edition")
-        self.assertEqual(self.app.db.one("SELECT current_setting('max_parallel_workers_per_gather') AS n")["n"], "0")
-
-
 class TeamDemoTests(AppCase):
     def test_it_fills_an_empty_server_and_everyone_can_sign_in(self):
         if not self.app.db.shared:
