@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import json
 import re
 import secrets
 import threading
@@ -20,7 +19,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.hazmat.primitives.hashes import SHA1
 from cryptography.hazmat.primitives.twofactor.totp import TOTP
 
-from . import access
+from . import access, style
 from .db import Database
 from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import log
@@ -361,5 +360,5 @@ class SignInPages:
 
 def look(db: Database) -> dict:
     """The name and colour for the sign-in page. Nothing else is public."""
-    saved = json.loads(db.setting("appearance", "{}"))
+    saved = style.saved(db)
     return {k: saved[k] for k in ("name", "brand") if k in saved}

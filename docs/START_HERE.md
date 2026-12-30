@@ -22,5 +22,6 @@ After the start, open **Settings, First setup**. It shows what is done and what 
 ## Questions that come up
 
 - **Do I need an AI model?** No. Everything works without one. With one, you can ask in plain words.
+- **Which AI model should I connect?** The strongest one you can. The whole app is built around asking, so the model decides how good it feels. In our own first use, OpenAI's GPT Sol understood far more than a small Qwen model on a PC. Use a model on your own machine when your organization does not let its data leave.
 - **Does something leave my computer?** Only what you connect. [docs/SERVER.md](SERVER.md) and the README name each address.
 - **I run Windows. Do I need Linux for anything?** No.

@@ -21,18 +21,44 @@ function waits({cards, steps}, again) {
 
 // -- the line of the day ---------------------------------------------------------------
 const star = () => { const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path"); svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", "M12 1.5 14.2 9.8 22.5 12 14.2 14.2 12 22.5 9.8 14.2 1.5 12 9.8 9.8z"); svg.append(path); return svg; };
+/** The day is an arc from morning to evening. How far a time lies below its highest point, in pixels. */
+const RISE = 84, drop = x => RISE * ((x - 50) / 50) ** 2;
+function arc(...parts) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  for (const [name, value] of [["viewBox", `0 0 100 ${RISE}`], ["preserveAspectRatio", "none"], ["aria-hidden", "true"], ["class", "day-arc"]]) svg.setAttribute(name, value);
+  for (const [name, a, b] of parts) {
+    if (b <= a) continue;
+    const path = document.createElementNS(ns, "path"), points = Array.from({length: 41}, (_, i) => a + (b - a) * i / 40);
+    path.setAttribute("class", name);
+    path.setAttribute("d", "M" + points.map(x => `${x.toFixed(2)} ${drop(x).toFixed(2)}`).join("L"));
+    svg.append(path);
+  }
+  return svg;
+}
+const clock = hour => `${String(Math.floor(hour)).padStart(2, "0")}:${String(Math.round(hour % 1 * 60) % 60).padStart(2, "0")}`, long = hours => [Math.floor(hours) ? `${Math.floor(hours)} h` : "", Math.round(hours % 1 * 60) ? `${Math.round(hours % 1 * 60)} min` : ""].filter(Boolean).join(" ");
+/** The longest time without a meeting that is still ahead, when it is long enough to work in. */
+function quiet(timed, now, end) {
+  let from = Math.ceil(now * 12) / 12, best = null;
+  for (const e of [...timed].sort((a, b) => a.from - b.from).concat({from: end, until: end})) {
+    const to = Math.min(e.from, end);
+    if (to - from > (best ? best[1] - best[0] : 0.74)) best = [from, to];
+    from = Math.max(from, e.until);
+  }
+  return best;
+}
 function dayLine({events, settings}, again) {
   const timed = events.filter(e => !e.all_day), whole = events.filter(e => e.all_day), now = settings.now;
   const from = Math.max(0, Math.floor(Math.min(settings.from, now, ...timed.map(e => Math.max(0, e.from))))), until = Math.min(24, Math.ceil(Math.max(settings.to, now + 0.5, ...timed.map(e => Math.min(24, e.from + 1)))));
   const at = x => Math.max(0, Math.min(100, (x - from) / (until - from) * 100)), ends = [-99, -99, -99];
   const all = [...timed.map(e => ({x: at(e.from), e})), {x: at(now)}].sort((a, b) => a.x - b.x || (a.e ? 1 : -1));
-  for (const m of all) { m.row = m.e ? ends.findIndex(x => m.x - x > 13) : 0; if (m.row >= 0) ends[m.row] = m.x; }
+  for (const m of all) { m.row = ends.findIndex(x => m.x - x > 13.5); if (!m.e) m.row = Math.max(0, m.row); if (m.row >= 0) ends[m.row] = m.x; }
   const marks = all.filter(m => m.row >= 0);  // three rows hold what fits, and the rest stands below with its time
   whole.push(...all.filter(m => m.row < 0).map(m => ({...m.e, label: `${m.e.at} ${m.e.title}`})));
-  const item = ({x, e, row}) => e ? h("li", {class: `day-mark${e.ended || e.from <= now ? " past" : ""}`, "data-row": row, "data-edge": x > 86 ? "end" : null, vars: {"--at": x.toFixed(2) + "%"}}, e.own ? h("button", {type: "button", onclick: () => eventDialog(e, again)}, h("span", {class: "muted"}, e.at), h("strong", {}, e.title)) : h("a", {href: "#" + e.to}, h("span", {class: "muted"}, e.at), h("strong", {}, e.title)))
-    : h("li", {class: "day-now", "aria-current": "time", "data-edge": x > 94 ? "end" : null, vars: {"--at": x.toFixed(2) + "%"}}, star(), h("strong", {}, settings.clock), h("span", {class: "muted"}, "Now"));
-  return h("section", {class: "day", "aria-label": "Your day"}, h("ol", {class: "day-line", "data-rows": Math.max(...marks.map(m => m.row)) + 1, vars: {"--now": at(now).toFixed(2) + "%"}}, marks.map(item)),
-    h("div", {class: "day-whole"}, whole.map(e => e.own ? h("button", {type: "button", class: "chip", onclick: () => eventDialog(e, again)}, e.label || e.title) : h("a", {class: "chip", href: "#" + e.to}, e.label || e.title)), button("Add to your day", () => addEvent(settings.date, again), {symbol: "plus", kind: "quiet"})));
+  const item = ({x, e, row}) => e ? h("li", {class: `day-mark${e.ended || e.from <= now ? " past" : ""}`, "data-row": row, "data-edge": x > 86 ? "end" : null, vars: {"--at": x.toFixed(2) + "%", "--drop": drop(x).toFixed(0) + "px"}}, e.own ? h("button", {type: "button", onclick: () => eventDialog(e, again)}, h("span", {class: "muted"}, e.at), h("strong", {}, e.title)) : h("a", {href: "#" + e.to}, h("span", {class: "muted"}, e.at), h("strong", {}, e.title)))
+    : h("li", {class: "day-now", "data-row": row, "aria-current": "time", "data-edge": x > 94 ? "end" : null, vars: {"--at": x.toFixed(2) + "%", "--drop": drop(x).toFixed(0) + "px"}}, star(), h("strong", {}, settings.clock), h("span", {class: "muted"}, "Now"));
+  const free = quiet(timed, now, settings.to), high = Math.max(RISE + 24, ...marks.map(m => drop(m.x) + m.row * 40 + 80));
+  return h("section", {class: "day", "aria-label": "Your day"}, h("div", {class: "day-sky", vars: {"--high": high.toFixed(0) + "px"}}, arc(["way", 0, 100], ["gone", 0, at(now)], ...(free ? [["quiet", at(free[0]), at(free[1])]] : [])), h("ol", {class: "day-line"}, marks.map(item))),
+    h("div", {class: "day-whole"}, free ? h("p", {class: "day-quiet"}, h("strong", {}, long(free[1] - free[0])), ` without a meeting, from ${clock(free[0])} to ${clock(free[1])}`) : null, whole.map(e => e.own ? h("button", {type: "button", class: "chip", onclick: () => eventDialog(e, again)}, e.label || e.title) : h("a", {class: "chip", href: "#" + e.to}, e.label || e.title)), button("Add to your day", () => addEvent(settings.date, again), {symbol: "plus", kind: "quiet"})));
 }
 export function addEvent(day, again) {
   const title = input({maxlength: 200}), date = input({type: "date", value: day}), starts = input({type: "time", value: "10:00"}), ends = input({type: "time", value: "10:30"}), people = input({placeholder: "Names of people"}), place = input({maxlength: 300});

@@ -77,7 +77,7 @@ def steps(app) -> list[dict]:
     if db.shared:
         step("org.manage", "teams", "Make your teams", "Add teams, then invite people or connect your company sign-in.", "teams", bool(db.one("SELECT 1 AS x FROM teams LIMIT 1")))
     step("work.manage", "project", "Make a project", "A project has a board, sprints and tickets.", "orchestrator", has("projects", "work.read"))
-    step("model.manage", "model", "Add an AI model", "Your own key, your ChatGPT plan, or a model on this computer. You can also work without one.", "models", has("models", "model.read"))
+    step("model.manage", "model", "Add an AI model", "The strongest one you can connect works best. A model on your own machine is for data that may not leave it.", "models", has("models", "model.read"))
     step("connection.manage", "connection", "Connect your code", "GitHub, GitLab or Azure Repos. Then you can scan a branch.", "connections", has("connections", "connection.read"))
     step("scan.run", "scan", "Scan a branch", "See risky code, stored secrets and vulnerable packages.", "cops", has("scans", "scan.read"))
     for more in app.steps:  # from modules

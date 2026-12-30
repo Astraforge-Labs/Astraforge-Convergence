@@ -66,6 +66,8 @@ Press **Test model** afterwards. It sends one short message, which online provid
 
 **Can I use my Claude Pro or Max plan?** No. Anthropic does not allow other apps to use those sign-ins, so Claude needs an API key, which is billed separately.
 
+**Which model works best?** The strongest one you can connect. It chooses the right step more often and asks less. In our own first use, OpenAI's GPT Sol understood far more than a small Qwen model on a PC. Use a local model when your organization does not let its data leave.
+
 **Which local model should I pick?** One that fits your graphics memory. Set **Limits** to a context size the model and your PC can handle. If answers are cut off, raise Longest answer.
 
 ## Connect your services
@@ -144,7 +146,7 @@ Two parts are optional and off: [the security lab](lab/README.md), and [the way 
 
 This is a release candidate. Its tests run against stand-ins, on SQLite and PostgreSQL. These things have not happened yet:
 
-- A test with a real AI model. Nobody knows yet how well one picks the right look or change.
+- A measured test with real AI models. It has been tried with GPT Sol and a small Qwen model, and nobody has counted how often each picks the right look or change.
 - A test with a real account of any calendar, code host, sign-in provider or connected service.
 - A review by a second person, and a penetration test.
 - Use by a real team for daily work.

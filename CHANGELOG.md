@@ -97,6 +97,8 @@
 - Smaller AI models, such as Qwen on your own PC, are understood when they add words to an instruction, put it into a code block, use their own form for tools or think aloud. Instructions are never shown, also not in older chats. When something is missing, the AI asks for it, and when a model goes round in circles, AstraForge answers with what it found.
 - A new calendar and clock for every date and time field, new dropdown lists, and a calendar page where work of several days is one bar. The end of an event moves with its start.
 - Fixed: buttons without a sign were empty on a phone.
+- A new look: tinted glass on a night sky, with the light and the type of the website. The day on the home page is an arc from morning to evening, and it shows the longest time without a meeting. The light theme has the same glass before sunrise. Your own brand colour also changes the glow. Whoever chose a colour or a theme before keeps it.
+- Adding a model now starts with the advice to connect a strong one, and names models on your own machine as the choice for data that may not leave.
 
 ## 0.1.0
 

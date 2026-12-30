@@ -3,7 +3,9 @@
 /* One organization colour in, a full accessible brand set out.
    Text on every surface stays at 4.5:1 or better. Uses CSSOM, so it works under style-src 'self'. */
 const AstraTheme=(()=>{
-  const SURFACES={light:["#ffffff","#f5f6f7","#eceeef","#e1e4e6"],dark:["#24292b","#1f2426","#1c2022","#2f3639"]};
+  // the lightest and the darkest colour that can lie behind text: solid panels, tinted glass, and glass above the glow
+  const SURFACES={light:["#ffffff","#f1f3fa","#ccd5f0","#f3e3d9"],dark:["#11151f","#1a2030","#1b2a50","#33201b","#2b3347"]};
+  const SOFT={light:"#f6f7fc",dark:"#141925"};
   const toLinear=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
   const toGamma=v=>v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055;
   const parse=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
@@ -28,18 +30,18 @@ const AstraTheme=(()=>{
   const contrast=(a,b)=>{const [x,y]=[luminance(a),luminance(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05);};
   const mix=(a,b,t)=>{const x=parse(a),y=parse(b);return "#"+x.map((v,i)=>Math.round((v*t+y[i]*(1-t))*255).toString(16).padStart(2,"0")).join("");};
   function derive(hex,mode){
-    if(!/^#[0-9a-f]{6}$/i.test(hex))throw new Error("Use a six-digit colour such as #0e6170.");
+    if(!/^#[0-9a-f]{6}$/i.test(hex))throw new Error("Use a six-digit colour such as #ff9a3c.");
     const base=toOklch(hex),dark=mode==="dark",step=dark?.01:-.01;
-    const soft=accent=>mix(accent,dark?"#24292b":"#ffffff",dark?.2:.14);
+    const soft=accent=>mix(accent,SOFT[mode],dark?.17:.13);
     let L=dark?Math.max(base.L,.72):Math.min(base.L,.56),accent;
-    do{accent=toHex({...base,L,C:Math.min(base.C,dark?.12:.2)});L+=step;}
+    do{accent=toHex({...base,L,C:Math.min(base.C,dark?.16:.2)});L+=step;}
     while([...SURFACES[mode],soft(accent)].some(s=>contrast(accent,s)<4.5)&&L>.1&&L<.99);
-    let barL=dark?.29:Math.min(base.L,.38),bar;
-    do{bar=toHex({...base,L:barL,C:Math.min(base.C,dark?.05:.09)});barL-=.01;}
-    while(contrast("#ffffff",mix("#ffffff",bar,.2))<4.5&&barL>.05);
+    const warm=base.H>.3&&base.H<1.5&&base.C>.04,shine=(L,C,turn=0)=>toHex({L,C:Math.min(base.C,C),H:base.H+(warm?turn:0)});
     const onAccent=contrast("#ffffff",accent)>=4.5?"#ffffff":toHex({...base,L:.2,C:Math.min(base.C,.03)});
     return {"--accent":accent,"--accent-hover":toHex({...toOklch(accent),L:toOklch(accent).L+(dark?.06:-.06)}),
-      "--on-accent":onAccent,"--accent-soft":soft(accent),"--bar":bar,"--on-bar":"#ffffff","--bar-field":mix("#ffffff",bar,.1)};
+      "--on-accent":onAccent,"--accent-soft":soft(accent),
+      // the lit metal of the emblem, for the one button that matters, and the glow behind the glass
+      "--shine":`linear-gradient(100deg,${shine(.96,.045,.32)},${shine(.87,.125,.2)} 45%,${shine(.78,.16)})`,"--on-shine":shine(.2,.03),"--glow":shine(.7,.17)};
   }
   function apply(hex,mode){
     const root=document.documentElement;root.dataset.theme=mode;

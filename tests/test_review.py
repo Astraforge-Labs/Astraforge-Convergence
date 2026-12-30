@@ -267,7 +267,7 @@ class DocumentTests(unittest.TestCase):
         import build_release
         parts = build_release.parts()
         names = {c["name"] for c in parts["components"]}
-        self.assertLessEqual({"waitress", "psycopg", "cryptography", "pyjwt", "argon2-cffi", "Lucide icons", "Hanken Grotesk"}, names)
+        self.assertLessEqual({"waitress", "psycopg", "cryptography", "pyjwt", "argon2-cffi", "Lucide icons", "Mona Sans"}, names)
         self.assertTrue(all(c["hashes"] for c in parts["components"] if "purl" in c))
         wanted = len(re.findall(r"^[A-Za-z0-9][^\n]*==", (ROOT / "requirements-server.txt").read_text(encoding="utf-8"), re.M))
         self.assertEqual(sum("purl" in c for c in parts["components"]), wanted)

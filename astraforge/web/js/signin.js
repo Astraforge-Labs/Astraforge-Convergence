@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The only page that works before sign-in. Secrets in a link stay after the #, so they never reach a server log.
-import {$, button, field, h, input, say} from "./ui.js";
+import {$, button, field, h, input, recall, say} from "./ui.js";
 
 async function send(path, body) {
   let response;
@@ -62,7 +62,8 @@ function recovery(codes) {
 }
 
 fetch("/auth/look").then(r => r.json()).catch(() => ({})).then(look => {
-  AstraTheme.apply(look.brand || "#0e6170", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const {mode} = {mode: "dark", ...recall("look", {})};
+  AstraTheme.apply(look.brand || "#ff9a3c", mode === "system" ? matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" : mode);
   if (look.providers?.length) { providers = look.providers; if (!location.hash) signIn(); }
   if (look.name) { $("#brandName").textContent = look.name; document.title = `Sign in to ${look.name}`; }
 });

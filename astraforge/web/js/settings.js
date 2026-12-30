@@ -2,9 +2,9 @@
 import {$, button, del, dialog, empty, facts, field, get, h, head, icon, iconButton, input, layout, loadModule, may, moduleTabs, post, put, recall, remember, renameSections, scroll, SECTION, section, select, table, tabs, toast, when, withModules} from "./ui.js";
 import {feedback, updates} from "./feedback.js";
 
-const COLOURS = [["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
+const COLOURS = [["Ember", "#ff9a3c"], ["Titanium", "#0e6170"], ["Cobalt", "#1f4fbf"], ["Forest", "#1f6b3a"], ["Plum", "#7a2e6b"], ["Brick", "#a33a22"], ["Graphite", "#3a4247"]];
 const TABS = [["general", "General"], ["start", "First setup"], ["users", "Users"], ["day", "Your day"], ["account", "Account"], ["tokens", "Tokens"], ["notifications", "Notifications"], ["history", "History"], ["feedback", "Feedback"], ["updates", "Updates"], ["system", "System"], ["about", "About"]];
-export const look = {name: "AstraForge Convergence", brand: "#0e6170", mode: "system", density: "comfortable", sections: {}};
+export const look = {name: "AstraForge Convergence", brand: "#ff9a3c", mode: "dark", density: "comfortable", sections: {}};
 const dark = matchMedia("(prefers-color-scheme: dark)");
 let tab = "general";
 
@@ -22,7 +22,7 @@ dark.addEventListener("change", applyLook);
 let shared = false;
 /** In the server edition, theme and density belong to the person. The name and colour belong to the organization. */
 export function setEdition(edition) { shared = edition === "server"; }
-export function ownLook() { if (shared) Object.assign(look, {mode: "system", density: "comfortable"}, recall("look", {})); }
+export function ownLook() { if (shared) Object.assign(look, {mode: "dark", density: "comfortable"}, recall("look", {})); }
 export async function change(next) {
   Object.assign(look, next);
   applyLook();

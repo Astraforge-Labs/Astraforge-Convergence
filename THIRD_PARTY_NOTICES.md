@@ -4,7 +4,7 @@ AstraForge Convergence includes these works. It has no other dependencies apart 
 
 | Work | Used for | Licence |
 | --- | --- | --- |
-| Hanken Grotesk | Interface font | SIL Open Font License 1.1, `astraforge/web/fonts/hanken-grotesk-LICENSE.txt` |
+| Mona Sans | Interface font | SIL Open Font License 1.1, `astraforge/web/fonts/mona-sans-LICENSE.txt` |
 | JetBrains Mono | Code font | SIL Open Font License 1.1, `astraforge/web/fonts/jetbrains-mono-LICENSE.txt` |
 | Lucide icons | Interface icons | ISC, below |
 | Simple Icons 16.42.0 | Service logos | CC0 1.0. The logos remain trademarks of their owners. |

@@ -76,7 +76,7 @@ class TeamGate:
     """Refuses wrong addresses, answers the sign-in requests, and turns a session into a person."""
 
     PUBLIC = {"/astraforge.css", "/app.css", "/theme.js", "/mark.svg", "/icons.svg", "/js/ui.js", "/js/picker.js", "/icons/calendar.svg", "/icons/clock.svg", "/icons/chevron-down.svg", "/icons/check.svg", "/js/signin.js",
-              "/fonts/hanken-grotesk.woff2", "/fonts/jetbrains-mono.woff2"}
+              "/fonts/mona-sans.woff2", "/fonts/jetbrains-mono.woff2"}
 
     def __init__(self, app, settings: Settings):
         self.app, self.settings, self.origins = app, settings, (settings.url,)

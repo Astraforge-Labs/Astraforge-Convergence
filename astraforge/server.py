@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, access, coding, connector, deploy, github, home, modules, monitor, notices, projects, providers, tickets, vault, views, web
+from . import __version__, access, coding, connector, deploy, github, home, modules, monitor, notices, projects, providers, style, tickets, vault, views, web
 from .abilities import Plans
 from .approvals import Approvals
 from .catalog import Catalog
@@ -220,7 +220,7 @@ def status(app, q):
     person = access.current()
     there = person.within(q["looking_at"]) if q.get("looking_at") else person
     return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
-            "settings": json.loads(app.db.setting("appearance", "{}")), "chatgpt": app.chatgpt.connected(),
+            "settings": style.saved(app.db), "chatgpt": app.chatgpt.connected(),
             "modules": [modules.shown(m) for m in modules.active()],
             "features": app.updates.features(), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
 
@@ -230,13 +230,13 @@ def appearance(app, q):
     name, brand = str(q.get("name") or "AstraForge Convergence").strip()[:40], str(q.get("brand", ""))
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", brand) or q.get("mode") not in ("system", "light", "dark") or q.get("density") not in ("comfortable", "compact"):
         raise AppError("Those appearance settings are not valid.")
-    old = json.loads(app.db.setting("appearance", "{}"))
+    old = style.saved(app.db)
     sections = q.get("sections", old.get("sections", {}))
     if not isinstance(sections, dict) or not set(sections) <= {"orchestrator", "workbench", "cops", "deploy"} or not all(isinstance(v, str) for v in sections.values()):
         raise AppError("Those names of sections are not valid.")
     sections = {k: " ".join(v.split())[:30] for k, v in sections.items() if v.strip()}
     new = {"name": name, "brand": brand.lower(), "mode": q["mode"], "density": q["density"], "sections": sections}
-    app.db.set_setting("appearance", json.dumps(new))
+    app.db.set_setting("appearance", json.dumps({**new, "style": style.STYLE}))
     with app.db.write() as db:
         log(db, "look.changed", name, before={k: old.get(k) for k in new if old.get(k) != new[k]}, after={k: v for k, v in new.items() if old.get(k) != v})
     return {}
