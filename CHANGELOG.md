@@ -92,6 +92,7 @@
 - Calendar: your events with those of Outlook, Google or any calendar with an address, sprints, deadlines, freezes, releases and who is away. A reminder comes ten minutes before an event. Invite people after a yes, and plan a time for a release. Forecasts name who is away before the deadline.
 - Settings has a first setup that shows what helps next, and a way to users.
 - [Start here](docs/START_HERE.md): each way to install has its own folder and guide, and there is a template for your own pipeline with development, test and production. It stops as long as a placeholder is left.
+- Fixed: an update without a pause with containers checked the new version before it answered, and a large question could stop a PostgreSQL that runs in a container with little shared memory.
 - `docs/demo/teams.py` starts the server edition with two invented teams and six people.
 
 ## 0.1.0

@@ -28,6 +28,12 @@ class GuideTests(unittest.TestCase):
                     others = {k for k in ("linux", "windows", "azure") if k != kit and re.search(rf"deploy[/\\]{k}[/\\]", file.read_text(encoding="utf-8"))}
                     self.assertFalse(others, file)
 
+    def test_an_update_waits_until_the_new_version_answers(self):
+        text = (ROOT / "deploy/container/compose.yaml").read_text(encoding="utf-8")
+        for name in ("app", "app-next"):
+            part = re.search(rf"(?ms)^  {name}:.*?(?=^  [\w-]+:|\Z)", text)[0]
+            self.assertIn("/health/ready", part, name)  # without it, "up --wait" waits for nothing
+
     def test_links_in_the_guides_lead_somewhere(self):
         for guide in [ROOT / "README.md", *(ROOT / "docs").glob("*.md"), *(ROOT / "docs/demo").glob("*.md"), *(ROOT / "deploy").rglob("*.md")]:
             text = guide.read_text(encoding="utf-8")
@@ -85,6 +91,14 @@ class SetupTests(AppCase):
         steps = {s["id"]: s["done"] for s in self.app.request("GET", "/api/home", {})["steps"]}
         self.assertLessEqual({"project", "model", "connection", "scan"}, set(steps))
         self.assertFalse(any(steps.values()))
+
+
+class DatabaseTests(AppCase):
+    def test_a_large_question_needs_no_shared_memory(self):
+        """In a container with 64 MB of it, parallel helpers have stopped a whole PostgreSQL."""
+        if not self.app.db.shared:
+            self.skipTest("needs the server edition")
+        self.assertEqual(self.app.db.one("SELECT current_setting('max_parallel_workers_per_gather') AS n")["n"], "0")
 
 
 class TeamDemoTests(AppCase):
