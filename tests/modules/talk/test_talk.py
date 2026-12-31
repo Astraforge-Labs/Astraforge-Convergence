@@ -191,6 +191,29 @@ class TalkTests(PeopleCase):
         with self.assertRaises(NotFound):
             self.ask(self.max, "POST", f"/api/talks/{talk}/ask", {"model": good, "what": "sum"})
 
+    def test_a_summary_never_tells_what_came_before_the_last_person(self):
+        net = self.online(lambda r: (200, openai_reply("Sum.")))
+        with access.acting_as(self.lea):
+            good = self.add_model(max_sensitivity="restricted", name="Good", context=32000)
+        talk = self.start(self.lea, self.ben, name="Plan")
+        self.write(self.ben, talk, "SECRET before Max")
+        time.sleep(0.02)
+        self.ask(self.lea, "PUT", f"/api/talks/{talk}", {"add": [self.max.id]})
+        with self.assertRaisesRegex(AppError, "since the last person"):
+            self.ask(self.lea, "POST", f"/api/talks/{talk}/ask", {"model": good, "what": "sum"})
+        self.write(self.ben, talk, "After Max")
+        self.ask(self.lea, "POST", f"/api/talks/{talk}/ask", {"model": good, "what": "sum"})
+        self.assertNotIn("SECRET", str(net.requests))
+
+    def test_a_conversation_that_was_put_away_comes_back(self):
+        talk = self.start(self.lea, self.ben)
+        self.ask(self.ben, "DELETE", f"/api/talks/{talk}")
+        self.write(self.lea, talk, "Are you there?")
+        self.assertEqual([t["fresh"] for t in self.ask(self.ben, "GET", "/api/talk")["talks"]], [1])
+        self.ask(self.ben, "PUT", "/api/talk/out", {"out": True})
+        with self.assertRaisesRegex(Conflict, "nobody would read it"):
+            self.write(self.lea, talk, "Hello?")
+
     def test_retention_and_a_hold_cover_messages(self):
         talk = self.start(self.lea, self.ben)
         message = self.write(self.lea, talk, "The deal", files=[{"name": "deal.txt", "data": "b25l"}])

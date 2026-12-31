@@ -204,6 +204,8 @@ class Talk:
             self.app.store.check(data)
             kind, found = read(name, data)
             added.append((name, kind, data, found["text"]))
+        if row["kind"] == "direct" and self._out() & {r["person_id"] for r in self.db.rows("SELECT person_id FROM talk_members WHERE talk_id=?", talk)}:
+            raise Conflict("This person does not use Astra Talk any more, so nobody would read it.")
         self.app.careful.share("\n".join([text, *(f"{n}\n{t}" for n, _, _, t in added)]), "", q.get("sure") is True)
         if not own:
             self.about(row["about_kind"], row["about_id"])
@@ -218,6 +220,8 @@ class Talk:
                 for file, name, kind, data, key in keys:
                     db.execute("INSERT INTO talk_files(id,message_id,talk_id,person_id,name,type,size,stored_id,created) VALUES(?,?,?,?,?,?,?,?,?)", (file, message, row["id"], me.id, name, kind, len(data), key, now))
                 db.execute("UPDATE talks SET updated=? WHERE id=?", (now, row["id"]))
+                if row["kind"] == "direct":  # whoever put it away gets it back with the next message
+                    db.execute("UPDATE talk_members SET gone=NULL WHERE talk_id=?", (row["id"],))
                 db.execute("UPDATE talk_members SET seen=? WHERE talk_id=? AND person_id=?", (now, row["id"], me.id))
                 members = [dict(m) for m in db.execute("SELECT person_id,name,muted,seen FROM talk_members WHERE talk_id=? AND gone IS NULL", (row["id"],)).fetchall()]
         except BaseException:
@@ -320,9 +324,11 @@ class Talk:
         access.require("model.use")
         row, own = self._talk(talk)
         found, me = self.open(talk), access.current()
-        said = "\n".join(f"{m['author']}: {m['text']}" for m in found["messages"] if m["text"] and not m["ai"])
+        # everyone reads the summary, also whoever came later and may not know what was said before
+        start = max((r["since"] for r in self.db.rows("SELECT since FROM talk_members WHERE talk_id=? AND gone IS NULL", talk)), default=0) if what == "sum" else 0
+        said = "\n".join(f"{m['author']}: {m['text']}" for m in found["messages"] if m["text"] and not m["ai"] and m["created"] >= start)
         if not said:
-            raise AppError("Nothing has been said here yet.")
+            raise AppError("Nothing has been said here yet." if what == "work" else "Nothing has been said here since the last person came.")
         level = self.app.places.open(row["about_kind"], row["about_id"])["level"] if row["about_id"] else "unknown"
         name = self.app.models.get(model)["name"]
         self.app.models.control.allow(self.app.models.get(model), self.app.models.control.team_for(self.app.models.get(model)), level)  # refused before anyone is told that it reads
