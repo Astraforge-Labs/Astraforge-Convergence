@@ -47,6 +47,61 @@ class PlanCase(AskCase):
         return jobs
 
 
+class PhoenixBatchTests(PlanCase):
+    def test_one_confirmation_for_independent_creations(self):
+        data = {"do": "plan.batch", "actions": [
+            {"do": "project.create", "name": "Phoenix", "code": "PHX", "tickets": [{"title": "Test launch"}]},
+            {"do": "list.add", "tasks": [{"text": "Review launch"}]},
+            {"do": "calendar.add", "title": "Launch review", "starts": "2027-01-08T10:00"},
+        ]}
+        with access.acting_as(self.lea):
+            plan = self.plans.prepare(data, self.known(), said=None)
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 4))
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='PHX'"))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 4))
+        with self.assertRaises(Conflict):
+            self.yes(self.lea, plan)
+        with access.acting_as(self.lea):
+            project = self.app.db.one("SELECT id FROM projects WHERE code='PHX'")["id"]
+            self.assertEqual(self.app.db.one("SELECT title FROM tasks WHERE project_id=?", project)["title"], "Test launch")
+        undone = self.undo(self.lea, done)
+        self.assertEqual(undone["status"], "undone")
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='PHX'"))
+
+    def test_new_project_sprint_and_tickets_are_linked_by_server_steps(self):
+        data = {"do": "plan.batch", "actions": [
+            {"do": "project.create", "name": "Phoenix plan", "code": "PHN",
+             "sprints": [{"name": "Sprint 1", "starts": "2027-01-02", "ends": "2027-01-08"}],
+             "tickets": [{"title": "Test launch", "sprint": "Sprint 1"}]},
+            {"do": "list.add", "tasks": [{"text": "Review launch"}]},
+        ]}
+        plan = self.do(self.lea, data)
+        self.assertEqual((plan["status"], plan["total"]), ("waiting", 4))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 4))
+        with access.acting_as(self.lea):
+            project = self.app.db.one("SELECT id FROM projects WHERE code='PHN'")["id"]
+            sprint = self.app.db.one("SELECT id FROM sprints WHERE project_id=?", project)["id"]
+            self.assertEqual(self.app.db.one("SELECT sprint_id FROM tasks WHERE project_id=?", project)["sprint_id"], sprint)
+        self.assertEqual(self.undo(self.lea, done)["status"], "undone")
+
+    def test_new_project_unknown_sprint_refuses_before_saving(self):
+        with access.acting_as(self.lea), self.assertRaises(AppError):
+            self.plans.prepare({"do": "project.create", "name": "No such sprint", "code": "NOS",
+                                "sprints": [{"name": "Known"}], "tickets": [{"title": "Test", "sprint": "Missing"}]})
+
+    def test_batch_refuses_unsupported_and_duplicate_actions_before_saving(self):
+        with access.acting_as(self.lea):
+            before = self.app.db.one("SELECT COUNT(*) AS n FROM plans")["n"]
+            create = {"do": "list.add", "tasks": [{"text": "Test"}]}
+            for actions in ([create, {"do": "release.approve"}], [create, create],
+                            [create, {"do": "plan.batch", "actions": [create]}]):
+                with self.assertRaises(AppError):
+                    self.plans.prepare({"do": "plan.batch", "actions": actions})
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM plans")["n"], before)
+
 class YesTests(PlanCase):
     def test_nothing_changes_before_the_yes(self):
         def everything():

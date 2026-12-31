@@ -2,6 +2,8 @@
 
 ## 1.0.0rc1, not released
 
+- **Phoenix preview:** small-model creation instructions, bounded help lookups, and clearer no-change fallback; compound creation plans can create a project with sprints and tickets alongside personal tasks and calendar events, subject to one human confirmation. Full plan ingestion and real-model acceptance are still pending.
+
 - **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.
 - **Guests:** someone from outside, or from another team, works in one project and sees nothing else of the team. Four levels, with an end date if you like.
 - **Totals only:** a team can keep single tickets from its managers. They still see the reports.

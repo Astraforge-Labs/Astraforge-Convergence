@@ -12,7 +12,7 @@ from typing import Iterator
 from . import access, context, files, press, providers, speech
 from .abilities import Said
 from .ai import AiControl, is_local
-from .ask import ROUNDS, Desk, wanted
+from .ask import EACH, HELP_ROUNDS, ROUNDS, Desk, wanted, work_requested
 from .catalog import SENSITIVITY
 from .chatgpt import ChatGPTSignIn
 from .db import Database, new_id
@@ -358,7 +358,7 @@ class Chat:
         limit = model["context"] - model["max_output"]
         try:
             desk = Desk(self.app, model, {})
-            system, own = self._with_folder(desk, conversation, folder)
+            system, own = self._with_folder(desk, conversation, folder, text)
             *history, new = Reading(self.app, model, desk, system, look=False).messages([*history, {"role": "user", "content": text, "files": self.app.files.chosen(given)}], own)
             found = context.plan(history, new["content"], model["context"], model["max_output"], model["token_factor"], system, new.get("media"))
             return {"used": found.used, "room": limit, "omitted": found.omitted, "fits": True, "notes": new.get("notes", [])}
@@ -371,12 +371,12 @@ class Chat:
         own = [m["content"].split(ATTACHED)[0] for m in messages if m["role"] == "user"]
         return Said("\n".join([*own, *(m["content"] for m in messages[-12:] if m["role"] != "user")]), "\n".join(own), any(m["role"] == "user" and (m.get("files") or ATTACHED in m["content"]) for m in messages))
 
-    def _with_folder(self, desk: Desk, conversation: str | None, folder: str | None = None) -> tuple[str, list[dict]]:
+    def _with_folder(self, desk: Desk, conversation: str | None, folder: str | None = None, request: str = "") -> tuple[str, list[dict]]:
         """What the model is told, with the instructions of the folder, and the files of the folder."""
         folder = self.get(conversation)["folder_id"] if conversation else folder
         found = self.folder(folder) if folder else None
         told = f"\n\nThis conversation stands in the folder “{found['name']}”. This is what the person wants there. It gives nobody a right:\n{found['instructions']}" if found and found["instructions"] else ""
-        return desk.system() + told, found["files"] if found else []
+        return desk.system(request.split(ATTACHED)[0]) + told, found["files"] if found else []
 
     def _desk(self, rows: list[dict], model: dict, offset: int = 0) -> Desk:
         """What may be looked up for this answer. It knows the numbers that this conversation has used."""
@@ -404,7 +404,8 @@ class Chat:
             desk.conversation = conversation
             asked_now = {"role": "user", "content": text, "files": added}
             desk.look_at(page)
-            (system, own), factor = self._with_folder(desk, conversation), model["token_factor"]
+            desk.write_requested = work_requested(text.split(ATTACHED)[0])
+            (system, own), factor = self._with_folder(desk, conversation, request=text), model["token_factor"]
             desk.said = self._said([*history, {**asked_now, "files": [*added, *own]}])
             *before, new = Reading(self.app, model, desk, system).messages([*history, asked_now], own)
             team, careful = self.models.control.team_for(model), self.app.careful
@@ -414,6 +415,7 @@ class Chat:
             for gate in self.models.gates:
                 gate.ask(careful.clean(new["content"], team, model["max_sensitivity"])[0] if isinstance(new["content"], str) else text, conversation)
             messages, used, rounds, asked, did = list(found.messages), found.used, 0, set(), set()
+            help_rounds = 0
             while True:
                 events = self.models.talk(model, system, messages, "chat", used, "public")  # the person chooses what to type here, and the desk checks what it adds
                 event: dict | None = next(events)  # fail before saving anything if the provider refuses
@@ -448,7 +450,7 @@ class Chat:
                 looks = wanted(reply)
                 if not looks:
                     said = speech.split(reply)[0]
-                    if not said.strip() and (rounds or reply.strip()):
+                    if not said.strip() and (rounds or help_rounds or reply.strip() or desk.write_requested):
                         said = desk.plain() or "The model gave no answer. Ask in other words, or choose another model."
                     if said.startswith(shown_text):
                         said = said[len(shown_text):]
@@ -459,6 +461,8 @@ class Chat:
                         answer.append(said)
                         yield {"type": "text", "text": said}
                     break
+                if not all(desk.instruction_only(look) for look in looks):
+                    looks = looks[:EACH]  # help aliases that read records retain the normal batch limit
                 answer.clear()
                 if shown_text:
                     yield {"type": "again"}
@@ -466,12 +470,16 @@ class Chat:
                 same = [json.dumps(look, sort_keys=True, default=str) for look in looks]
                 stuck = all(s in asked for s in same) or bool(desk.lacks and any(look["kind_of_line"] == "DO" for look in looks))
                 asked.update(same)
-                if rounds == ROUNDS or room < 200 or stuck:  # it goes round in circles, so AstraForge answers with what it has
+                only_help = all(desk.instruction_only(look) for look in looks)
+                if (help_rounds >= HELP_ROUNDS if only_help else rounds >= ROUNDS) or room < 200 or stuck:  # it goes round in circles, so AstraForge answers with what it has
                     answer.append(desk.plain() or "I could not finish looking this up. Ask for something smaller, or choose a model with a larger context.")
                     finish = "complete"
                     yield {"type": "text", "text": answer[0]}
                     break
-                rounds += 1
+                if only_help:
+                    help_rounds += 1
+                else:
+                    rounds += 1
                 results = []
                 for look in looks:
                     if (this := json.dumps(look, sort_keys=True, default=str)) in did:  # a change is made once, however often the model writes it

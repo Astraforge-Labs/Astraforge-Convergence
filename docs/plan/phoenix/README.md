@@ -26,3 +26,10 @@ Preserve the original release checklist. Run SQLite and PostgreSQL, package-free
 - [Coverage](coverage.csv): 302 classified state-changing actions.
 
 No model or credentials are required for simulated tests; live acceptance needs user-authorized test accounts and configured models, not production secrets.
+
+## Increment 1 (31 December 2026)
+
+- Permission-filtered creation hints for small-model prompts; bounded separate instruction lookup budget; explicit no-change fallback when a write request ends in lookup failure. These are initial B01/B02/B08 slices, not proof of real-model reliability.
+- Restricted `plan.batch` compiles multiple existing creation actions to one persistent plan and one required human confirmation. The plan can create a project with planned sprints, nested tickets assigned to newly created sprints, personal tasks and calendar events. It uses existing services, permissions, approval and undo machinery. No arbitrary HTTP, external writes, approval decisions or credentials. Cross-team batches are refused. Undo guards a project against remaining foreign or modified tickets/sprints.
+- No new runtime packages, routes or schema migrations. General stage orchestration, retry, document parsing, full coverage, secure forms and real-model acceptance remain open.
+- Baseline checkout before changes: 1,135 discovered, 932 passed, 195 skipped, 7 failed and 1 errored. All 8 failures/errors were in local-test/improvement/sandbox tests; the sandbox encountered PermissionError when enumerating network interfaces in this environment. No tests were disabled. Re-run in CI and a supported local environment.

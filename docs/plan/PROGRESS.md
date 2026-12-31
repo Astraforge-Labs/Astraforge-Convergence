@@ -2,6 +2,14 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, Phoenix increment 1
+
+- **Built:** Initial B01/B02/B08 work, plus a bounded creation-batch path for B03/B04/B05/B07. Existing plan persistence, execution, and undo are reused. New project tickets may reference planned sprints by name. See [Phoenix](phoenix/README.md).
+- **Tested:** Simulated-model and SQLite focused tests; full baseline run showed eight sandbox-dependent failures/errors in this cloud environment. No test skipped to make a build pass.
+- **Open:** Full dependency engine, secure forms, deterministic file ingestion, live small/strong model runs, complete action coverage, PostgreSQL/browser and release gates.
+- **For next run:** Work only on feature/phoenix as requested by the maintainer. Preserve main; review risks and test each slice. Commit through the authorized maintainer GitHub connection.
+
+
 ## 2026-12-31, Astra Talk and the open points, on `feature/convergence-closure`
 
 - **Built:** T70 to T73 as the module `talk`, with a row rule that knows who is in a conversation, and triggers for the legal hold. T75 as the table `guests` and a second part of the rights of a person (`Actor.guest`). The session of the database never names the team of a guest, so every row outside the project stays hidden by itself. T76 as an index on parts of words and a function that looks only at chats of the person in the session. T77 as the module `localtests`. T78 in `connector.py`.

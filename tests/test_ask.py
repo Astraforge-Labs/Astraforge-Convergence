@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Links to items, and what an AI model may look up. The model is a stand-in: these tests say nothing about how well a real one answers."""
+import re
 import datetime
 import http.client
 import json
@@ -338,6 +339,58 @@ class AnswerTests(AskCase):
             self.assertIn(word, self.sent()[-1]["content"])
         self.assertIn("ticket.close", self.sent()[0]["content"])
         self.assertLess(len(self.sent()[0]["content"]), 7000)
+
+    def test_phoenix_small_model_gets_relevant_action_forms(self):
+        with access.acting_as(self.lea):
+            small = self.add_model(name="Phoenix small", context=8192, max_output=1024)
+        self.ask("End.", model=small, text="Create a project, tickets, a sprint, a to-do and a reminder for a website launch")
+        prompt = self.sent()[0]["content"]
+        for ability in ("project.create", "ticket.create", "sprint.create", "list.add", "calendar.add"):
+            self.assertRegex(prompt, r"(?m)^- " + re.escape(ability) + ": ")
+        self.assertNotRegex(prompt, r"(?m)^- project\.delete: ")
+
+    def test_phoenix_help_does_not_spend_work_rounds(self):
+        help_replies = ['LOOK {"what": "help", "about": "%s"}' % name for name in
+                        ("project.create", "ticket.create", "sprint.create", "list.add", "calendar.add")]
+        work_replies = ['LOOK {"what": "projects", "limit": %d}' % n for n in range(6)]
+        events, answer = self.ask(*help_replies, *work_replies, "All done looking.")
+        self.assertEqual(len([e for e in events if e["type"] == "look"]), 5 + ROUNDS)
+        self.assertEqual(answer["content"], "All done looking.")
+
+    def test_phoenix_help_alias_for_data_keeps_normal_batch_limit(self):
+        reply = '\n'.join('LOOK {"what": "help", "about": "my_list", "limit": %d}' % n for n in range(6))
+        events, answer = self.ask(reply, "Done looking.")
+        self.assertEqual(len([e for e in events if e["type"] == "look"]), 3)
+
+    def test_phoenix_repeated_help_is_bounded(self):
+        lookup = 'LOOK {"what": "help", "about": "ticket.create"}'
+        events, answer = self.ask(*[lookup] * 20)
+        self.assertEqual(len([e for e in events if e["type"] == "look"]), 1)
+        self.assertIn("could not finish", answer["content"])
+
+    def test_phoenix_chat_creates_only_one_waiting_plan_for_batch(self):
+        command = {"do": "plan.batch", "actions": [
+            {"do": "project.create", "name": "New launch", "code": "NL",
+             "sprints": [{"name": "Week 1"}], "tickets": [{"title": "Review", "sprint": "Week 1"}]},
+            {"do": "list.add", "tasks": [{"text": "Review launch"}]},
+            {"do": "calendar.add", "title": "Launch", "starts": "2027-01-08T10:00"},
+        ]}
+        events, answer = self.ask("DO " + json.dumps(command), "This waits for your yes.",
+                                  text="Create a project with a sprint and ticket, plus a to-do and calendar event")
+        cards = [e["plan"] for e in events if e["type"] == "plan"]
+        self.assertEqual(len(cards), 1)
+        self.assertEqual((cards[0]["status"], cards[0]["total"]), ("waiting", 5))
+        self.assertEqual(answer["work"]["plans"], [cards[0]["id"]])
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='NL'"))
+
+    def test_phoenix_lookup_only_cannot_claim_execution(self):
+        lookup = 'LOOK {"what": "projects", "text": "missing"}'
+        events, answer = self.ask(lookup, lookup, text="Create a project called New work")
+        self.assertIn("No changes were made", answer["content"])
+        self.assertNotIn("nothing found", answer["content"].lower())
+        _, read = self.ask(lookup, lookup, text="Find a project called Missing")
+        self.assertIn("nothing found", read["content"].lower())
 
     def test_the_link_of_someone_who_left_the_team_does_not_open(self):
         with access.acting_as(self.ben):
