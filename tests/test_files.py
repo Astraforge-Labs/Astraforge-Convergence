@@ -421,7 +421,7 @@ class OwnFilesTests(AppCase):
         self.add("in-chat.txt", b"x", conversation=chat)
         self.add("alone.txt", b"y")
         self.ask("PUT", "/api/kept", {"chats": 30})
-        self.assertEqual(self.app.keep.clean(time.time() + 40 * 86400), {"chats": 2})
+        self.assertEqual(self.app.keep.clean(time.time() + 40 * 86400), {"chats": 1})  # the file goes with its chat
         self.assertEqual([f["name"] for f in self.app.files.list()], ["alone.txt"])
         self.ask("PUT", "/api/kept", {"files": 60})
         self.app.keep.clean(time.time() + 70 * 86400)

@@ -112,7 +112,7 @@ class App:
         self.feedback.takers["project"] = ("A project", self._own_projects, self._idea_ticket)
         self.projects.listeners.append(self.feedback.moved)
         self.proofs = Proofs(self.db, Signer(self.db, self.vault))
-        self.keep = Keep(self.db, self.jobs, self.files)
+        self.keep = Keep(self.db, self.jobs, self.files, lambda: self.models.control.policy()["unknown_as"])
         self.guard = Guard(self.db, self.people, self.notices) if self.db.shared else None  # one person needs no watching
         self.home_cards = []  # modules add functions that get `card` and the person, see home.py
         self.release = Release(self.db)
@@ -300,6 +300,11 @@ def show_kept(app, q):
 @route("PUT", "/api/kept", "app.manage")
 def save_kept(app, q):
     return app.keep.save(q)
+
+
+@route("POST", "/api/kept/preview", "app.manage")
+def preview_kept(app, q):
+    return app.keep.preview(q)
 
 
 # History

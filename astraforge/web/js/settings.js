@@ -136,15 +136,27 @@ async function system() {
 }
 /** How long personal data stays. */
 async function kept() {
-  const now = await get("/kept"), boxes = now.rules.map(r => [r, input({type: "number", min: 0, max: 3650, value: r.days, "aria-label": `${r.name}, days`})]), space = input({type: "number", min: 20, value: now.space});
-  const saveIt = async () => { const shorter = boxes.filter(([r, b]) => Number(b.value) && (!r.days || Number(b.value) < r.days)), send = async () => { await put("/kept", {...Object.fromEntries(boxes.map(([r, b]) => [r.id, Number(b.value) || 0])), space: Number(space.value)}); toast("Saved"); await render(); };
-    if (!shorter.length) return send();
-    confirmDialog("Delete older data?", `From the next night on this deletes for everyone: ${shorter.map(([r, b]) => `${r.name[0].toLowerCase()}${r.name.slice(1)} for ${b.value} days`).join(", ")}. Nobody can bring it back.`, "Save and delete", send); };
-  return h("div", {class: "page-narrow stack"}, h("h2", {}, "Kept data"), h("p", {class: "muted"}, "Choose after how many days personal data is deleted. 0 keeps it until someone deletes it."),
-    table(["What", "Days"], boxes.map(([r, b]) => h("tr", {}, h("td", {class: "wrap"}, r.name), h("td", {}, b)))), field("Space for the files of each person, in MB", space, "Files in tickets do not count. They have up to 1 GB for each project."), h("div", {}, button("Save", saveIt, {kind: "primary"})),
+  const now = await get("/kept"), teams = shared && may("org.manage") ? (await get("/organization")).teams : [], boxes = now.rules.map(r => [r, input({type: "number", min: 0, max: 3650, value: r.days, "aria-label": `${r.name}, days`})]), space = input({type: "number", min: 20, value: now.space});
+  const rule = id => now.rules.find(r => r.id === id), place = id => teams.find(t => t.id === id)?.name || "a team", list = h("div", {class: "stack"}); let special = now.special;
+  const draw = () => list.replaceChildren(special.length ? table(["What", "For", "Days", ""], special.map(r => h("tr", {}, h("td", {class: "wrap"}, rule(r.what).name), h("td", {}, [r.team ? place(r.team) : null, r.level ? `${r.level} data` : null].filter(Boolean).join(", ")), h("td", {}, r.days || "Forever"), h("td", {}, button("Remove", () => { special = special.filter(x => x !== r); draw(); }))))) : h("p", {class: "muted small"}, "No rule for a team or for sensitive data."));
+  const add = () => {
+    const able = now.rules.filter(r => r.level || r.team && teams.length), what = select(able.map(r => [r.id, r.name])), team = select([["", "Every team"], ...teams.map(t => [t.id, t.name])], ""), level = select([["", "Any"], ...now.levels.map(l => [l, l[0].toUpperCase() + l.slice(1)])], ""), days = input({type: "number", min: 0, max: 3650, value: 365}), levels = field("How sensitive", level);
+    const change = () => { levels.hidden = !rule(what.value).level; if (levels.hidden) level.value = ""; };
+    what.addEventListener("change", change); change();
+    dialog("Add a rule", [field("What", what), teams.length ? field("Team", team) : null, levels, field("Days", days, "0 keeps it forever. When several rules fit, the longest time counts.")], {label: "Add", submit: () => { if (!team.value && !level.value) throw new Error("Choose a team or how sensitive it is."); special = [...special, {what: what.value, team: team.value, level: level.value, days: Number(days.value) || 0}]; draw(); }});
+  };
+  const values = () => ({...Object.fromEntries(boxes.map(([r, b]) => [r.id, Number(b.value) || 0])), special, space: Number(space.value)}), counts = p => p.gone.length ? h("ul", {}, p.gone.map(g => h("li", {}, `${g.name}: ${g.count.toLocaleString()}`))) : h("p", {}, "Nothing. No data is that old.");
+  const preview = async () => { const p = await post("/kept/preview", values()); dialog("What these rules would delete now", [counts(p), p.holds ? h("p", {class: "muted small"}, "What is on legal hold stays and is not counted.") : null]); };
+  const saveIt = async () => { const p = await post("/kept/preview", values()), send = async () => { await put("/kept", values()); toast("Saved"); await render(); };
+    if (!p.gone.length) return send();
+    dialog("Delete older data?", [h("p", {}, "The next night this deletes for good:"), counts(p), h("p", {}, "Nobody can bring it back.")], {label: "Save and delete", kind: "danger", submit: send}); };
+  draw();
+  return h("div", {class: "page-narrow stack"}, h("h2", {}, "Kept data"), h("p", {class: "muted"}, "Choose after how many days data is deleted. 0 keeps it until someone deletes it."),
+    table(["What", "Days"], boxes.map(([r, b]) => h("tr", {}, h("td", {class: "wrap"}, r.name), h("td", {}, b)))), h("h3", {}, "For a team or for sensitive data"), list, h("div", {}, button("Add a rule", add)),
+    field("Space for the files of each person, in MB", space, "Files in tickets do not count. They have up to 1 GB for each project."), h("div", {class: "btn-row"}, button("Save", saveIt, {kind: "primary"}), button("What would go now", preview)),
     h("h3", {}, "What has a fixed time"), facts(Object.entries(now.always)));
 }
-const KIND = {refused: "Someone tries many things they may not do", assigned: "You get a ticket", mentioned: "Someone mentions you", commented: "A comment on a ticket you own or watch", moved: "A move of a ticket you own or watch", due: "A ticket of yours is due tomorrow", rule: "A rule writes to you", waiting: "Something waits for your decision", decided: "Someone answered your request"};
+const KIND = {refused: "Someone tries many things they may not do", assigned: "You get a ticket", mentioned: "Someone mentions you", commented: "A comment on a ticket you own or watch", moved: "A move of a ticket you own or watch", due: "A ticket of yours is due tomorrow", rule: "A rule writes to you", waiting: "Something waits for your decision", decided: "Someone answered your request", ready: "Something that you started is finished", attacked: "Attackers use a weakness that you have", soon: "Something in your calendar starts soon", request: "An answer to a request of yours", idea: "An answer to an idea of yours", duty: "A duty, a step or a question of an audit is due", summary: "The summary on Monday", privacy: "Something about your own data"};
 async function notices(edition) {
   const now = await get("/notifications/settings"), here = Intl.DateTimeFormat().resolvedOptions().timeZone || "", mails = edition === "server";
   const boxes = now.kinds.map(k => [k, h("input", {type: "checkbox", checked: now.app.includes(k), "aria-label": `${KIND[k]}, in the app`}), mails ? h("input", {type: "checkbox", checked: now.email.includes(k), "aria-label": `${KIND[k]}, by email`}) : null]);

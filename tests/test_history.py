@@ -24,7 +24,7 @@ from tests.test_work import FakeGitHub
 SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 
 # Requests that change nothing that is kept, or only pass a question on. Reviewed by hand.
-NO_EVENT = {"POST /api/room", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
+NO_EVENT = {"POST /api/room", "POST /api/kept/preview", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
             "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
             "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/feedback/link", "POST /api/feedback/<id>/vote", "POST /api/errors"}
 # What belongs to one person leaves no event, so that nobody can read it out of the history. tests/test_day.py checks this.

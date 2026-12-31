@@ -105,7 +105,48 @@ class KeptTests(PeopleCase):
             events = self.app.db.rows("SELECT event,result FROM activity WHERE event LIKE 'keep.%' ORDER BY id")
         self.assertEqual([tuple(e.values()) for e in events], [("keep.changed", "done"), ("keep.cleaned", "1 chats, 1 todos")])
 
+    def test_the_longest_rule_that_fits_counts_and_the_preview_is_the_result(self):
+        now, day, red, blue = time.time(), 86400, self.person("Red", ("developer", self.red)), self.person("Blue", ("developer", self.blue))
+        both = self.person("Both", ("developer", self.red), ("developer", self.blue))
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:
+            for who in (red, blue, both):
+                for age in (20, 100):
+                    db.execute("INSERT INTO conversations(id,title,created,updated,person_id) VALUES(?,'t',1,?,?)", (f"{who.name}{age}", now - age * day, who.id))
+            db.execute("INSERT INTO messages(conversation_id,role,content,created,work) VALUES('Red100','assistant','x',1,?)", (json.dumps({"levels": ["internal", "restricted"]}),))
+        with access.acting_as(access.LOCAL_PERSON):
+            project = self.app.projects.create({"name": "P", "team": self.red})["id"]
+            for title in ("done", "open"):
+                task = self.app.projects.add_task(project, {"title": title})["id"]
+                with access.acting_as(access.SYSTEM), self.app.db.write() as db:
+                    db.execute("UPDATE tasks SET updated=1,stage=? WHERE id=?", (3 if title == "done" else 1, task))
+            wish = {"chats": 7, "special": [{"what": "chats", "team": self.blue, "days": 50}, {"what": "chats", "level": "restricted", "days": 0}, {"what": "tickets", "team": self.red, "days": 90}]}
+            before = self.app.keep.preview(wish)["gone"]
+            self.assertEqual({g["id"]: g["count"] for g in before}, {"chats": 3, "tickets": 1})
+            self.assertEqual(self.app.keep.special(), [])
+            self.app.keep.save(wish)
+        self.assertEqual(self.app.keep.clean(), {"chats": 3, "tickets": 1})
+        with access.acting_as(access.SYSTEM):
+            self.assertEqual({r["id"] for r in self.app.db.rows("SELECT id FROM conversations")}, {"Red100", "Blue20", "Both20"})
+            self.assertEqual([r["title"] for r in self.app.db.rows("SELECT title FROM tasks")], ["open"])
+
+    def test_a_hold_is_stronger_than_every_rule(self):
+        ann, ben = self.person("Ann", ("developer", self.red)), self.person("Ben", ("developer", self.blue))
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:
+            for who in (ann, ben):
+                db.execute("INSERT INTO conversations(id,title,created,updated,person_id) VALUES(?,'t',1,1,?)", (who.name, who.id))
+            db.execute("INSERT INTO holds(id,number,kind,target,name,reason,state,by_id,by_name,created) VALUES('h',1,'team',?,'Red','r','counts','x','x',1)", (self.red,))
+        with access.acting_as(access.LOCAL_PERSON):
+            self.assertEqual((self.app.keep.preview({"chats": 7})["gone"][0]["count"], self.app.keep.preview({"chats": 7})["holds"]), (1, 1))
+            self.app.keep.save({"chats": 7})
+        self.app.keep.clean()
+        with access.acting_as(access.SYSTEM):
+            self.assertEqual([r["id"] for r in self.app.db.rows("SELECT id FROM conversations")], ["Ann"])
+
     def test_only_sensible_times(self):
+        with access.acting_as(access.LOCAL_PERSON):
+            for wrong in ({"what": "usage", "team": self.red}, {"what": "files", "level": "restricted"}, {"what": "chats"}, {"what": "chats", "team": "none"}, {"what": "chats", "team": self.red, "days": 2}, {"what": "chats", "level": "secret"}, "x"):
+                with self.subTest(wrong), self.assertRaises(AppError):
+                    self.app.keep.save({"special": [wrong]})
         with access.acting_as(access.LOCAL_PERSON):
             for wrong in ({"chats": 1}, {"usage": 5}, {"chats": 99999}, {"chats": "x"}, {"chats": -5}):
                 with self.subTest(wrong), self.assertRaises(AppError):
