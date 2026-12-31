@@ -14,7 +14,7 @@ class LiveTests(PeopleCase):
         super().setUp()
         self.live = Live(self.app.db, {})
         self.lea, self.ben, self.eve, self.boss = self.person("Lea", ("developer", self.red)), self.person("Ben", ("developer", self.red)), self.person("Eve", ("developer", self.blue)), self.person("Boss", ("executive", EVERYWHERE))
-        self.now = time.time()
+        self.now = time.time() - 0.1  # the clock of Windows goes on in steps of 16 thousandths, so an event could fall on the same moment
         self.live.until = self.now - 1
 
     def happens(self, event, who=None, team=None, item=""):
