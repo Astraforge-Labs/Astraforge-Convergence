@@ -85,6 +85,20 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 - [x] **T55 First experience.** Demo data, guided first steps, full documentation, screenshots, README for both editions. *Accept:* a new person reaches a first result in ten minutes by following the README. *Needs T52.*
 - [x] **T56 Release candidate.** Every check, upgrade from 0.1, full release checklist, list of `[L]` items and known gaps, draft release notes and draft launch post in `docs/launch/`. *Accept:* nothing is published. *Needs T55.*
 
+## 1.0.1 What a day in a company showed
+
+An invented company with 18 roles was played through on the server edition, with a clock that went on for a year. These points came out of it. Most are small.
+
+- [ ] **T79 Requests to another team.** Everyone can open a ticket for a team that wants it, such as IT support, and follows only the own request. *Accept:* the person sees no other ticket of that team; a form for each kind of request; the limit for each person holds. *Needs a merged pilot.*
+- [ ] **T80 From an idea to the work.** Administrators hear of a new idea. One press makes a ticket, a goal or an item for the improvement pipeline from it, and the state follows. *Accept:* the author and everyone who voted hear of each answer; the text of an idea can order nothing. *Needs a merged pilot.*
+- [ ] **T81 Open security issues beside a release.** Whoever approves sees the open critical and high issues of that repository. An environment can refuse a release with a new critical one at once, and not only after its deadline. *Accept:* a test with an issue that was found one minute before; nothing confidential shows its title. *Needs a merged pilot.*
+- [ ] **T82 The AI for everyone who leads or checks.** Executive, compliance, auditor and administrators may use a model that is allowed for the whole company. *Accept:* the AI tells an executive totals only; every look stays inside the rights. *Needs a merged pilot.*
+- [ ] **T83 Duties with a date.** Access reviews, a tried restore, replacing keys, ending roles and ending tokens have a rhythm, an owner and a reminder. *Accept:* the person and the manager hear of a role 14 days before it ends; a missed duty stands on Home and in evidence. *Needs a merged pilot.*
+- [ ] **T84 More ready roles.** Intern, support agent, owner of a team without code, and partner from outside. *Accept:* each has only the pages that it needs; the table test covers them.
+- [ ] **T85 Joiners and leavers.** A list of steps for a new and for a leaving person, by role, with an owner for each step. It starts by hand or when the directory adds or ends someone. *Accept:* nothing gives a right by itself. *Needs T79 and T84.*
+- [ ] **T86 One page for an audit.** The time, the sample, open questions and what was handed over, with a menu for auditors that shows only what they need. *Accept:* the export holds the questions and answers too. *Needs T83.*
+- [ ] **T87 A summary for leaders.** Once a week or month on Home and by mail: delivery, risk, releases, what needs a decision. *Accept:* only totals, and small teams stay hidden. *Needs T82.*
+
 ## 1.1 Protection of data in a company
 
 - [ ] **T57 Legal hold.** Someone with a right of its own puts a person, a team or a project on hold, with a reason and a second person. *Accept:* no retention rule, no bin, no person and no leaving colleague can delete what is on hold; the end of the hold needs two people again; the history shows both. *Needs a merged pilot.*
@@ -129,4 +143,5 @@ The scheduled task cannot do these. Items that depend on them stay marked `[L]`.
 - [ ] Employment contract, name and licence check, with a lawyer where needed
 - [ ] Reading and merging `feature/convergence-pilot-v2` into `main`, after the checklist on a PC
 - [ ] A Microsoft 365 test tenant with Purview and a mailbox, and a Google test account, for T60 and T67
-- [ ] A decision about the order of 1.1, 1.2 and 1.3
+- [ ] A decision about the order of 1.0.1, 1.1, 1.2 and 1.3
+- [ ] The first signed release of AstraForge, with a key that is kept offline. Without it no company can load an update from inside the app
