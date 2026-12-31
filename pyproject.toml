@@ -23,5 +23,5 @@ astraforge = "astraforge.__main__:main"
 include = ["astraforge", "astraforge.modules*"]
 
 [tool.setuptools.package-data]
-astraforge = ["connectors/*.json", "starters/**/*", "web/**/*"]
+astraforge = ["leaked.txt", "connectors/*.json", "starters/**/*", "web/**/*"]
 "astraforge.modules" = ["*/web/*", "*/kits/*", "*/*.json"]

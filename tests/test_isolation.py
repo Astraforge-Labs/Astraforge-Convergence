@@ -97,7 +97,7 @@ class IsolationTests(Records):
                 compared += 1
         self.assertNotIn(429, seen, "the limit for requests must not hide the check behind it")
         self.assertEqual(self.red_data(), before)
-        self.assertEqual(compared, 21 * 2 * len(routes))
+        self.assertEqual(compared, 22 * 2 * len(routes))
         self.assertLess(seen.get(400, 0), compared * 0.12, "most requests must reach the check, not stop at a wrong value")
 
     def member(self, role):
@@ -150,6 +150,7 @@ class IsolationTests(Records):
 
     def test_looking_at_the_other_team_is_refused(self):
         session = self.app.accounts.session(self.member("tech_lead"))
+        self.ask(session, "GET", "/api/me", {})  # the first request of a session writes down its device
         for r in server.ROUTES:
             if r.method == "GET" and "<" not in r.path:
                 other, missing = (self.ask(session, "GET", r.path, {}, team) for team in (self.red, "0" * 32))

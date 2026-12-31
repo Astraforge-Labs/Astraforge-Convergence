@@ -100,6 +100,54 @@
     ]
    }
   },
+  "/api/v1/account/sessions/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_account_sessions_id",
+    "tags": [
+     "account"
+    ],
+    "summary": "End session",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/ai/policy": {
    "get": {
     "operationId": "get_api_v1_ai_policy",

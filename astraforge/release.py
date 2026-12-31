@@ -80,6 +80,8 @@ def system(app) -> dict:
     known = app.updates.known()
     if known and known["late"]:
         problems.append(f"Version {known['version']} fixes a security problem and should have been installed before {known['deadline']}.")
+    if getattr(app.db, "open_link", False):
+        problems.append("The connection to the database can be read or replaced by someone in the network between. Add sslmode=verify-full to ASTRAFORGE_DATABASE.")
     problems += [f"The schedule {s['kind']} is late." for s in found["schedules"] if s["late"]]
     if found["waiting_since"] and found["waiting_since"] < now - 600:
         problems.append("Jobs wait for more than 10 minutes. Check that a server of the active release runs.")

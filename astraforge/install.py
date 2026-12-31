@@ -31,7 +31,7 @@ from .errors import AppError
 from .modules import active
 from .history import History, log
 from .keys import Envelope, FileKeys, KeyProblem
-from .postgres import PostgresDatabase, migrate
+from .postgres import OPEN_LINK, PostgresDatabase, migrate
 from .store import Scanner, Store
 from .vault import Vault
 
@@ -143,6 +143,10 @@ def check() -> int:
             row = db.one("SELECT ref,blob FROM secrets LIMIT 1")
             if row:
                 step("Saved keys open with this master key", lambda: keys.open(row["ref"], bytes(row["blob"])))
+    if db and db.open_link:
+        print("WARNING  " + OPEN_LINK)
+    if leaks := os.environ.get("ASTRAFORGE_LEAKED"):
+        step("List of leaked passwords", lambda: open(leaks, "rb").close())
     copy = os.environ.get("ASTRAFORGE_HISTORY_COPY")
     if copy:
         step("Folder for the copy of the history", lambda: Path(copy).is_dir() and os.access(copy, os.W_OK) or (_ for _ in ()).throw(SystemExit(f"{copy} cannot be written.")))

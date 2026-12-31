@@ -452,6 +452,10 @@ CREATE TABLE shelf_versions(
   id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES shelf_items(id) ON DELETE CASCADE, team_id TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, stored_id TEXT NOT NULL,
   person_id TEXT NOT NULL, author TEXT NOT NULL, created REAL NOT NULL, UNIQUE(item_id, version));
 CREATE INDEX shelf_versions_by_content ON shelf_versions(stored_id);
+""", """
+-- So that a person can tell the devices apart where they are signed in, and end one of them.
+ALTER TABLE sessions ADD COLUMN id TEXT NOT NULL DEFAULT '';
+ALTER TABLE sessions ADD COLUMN device TEXT NOT NULL DEFAULT '';
 """]
 
 

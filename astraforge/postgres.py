@@ -128,12 +128,22 @@ class Session:
             cursor.executemany(placeholders(query), [checked(r) for r in rows])
 
 
+def open_link(host: str, mode: str) -> bool:
+    """Whether someone in the network between could read what goes to the database, or answer in its place. On the same machine nobody can."""
+    return not (not host or host.startswith("/") or host in ("localhost", "127.0.0.1", "::1")) and mode != "verify-full"
+
+
+OPEN_LINK = "The connection to the database can be read or replaced by someone in the network between. Add sslmode=verify-full and sslrootcert to ASTRAFORGE_DATABASE."
+
+
 class PostgresDatabase(Database):
     changed_history = (errors.InsufficientPrivilege, errors.IntegrityConstraintViolation)
     skip_locked = " FOR UPDATE SKIP LOCKED"
     shared = True
 
     def __init__(self, address: str, owner: str | None = None, folder: Path | None = None, size: int = 10):
+        link = conninfo_to_dict(address)
+        self.open_link = open_link(str(link.get("host") or ""), str(link.get("sslmode") or os.environ.get("PGSSLMODE") or ""))
         self.folder = folder or default_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         if owner:

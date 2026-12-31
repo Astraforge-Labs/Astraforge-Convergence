@@ -344,6 +344,13 @@ def change_password(app, q):
     return {}
 
 
+@route("DELETE", "/api/account/sessions/<id>", "app.use")
+def end_session(app, q, id):
+    tokens(app)
+    accounts(app).end_one(id)
+    return {}
+
+
 @route("POST", "/api/account/sign-out-everywhere", "app.use")
 def sign_out_everywhere(app, q):
     tokens(app)

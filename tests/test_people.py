@@ -26,6 +26,7 @@ CAN = {  # the reviewed table: what each role may do, beyond opening the app and
     "appsec_lead": "report.read report.security report.release history.read evidence.read model.read model.use ai.change goal.run application.read application.manage work.read work.comment work.edit work.delete connection.read connection.use code.read scan.read scan.run risk.approve pipeline.read change.review",
     "cloud_reviewer": "model.read model.use ai.change goal.run application.read work.read connection.read connection.use code.read scan.read pipeline.read change.review",
     "auditor": "model.read model.use report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read scan.read pipeline.read",
+    "investigator": "application.read case.manage",
     "compliance": "model.read model.use access.review report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read work.comment scan.read pipeline.read",
     "intern": "model.read model.use ai.change application.read work.read work.comment work.edit code.read code.edit",
     "support": "model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete",
@@ -60,7 +61,7 @@ class PeopleCase(AppCase):
 class RoleTests(PeopleCase):
     def test_each_role_against_each_permission(self):
         self.assertEqual(set(CAN), set(people.BUILT_IN))
-        self.assertEqual(len(CAN), 21)
+        self.assertEqual(len(CAN), 22)
         for role, text in CAN.items():
             allowed = set(text.split()) | {"app.use", "team.read"}
             who = self.person(role.title().replace("_", ""), (role, self.red))

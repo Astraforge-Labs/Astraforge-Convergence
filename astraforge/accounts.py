@@ -8,10 +8,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import os
 import re
 import secrets
 import threading
 import time
+from contextvars import ContextVar
+from functools import cache
+from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from argon2 import PasswordHasher
@@ -20,7 +24,7 @@ from cryptography.hazmat.primitives.hashes import SHA1
 from cryptography.hazmat.primitives.twofactor.totp import TOTP
 
 from . import access, style
-from .db import Database
+from .db import Database, new_id
 from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import log
 from .people import ADMIN, People
@@ -39,6 +43,53 @@ def _simple(plain: str, password: str) -> bool:
     series = sum(a == b and abs(a) <= 1 for a, b in zip(steps, steps[1:]))
     repeated = any(password == (password[:n] * len(password))[:len(password)] for n in range(1, 7))
     return repeated or series >= len(password) // 2 or plain.isascii() and len(plain) == len(password.strip()) and len(COMMON.sub("", plain)) < 4
+
+
+@cache
+def _known() -> frozenset[str]:
+    return frozenset(line for line in (Path(__file__).parent / "leaked.txt").read_text(encoding="utf-8").splitlines() if not line.startswith("#"))
+
+
+def leaked(password: str, env=os.environ) -> bool:
+    """Whether a password stands in a published leak. Nobody outside is asked.
+
+    A short list comes with AstraForge. ASTRAFORGE_LEAKED names a larger one: the file with SHA-1 values, sorted by value, that the
+    official downloader of Have I Been Pwned makes. It has a billion lines, so only a few places in it are read.
+    """
+    if password.lower() in _known():
+        return True
+    if not (path := env.get("ASTRAFORGE_LEAKED")):
+        return False
+    wanted = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper().encode()  # the form of that list, not a protection
+    try:
+        with open(path, "rb") as file:
+            low, high = 0, file.seek(0, os.SEEK_END)
+            while low < high:
+                middle = (low + high) // 2
+                file.seek(max(0, middle - 1))
+                if middle:
+                    file.readline()  # to the start of the next line
+                at, line = file.tell(), file.readline()
+                if not line or line[:40].upper() > wanted:
+                    high = middle
+                elif line[:40].upper() == wanted:
+                    return True
+                else:
+                    low = at + len(line)
+    except OSError as exc:
+        print(f"Leaked passwords: {path} cannot be read: {type(exc).__name__}", flush=True)
+    return False
+
+
+def device_of(agent: str) -> str:
+    """A browser and a system in plain words, such as Firefox on Windows."""
+    first = lambda pairs: next((name for mark, name in pairs if mark in agent), "")  # noqa: E731
+    browser = first((("Edg", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari")))
+    system = first((("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Mac OS", "a Mac"), ("CrOS", "ChromeOS"), ("Linux", "Linux")))
+    return " on ".join(filter(None, [browser, system])) or "Another program"
+
+
+_this: ContextVar[str] = ContextVar("astraforge_session", default="")  # the session of this request, so that the list can mark it
 
 
 class Refused(AppError):
@@ -156,6 +207,8 @@ class Accounts:
         name = re.sub(r"[^a-z0-9]", "", email.split("@")[0].lower())
         if len(set(password)) < 5 or len(name) > 3 and name in plain or any(w in plain for w in ("password", "astraforge", "123456", "qwerty")) or _simple(plain, password):
             raise AppError("That password is too easy to guess. Use a few unrelated words.")
+        if leaked(password):
+            raise AppError("That password stands in a published list of stolen ones, so attackers try it first. Use a few unrelated words.")
         with self.slots:
             return self.hasher.hash(password)
 
@@ -288,20 +341,22 @@ class Accounts:
     def session(self, person: str, provider: str | None = None) -> str:
         token, now = secrets.token_urlsafe(32), time.time()
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            db.execute("INSERT INTO sessions VALUES(?,?,?,?,?,?)", (digest(token), person, now, now, now + SESSION, provider))
+            db.execute("INSERT INTO sessions(token_hash,person_id,created,seen,expires,provider_id,id) VALUES(?,?,?,?,?,?,?)", (digest(token), person, now, now, now + SESSION, provider, new_id()))
         return token
 
-    def who(self, token: str | None) -> access.Actor | None:
+    def who(self, token: str | None, agent: str = "") -> access.Actor | None:
+        _this.set("")
         if not token:
             return None
         now = time.time()
         with access.acting_as(access.SYSTEM):
-            row = self.db.one("SELECT person_id,seen FROM sessions WHERE token_hash=? AND expires>? AND seen>?", digest(token), now, now - IDLE)
+            row = self.db.one("SELECT person_id,seen,id,device FROM sessions WHERE token_hash=? AND expires>? AND seen>?", digest(token), now, now - IDLE)
             if not row:
                 return None
-            if row["seen"] < now - 60:
+            _this.set(row["id"])
+            if row["seen"] < now - 60 or not row["device"]:
                 with self.db.write() as db:
-                    db.execute("UPDATE sessions SET seen=? WHERE token_hash=?", (now, digest(token)))
+                    db.execute("UPDATE sessions SET seen=?,device=?,id=? WHERE token_hash=?", (now, row["device"] or device_of(agent), row["id"] or new_id(), digest(token)))
         return self.people.actor(row["person_id"])
 
     def end(self, token: str | None) -> dict | None:
@@ -321,8 +376,17 @@ class Accounts:
         person = access.current().id
         row = self.db.one("SELECT login,changed FROM credentials WHERE person_id=?", person)
         left = self.db.one("SELECT count(*) AS n FROM recovery_codes WHERE person_id=? AND used IS NULL", person)["n"]
-        active = self.db.one("SELECT count(*) AS n FROM sessions WHERE person_id=? AND expires>? AND seen>?", person, time.time(), time.time() - IDLE)["n"]
+        rows = self.db.rows("SELECT id,device,created,seen FROM sessions WHERE person_id=? AND expires>? AND seen>? ORDER BY seen DESC", person, time.time(), time.time() - IDLE)
+        active = [{**r, "this": r["id"] == _this.get()} for r in rows]
         return {"login": row and row["login"], "changed": row and row["changed"], "recovery_codes": left, "sessions": active}
+
+    def end_one(self, session: str) -> None:
+        """One of the own devices, such as one that was left behind."""
+        with self.db.write() as db:
+            row = db.execute("DELETE FROM sessions WHERE id=? AND person_id=? AND id<>'' RETURNING device", (session, access.current().id)).fetchone()
+        if not row:
+            raise NotFound("That sign-in has ended already.")
+        self.note(access.current().id, "account.signed_out", row["device"])
 
     def change_password(self, old: str, new: str, code: str, client: str) -> None:
         """Ends every session, so a stolen one ends too."""

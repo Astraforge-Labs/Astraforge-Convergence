@@ -60,6 +60,43 @@ class AccountTests(AccountCase):
         with access.acting_as(admin):
             self.assertEqual(self.accounts.mine()["recovery_codes"], 10)
 
+    def test_a_person_sees_where_they_are_signed_in_and_ends_one(self):
+        from astraforge.server import dispatch
+        admin = self.first()
+        other, foreign = self.accounts.session(admin.id), self.accounts.session(self.app.people.add_person("Eve", "eve@example.com"))
+        self.accounts.who(foreign, "x")
+        self.accounts.who(other, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605 Safari/604.1")
+        self.accounts.who(self.session, "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0")
+        rows = dispatch(self.app, admin, "GET", "/api/account", {})["sessions"]
+        self.assertIn(("Safari on iPhone", False), {(r["device"], r["this"]) for r in rows})
+        self.assertEqual(sum(r["this"] for r in rows), 1)
+        self.assertNotIn("token_hash", rows[0])
+        with access.acting_as(access.SYSTEM):
+            hers = self.app.db.one("SELECT id FROM sessions WHERE token_hash=?", self.module.digest(foreign))["id"]
+        for wrong in (hers, "", "0" * 32):
+            with access.acting_as(admin), self.assertRaises(NotFound):
+                self.accounts.end_one(wrong)
+        dispatch(self.app, admin, "DELETE", "/api/account/sessions/" + next(r["id"] for r in rows if not r["this"]), {})
+        self.assertEqual((self.accounts.who(other), self.accounts.who(foreign).name, self.accounts.who(self.session).name), (None, "Eve", "Admin"))
+
+    def test_leaked_passwords_are_refused_without_asking_anyone(self):
+        import hashlib
+        import tempfile
+        self.assertTrue(self.module.leaked("1234567890Qwerty"))
+        self.assertFalse(self.module.leaked(PASSWORD, {}))
+        words = [f"word number {n}" for n in range(300)]
+        lines = sorted(hashlib.sha1(w.encode()).hexdigest().upper() + f":{n}" for n, w in enumerate(words))
+        for end in ("\n", "\r\n"):
+            with tempfile.NamedTemporaryFile("w", newline="", suffix=".txt") as file:
+                file.write(end.join(lines) + end)
+                file.flush()
+                env = {"ASTRAFORGE_LEAKED": file.name}
+                self.assertEqual([w for w in words if not self.module.leaked(w, env)], [])
+                self.assertEqual([w for w in range(300) if self.module.leaked(f"another {w}", env)], [])
+        self.assertFalse(self.module.leaked("x", {"ASTRAFORGE_LEAKED": "/nowhere"}))
+        with patch.object(self.module, "leaked", return_value=True), self.assertRaisesRegex(AppError, "stolen"):
+            self.accounts.begin_setup(self.accounts.setup_code(), "A", "a@example.com", PASSWORD)
+
     def test_every_refusal_looks_the_same(self):
         self.first()
         answers = set()

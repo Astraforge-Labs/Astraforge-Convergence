@@ -191,7 +191,7 @@ class TeamGate:
     def person(self, request: web.Request) -> access.Actor | None:
         if request.token:
             return self.app.tokens.who(request.headers["authorization"])
-        return self.app.accounts.who(self.session(request))
+        return self.app.accounts.who(self.session(request), request.headers.get("user-agent", ""))
 
     def closed(self, request: web.Request) -> web.Response:
         if request.method != "GET":

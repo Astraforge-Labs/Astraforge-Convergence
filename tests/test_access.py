@@ -129,7 +129,7 @@ EXPECTED = {
     "GET /api/teams/<id>/invitations": "team.manage", "DELETE /api/invitations/<id>": "team.manage",
     "GET /api/applications": "application.read", "GET /api/applications/<id>": "application.read", "POST /api/applications": "application.manage", "PUT /api/applications/<id>": "application.manage",
     "DELETE /api/applications/<id>": "application.manage", "POST /api/applications/import": "application.manage",
-    "GET /api/account": "app.use", "POST /api/account/password": "app.use", "POST /api/account/sign-out-everywhere": "app.use", "POST /api/people/<id>/reset": "org.manage",
+    "DELETE /api/account/sessions/<id>": "app.use", "GET /api/account": "app.use", "POST /api/account/password": "app.use", "POST /api/account/sign-out-everywhere": "app.use", "POST /api/people/<id>/reset": "org.manage",
     "GET /api/me": "app.use", "GET /api/organization": "team.read", "POST /api/divisions": "org.manage", "POST /api/teams": "org.manage",
     "GET /api/teams/<id>/members": "team.read", "POST /api/teams/<id>/members": "team.manage", "DELETE /api/teams/<id>/members/<person>/<role>": "team.manage",
     "POST /api/teams/<id>/invitations": "team.manage", "GET /api/teams/<id>/why": "team.read", "GET /api/people": "org.manage", "PUT /api/people/<id>": "org.manage",
