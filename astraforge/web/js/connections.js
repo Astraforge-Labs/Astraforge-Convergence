@@ -42,6 +42,17 @@ export function connectDialog(info, done) {
     await done(made);
   }});
 }
+/** An explicit secure-form chooser for detected credentials in ordinary chat. */
+export async function chooseConnection() {
+  if (!may("connection.read") || !(may("connection.manage") || may("connection.own"))) throw new Error("Ask someone who manages connections.");
+  const available = await get("/connectors"), wanted = select(available.map(c => [c.id, c.name]));
+  dialog("Choose the service", [field("Service", wanted), h("p", {class: "muted small"}, "Enter the credential in the next form, not in chat.")],
+    {label: "Open secure form", submit: async () => {
+      const info = available.find(c => c.id === wanted.value);
+      if (!info) throw new Error("Choose a service.");
+      setTimeout(() => connectDialog(info, async () => { document.dispatchEvent(new Event("work")); }));
+    }});
+}
 function paramInputs(op, values = {}) { return (op.params || []).map(p => [p, (p.multiline ? area : input)({value: values[p.id] ?? p.default ?? "", placeholder: p.optional ? "Optional" : ""})]); }
 const readInputs = boxes => Object.fromEntries(boxes.map(([p, box]) => [p.id, box.value]));
 

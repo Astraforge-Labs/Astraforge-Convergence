@@ -82,6 +82,63 @@ class ProviderTests(AppCase):
         self.assertEqual((request["path"], request["json"]["options"]["num_ctx"]), ("/api/chat", 4096))
         self.assertEqual((text, end["done"]), ("Hello", "length"))
 
+    def test_native_provider_calls_and_result_formats(self):
+        instruction = 'DO {"do":"list.add","text":"Review"}'
+        args = json.dumps({"instruction": instruction})
+        samples = {
+            "openai": sse({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"astraforge_instruction","arguments":args[:10]}}]}}]},
+                          {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":args[10:]}}]},"finish_reason":"tool_calls"}]}),
+            "chatgpt": sse({"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","call_id":"c1","name":"astraforge_instruction","arguments":args}},
+                           {"type":"response.completed","response":{"output":[{"type":"function_call","call_id":"c1","name":"astraforge_instruction","arguments":args}]}}),
+            "anthropic": sse({"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"c1","name":"astraforge_instruction","input":{}}},
+                            {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":args}},
+                            {"type":"message_delta","delta":{"stop_reason":"tool_use"}},{"type":"message_stop"}),
+            "gemini": sse({"candidates":[{"content":{"parts":[{"functionCall":{"id":"c1","name":"astraforge_instruction","args":{"instruction":instruction}},"thoughtSignature":"opaque"}]},"finishReason":"STOP"}]}),
+        }
+        for provider, body in samples.items():
+            with self.subTest(provider=provider):
+                fake = self.online(lambda r: (200, body))
+                model = {"provider":provider,"base_url":providers.BY_ID[provider]["base"],"model":"test","max_output":1024,"context":8192}
+                events = list(providers.stream(model,"test-key","SYSTEM",[{"role":"user","content":"Create a to-do"}],native=True))
+                call = next(e["native_calls"][0] for e in events if e.get("native_calls"))
+                self.assertEqual(json.loads(call["instruction"][3:]), {"do":"list.add","text":"Review"})
+                self.assertIn("tools", fake.requests[-1]["json"])
+                _, _, next_body = providers._build(model,"test-key","SYSTEM",[
+                    {"role":"assistant","content":instruction,"native_calls":[call]},
+                    {"role":"user","content":"Recorded success","native_results":[call]}],True)
+                raw = json.dumps(next_body)
+                self.assertIn("Recorded success", raw)
+                self.assertIn("c1", raw)
+                if provider == "gemini":
+                    self.assertIn("opaque", raw)
+                fake.__exit__()
+
+    def test_native_tool_rejection_falls_back_to_text_before_work(self):
+        calls = []
+        def respond(request):
+            calls.append(request)
+            return (400, {"error":{"message":"tools unsupported"}}) if len(calls) == 1 else (200, openai_reply("Hello"))
+        self.online(respond)
+        model = self.app.models.get(self.add_model("openai"))
+        events = list(providers.stream(model, "test-key", "SYSTEM", [{"role":"user","content":"Hi"}],native=True))
+        self.assertEqual("".join(e.get("text","") for e in events), "Hello")
+        self.assertIn("tools", calls[0]["json"])
+        self.assertNotIn("tools", calls[1]["json"])
+
+    def test_native_incomplete_and_wrong_tool_are_not_emitted(self):
+        model = {"provider": "openai", "base_url": providers.BY_ID["openai"]["base"], "model": "test", "max_output": 1024, "context": 8192}
+        args = json.dumps({"instruction": 'DO {"do":"list.add","text":"Review"}'})
+        for finish, name in (("length", "astraforge_instruction"), ("tool_calls", "unexpected")):
+            fake = self.online(lambda r: (200, sse({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": name, "arguments": args}}]}, "finish_reason": finish}]})))
+            if finish == "length":
+                events = list(providers.stream(model, "test-key", "SYSTEM", [], native=True))
+                self.assertFalse(any(e.get("native_calls") for e in events))
+                self.assertEqual(events[-1]["done"], "length")
+            else:
+                with self.assertRaisesRegex(ServiceError, "invalid tool call"):
+                    list(providers.stream(model, "test-key", "SYSTEM", [], native=True))
+            fake.__exit__()
+
     def test_stream_that_stops_early_is_an_error(self):
         with self.assertRaisesRegex(ServiceError, "before finishing"):
             self.run_model("openai", sse({"choices": [{"delta": {"content": "Hel"}}]}))
@@ -95,6 +152,17 @@ class ProviderTests(AppCase):
                 list(providers.stream(model, "test-key", "", []))
             self.assertNotIn("test-key", str(caught.exception))
             fake.__exit__()
+
+    def test_provider_usage_limit_reset_is_real_or_unknown(self):
+        from astraforge.errors import UsageLimit
+        from astraforge import net
+        self.assertEqual(net.retry_at("120", 1000), 1120)
+        self.assertIsNone(net.retry_at("not a date", 1000))
+        error = providers._failure(429, b'{"error":{"code":"usage_limit"}}', "example.test", plan=True)
+        self.assertIsInstance(error, UsageLimit)
+        self.assertIsNone(error.reset_at)
+        error = providers._failure(429, b'{"error":{"code":"usage_limit","resets_in_seconds":60}}', "example.test", plan=True)
+        self.assertGreater(error.reset_at, 0)
 
     def test_cut_off_answer_is_never_used_for_changes(self):
         self.online(lambda r: (200, openai_reply("half a file", "length")))

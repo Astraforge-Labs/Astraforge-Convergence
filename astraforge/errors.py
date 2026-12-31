@@ -34,3 +34,10 @@ class ServiceError(AppError):
     def __init__(self, message: str, upstream_status: int | None = None):
         super().__init__(message)
         self.upstream_status = upstream_status
+
+class UsageLimit(ServiceError):
+    """A provider's limit, with a validated optional reset timestamp (UTC seconds)."""
+
+    def __init__(self, message: str, reset_at: float | None = None):
+        super().__init__(message, 429)
+        self.reset_at = reset_at

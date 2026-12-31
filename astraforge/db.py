@@ -480,6 +480,21 @@ CREATE INDEX guests_by_person ON guests(person_id);
 ALTER TABLE invitations ADD COLUMN project_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE invitations ADD COLUMN level TEXT NOT NULL DEFAULT '';
 ALTER TABLE teams ADD COLUMN totals_only INTEGER NOT NULL DEFAULT 0;
+""", """
+-- Private source identity for imports. Kept with the project, not the expiring plan.
+CREATE TABLE checklist_imports(
+  person_id TEXT NOT NULL, team_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  PRIMARY KEY(person_id, team_id, fingerprint));
+CREATE INDEX checklist_imports_by_project ON checklist_imports(project_id);
+""", """
+CREATE TABLE objectives(
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL, request TEXT NOT NULL, items TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open',
+  note TEXT NOT NULL DEFAULT '', retry_at REAL, created REAL NOT NULL, updated REAL NOT NULL);
+CREATE INDEX objectives_by_conversation ON objectives(person_id, conversation_id, created);
+ALTER TABLE plans ADD COLUMN objective_id TEXT REFERENCES objectives(id) ON DELETE SET NULL;
+CREATE INDEX plans_by_objective ON plans(objective_id);
 """]
 
 

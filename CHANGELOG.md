@@ -2,6 +2,20 @@
 
 ## 1.0.0rc1, not released
 
+- **Phoenix real-test corrections:** delegated Backlog/In progress splits verify the final states of newly created tickets; reversible direct batches up to 100 changes can start without a yes, while file-derived plans and multiple deletions still wait. Named to-do deletion requires an exact unique target. A no-progress continuation stops with human resolution controls.
+
+- **Phoenix objective safety:** action-specific creation, change, move and deletion evidence; explicit quantity reservations enforced before plan creation and rechecked before approval. Numeric words, modifiers and partitive quantities are understood; excess or mismatched steps require a fresh explicit human request.
+
+- **Phoenix objective loop preview:** persisted operation progress in chat, bounded continuation, provider-supplied reset times, missing-connection secure setup offers, attachment-aware small-model hints and tolerant checklist date normalization. Exact named creation requirements and counts are checked against persisted plan results and database records; two no-progress retries and native tool adapters for OpenAI, ChatGPT plan, Anthropic and Gemini share the existing action gate. General semantic verification, durable unattended continuation and live-provider acceptance remain pending.
+
+- **Phoenix project monitoring and protected setup:** an optional real-ticket completion goal in checklist plans, confirmed application registration and protected environment creation, contextual secret-entry guidance and an opt-in local model context hint. Full AI coverage and real-model acceptance remain open.
+
+- **Phoenix setup and import safeguards:** secure human-operated connection/model setup cards in chat, prevention of identical checklist imports, and a CI gate for mutation-route inventory coverage. Changed-row reconciliation and browser/live verification remain open.
+
+- **Phoenix checklist import preview:** Excel/CSV open rows can be compiled into a project, sprints, tickets and optional personal reminders and a to-do in one confirmed background plan. Real-model verification and goal setup remain open.
+
+- **Phoenix preview:** small-model creation instructions, bounded help lookups, and clearer no-change fallback; compound creation plans can create a project with sprints and tickets alongside personal tasks and calendar events, subject to one human confirmation. Full plan ingestion and real-model acceptance are still pending.
+
 - **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.
 - **Guests:** someone from outside, or from another team, works in one project and sees nothing else of the team. Four levels, with an end date if you like.
 - **Totals only:** a team can keep single tickets from its managers. They still see the reports.

@@ -33,7 +33,7 @@ class Goals:
     def check(self, data: dict) -> dict:
         """A goal from the outside, made safe. Without steps it is the way from an issue to a release."""
         title, ends = " ".join(str(data.get("title") or "").split())[:160], _day(data.get("ends"))
-        given = data.get("steps") or _release_steps(data)
+        given = data.get("steps") or ([{"kind": "project_done", "project_id": data["track_project"]}] if data.get("track_project") else _release_steps(data))
         if not isinstance(given, list) or not 1 <= len(given) <= 12:
             raise AppError("A goal has 1 to 12 steps.")
         steps = []
@@ -476,6 +476,40 @@ class Tickets:
         return (WAIT, f"{_count(total, 'ticket')} still open") if total else (DONE, "All tickets are done")
 
 
+class ProjectDone:
+    """project (name/code) or project_id. Wait for every real project ticket; missing or inaccessible work never counts as done"""
+    @staticmethod
+    def _visible(app, project: str) -> dict:
+        found = app.projects.get(project)
+        with app.db.read() as db, app.db.everything(db):
+            total = db.execute("SELECT count(*) AS n FROM tasks WHERE project_id=?", (project,)).fetchone()["n"]
+        if total != len(found["tasks"]):
+            raise AppError("Project completion cannot be verified with your current access.")
+        return found
+
+    @staticmethod
+    def check(app, s: dict) -> dict:
+        project = str(s.get("project_id") or "") or app.focus.project({"project": s.get("project")}, {})
+        found = ProjectDone._visible(app, project)
+        if not 1 <= len(found["tasks"]) <= 5000:
+            raise AppError("Choose a project with 1 to 5,000 tickets to track.")
+        return {"project_id": project, "initial": [r["id"] for r in found["tasks"]]}
+
+    @staticmethod
+    def say(s: dict) -> str:
+        return "Complete all tracked project tickets"
+
+    @staticmethod
+    def run(t: Turn, s: dict):
+        found = ProjectDone._visible(t.app, s["project_id"])
+        tasks = {r["id"]: r["stage"] for r in found["tasks"]}
+        if not set(s["initial"]) <= tasks.keys():
+            return ASK, "Some tracked work is missing or inaccessible. Review the project before marking this goal complete."
+        if any(stage < 3 for stage in tasks.values()):
+            return WAIT, "Tracked project tickets remain open."
+        return DONE, "Every tracked project ticket is completed."
+
+
 class Do:
     """change: one change that can be prepared, such as {"do": "ticket.comment", "items": ["PAY-3"], "text": "..."}. It waits for a yes when its turn comes"""
     @staticmethod
@@ -513,7 +547,7 @@ class Until:
         return (DONE, f"It is {_today()}") if _today() >= s["date"] else (WAIT, f"Waits until {s['date']}")
 
 
-STEPS = {"find": Find, "give": Give, "fixed": Fixed, "prove": Prove, "release": Ask, "approved": Approved, "tickets": Tickets, "do": Do, "until": Until}
+STEPS = {"find": Find, "give": Give, "fixed": Fixed, "prove": Prove, "release": Ask, "approved": Approved, "tickets": Tickets, "project_done": ProjectDone, "do": Do, "until": Until}
 
 
 def _release_steps(q: dict) -> list[dict]:

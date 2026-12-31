@@ -2,6 +2,39 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, Phoenix objective-loop priority
+
+- **Built:** migration 40, private objective ledger tied to persisted plan steps; bounded follow-up, usage-limit preservation/reset, active-page continuation after human approval, secure known-service setup fallback. Three exact owner requests get small-model hints with current/previous spreadsheet; tolerant date parser with ambiguity notices.
+- **Tested:** simulated model stops after one area, false completion, bounded idle, usage limit after real plan mutation, persisted progress after Chat restart, exact request replay rejection, approval status from database, cross-person objective denial, three 8K prompts and date formats. No real provider/secret used.
+- **Open:** native function tools, semantic per-item checklist and objective decomposition, unattended restart continuation, changed-request deduplication, full UI/browser/PostgreSQL and live model verification. Prioritize these ahead of broad feature work.
+
+## 2026-12-31, Phoenix project monitoring and protected setup
+
+- **Built:** Read-only project-completion goal and optional inclusion in checklist import; confirmed application and protected environment setup; opt-in context hint and secure connection picker after detected secret removal.
+- **Tested:** Actual checklist through deterministic plan API and SQLite: 99 completed steps, zero failed (88 tickets, 2 sprints, 6 reminders, 1 project, 1 to-do, 1 goal). Isolated tests for protected environment creation and duplicate prevention, actual goal completion and deleted work; JavaScript syntax check and clean offline scan.
+- **Open:** Live models, browser and PostgreSQL verification of new changes, remaining planned tasks and AI coverage, complete goal undo, general deployment plan execution.
+
+## 2026-12-31, Phoenix connection cards and duplicate imports
+
+- **Built:** Typed secure setup cards for catalog connections and models (user presses and existing API checks), durable per-person/team identical-checklist detection (migration 39), CI action inventory gate for all 302 mutation routes.
+- **Tested:** SQLite simulated model setup, permission denial, duplicate pending plans, undo and synthetic unclassified route. All 12 CI jobs on the previous Phoenix head passed. Browser launch blocked by missing Chromium executable; new PostgreSQL CI pending.
+- **Open:** Changed-row reconciliation, live connection/use continuation, other secure forms, real models, generalized orchestration and broader AI coverage.
+
+## 2026-12-31, Phoenix checklist import
+
+- **Built:** An explicit Excel/CSV checklist import capability; open rows become a project with optional planned sprints, weekday due dates, a personal review to-do and reminders. One human confirmation; failed project creation blocks dependent personal follow-ups. Source references preserved; no third-party packages added.
+- **Tested:** Actual 88-row workbook through two isolated SQLite runs with simulated model replies (8K/32K contexts): 98 changes each, zero failed. Focused regression suite and scanner; see Phoenix plan for limitations.
+- **Open:** Real-model runs, goals, broader project-plan parsers, secure connection forms, registry coverage, retry/reconciliation, independent PostgreSQL and release gates.
+
+
+## 2026-12-31, Phoenix increment 1
+
+- **Built:** Initial B01/B02/B08 work, plus a bounded creation-batch path for B03/B04/B05/B07. Existing plan persistence, execution, and undo are reused. New project tickets may reference planned sprints by name. See [Phoenix](phoenix/README.md).
+- **Tested:** Simulated-model and SQLite focused tests; full baseline run showed eight sandbox-dependent failures/errors in this cloud environment. No test skipped to make a build pass.
+- **Open:** Full dependency engine, secure forms, deterministic file ingestion, live small/strong model runs, complete action coverage, PostgreSQL/browser and release gates.
+- **For next run:** Work only on feature/phoenix as requested by the maintainer. Preserve main; review risks and test each slice. Commit through the authorized maintainer GitHub connection.
+
+
 ## 2026-12-31, Astra Talk and the open points, on `feature/convergence-closure`
 
 - **Built:** T70 to T73 as the module `talk`, with a row rule that knows who is in a conversation, and triggers for the legal hold. T75 as the table `guests` and a second part of the rights of a person (`Actor.guest`). The session of the database never names the team of a guest, so every row outside the project stays hidden by itself. T76 as an index on parts of words and a function that looks only at chats of the person in the session. T77 as the module `localtests`. T78 in `connector.py`.

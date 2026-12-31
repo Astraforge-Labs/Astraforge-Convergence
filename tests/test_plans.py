@@ -47,11 +47,201 @@ class PlanCase(AskCase):
         return jobs
 
 
+class PhoenixBatchTests(PlanCase):
+    def test_one_confirmation_for_independent_creations(self):
+        data = {"do": "plan.batch", "actions": [
+            {"do": "project.create", "name": "Phoenix", "code": "PHX", "tickets": [{"title": "Test launch"}]},
+            {"do": "list.add", "tasks": [{"text": "Review launch"}]},
+            {"do": "calendar.add", "title": "Launch review", "starts": "2027-01-08T10:00"},
+        ]}
+        with access.acting_as(self.lea):
+            plan = self.plans.prepare(data, self.known(), said=None)
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 4))
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='PHX'"))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 4))
+        with self.assertRaises(Conflict):
+            self.yes(self.lea, plan)
+        with access.acting_as(self.lea):
+            project = self.app.db.one("SELECT id FROM projects WHERE code='PHX'")["id"]
+            self.assertEqual(self.app.db.one("SELECT title FROM tasks WHERE project_id=?", project)["title"], "Test launch")
+        undone = self.undo(self.lea, done)
+        self.assertEqual(undone["status"], "undone")
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='PHX'"))
+
+    def test_new_project_sprint_and_tickets_are_linked_by_server_steps(self):
+        data = {"do": "plan.batch", "actions": [
+            {"do": "project.create", "name": "Phoenix plan", "code": "PHN",
+             "sprints": [{"name": "Sprint 1", "starts": "2027-01-02", "ends": "2027-01-08"}],
+             "tickets": [{"title": "Test launch", "sprint": "Sprint 1"}]},
+            {"do": "list.add", "tasks": [{"text": "Review launch"}]},
+        ]}
+        plan = self.do(self.lea, data)
+        self.assertEqual((plan["status"], plan["total"]), ("waiting", 4))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 4))
+        with access.acting_as(self.lea):
+            project = self.app.db.one("SELECT id FROM projects WHERE code='PHN'")["id"]
+            sprint = self.app.db.one("SELECT id FROM sprints WHERE project_id=?", project)["id"]
+            self.assertEqual(self.app.db.one("SELECT sprint_id FROM tasks WHERE project_id=?", project)["sprint_id"], sprint)
+        self.assertEqual(self.undo(self.lea, done)["status"], "undone")
+
+    def test_new_project_unknown_sprint_refuses_before_saving(self):
+        with access.acting_as(self.lea), self.assertRaises(AppError):
+            self.plans.prepare({"do": "project.create", "name": "No such sprint", "code": "NOS",
+                                "sprints": [{"name": "Known"}], "tickets": [{"title": "Test", "sprint": "Missing"}]})
+
+    def test_batch_refuses_unsupported_and_duplicate_actions_before_saving(self):
+        with access.acting_as(self.lea):
+            before = self.app.db.one("SELECT COUNT(*) AS n FROM plans")["n"]
+            create = {"do": "list.add", "tasks": [{"text": "Test"}]}
+            for actions in ([create, {"do": "release.approve"}], [create, create],
+                            [create, {"do": "plan.batch", "actions": [create]}]):
+                with self.assertRaises(AppError):
+                    self.plans.prepare({"do": "plan.batch", "actions": actions})
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM plans")["n"], before)
+
+class PhoenixCatalogueTests(PlanCase):
+    def test_application_registration_uses_existing_catalogue_and_confirmation(self):
+        plan = self.do(self.lea, {"do": "application.create", "name": "Aegis", "description": "Test app",
+                                 "repositories": ["example/aegis"], "sensitivity": "internal"})
+        self.assertEqual(plan["status"], "waiting")
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.one("SELECT id FROM applications WHERE name='Aegis'"))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 1))
+        with access.acting_as(self.lea):
+            app = next(a for a in self.app.applications.list()["applications"] if a["name"] == "Aegis")
+            self.assertEqual(app["repositories"], ["example/aegis"])
+        with self.assertRaises(AppError):
+            self.do(self.ben, {"do": "application.create", "name": "Not permitted"})
+
+    def test_environment_creation_is_protected_and_never_starts_pipeline(self):
+        query = {"do": "environment.create", "repository": "example/aegis", "names": ["Development", "UAT", "Production"]}
+        plan = self.do(self.lea, query)
+        self.assertEqual((plan["status"], plan["total"]), ("waiting", 3))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 3))
+        with access.acting_as(self.lea):
+            places = self.app.db.rows("SELECT * FROM environments WHERE repo='example/aegis'")
+            self.assertEqual(len(places), 3)
+            for row in places:
+                self.assertGreaterEqual(row["approvals"], 1)
+                self.assertEqual((row["needs_tests"], row["strict"], row["alone"], row["workflow"]), (1, 1, 0, None))
+            self.assertFalse(self.app.db.rows("SELECT * FROM releases WHERE repo='example/aegis'"))
+        for extra in ({"approvals": 0}, {"alone": True}, {"workflow": 5}, {"connection": "foreign"}):
+            with self.subTest(extra), self.assertRaises(AppError):
+                self.do(self.lea, {**query, "repository": "example/new", **extra})
+        with self.assertRaises(AppError):
+            self.do(self.ben, query)
+        with self.assertRaises(AppError):
+            self.do(self.lea, query)  # do not create duplicates
+
+
+    def test_two_pending_environment_plans_cannot_create_the_same_name(self):
+        query = {"do": "environment.create", "repository": "example/concurrent", "names": ["Test"]}
+        first, second = self.do(self.lea, query), self.do(self.lea, {**query, "names": ["test"]})
+        self.assertEqual(self.yes(self.lea, first)["status"], "done")
+        self.assertEqual(self.yes(self.lea, second)["failed"], 1)
+        with access.acting_as(self.lea):
+            self.assertEqual(len(self.app.db.rows("SELECT id FROM environments WHERE repo='example/concurrent'")), 1)
+
+
+class ChecklistPlanTests(PlanCase):
+    def test_file_becomes_a_waiting_project_with_every_open_row(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("checklist.csv", b"Title,Expected result,Status,Priority\nTest login,Works,Open,High\nReview logs,Complete,Done,Normal\nTest files,No leak,Open,Low\n")
+            known = {1: ["upload", file["id"], "Checklist", "checklist.csv"]}
+            plan = self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Acceptance", "code": "ACP"}, known)
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 3))
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='ACP'"))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 3))
+        with access.acting_as(self.lea):
+            project = self.app.db.one("SELECT id FROM projects WHERE code='ACP'")["id"]
+            self.assertEqual({r["title"] for r in self.app.db.rows("SELECT title FROM tasks WHERE project_id=?", project)}, {"Test login", "Test files"})
+
+    def test_scheduled_import_links_sprints_and_personal_reminders(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("work.csv", b"Title\nFirst\nSecond\nThird\nFourth\n")
+            plan = self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Schedule",
+                "code": "SCH", "start": "2027-01-04", "end": "2027-01-17", "sprint_days": 7,
+                "reminders": 2, "personal_todo": True}, {1: ["upload", file["id"], "Work", "work.csv"]})
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 10))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 10))
+        with access.acting_as(self.lea):
+            project = self.app.db.one("SELECT id FROM projects WHERE code='SCH'")["id"]
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM sprints WHERE project_id=?", project)["n"], 2)
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM tasks WHERE project_id=? AND sprint_id IS NOT NULL", project)["n"], 4)
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM events WHERE title LIKE 'Review Schedule%'",)["n"], 2)
+
+    def test_eighty_eight_rows_use_background_plan_not_eighty_eight_model_calls(self):
+        with access.acting_as(self.lea):
+            text = "Title,Result\n" + "".join(f"Check {n},To do\n" for n in range(88))
+            file = self.app.files.add("release-checklist.csv", text.encode())
+            plan = self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Release",
+                "code": "REL", "start": "2027-01-04", "end": "2027-01-17", "sprint_days": 7,
+                "reminders": 6, "personal_todo": True}, {1: ["upload", file["id"], "Release", file["name"]]})
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 98))
+        self.assertEqual(self.yes(self.lea, plan)["status"], "running")
+        self.work(self.lea)
+        with access.acting_as(self.lea):
+            final = self.plans.get(plan["id"])
+            self.assertEqual((final["status"], final["done"], final["failed"]), ("done", 98, 0))
+            project = self.app.db.one("SELECT id FROM projects WHERE code='REL'")["id"]
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM tasks WHERE project_id=?", project)["n"], 88)
+
+    def test_duplicate_project_conflict_does_not_create_personal_followups(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("work.csv", b"Title\nTest\n")
+            plan = self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Conflict",
+                "code": "CFX", "start": "2027-01-04", "end": "2027-01-17", "reminders": 1,
+                "personal_todo": True}, {1: ["upload", file["id"], "Work", "work.csv"]})
+            another = self.plans.prepare({"do": "project.create", "name": "Different", "code": "CFX"})
+        self.yes(self.lea, another)
+        final = self.yes(self.lea, plan)
+        self.assertEqual(final["done"], 0)
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.one("SELECT id FROM events WHERE title LIKE 'Review Conflict%'"))
+            self.assertFalse(self.app.db.one("SELECT id FROM todos WHERE text LIKE 'Review Conflict%'"))
+
+    def test_identical_reupload_blocks_duplicate_even_with_new_name_and_code(self):
+        data = b"Title,Expected result\nCheck login,Works\n"
+        with access.acting_as(self.lea):
+            first = self.app.files.add("first.csv", data)
+            second = self.app.files.add("renamed.csv", data)
+            query = {"do": "plan.import_checklist", "file": 1, "name": "Original", "code": "ORG"}
+            plan = self.plans.prepare(query, {1: ["upload", first["id"], "File", first["name"]]})
+            pending = self.plans.prepare({**query, "name": "Second", "code": "SEC"}, {1: ["upload", second["id"], "File", second["name"]]})
+        self.assertEqual(self.yes(self.lea, plan)["done"], 2)
+        self.assertEqual(self.yes(self.lea, pending)["done"], 0)
+        with access.acting_as(self.lea):
+            with self.assertRaisesRegex(AppError, "already imported"):
+                self.plans.prepare({**query, "name": "Third", "code": "THD"}, {1: ["upload", second["id"], "File", second["name"]]})
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='SEC'"))
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM checklist_imports")["n"], 1)
+        with access.acting_as(self.eve):
+            self.assertFalse(self.app.db.rows("SELECT * FROM checklist_imports WHERE person_id=?", self.eve.id))
+        self.assertEqual(self.undo(self.lea, plan)["status"], "undone")
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.rows("SELECT * FROM checklist_imports WHERE person_id=?", self.lea.id))
+            self.assertEqual(self.plans.prepare(query, {1: ["upload", first["id"], "File", first["name"]]})["status"], "waiting")
+
+    def test_other_person_cannot_import_the_file(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("private.csv", b"Title\nPrivate\n")
+        with access.acting_as(self.ben), self.assertRaises(AppError):
+            self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Private", "code": "PRV"},
+                               {1: ["upload", file["id"], "Checklist", "private.csv"]})
+
+
 class YesTests(PlanCase):
     def test_nothing_changes_before_the_yes(self):
         def everything():
             with access.acting_as(access.SYSTEM):
-                return json.dumps([self.app.db.rows(f"SELECT * FROM {t} ORDER BY id") for t in ("tasks", "comments", "projects", "sprints", "issues", "exceptions", "releases", "todos", "memories", "events", "task_needs")], default=str)
+                return json.dumps([self.app.db.rows(f"SELECT * FROM {t} ORDER BY id") for t in ("tasks", "comments", "projects", "sprints", "issues", "exceptions", "releases", "todos", "memories", "events", "task_needs", "applications", "environments")], default=str)
         before = everything()
         for data in EVERY(self):
             with self.subTest(data["do"]):
@@ -330,6 +520,32 @@ class FocusTests(PlanCase):
         with access.acting_as(self.person("Mia", ("manager", self.red))), self.assertRaises(NotFound):
             self.app.focus.place({"tab": "issues"})
 
+    def test_connection_setup_is_a_typed_human_only_card(self):
+        with access.acting_as(self.lea):
+            before = self.app.connectors.list()
+            found = self.app.focus.place({"tab": "connections", "setup": "github"})
+            self.assertEqual(found["setup"], "github")
+            self.assertEqual(found["place"], "connections")
+            self.assertEqual(self.app.connectors.list(), before)
+            for given in ({"tab": "connections", "setup": "https://evil.example"},
+                          {"tab": "connections", "setup": "github", "fields": {"token": "not-a-secret"}},
+                          {"tab": "home", "setup": "github"}):
+                with self.subTest(given), self.assertRaises(AppError):
+                    self.app.focus.place(given)
+        viewer_role = self.people.save_role("Connection viewer", ["app.use", "connection.read"])["id"]
+        viewer = self.person("Viewer", (viewer_role, self.red))
+        with access.acting_as(viewer), self.assertRaises(AppError):
+            self.app.focus.place({"tab": "connections", "setup": "github"})
+
+    def test_model_setup_uses_only_known_provider_and_requires_management(self):
+        with access.acting_as(self.lea):
+            card = self.app.focus.place({"tab": "models", "setup": "ollama"})
+            self.assertEqual((card["setup"], card["place"]), ("ollama", "models"))
+            with self.assertRaises(AppError):
+                self.app.focus.place({"tab": "models", "setup": "ollama", "base_url": "https://evil.example"})
+        with access.acting_as(self.ben), self.assertRaises(AppError):
+            self.app.focus.place({"tab": "models", "setup": "ollama"})
+
     def test_what_someone_looks_at(self):
         with access.acting_as(self.lea):
             tell = self.app.focus.describe
@@ -379,6 +595,25 @@ class ChatTests(TalkCase):
             shown = next(e for e in events if e["type"] == "show")
             self.assertEqual((shown["place"], shown["open"]), ("cops/issues?late=1&by=ai", opened))
 
+    def test_setup_card_stays_in_chat_and_does_not_create_a_connection(self):
+        events = self.ask(self.lea, 'SHOW {"tab":"connections","setup":"github","open":true}', "Use the form.", text="Connect GitHub")
+        card = next(e for e in events if e["type"] == "show")
+        self.assertEqual((card["setup"], card["open"]), ("github", False))
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.connectors.list())
+            saved = self.app.chat.get(self.talk)["messages"][-1]["work"]["shows"]
+            self.assertEqual(saved[0]["setup"], "github")
+        self.assertIn('setup', self.fake.requests[0]["json"]["messages"][0]["content"])
+        self.assertIn("No connection has been created", self.fake.requests[-1]["json"]["messages"][-1]["content"])
+
+    def test_model_setup_is_not_a_model_mutation(self):
+        events = self.ask(self.lea, 'SHOW {"tab":"models","setup":"ollama","open":true}', "Use the form.", text="Add an Ollama model")
+        card = next(e for e in events if e["type"] == "show")
+        self.assertEqual((card["setup"], card["place"], card["open"]), ("ollama", "models", False))
+        with access.acting_as(self.lea):
+            self.assertEqual(len(self.app.models.list()), 1)  # only the stand-in model
+        self.assertIn("No model has been created", self.fake.requests[-1]["json"]["messages"][-1]["content"])
+
     def test_this_means_the_open_item(self):
         self.ask(self.ben, "Fine.", page=f"orchestrator/{self.project}/ticket/{self.task}")
         self.assertIn("Open there: [1] PAY-3 Fix totals (ticket)", self.fake.requests[0]["json"]["messages"][0]["content"])
@@ -411,7 +646,7 @@ class ChatTests(TalkCase):
 
 def EVERY(self) -> list[dict]:
     """One request for each ability that needs no outside service."""
-    return [{"do": "project.create", "name": "New", "tickets": [{"title": "A"}]}, {"do": "ticket.create", "project": "Payments", "title": "A"}, {"do": "ticket.change", "items": [1], "set": {"priority": "low"}}, {"do": "ticket.move", "items": [1], "to": "Review"}, {"do": "ticket.close", "items": [1]}, {"do": "ticket.delete", "items": [1]}, {"do": "project.delete", "project": "Payments"},
+    return [{"do": "application.create", "name": "New application"}, {"do": "environment.create", "repository": "example/new", "names": ["Dev"]}, {"do": "project.create", "name": "New", "tickets": [{"title": "A"}]}, {"do": "ticket.create", "project": "Payments", "title": "A"}, {"do": "ticket.change", "items": [1], "set": {"priority": "low"}}, {"do": "ticket.move", "items": [1], "to": "Review"}, {"do": "ticket.close", "items": [1]}, {"do": "ticket.delete", "items": [1]}, {"do": "project.delete", "project": "Payments"},
             {"do": "ticket.comment", "items": [1], "text": "Hi"}, {"do": "ticket.wait", "items": [1], "for": 2}, {"do": "sprint.create", "project": "Payments", "name": "S"}, {"do": "issue.give", "items": [3]}, {"do": "issue.exception", "items": [3], "reason": "Later", "until": SOON},
             {"do": "release.ask", "environment": "Live", "version": "9", "commit": "c" * 40}, {"do": "list.add", "text": "x"}, {"do": "calendar.add", "title": "x", "starts": "2027-01-19T14:00", "ends": "2027-01-19T15:00"}, {"do": "memory.add", "text": "x"},
             {"do": "document.make", "title": "x", "text": "x"}, {"do": "sheet.make", "title": "x", "rows": [["x", 1]]}]
