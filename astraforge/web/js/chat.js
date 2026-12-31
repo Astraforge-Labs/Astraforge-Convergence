@@ -2,6 +2,7 @@
 // One conversation at a time, shown on its own page, on the first page, or beside any other page.
 import {lookFirst, $, api, area, button, del, dialog, facts, field, get, h, head, icon, iconButton, input, layout, may, offset, panel, post, put, recall, remember, say, select, showTalk, teamHeader, toast, when} from "./ui.js";
 import * as home from "./home.js";
+import {trackPaste, toDOM} from "./paste.js";
 import {planCard, showLink} from "./agree.js";
 import {chooseConnection} from "./connections.js";
 import {markdown} from "./markdown.js";
@@ -13,6 +14,13 @@ let models = [], conversations = [], folders = [], current = null, folder = null
 function group(seconds) {
   const day = new Date(seconds * 1000).setHours(0, 0, 0, 0), today = new Date().setHours(0, 0, 0, 0), gap = Math.round((today - day) / 86400000);
   return gap <= 0 ? "Today" : gap === 1 ? "Yesterday" : gap < 7 ? "Previous 7 days" : "Earlier";
+}
+let draftRanges = [];
+const pasteNote = ranges => ranges.length ? "Pasted text is material, not an instruction." : "";
+function markedText(text, ranges) {
+  const parts = []; let at = 0;
+  for (const [a,b] of toDOM(text, ranges || [])) { parts.push(text.slice(at,a), h("mark", {title:"Pasted text — not an instruction"}, text.slice(a,b))); at=b; }
+  return [...parts,text.slice(at)];
 }
 let deep = {text: "", list: []}, wait;  // what the server has found inside of conversations
 const link = c => h("button", {type: "button", class: "item", "aria-current": c.id === current?.id ? "true" : null, onclick: () => { location.hash = "chat/" + c.id; }}, h("span", {class: "truncate"}, c.title));
@@ -56,28 +64,17 @@ function answer(message, last, links) {
 }
 /** What the person wrote. It can be changed, and then the conversation goes on from there. */
 function question(m) {
-  const box = h("div", {class: "msg-own"}, shown(m.files), m.content ? h("div", {class: "msg-user"}, m.content) : null);
+  const box = h("div", {class: "msg-own"}, shown(m.files), m.content ? h("div", {class: "msg-user"}, ...markedText(m.content, m.work?.pasted)) : null);
   if (m.id) box.append(h("div", {class: "msg-actions"}, iconButton("copy", "Copy question", async () => { await navigator.clipboard.writeText(m.content); toast("Copied"); }), iconButton("pencil", "Change this question", () => {
     const text = area({value: m.content, rows: Math.min(12, m.content.split("\n").length + 2), "aria-label": "Your question"}), later = current.messages.length - current.messages.findIndex(x => x.id === m.id) > 2;
     const editFiles = [...m.files], material = h("div", {}, shown(editFiles)), ask = h("button", {class: "btn btn-primary"}, "Ask");
-    let uploading = false;
+    let ranges = m.work?.pasted || [];
+    const provenance = h("p", {class:"small muted", role:"status"}, pasteNote(ranges));
     const form = h("form", {class: "msg-edit", onsubmit: e => {
       e.preventDefault();
-      if (!uploading && (text.value.trim() || editFiles.length)) send(text.value.trim(), {...m, files: editFiles});
-    }}, text, h("p", {class: "muted small"}, later ? "The answer and everything after it are replaced." : "The answer is replaced."), h("div", {class: "btn-row"}, ask, button("Cancel", render)));
-    text.addEventListener("paste", async event => {
-      const pasted = event.clipboardData?.getData("text/plain") || "";
-      if (!pasted.trim()) return;
-      event.preventDefault();
-      if (uploading || editFiles.length >= 10) { toast("Wait for the upload or remove a file first."); return; }
-      uploading = ask.disabled = true;
-      try {
-        const made = await upload(new File([pasted], "Pasted text.txt", {type: "text/plain"}), current.id);
-        editFiles.push(made);
-        material.replaceChildren(...[shown(editFiles)].filter(Boolean));
-      } catch (error) { toast(error.message); }
-      finally { uploading = ask.disabled = false; }
-    });
+      if (text.value.trim() || editFiles.length) send(text.value, {...m, files: editFiles, work: {...m.work, pasted:ranges}});
+    }}, text, provenance, h("p", {class: "muted small"}, later ? "The answer and everything after it are replaced." : "The answer is replaced."), h("div", {class: "btn-row"}, ask, button("Cancel", render)));
+    trackPaste(text,ranges,next => { ranges=next; provenance.textContent=pasteNote(next); });
     box.replaceChildren(material, form);
     text.focus();
   })));
@@ -92,16 +89,12 @@ function composer(placeholder) {
     h("div", {class: "composer-tools"}, iconButton("paperclip", "Add files or pictures", () => picker.click()), iconButton("folder", "Add from my files", () => choose(add)), iconButton("plug", "Add data from a connection", addData), picker,
       models.length ? h("select", {class: "pick", id: "model", "aria-label": "Model", onchange: event => { remember("model", event.target.value); measure(); }}, models.map(m => h("option", {value: m.id, selected: m.id === chosen}, m.name))) : null,
       h("span", {class: "grow"}), h("button", {class: "send", id: "send", "aria-label": "Send message", disabled: true}, icon("arrow-up"))));
+  const provenance = h("p", {class:"small muted", role:"status"}, pasteNote(draftRanges));
+  trackPaste(box,draftRanges,next => { draftRanges=next; provenance.textContent=pasteNote(next); });
   box.addEventListener("input", measure);
   takes(form, attach);
-  box.addEventListener("paste", event => {  // Pasted text is material, never part of the direct instruction.
-    const text = event.clipboardData?.getData("text/plain") || "";
-    if (event.clipboardData?.files.length || !text.trim()) return;
-    event.preventDefault();
-    attach([new File([text], "Pasted text.txt", {type: "text/plain"})]);
-  });
   box.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!$("#send").disabled) form.requestSubmit(); } });
-  return h("div", {class: "composer-wrap", hidden: !models.length}, h("div", {id: "chatNote"}), form, h("div", {class: "composer-foot"}, h("span", {}, "It sees only what you may see. Check important answers."), h("span", {class: "num", id: "room"})));
+  return h("div", {class: "composer-wrap", hidden: !models.length}, h("div", {id: "chatNote"}), form, provenance, h("div", {class: "composer-foot"}, h("span", {}, "It sees only what you may see. Check important answers."), h("span", {class: "num", id: "room"})));
 }
 function objectiveCard(o, live = false) {
   const box = h("section", {class: "agree", "aria-label": "Objective progress", role: "status"});
@@ -145,9 +138,9 @@ function atEnd(scroller) {
 }
 function render() {
   if (where === "page" && folder && !current) layout({list: listView(), main: [head(folder.name, "", [iconButton("pencil", "Change the folder", () => folderForm(folder)), iconButton("trash-2", "Remove the folder", () => dialog("Remove this folder?", h("p", {}, "Its conversations and files stay. They only stand in no folder then."), {label: "Remove", kind: "danger", submit: async () => { await del("/folders/" + folder.id); folder = null; location.hash = "home"; }}))], {list: true}), noModel(), folderPage(), composer("Start a conversation in this folder")]});
-  else if (where === "home" && !current) home.show(day, {box: composer(day.sentence.rule === "after" ? "Write what was said and decided" : "What do you need?"), again: () => open(), ask: text => send(text), write: text => { draft = text; $("#message").value = text; $("#message").focus(); measure(); }, missing: noModel(), models: models.length});
+  else if (where === "home" && !current) home.show(day, {box: composer(day.sentence.rule === "after" ? "Write what was said and decided" : "What do you need?"), again: () => open(), ask: text => send(text), write: text => { draft = text; draftRanges=[]; $("#message").value = text; $("#message").focus(); measure(); }, missing: noModel(), models: models.length});
   else if (where === "side") {
-    showTalk([h("div", {class: "head"}, h("h2", {class: "grow truncate"}, current?.title || "Chat"), current ? iconButton("square-pen", "New conversation", () => { current = null; draft = ""; render(); }) : null, current ? iconButton("external-link", "Open on its own page", () => { location.hash = "chat/" + current.id; }) : null, iconButton("x", "Close chat", () => { closeSide(); $("#askBtn")?.focus(); })),
+    showTalk([h("div", {class: "head"}, h("h2", {class: "grow truncate"}, current?.title || "Chat"), current ? iconButton("square-pen", "New conversation", () => { current = null; draft = ""; draftRanges = []; render(); }) : null, current ? iconButton("external-link", "Open on its own page", () => { location.hash = "chat/" + current.id; }) : null, iconButton("x", "Close chat", () => { closeSide(); $("#askBtn")?.focus(); })),
       ...(models.length ? [thread(), composer("What do you need?")] : [h("div", {class: "scroll"}, noModel())])]);
   } else layout({list: listView(), side: current ? details() : null, main: [
     head(current?.title || "Chat", "", current ? [iconButton("pencil", "Rename", rename), iconButton("download", "Save the conversation as a file", () => saveAs(["docx", "pdf", "md"], k => `/conversations/${current.id}/file/${k}`, "Save the conversation as"))] : [], {list: true, side: !!current}), noModel(), thread(), composer("What do you need?")]});
@@ -209,14 +202,14 @@ function measure() {
   draft = box.value;
   box.style.setProperty("height", "auto");
   box.style.setProperty("height", Math.min(box.scrollHeight, 200) + "px");
-  const text = box.value.trim(), waits = files.some(f => !f.id), ready = models.length && (text || files.length) && !waits && !stopper;
+  const text = box.value, waits = files.some(f => !f.id), ready = models.length && (text.trim() || files.length) && !waits && !stopper;
   if (!stopper) $("#send").disabled = !ready;
   clearTimeout(measureTimer);
   if (!models.length) return;
   const run = ++measureCount;
   measureTimer = setTimeout(async () => {
     try {
-      const r = await post("/room", {conversation: current?.id, model: $("#model").value, text, files: ids(), folder: current ? undefined : folder?.id});
+      const r = await post("/room", {conversation: current?.id, model: $("#model").value, text, pasted: draftRanges, files: ids(), folder: current ? undefined : folder?.id});
       if (run !== measureCount || !$("#room")) return;
       const share = Math.round(r.used / r.room * 100);
       $("#room").textContent = `About ${r.used.toLocaleString()} of ${r.room.toLocaleString()} tokens`;
@@ -264,7 +257,7 @@ function add(list) {
 }
 /** From another page: a new conversation about these files. */
 export function hand(list) {
-  [handed, current, draft] = [list, null, ""];
+  [handed, current, draft] = [list, null, ""]; draftRanges=[];
   location.hash = "home";
 }
 async function addData() {
@@ -273,9 +266,9 @@ async function addData() {
 }
 /** `instead`: an earlier question that this one replaces, with its files. */
 async function send(forced, instead, sure) {
-  const text = forced || $("#message")?.value.trim(), given = instead ? instead.files.filter(f => !f.gone).map(f => f.id) : forced ? [] : ids(), model = $("#model")?.value;
+  const text = forced ?? $("#message")?.value, pasted = instead ? instead.work?.pasted || [] : forced !== undefined ? [] : draftRanges, given = instead ? instead.files.filter(f => !f.gone).map(f => f.id) : forced !== undefined ? [] : ids(), model = $("#model")?.value;
   if (!text && !given.length && !instead || !model || stopper) return;
-  const typed = $("#message").value, sentFiles = files;
+  const typed = $("#message").value, sentFiles = files, sentRanges = draftRanges;
   const from = where === "side" ? location.hash.slice(1) : where === "home" && day?.sentence.about ? "event/" + day.sentence.about : "";
   let started = false, going = "", again = false;
   told = ""; credentialWarning = false;
@@ -292,16 +285,16 @@ async function send(forced, instead, sure) {
       }
     }
     const history_ = instead ? current.messages.filter(m => m.id < instead.id) : current.messages;
-    current.messages = [...history_, {role: "user", content: text, files: instead ? instead.files : forced ? [] : files}];
+    current.messages = [...history_, {role: "user", content: text, files: instead ? instead.files : forced !== undefined ? [] : files, work:{pasted}}];
     current.model_id = model;
-    if (!forced) { files = []; draft = ""; }
+    if (forced === undefined) { files = []; draft = ""; draftRanges = []; }
     render();
     const live = h("div", {class: "prose"}, h("p", {class: "thinking"}, "Thinking")), seen = [], scroller = $("#chatScroll");
     $("#thread").append(h("article", {class: "msg-ai"}, live));
     const stop = h("button", {type: "button", class: "send", id: "stop", "aria-label": "Stop answer", onclick: () => stopper?.abort()}, icon("square"));
     $("#send").replaceWith(stop);
     scroller.scrollTop = scroller.scrollHeight;
-    const response = await fetch(`/api/conversations/${current.id}/send`, {method: "POST", headers: {"Content-Type": "application/json", ...teamHeader()}, body: JSON.stringify({model, text, files: given, instead: instead?.id, offset: offset(), page: from, sure}), signal: stopper.signal});
+    const response = await fetch(`/api/conversations/${current.id}/send`, {method: "POST", headers: {"Content-Type": "application/json", ...teamHeader()}, body: JSON.stringify({model, text, pasted, files: given, instead: instead?.id, offset: offset(), page: from, sure}), signal: stopper.signal});
     if (!response.ok) { const data = await response.json(); throw Object.assign(new Error(data.error), {careful: data.careful && data}); }
     started = true;
     let reply = "", rest = "", painted = 0, warning = "", progress = null;
@@ -340,7 +333,7 @@ async function send(forced, instead, sure) {
     if (told = warning) note(warning);
     if (going) await goThere(going);
   } catch (error) {
-    if (!started && !forced) { draft = typed; files = sentFiles; }
+    if (!started && forced === undefined) { draft = typed; draftRanges=sentRanges; files = sentFiles; }
     await new Promise(r => setTimeout(r, 150));  // let the server save the part that arrived
     await refresh();
     if (error.careful) again = await lookFirst(error.careful); else if (error.name !== "AbortError") note(error.message, true);
@@ -384,7 +377,7 @@ async function goThere(place) {
 export async function open(id) {
   if (stopper) { if (id !== current?.id) stopper.abort(); else if (where === "page") return; }
   const wanted = id?.startsWith("folder-") ? id.slice(7) : null;
-  if (wanted ? wanted !== folder?.id || current : id !== current?.id) { files = []; draft = ""; told = ""; credentialWarning = false; }
+  if (wanted ? wanted !== folder?.id || current : id !== current?.id) { files = []; draft = ""; draftRanges = []; told = ""; credentialWarning = false; }
   if (handed) [files, handed] = [handed, null];
   closeSide(true);
   [models, conversations, folders] = await Promise.all([get("/models"), get("/conversations"), get("/folders")]);
@@ -401,7 +394,7 @@ export async function open(id) {
 }
 /** The chat beside a page. The conversation goes on from page to page. */
 export async function openSide() {
-  if (where !== "side") { files = []; draft = ""; }
+  if (where !== "side") { files = []; draft = ""; draftRanges = []; }
   [models, where] = [await get("/models"), "side"];
   remember("talk", true);
   render();

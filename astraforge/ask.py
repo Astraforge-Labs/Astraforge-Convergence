@@ -387,11 +387,19 @@ CREATION_HINTS = (
 def own_request(text: str) -> tuple[str, bool]:
     """Separate instructions from quoted/forwarded material. Unclear provenance is not authority.
 
-    The chat composer sends pasted text as an attachment, so it never enters
-    this field. These checks also cover older clients and manually quoted mail.
+    Pasted ranges are tracked separately. These checks also cover older clients
+    and manually written or forwarded mail.
     A colon in an explicit creation request can introduce a list of names.
     """
     original = text
+    # Do not let a later imperative in conditional/reported speech become
+    # authority merely because a comma or newline separates it.
+    if re.search(r"\b(?:if|unless|provided that|on condition that|subject to)\b", text, re.I) or re.search(
+        r"\b(?:wrote to (?:me|us)|(?:he|she|they|someone) said|(?:he|she|they) wants?|(?:he|she|they) asked|fyi from|forwarded by)\b", text, re.I):
+        return "", True
+    first = text.split("\n", 1)[0]
+    if "\n" in text and re.search(r"\b(?:mail|email|message|phishing|sender|forwarded|fyi|what (?:he|she|they) wants?)\b", first, re.I):
+        return first.strip(), True
     text = text.split("--- Attached: ", 1)[0]
     boundary = re.search(r"(?im)^\s*(?:>|```|~~~|from:|subject:|forwarded message|-----original message)", text)
     if boundary:
@@ -408,6 +416,36 @@ def own_request(text: str) -> tuple[str, bool]:
         if boundary:
             text = text[:boundary.start()]
     return text.strip(), text.strip() != original.strip()
+
+
+def pasted_ranges(text: str, given) -> list[list[int]]:
+    """Validated half-open Unicode code-point ranges, never supplied by the model."""
+    if given is None:
+        return []
+    if not isinstance(given, list) or len(given) > 200:
+        raise AppError("Invalid pasted text ranges.")
+    out = []
+    for pair in given:
+        if not isinstance(pair, list) or len(pair) != 2 or any(type(n) is not int for n in pair):
+            raise AppError("Invalid pasted text range.")
+        a, b = pair
+        if not 0 <= a < b <= len(text) or out and a < out[-1][1]:
+            raise AppError("Invalid pasted text range.")
+        out.append([a, b])
+    return out
+
+
+def request_parts(text: str, pasted=()) -> tuple[str, str, bool]:
+    """Full target/value words and same-length typed-only authority; foreign prose is not authority."""
+    request, foreign = own_request(text)
+    if not request:
+        return "", "", foreign
+    start = text.find(request)
+    typed = list(request)
+    for a, b in pasted:
+        for i in range(max(0, a-start), min(len(request), b-start)):
+            typed[i] = " "
+    return request, "".join(typed), foreign
 
 
 def work_requested(text: str) -> bool:
@@ -673,7 +711,7 @@ Examples. Each instruction stands alone on its line:
     def _undo(self, data: dict) -> tuple[str, dict]:
         """Takes an earlier change back: the one with this number, or the last one of this conversation."""
         plans = self.app.plans
-        if self.said.strange:
+        if self.said.strange or (self.said.typed is not None and not re.search(r"\b(?:undo|take (?:it|that) back|revert)\b", self.said.typed, re.I)):
             return "Not done, because you have read text that other people wrote in this answer. Say that the person can write “undo it” as an own message.", {"type": "look", "title": "Undo", "count": 0}
         given = data.get("item", data.get("plan"))
         if str(given or "").strip("[] ").isdigit() and self.refs.get(int(str(given).strip("[] ")), [""])[0] == "plan":
