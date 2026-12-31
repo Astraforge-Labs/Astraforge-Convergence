@@ -88,7 +88,7 @@ def file(app, q, id):
 @routes("GET", "/api/talk-settings", "app.use")
 def settings(app, q):
     service, me = app.part("talk"), access.current()
-    return {"out": me.id in service._out(), "on": service.settings()["on"], **(service.show_settings() if me.can("app.manage") else {})}
+    return {"out": me.id in service._out(), "able": service.able(me), "on": service.settings()["on"], **(service.show_settings() if me.can("app.manage") else {})}
 
 
 @routes("PUT", "/api/talk-settings", "app.manage")

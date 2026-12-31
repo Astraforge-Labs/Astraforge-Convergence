@@ -94,7 +94,7 @@ A guest is in no team. The session of the database does not name the team, so it
 
 ## Local tests
 
-Only the personal edition runs code of a project, on a copy, in a place without network, without the home folder and the data of AstraForge, with a limit for time and output. On Linux this uses the namespaces of the kernel, elsewhere a container without rights. It stops mistakes and simple attacks. It is not a virtual machine: do not run code that you believe to be an attack.
+Only the personal edition runs code of a project, on a copy, in a place without network, without the home folder, except for Python itself when it lies there, and without the data of AstraForge, with a limit for time and output. On Linux this uses the namespaces of the kernel, elsewhere a container without rights. It stops mistakes and simple attacks. It is not a virtual machine: do not run code that you believe to be an attack.
 
 ## Known gaps
 

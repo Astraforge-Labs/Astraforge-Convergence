@@ -69,7 +69,9 @@ class LocalTestsTests(AppCase):
 class T(unittest.TestCase):
     def test_network(self):
         with self.assertRaises(OSError): socket.create_connection(("1.1.1.1", 443), 2)
-    def test_home(self): self.assertEqual(os.listdir("/home"), [])
+    def test_home(self):  # Python itself may lie in it, and nothing else of it is there
+        self.assertFalse(os.path.exists({str(Path(__file__).resolve()) if str(Path(__file__).resolve()).startswith("/home") else "/home/x"!r}))
+        self.assertLess(len(os.listdir("/home")), 2)
     def test_data(self): self.assertFalse(os.path.exists({str(secret / 'data')!r}))
     def test_keys(self): self.assertFalse(os.path.exists(".env") or os.path.lexists("out"))
     def test_original(self): self.assertFalse(os.path.exists({str(self.mine)!r}) and os.access({str(self.mine)!r}, os.W_OK) and os.path.samefile(".", {str(self.mine)!r}))

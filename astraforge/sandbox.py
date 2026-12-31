@@ -58,14 +58,27 @@ def _inside(folder: str, command: list[str]) -> None:
     import fcntl
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as link:  # turns on the address of this computer itself
         fcntl.ioctl(link, 0x8914, struct.pack("16sh", b"lo", 0x1 | 0x40))
-    keep = [Path(p).resolve() for p in (sys.executable, sys.prefix, folder, *filter(None, os.environ.pop("READABLE", "").split(os.pathsep)))]
-    for own in (folder, os.environ["HOME"]):  # these two stay open to write. The rest of the disk does not, where the kernel lets us close it
-        subprocess.run(["mount", "--bind", own, own], check=True)
-    subprocess.run(["mount", "-o", "remount,bind,ro", "/"], check=False, stderr=subprocess.DEVNULL)
+    mount = lambda *words, must=True: subprocess.run(["mount", *words], check=must, stderr=None if must else subprocess.DEVNULL)  # noqa: E731
+    home, keep = os.environ["HOME"], dict.fromkeys(str(Path(p).resolve()) for p in (folder, sys.prefix, sys.base_prefix, *filter(None, os.environ.pop("READABLE", "").split(os.pathsep))))
+    mount("--bind", home, home)  # this and the folder stay open to write. The rest of the disk does not, where the kernel lets us close it
+    held = {}  # what has to stay is held in another place, so that everything around it can be hidden
+    for n, path in enumerate(keep):
+        held[path] = os.path.join(home, f".held{n}")
+        os.mkdir(held[path])
+        mount("--bind", path, held[path])
+        if path != str(Path(folder).resolve()):
+            mount("-o", "remount,bind,ro", held[path], must=False)
+    mount("--bind", folder, folder)
+    mount("-o", "remount,bind,ro", "/", must=False)
     for place in (*HIDDEN, os.environ["REAL_HOME"], *filter(None, os.environ.pop("HIDE", "").split(os.pathsep))):
         real = Path(place).resolve()
-        if real.is_dir() and real != Path("/") and not any(k.is_relative_to(real) for k in keep):
-            subprocess.run(["mount", "-t", "tmpfs", "none", str(real)], check=True)
+        if not real.is_dir() or real == Path("/") or str(real) in keep or Path(home).is_relative_to(real):
+            continue
+        mount("-t", "tmpfs", "none", str(real))
+        for path in keep:
+            if Path(path).is_relative_to(real):
+                os.makedirs(path, exist_ok=True)
+                mount("--bind", held[path], path)
     subprocess.run(["mount", "-t", "proc", "proc", "/proc"], check=False)
     why = outside()
     if why:

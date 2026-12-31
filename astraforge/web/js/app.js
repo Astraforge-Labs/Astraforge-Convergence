@@ -34,7 +34,8 @@ const GROUPS = [["orchestrator", "orchestrator", "kanban", [["orchestrator", "Bo
   ["deploy", "deploy", "rocket", [["deploy", "Releases", "deploy/releases"], ["deploy", "Changes", "deploy/changes"], ["deploy", "Pipelines", "deploy/pipelines"], ["deploy", "Infrastructure", "deploy/infrastructure"], ["deploy", "Runs", "deploy/runs"]]],
   ["insights", "Insights", "chart", [["made", "Documents and views", "made"]]],
   ["setup", "Set up", "plug", [["connections", "Connections", "connections"], ["models", "AI models", "models"], ["teams", "Teams and people", "teams"], ["waiting", "Second person", "waiting"]]]];
-const LESS = new Set(["orchestrator//plan", "orchestrator//tests", "cops/findings", "cops/compare", "deploy/pipelines", "deploy/infrastructure", "deploy/runs", "calendar", "patching", "goals"]);
+let talks = false;
+const LESS = new Set(["mailbox", "models", "orchestrator//plan", "orchestrator//tests", "cops/findings", "cops/compare", "deploy/pipelines", "deploy/infrastructure", "deploy/runs", "calendar", "patching", "goals"]);
 let open = [], shared = false, pinned = [], bell;
 const roomy = matchMedia("(min-width:1241px)");
 /** The menu: groups that open and close, or only the icons. On a smaller window always one row of places. */
@@ -46,7 +47,7 @@ function rail() {
   const one = ([id, label, symbol]) => h("button", {type: "button", class: id === "admin" || id === "settings" && !open.some(s => s[0] === "admin") ? "end" : "", "data-id": id, title: roomy.matches && !wide ? section(SECTION[id] ? id : label) : null, onclick: () => { location.hash = id; }}, icon(symbol), h("span", {}, SECTION[id] ? shortSection(id) : label));
   const size = roomy.matches ? h("button", {type: "button", class: "rail-size", "aria-expanded": String(wide), "aria-label": wide ? "Show only icons" : "Show the whole menu", title: wide ? "Show only icons" : "Show the whole menu", onclick: () => { remember("menu", wide ? "icons" : "wide"); last = ""; rail(); mark(); $(".rail-size").focus(); }}, icon("panel-left")) : null;
   if (!wide) return $("#rail").replaceChildren(...open.map(one), ...(size ? [size] : []));
-  const link = ([, label, to]) => h("a", {href: "#" + to, "data-to": to}, label);
+  const link = ([, label, to]) => h("a", {href: "#" + to, "data-to": to, hidden: to === "talk" && !talks}, label);  // Astra Talk is there for whoever uses it
   const watches = shared && may("evidence.export") && !may("work.edit") && !may("code.read");  // an auditor needs what was decided, not the tools. The pages stay open to them
   const group = ([id, label, symbol, places]) => {
     const shown = [...places, ...(id === "insights" ? pinned : [])].filter(p => here(p[0]) && !(watches && LESS.has(p[2])));
@@ -162,7 +163,9 @@ async function talk() {
   if (!shared || !hasModule("talk")) return;
   const got = await get("/talk/unread"), place = document.querySelector('#rail [data-to="talk"]');
   setTalking(got.on);
+  talks = got.on;
   if (!place) return;
+  place.hidden = !got.on;  // whoever does not use it, sees no page for it
   place.querySelector(".count-dot")?.remove();
   if (got.fresh) place.append(h("span", {class: "count-dot"}, got.fresh, h("span", {class: "sr-only"}, " conversations with something new")));
 }

@@ -349,3 +349,4 @@ a.chip,button.chip{height:28px;padding:0 var(--s3);color:var(--text);text-decora
 fieldset{margin:0;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-control);min-width:0}legend{padding:0 var(--s1);font-weight:600}
 .fresh{height:32px;padding:0 var(--s3);border-color:var(--accent)}@media (max-width:640px){.fresh{padding:0 var(--s2);font-size:0;gap:0}}
 .count-dot{min-width:20px;margin-left:auto;padding:0 6px;border-radius:999px;background:#c8372d;color:#fff;font-size:12px;font-weight:600;line-height:20px;text-align:center}
+#rail [hidden]{display:none}

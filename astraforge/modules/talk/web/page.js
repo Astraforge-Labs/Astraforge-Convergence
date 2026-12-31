@@ -92,7 +92,9 @@ function composer() {
 function off(on, out) { return layout({main: [head("Astra Talk", "", [], {plain: true}), scroll("Astra Talk", empty(on ? "You do not use Astra Talk" : "Astra Talk is off", out ? "You have chosen to stay out. Turn it on again in Settings, Astra Talk." : on ? "Your team does not use it." : may("app.manage") ? "You can turn it on for everyone in Settings, Astra Talk." : "Your administrator can turn it on.", h("a", {class: "btn", href: "#settings/talk"}, "Open the settings")))]}); }
 export async function open(id, kind, item) {
   if (!listens) { listens = true; document.addEventListener("live", event => { if (event.detail("talk") && location.hash.startsWith("#talk")) quietly(() => current ? refresh() : open()).catch(() => {}); }); }
-  try { ({talks: list} = await get("/talk")); } catch (error) { if (error.status !== 403) throw error; const now = await get("/talk-settings"); return off(now.on, now.out); }
+  const now = await get("/talk-settings");
+  if (!now.able) return off(now.on, now.out);
+  ({talks: list} = await get("/talk"));
   if (id === "about") { const made = await post(`/talk/about/${kind}/${item}`); history.replaceState(null, "", "#talk/" + made.id); return open(made.id); }
   files = [];
   if (!id) { current = null; const last = recall("talk", ""); if (last && list.some(t => t.id === last) && innerWidth > 900) { location.replace("#talk/" + last); return; }
