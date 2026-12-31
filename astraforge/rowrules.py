@@ -103,3 +103,4 @@ CREATE FUNCTION keep_content() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 $$ BEGIN IF EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=OLD.id) THEN RETURN NULL; END IF; RETURN OLD; END $$;
 CREATE TRIGGER held_content BEFORE DELETE ON stored FOR EACH ROW EXECUTE FUNCTION keep_content();
 """ + "".join(f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n" for table, columns in WATCHED.items())
+SHELVES = "".join(f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n" for table, columns in (("shelf_items", "name,text,stored_id"), ("shelf_versions", "")))

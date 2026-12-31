@@ -439,6 +439,19 @@ CREATE INDEX held_copies_by_content ON held_copies(stored_id);
 """, """
 -- The key of a file that lies outside the database, wrapped with the master key. A ? in front means that its content is being replaced.
 ALTER TABLE stored ADD COLUMN sealed TEXT NOT NULL DEFAULT '';
+""", """
+-- Folders of a team. These stand here and not in the module, because the daily job has to know what content is still needed, also when the module is left out.
+CREATE TABLE shelves(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, person_id TEXT NOT NULL, author TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX shelves_by_team ON shelves(team_id);
+CREATE TABLE shelf_items(
+  id TEXT PRIMARY KEY, shelf_id TEXT NOT NULL REFERENCES shelves(id), team_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, stored_id TEXT NOT NULL, text TEXT NOT NULL, note TEXT NOT NULL, pages INTEGER NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1, person_id TEXT NOT NULL, author TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, removed REAL, removed_by TEXT NOT NULL DEFAULT '');
+CREATE INDEX shelf_items_by_shelf ON shelf_items(shelf_id, removed);
+CREATE INDEX shelf_items_by_content ON shelf_items(stored_id);
+CREATE TABLE shelf_versions(
+  id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES shelf_items(id) ON DELETE CASCADE, team_id TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, stored_id TEXT NOT NULL,
+  person_id TEXT NOT NULL, author TEXT NOT NULL, created REAL NOT NULL, UNIQUE(item_id, version));
+CREATE INDEX shelf_versions_by_content ON shelf_versions(stored_id);
 """]
 
 

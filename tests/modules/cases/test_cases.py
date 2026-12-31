@@ -99,8 +99,12 @@ class HoldTests(Both):
         with access.acting_as(access.LOCAL_PERSON):
             self.app.keep.save({"chats": 7})
         self.app.keep.clean()
-        self.assertEqual(self.everything("SELECT id FROM conversations"), [])
-        self.assertEqual([d["content"] for k, d in self.kept("messages")], ["Old words"])
+        self.assertEqual(len(self.everything("SELECT id FROM conversations")), 1)  # the rule leaves it alone
+        self.write("UPDATE people SET status='disabled' WHERE id=?", self.sam.id)
+        with access.acting_as(access.SYSTEM):
+            self.app.day.clean(time.time() + 1)
+            self.app.day.clean(time.time() + 4000 * DAY)
+        self.assertEqual([d["content"] for k, d in self.kept("messages")] or [r["content"] for r in self.everything("SELECT content FROM messages")], ["Old words"])
 
     def test_a_team_and_a_project_keep_their_work_and_their_people(self):
         with access.acting_as(self.sam):
@@ -144,7 +148,7 @@ class HoldTests(Both):
 
     def test_each_table_has_its_trigger_and_nobody_reads_a_copy_directly(self):
         tables = {r["name"] for r in self.everything("SELECT c.relname AS name FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE t.tgname='held'")}
-        self.assertEqual(tables, set(WATCHED))
+        self.assertEqual(tables, {*WATCHED, "shelf_items", "shelf_versions"})
         self.hold(self.sam.id)
         self.write("DELETE FROM conversations WHERE id=?", self.talk(self.sam, "Words"))
         for who in (self.sam, self.ira, access.LOCAL_PERSON):

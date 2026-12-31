@@ -344,3 +344,4 @@ a.chip,button.chip{height:28px;padding:0 var(--s3);color:var(--text);text-decora
 .msg-own{display:grid;gap:var(--s2);justify-items:end;min-width:0}.msg-own .msg-files{margin-bottom:0}.msg-own .msg-actions{opacity:0;margin:0 0 calc(var(--s5) * -1)}.msg-own:is(:hover,:focus-within) .msg-actions{opacity:1}.msg-edit{display:grid;gap:var(--s2);width:min(100%,640px)}.msg-edit .btn-row{justify-content:flex-end}
 @media (hover:none){.msg-own .msg-actions{opacity:1}}
 @media (max-width:640px){.folder-page{padding:var(--s4)}}
+.plain-list{list-style:none;margin:0;padding:0}

@@ -144,6 +144,17 @@ def plain(text: str, kind: str) -> str:
     return re.sub(r"\[(\d{1,4}(?:\s*[,–-]\s*\d{1,4})*)\]", r"(\1)", text) if look_of(kind) in ("pdf", "docx", "pptx") else text
 
 
+def read(name: str, data: bytes) -> tuple[str, dict]:
+    """What a file is, and the text in it."""
+    kind, found = kind_of(name, data), {"text": "", "pages": 0, "note": ""}
+    if kind == TEXT:
+        text = (text_of(data) or "").replace("\0", "").replace("\r\n", "\n")
+        found |= {"text": text[:papers.LONGEST], "note": "This file is long, so only its beginning was read." if len(text) > papers.LONGEST else ""}
+    elif not kind.startswith("image/"):
+        found = papers.read(look_of(kind), data)
+    return kind, found
+
+
 # ---- the service -----------------------------------------------------------------------------------------
 class Files:
     def __init__(self, db: Database, store: Store):
@@ -179,16 +190,10 @@ class Files:
     def add(self, name, data: bytes, conversation: str | None = None) -> dict:
         name = clean_name(name)
         self.store.check(data)
-        kind = kind_of(name, data)
         self._room(len(data))
         if conversation and not self.db.one("SELECT id FROM conversations WHERE id=? AND person_id=?", conversation, self.me()):
             raise NotFound("That conversation no longer exists.")
-        found = {"text": "", "pages": 0, "note": ""}
-        if kind == TEXT:
-            text = (text_of(data) or "").replace("\0", "").replace("\r\n", "\n")
-            found |= {"text": text[:papers.LONGEST], "note": "This file is long, so only its beginning was read." if len(text) > papers.LONGEST else ""}
-        elif not kind.startswith("image/"):
-            found = papers.read(look_of(kind), data)
+        kind, found = read(name, data)
         key, file = self.store.put(data), new_id()
         try:
             with self.db.write() as db:

@@ -65,7 +65,7 @@ export async function api(method, path, body) {
 export function lookFirst({error, careful}) {
   return new Promise(done => {
     let yes = false;
-    const box = dialog("Look at this first", [h("p", {}, error), h("ul", {class: "plain-list stack"}, careful.map(k => h("li", {class: "row wide"}, h("span", {class: "grow"}, h("strong", {}, k.name), " ", h("span", {class: "mono muted"}, k.shape)), button("This is none", async event => { await api("POST", "/careful/wrong", {kind: k.kind, shape: k.shape}); event.target.replaceWith(h("span", {class: "muted small"}, "Reported, without the value")); })))),
+    const box = dialog("Look at this first", [h("p", {}, error), h("ul", {class: "plain-list stack"}, careful.map(k => h("li", {class: "row"}, h("span", {class: "grow"}, h("strong", {}, k.name), " ", h("span", {class: "mono muted"}, k.shape)), button("This is none", async event => { await api("POST", "/careful/wrong", {kind: k.kind, shape: k.shape}); event.target.replaceWith(h("span", {class: "muted small"}, "Reported, without the value")); })))),
       h("p", {class: "muted small"}, "The letters and digits are not shown here, only the form.")], {label: "Go on with it", busy: "Going on", submit: async () => { yes = true; }});
     box.addEventListener("close", () => done(yes));
   });
