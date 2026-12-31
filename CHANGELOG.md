@@ -2,6 +2,8 @@
 
 ## 1.0.0rc1, not released
 
+- **Phoenix checklist import preview:** Excel/CSV open rows can be compiled into a project, sprints, tickets and optional personal reminders and a to-do in one confirmed background plan. Real-model verification and goal setup remain open.
+
 - **Phoenix preview:** small-model creation instructions, bounded help lookups, and clearer no-change fallback; compound creation plans can create a project with sprints and tickets alongside personal tasks and calendar events, subject to one human confirmation. Full plan ingestion and real-model acceptance are still pending.
 
 - **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.

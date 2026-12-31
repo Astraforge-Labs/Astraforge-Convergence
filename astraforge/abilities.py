@@ -270,7 +270,7 @@ def _tree(d: Draft, tickets, project: dict, parent, depth: int) -> None:
                 body["sprint_id"] = {"$step": project["planned_sprints"][key]}
         if parent is not None:
             body["parent_id"] = parent if isinstance(parent, str) else {"$step": parent}
-        shown = [[n, None, v] for n, v in (("Type", kind.capitalize()), ("Owner", owner), ("Due", due), ("Priority", t.get("priority")), ("Points", body["points"]), ("Below", d.steps[parent]["text"] if isinstance(parent, int) else ""), ("Sprint", t.get("sprint") if "planned_sprints" in project else None)) if v]
+        shown = [[n, None, v] for n, v in (("Type", kind.capitalize()), ("Owner", owner), ("Due", due), ("Priority", t.get("priority")), ("Points", body["points"]), ("Below", d.steps[parent]["text"] if isinstance(parent, int) else ""), ("Sprint", t.get("sprint") if "planned_sprints" in project else None), ("Description", body["description"])) if v]
         path = f"/api/projects/{project['id']}/tasks" if project["id"] else {"$step": project["made"], "path": "/api/projects/$id/tasks"}
         made = d.add(body["title"], "POST", path, body, fields=shown, back=["DELETE", "/api/tasks/$id", {}], team=project["team_id"])
         if below:
@@ -965,6 +965,9 @@ class Plans:
         name = str(data.get("do")).strip()
         if name == "plan.batch":
             return self._batch(data, known, offset, conversation, life, source)
+        if name == "plan.import_checklist":
+            return self._import_checklist(data, known, offset, conversation, life, source)
+
         name = name if name in self.abilities else ALSO.get(name.lower().replace(" ", "_"), "")
         ability = self.abilities.get(name)
         if self.app.models.control.stopped():
@@ -989,7 +992,69 @@ class Plans:
             self._start(plan, "plan.asked")
         return self.get(plan)
 
-    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str) -> dict:
+    def _import_checklist(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str) -> dict:
+        """Turn an owned, visible spreadsheet into a reviewable project plan."""
+        from . import work_import
+        if self.app.models.control.stopped():
+            raise AppError(STOPPED)
+        actor = access.current()
+        if not all(actor.can(right) for right in ("ai.change", "work.manage", "work.edit")):
+            raise Forbidden("You need permission to create a project and its tickets.")
+        draft = Draft(self.app, known or {})
+        record = draft.one(data.get("file"), "upload")
+        meta = self.app.files.get(record)
+        if meta["note"]:
+            raise AppError("This file could not be read completely. Fix it before importing to avoid missing rows.")
+        text = self.app.files.text(record)
+        if meta["look"] == "xlsx":
+            rows = work_import.read_xlsx(text)
+        elif meta["look"] == "text" and meta["name"].lower().endswith(".csv"):
+            rows = work_import.read_csv(text)
+        else:
+            raise AppError("The checklist must be an Excel or CSV file.")
+        team = access.team_for_new("work.manage", None)
+        if not actor.can("work.edit", team):
+            raise Forbidden("You may not create tickets in that team.")
+        tickets = []
+        people = self.app.people.who_can("work.read", team)
+        for row in rows:
+            safe = {}
+            for field in ("title", "description"):
+                value, hidden = self.app.careful.clean(row[field], team, None)
+                safe[field] = value + (" [Sensitive data removed]" if hidden else "")
+                if self.app.db.shared:
+                    self.app.careful.share(safe[field], team, False)
+            requested_owner = row["owner"]
+            matches = [p for p in people if p["name"].casefold() == requested_owner.casefold()] if requested_owner else []
+            owner = matches[0]["name"] if len(matches) == 1 else ""
+            if requested_owner and not owner:
+                safe["description"] += "\nAssignee not resolved; left unassigned."
+            tickets.append({**safe, "priority": row["priority"], "due": day(row["due"]), "owner": owner})
+        # Compiles the existing project creation and existing durable approval.
+        # Do not take the model's claimed row count or execution instructions.
+        name = str(data.get("name") or "").strip()[:80]
+        plan_data = {"do": "project.create", "name": name, "code": data.get("code"), "tickets": tickets}
+        actions = [plan_data]
+        if data.get("start") or data.get("end"):
+            try:
+                duration = int(data.get("sprint_days", 7))
+                reminders = int(data.get("reminders", 0))
+            except (TypeError, ValueError):
+                raise AppError("Sprint length and reminder count must be whole numbers.") from None
+            sprints, weekdays = work_import.schedule(tickets, day(data.get("start")), day(data.get("end")), duration)
+            plan_data["sprints"] = sprints
+            if not 0 <= reminders <= min(10, len(weekdays)):
+                raise AppError("Choose at most 10 reminders, one per business day.")
+            for i in range(reminders):
+                date = weekdays[min(len(weekdays) - 1, (i + 1) * len(weekdays) // reminders - 1)]
+                actions.append({"do": "calendar.add", "title": f"Review {name} checklist", "starts": f"{date}T09:00"})
+        elif data.get("reminders"):
+            raise AppError("Give a start and end date before scheduling reminders.")
+        if data.get("personal_todo") is True:
+            actions.append({"do": "list.add", "tasks": [{"text": f"Review {name} checklist", "due": day(data.get("end"))}]})
+        return self._batch({"actions": actions}, known, offset, conversation, life, source, depend_on_first=True) if len(actions) > 1 else self.prepare(plan_data, known, offset, conversation, life, source, said=None)
+
+    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False) -> dict:
         """Compile independent creations to one existing, persistent human-approved plan.
 
         Children go through the same authorized ability preparers as single
@@ -1020,6 +1085,9 @@ class Plans:
             seen.add(canonical)
             first = len(draft.steps)
             ability.prepare(draft, action)
+            if depend_on_first and first:
+                for step in draft.steps[first:]:
+                    step["needs"] = [0]  # server-generated: project creation must succeed
             if len(draft.steps) == first:
                 raise AppError("An action had nothing to do. No changes were made.")
             if name == "project.create" and action.get("tickets"):
@@ -1274,6 +1342,8 @@ class Plans:
     def _step(self, step: dict, steps: list[dict], own: dict) -> None:
         check, (method, path, body) = step["check"], step["request"]
         try:
+            if any(steps[n]["state"] != "done" for n in step.get("needs", [])):
+                raise Conflict("A prerequisite did not finish; this change was not attempted.")
             if check:
                 key, now = (check["kind"], str(check["id"])), self._version(check)
                 expected = own.get(key) or {k: v for k, v in check.items() if k not in ("kind", "id")}

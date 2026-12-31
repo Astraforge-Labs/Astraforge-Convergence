@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, Phoenix checklist import
+
+- **Built:** An explicit Excel/CSV checklist import capability; open rows become a project with optional planned sprints, weekday due dates, a personal review to-do and reminders. One human confirmation; failed project creation blocks dependent personal follow-ups. Source references preserved; no third-party packages added.
+- **Tested:** Actual 88-row workbook through two isolated SQLite runs with simulated model replies (8K/32K contexts): 98 changes each, zero failed. Focused regression suite and scanner; see Phoenix plan for limitations.
+- **Open:** Real-model runs, goals, broader project-plan parsers, secure connection forms, registry coverage, retry/reconciliation, independent PostgreSQL and release gates.
+
+
 ## 2026-12-31, Phoenix increment 1
 
 - **Built:** Initial B01/B02/B08 work, plus a bounded creation-batch path for B03/B04/B05/B07. Existing plan persistence, execution, and undo are reused. New project tickets may reference planned sprints by name. See [Phoenix](phoenix/README.md).

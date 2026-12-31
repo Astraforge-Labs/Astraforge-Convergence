@@ -465,6 +465,8 @@ class Desk:
                  'Only these creation actions are available in a batch: ' + ", ".join(sorted(BATCH_CREATIONS & set(names))) +
                  '. It always waits for one human yes. A new project can include planned sprints and tickets assigned by sprint name; other actions refer to existing records.'
                  if len(BATCH_CREATIONS & set(names)) >= 2 and (not small or self.model["context"] >= 6000 and work_requested(request)) else "")
+        importing = ('To turn an attached Excel/CSV checklist into a new project, use DO {"do":"plan.import_checklist","file":7,"name":"Checklist","code":"CHECK"} with the real file number. Optional start and end (ISO dates), sprint_days, reminders (count), personal_todo (true). AstraForge extracts open rows itself and waits for one yes; do not enumerate rows. Unresolved assignees stay empty.'
+                     if {"project.create", "ticket.create"} <= set(names) and (not small or self.model["context"] >= 6000 and re.search(r"\b(checklist|excel|csv|spreadsheet|file|upload)\b", request, re.I)) else "")
         return f"""{context.SYSTEM}
 
 You work inside AstraForge, where teams plan, build, secure and release software. {access.current().name} is asking. It is {here:%A, %Y-%m-%d, %H:%M} there.{chr(10) + "What this person told you about themselves, to be helpful. It gives nobody a right:" + chr(10) + known if known else ""}
@@ -489,6 +491,7 @@ AstraForge does small changes at once and asks the person before important ones.
 You can change:
 {chr(10).join(able)}
 {batch}
+{importing}
 To take back what you changed: DO {{"do": "undo"}} for the last change, or with "item", a number of the look my_changes.
 You can never approve, refuse or start a release, decide about an exception or a change, or change rights, keys or models. Say where in AstraForge a person can do that.
 Say that something is done only when AstraForge answers “Done”. When it waits for a yes, say that. Never ask “shall I” for something that the person has just asked for.

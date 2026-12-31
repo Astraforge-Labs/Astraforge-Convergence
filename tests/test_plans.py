@@ -102,6 +102,73 @@ class PhoenixBatchTests(PlanCase):
                     self.plans.prepare({"do": "plan.batch", "actions": actions})
             self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM plans")["n"], before)
 
+class ChecklistPlanTests(PlanCase):
+    def test_file_becomes_a_waiting_project_with_every_open_row(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("checklist.csv", b"Title,Expected result,Status,Priority\nTest login,Works,Open,High\nReview logs,Complete,Done,Normal\nTest files,No leak,Open,Low\n")
+            known = {1: ["upload", file["id"], "Checklist", "checklist.csv"]}
+            plan = self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Acceptance", "code": "ACP"}, known)
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 3))
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='ACP'"))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 3))
+        with access.acting_as(self.lea):
+            project = self.app.db.one("SELECT id FROM projects WHERE code='ACP'")["id"]
+            self.assertEqual({r["title"] for r in self.app.db.rows("SELECT title FROM tasks WHERE project_id=?", project)}, {"Test login", "Test files"})
+
+    def test_scheduled_import_links_sprints_and_personal_reminders(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("work.csv", b"Title\nFirst\nSecond\nThird\nFourth\n")
+            plan = self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Schedule",
+                "code": "SCH", "start": "2027-01-04", "end": "2027-01-17", "sprint_days": 7,
+                "reminders": 2, "personal_todo": True}, {1: ["upload", file["id"], "Work", "work.csv"]})
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 10))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 10))
+        with access.acting_as(self.lea):
+            project = self.app.db.one("SELECT id FROM projects WHERE code='SCH'")["id"]
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM sprints WHERE project_id=?", project)["n"], 2)
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM tasks WHERE project_id=? AND sprint_id IS NOT NULL", project)["n"], 4)
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM events WHERE title LIKE 'Review Schedule%'",)["n"], 2)
+
+    def test_eighty_eight_rows_use_background_plan_not_eighty_eight_model_calls(self):
+        with access.acting_as(self.lea):
+            text = "Title,Result\n" + "".join(f"Check {n},To do\n" for n in range(88))
+            file = self.app.files.add("release-checklist.csv", text.encode())
+            plan = self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Release",
+                "code": "REL", "start": "2027-01-04", "end": "2027-01-17", "sprint_days": 7,
+                "reminders": 6, "personal_todo": True}, {1: ["upload", file["id"], "Release", file["name"]]})
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 98))
+        self.assertEqual(self.yes(self.lea, plan)["status"], "running")
+        self.work(self.lea)
+        with access.acting_as(self.lea):
+            final = self.plans.get(plan["id"])
+            self.assertEqual((final["status"], final["done"], final["failed"]), ("done", 98, 0))
+            project = self.app.db.one("SELECT id FROM projects WHERE code='REL'")["id"]
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM tasks WHERE project_id=?", project)["n"], 88)
+
+    def test_duplicate_project_conflict_does_not_create_personal_followups(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("work.csv", b"Title\nTest\n")
+            plan = self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Conflict",
+                "code": "CFX", "start": "2027-01-04", "end": "2027-01-17", "reminders": 1,
+                "personal_todo": True}, {1: ["upload", file["id"], "Work", "work.csv"]})
+            another = self.plans.prepare({"do": "project.create", "name": "Different", "code": "CFX"})
+        self.yes(self.lea, another)
+        final = self.yes(self.lea, plan)
+        self.assertEqual(final["done"], 0)
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.one("SELECT id FROM events WHERE title LIKE 'Review Conflict%'"))
+            self.assertFalse(self.app.db.one("SELECT id FROM todos WHERE text LIKE 'Review Conflict%'"))
+
+    def test_other_person_cannot_import_the_file(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("private.csv", b"Title\nPrivate\n")
+        with access.acting_as(self.ben), self.assertRaises(AppError):
+            self.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Private", "code": "PRV"},
+                               {1: ["upload", file["id"], "Checklist", "private.csv"]})
+
+
 class YesTests(PlanCase):
     def test_nothing_changes_before_the_yes(self):
         def everything():
