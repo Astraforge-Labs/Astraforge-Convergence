@@ -1,0 +1,303 @@
+Section,Request in the app,Name in the code,Right it needs,AI today and target,Build item,Built?,Where in the code
+Board and planning,PUT /api/closed/<kind>/<id>,Set closed,app.use,To build,B27,No,astraforge/server.py#L1734-L1736
+Board and planning,PUT /api/comments/<id>,Edit comment,work.comment,To build,B27,No,astraforge/server.py#L1131-L1134
+Board and planning,DELETE /api/comments/<id>,Remove comment,work.comment,To build,B27,No,astraforge/server.py#L1137-L1140
+Board and planning,DELETE /api/files/<id>,Remove file,work.edit,To build,B27,No,astraforge/server.py#L1159-L1162
+Board and planning,POST /api/links,Link work,work.edit,To build,B27,No,astraforge/server.py#L1165-L1167
+Board and planning,PUT /api/projects/<id>,Update project,work.manage,To build,B27,No,astraforge/server.py#L923-L926
+Board and planning,PUT /api/projects/<id>/design,Design board,work.manage,To build,B27,No,astraforge/server.py#L935-L937
+Board and planning,POST /api/projects/<id>/import,Import tasks,work.edit,To build,B12,No,astraforge/server.py#L956-L958
+Board and planning,POST /api/projects/<id>/rules,Add rule,work.manage,To build,B27,No,astraforge/modules/rules/__init__.py#L37-L39
+Board and planning,PUT /api/projects/<id>/shares,Share project,work.manage,To build,B27,No,astraforge/server.py#L1204-L1207
+Board and planning,PUT /api/projects/<id>/sync,Save sync,work.manage + connection.use,To build,B27,No,astraforge/modules/sync/__init__.py#L40-L42
+Board and planning,POST /api/projects/<id>/views,Save view,work.read,To build,B27,No,astraforge/server.py#L940-L942
+Board and planning,PUT /api/rules/<id>,Change rule,work.manage,To build,B27,No,astraforge/modules/rules/__init__.py#L42-L44
+Board and planning,DELETE /api/rules/<id>,Remove rule,work.manage,To build,B27,No,astraforge/modules/rules/__init__.py#L47-L50
+Board and planning,POST /api/tasks/<id>/files,Attach file,work.edit,To build,B27,No,astraforge/server.py#L1149-L1151
+Board and planning,POST /api/tasks/<id>/links,Link task,work.edit,To build,B27,No,astraforge/server.py#L981-L984
+Board and planning,POST /api/tasks/<id>/watch,Watch ticket,work.read,To build,B27,No,astraforge/server.py#L1143-L1146
+Board and planning,DELETE /api/views/<id>,Remove view,work.read,To build,B27,No,astraforge/server.py#L945-L948
+Board and planning,POST /api/views/<name>,Make view,app.use,To build,B27,No,astraforge/server.py#L1503-L1505
+Board and planning,PUT /api/projects/<id>/channel,Save project channel,work.manage,Secure box,B24,No,astraforge/server.py#L1269-L1272
+Board and planning,POST /api/projects/<id>/guests,Add guest,team.manage,Person presses,B29,No,astraforge/server.py#L552-L557
+Board and planning,DELETE /api/projects/<id>/guests/<person>,Remove guest,team.manage,Person presses,B29,No,astraforge/server.py#L560-L563
+Board and planning,DELETE /api/needs/<id>,Remove need,work.edit,Works today,,Yes,astraforge/server.py#L1215-L1218
+Board and planning,POST /api/projects,Create project,work.manage,Works today,,Yes,astraforge/server.py#L913-L915
+Board and planning,DELETE /api/projects/<id>,Delete project,work.manage,Works today,,Yes,astraforge/server.py#L929-L932
+Board and planning,POST /api/projects/<id>/sprints,Add sprint,work.plan,Works today,,Yes,astraforge/server.py#L1171-L1173
+Board and planning,POST /api/projects/<id>/tasks,Add task,work.edit,Works today,,Yes,astraforge/server.py#L951-L953
+Board and planning,PUT /api/sprints/<id>,Change sprint,work.plan,Works today,,Yes,astraforge/server.py#L1176-L1179
+Board and planning,DELETE /api/sprints/<id>,Remove sprint,work.plan,Works today,,Yes,astraforge/server.py#L1182-L1185
+Board and planning,POST /api/sprints/<id>/close,Close sprint,work.plan,Works today,,Yes,astraforge/server.py#L1193-L1195
+Board and planning,POST /api/sprints/<id>/start,Start sprint,work.plan,Works today,,Yes,astraforge/server.py#L1188-L1190
+Board and planning,PUT /api/tasks/<id>,Update task,work.edit,Works today,,Yes,astraforge/server.py#L971-L973
+Board and planning,DELETE /api/tasks/<id>,Delete task,work.delete,Works today,,Yes,astraforge/server.py#L987-L989
+Board and planning,POST /api/tasks/<id>/comments,Add comment,work.comment,Works today,,Yes,astraforge/server.py#L1126-L1128
+Board and planning,POST /api/tasks/<id>/move,Move task,work.edit,Works today,,Yes,astraforge/server.py#L976-L978
+Board and planning,POST /api/tasks/<id>/needs,Add need,work.edit,Works today,,Yes,astraforge/server.py#L1210-L1212
+Board and planning,POST /api/tasks/<id>/plan,Plan task,work.edit,Works today,,Yes,astraforge/server.py#L1198-L1201
+Board and planning,POST /api/projects/<id>/assist,Assist,work.read + model.use,Part of a screen,,Not needed,astraforge/server.py#L961-L968
+"To-dos, calendar and home",PUT /api/appearance,Appearance,app.manage,To build,B27,No,astraforge/server.py#L283-L297
+"To-dos, calendar and home",POST /api/calendar/away,Add away,work.edit,To build,B27,No,astraforge/modules/calendar/__init__.py#L85-L87
+"To-dos, calendar and home",DELETE /api/calendar/away/<id>,Remove away,app.use,To build,B27,No,astraforge/modules/calendar/__init__.py#L90-L93
+"To-dos, calendar and home",POST /api/calendar/events/<id>/tell,Tell,app.use,To build,B27,No,astraforge/modules/calendar/__init__.py#L106-L108
+"To-dos, calendar and home",DELETE /api/calendar/links/<id>,Remove link,app.use,To build,B27,No,astraforge/modules/calendar/__init__.py#L79-L82
+"To-dos, calendar and home",PUT /api/calendar/releases/<id>,Plan release,pipeline.read,To build,B34,No,astraforge/modules/calendar/__init__.py#L96-L98
+"To-dos, calendar and home",PUT /api/day/settings,Day settings,app.use,To build,B27,No,astraforge/server.py#L1328-L1330
+"To-dos, calendar and home",POST /api/events/<id>/answer,Answer event,app.use,To build,B27,No,astraforge/server.py#L1393-L1395
+"To-dos, calendar and home",PUT /api/notifications/settings,Save notice settings,app.use,To build,B27,No,astraforge/server.py#L1238-L1241
+"To-dos, calendar and home",POST /api/calendar/links,Add link,app.use,Secure box,B24,No,astraforge/modules/calendar/__init__.py#L74-L76
+"To-dos, calendar and home",POST /api/calendar/invite,Send invite,app.use,Works today,,Yes,astraforge/modules/calendar/__init__.py#L101-L103
+"To-dos, calendar and home",POST /api/events,Add event,app.use,Works today,,Yes,astraforge/server.py#L1373-L1375
+"To-dos, calendar and home",PUT /api/events/<id>,Change event,app.use,Works today,,Yes,astraforge/server.py#L1383-L1385
+"To-dos, calendar and home",DELETE /api/events/<id>,Remove event,app.use,Works today,,Yes,astraforge/server.py#L1388-L1390
+"To-dos, calendar and home",POST /api/memories,Add memory,app.use,Works today,,Yes,astraforge/server.py#L1420-L1422
+"To-dos, calendar and home",PUT /api/memories/<id>,Change memory,app.use,Works today,,Yes,astraforge/server.py#L1425-L1427
+"To-dos, calendar and home",DELETE /api/memories/<id>,Remove memory,app.use,Works today,,Yes,astraforge/server.py#L1430-L1433
+"To-dos, calendar and home",POST /api/todos,Add todo,app.use,Works today,,Yes,astraforge/server.py#L1333-L1335
+"To-dos, calendar and home",PUT /api/todos/<id>,Change todo,app.use,Works today,,Yes,astraforge/server.py#L1338-L1340
+"To-dos, calendar and home",DELETE /api/todos/<id>,Remove todo,app.use,Works today,,Yes,astraforge/server.py#L1343-L1345
+"To-dos, calendar and home",POST /api/todos/tomorrow,Todos tomorrow,app.use,Works today,,Yes,astraforge/server.py#L1348-L1350
+"To-dos, calendar and home",POST /api/notifications/seen,Notices seen,app.use,Part of a screen,,Not needed,astraforge/server.py#L1227-L1230
+Goals,PUT /api/goals/<id>,Change goal,goal.run,To build,B32,No,astraforge/modules/goals/__init__.py#L52-L55
+Goals,POST /api/goals/<id>/share,Share goal,app.use,To build,B32,No,astraforge/modules/goals/__init__.py#L64-L67
+Goals,POST /api/goals,Add goal,goal.run,Works today,,Yes,astraforge/modules/goals/__init__.py#L42-L44
+Goals,POST /api/goals/<id>/state,Goal state,app.use,Works today,,Yes,astraforge/modules/goals/__init__.py#L58-L61
+Documents and files,POST /api/dashboards,Add dashboard,app.use,To build,B27,No,astraforge/modules/reports/__init__.py#L71-L73
+Documents and files,PUT /api/dashboards/<id>,Save dashboard,app.use,To build,B27,No,astraforge/modules/reports/__init__.py#L76-L78
+Documents and files,DELETE /api/dashboards/<id>,Remove dashboard,app.use,To build,B27,No,astraforge/modules/reports/__init__.py#L81-L84
+Documents and files,POST /api/made/<id>/share,Share made,app.use,To build,B27,No,astraforge/server.py#L1508-L1511
+Documents and files,POST /api/made/<id>/versions/<name>,Made go back,app.use,To build,B27,No,astraforge/server.py#L1483-L1485
+Documents and files,POST /api/my-files,Add my file,app.use,To build,B27,No,astraforge/server.py#L810-L812
+Documents and files,PUT /api/my-files/<id>,Rename my file,app.use,To build,B27,No,astraforge/server.py#L825-L829
+Documents and files,DELETE /api/my-files/<id>,Remove my file,app.use,To build,B27,No,astraforge/server.py#L832-L835
+Documents and files,PUT /api/shelf-items/<id>,Change,work.edit,To build,B27,No,astraforge/modules/shelves/__init__.py#L284-L286
+Documents and files,DELETE /api/shelf-items/<id>,Discard,work.edit,To build,B27,No,astraforge/modules/shelves/__init__.py#L289-L292
+Documents and files,POST /api/shelf-items/<id>/own,Own,work.read,To build,B27,No,astraforge/modules/shelves/__init__.py#L301-L303
+Documents and files,POST /api/shelf-items/<id>/restore,Restore,work.edit,To build,B27,No,astraforge/modules/shelves/__init__.py#L295-L298
+Documents and files,POST /api/shelves,Add,work.edit,To build,B27,No,astraforge/modules/shelves/__init__.py#L247-L249
+Documents and files,PUT /api/shelves/<id>,Rename,work.edit,To build,B27,No,astraforge/modules/shelves/__init__.py#L257-L260
+Documents and files,DELETE /api/shelves/<id>,Remove,work.edit,To build,B27,No,astraforge/modules/shelves/__init__.py#L263-L266
+Documents and files,POST /api/shelves/<id>/items,Put,work.edit,To build,B27,No,astraforge/modules/shelves/__init__.py#L269-L271
+Documents and files,POST /api/made,Keep made,app.use,Works today,,Yes,astraforge/server.py#L1441-L1443
+Documents and files,PUT /api/made/<id>,Change made,app.use,Works today,,Yes,astraforge/server.py#L1451-L1453
+Documents and files,DELETE /api/made/<id>,Remove made,app.use,Works today,,Yes,astraforge/server.py#L1514-L1516
+Documents and files,POST /api/made/<id>/report,Report view,app.use,Part of a screen,,Not needed,astraforge/server.py#L1493-L1495
+Documents and files,POST /api/measures/count,Count,app.manage,Part of a screen,,Not needed,astraforge/modules/reports/__init__.py#L64-L68
+Chat,PUT /api/conversations/<id>,Rename,model.use,To build,B27,No,astraforge/server.py#L757-L763
+Chat,DELETE /api/conversations/<id>,Delete conversation,model.use,To build,B27,No,astraforge/server.py#L792-L795
+Chat,POST /api/conversations/<id>/share,Share conversation,model.use + work.edit,To build,B27,No,astraforge/server.py#L766-L768
+Chat,POST /api/folders,New folder,model.use,To build,B27,No,astraforge/server.py#L776-L778
+Chat,PUT /api/folders/<id>,Change folder,model.use,To build,B27,No,astraforge/server.py#L781-L783
+Chat,DELETE /api/folders/<id>,Remove folder,model.use,To build,B27,No,astraforge/server.py#L786-L789
+Chat,POST /api/plans/<id>/yes,Plan yes,app.use,Person presses,B29,No,astraforge/server.py#L854-L856
+Chat,POST /api/plans/<id>/undo,Plan undo,app.use,Works today,,Yes,astraforge/server.py#L869-L872
+Chat,POST /api/conversations,New conversation,model.use,Part of a screen,,Not needed,astraforge/server.py#L747-L749
+Chat,POST /api/conversations/<id>/send,Send,model.use,Part of a screen,,Not needed,astraforge/server.py#L843-L845
+Chat,POST /api/plans/<id>/no,Plan no,app.use,Part of a screen,,Not needed,astraforge/server.py#L859-L861
+Chat,POST /api/plans/<id>/stop,Plan stop,app.use,Part of a screen,,Not needed,astraforge/server.py#L864-L866
+Chat,POST /api/room,Room,model.use,Part of a screen,,Not needed,astraforge/server.py#L838-L840
+Chat,POST /api/suggestions,Answer suggestion,app.use,Part of a screen,,Not needed,astraforge/server.py#L1353-L1359
+Code,POST /api/code/add,Add file,code.edit,To build,B27,No,astraforge/server.py#L1064-L1069
+Code,POST /api/code/discard,Discard,code.edit,To build,B27,No,astraforge/server.py#L1072-L1075
+Code,PUT /api/local-tests/<id>,Save,work.edit,To build,B27,No,astraforge/modules/localtests/__init__.py#L29-L31
+Code,POST /api/local-tests/<id>/run,Run,work.edit,To build,B27,No,astraforge/modules/localtests/__init__.py#L34-L36
+Code,DELETE /api/repositories/<id>,Unwatch repository,connection.use + work.edit,To build,B27,No,astraforge/modules/codework/__init__.py#L46-L49
+Code,POST /api/repositories/<id>/run,Look at repository,connection.use + work.edit,To build,B27,No,astraforge/modules/codework/__init__.py#L36-L38
+Code,POST /api/repositories/<id>/hook,Repository hook,connection.use + work.edit,Secure box,B24,No,astraforge/modules/codework/__init__.py#L41-L43
+Code,POST /api/code/publish,Publish,code.publish,Works today,,Yes,astraforge/server.py#L1098-L1102
+Code,POST /api/code/save,Save file,code.edit,Works today,,Yes,astraforge/server.py#L1058-L1061
+Code,POST /api/code/branches,Branches,code.read,Part of a screen,,Not needed,astraforge/server.py#L1043-L1045
+Code,POST /api/code/checks,Checks,code.read,Part of a screen,,Not needed,astraforge/server.py#L1105-L1107
+Code,POST /api/code/open,Open file,code.read,Part of a screen,,Not needed,astraforge/server.py#L1053-L1055
+Code,POST /api/code/propose,Propose,code.edit + model.use,Part of a screen,,Not needed,astraforge/server.py#L1083-L1095
+Code,POST /api/code/review,Review,code.read,Part of a screen,,Not needed,astraforge/server.py#L1078-L1080
+Code,POST /api/code/tree,Tree,code.read,Part of a screen,,Not needed,astraforge/server.py#L1048-L1050
+Security,POST /api/exceptions/<id>/end,End exception,scan.read + work.edit,To build,B27,No,astraforge/server.py#L1582-L1585
+Security,PUT /api/issue-branch,Issue branch,scan.run,To build,B27,No,astraforge/server.py#L1555-L1558
+Security,PUT /api/issue-deadlines,Save deadlines,application.manage,To build,B27,No,astraforge/server.py#L1566-L1568
+Security,POST /api/issues/<id>/split,Split issue,scan.run,To build,B27,No,astraforge/server.py#L1529-L1532
+Security,POST /api/patching/machines,Add machine,scan.run,To build,B27,No,astraforge/modules/patching/__init__.py#L135-L137
+Security,DELETE /api/patching/machines/<id>,Remove machine,scan.run,To build,B27,No,astraforge/modules/patching/__init__.py#L145-L148
+Security,PUT /api/patching/own,Own address,app.system,To build,B27,No,astraforge/modules/patching/__init__.py#L158-L161
+Security,POST /api/patching/places,Watch,scan.run + code.read,To build,B27,No,astraforge/modules/patching/__init__.py#L119-L121
+Security,DELETE /api/patching/places/<id>,Unwatch,scan.run,To build,B27,No,astraforge/modules/patching/__init__.py#L129-L132
+Security,POST /api/patching/places/<id>/look,Look again,scan.run,To build,B27,No,astraforge/modules/patching/__init__.py#L124-L126
+Security,POST /api/proofs,Keep proof,scan.read,To build,B27,No,astraforge/server.py#L1588-L1590
+Security,POST /api/scans/compare,Compare,scan.read,To build,B27,No,astraforge/server.py#L1304-L1306
+Security,POST /api/scans/import,Import scan,scan.run,To build,B12,No,astraforge/server.py#L1299-L1301
+Security,POST /api/exceptions/<id>/decide,Decide exception,risk.approve,Person presses,B29,No,astraforge/server.py#L1576-L1579
+Security,POST /api/issues/<id>/mark,Mark issue,risk.approve + scan.read,Person presses,B29,No,astraforge/server.py#L1535-L1537
+Security,POST /api/patching/own/<step>,Own step,app.system,Person presses,B29,No,astraforge/modules/patching/__init__.py#L164-L168
+Security,POST /api/issues/<id>/exceptions,Ask exception,work.edit + scan.read,Works today,,Yes,astraforge/server.py#L1545-L1547
+Security,POST /api/issues/<id>/task,Issue to task,work.edit + scan.read,Works today,,Yes,astraforge/server.py#L1540-L1542
+Security,POST /api/scans,New scan,scan.run,Works today,,Yes,astraforge/server.py#L1292-L1296
+Security,POST /api/patching/items/<id>/plan,Plan,scan.read,Part of a screen,,Not needed,astraforge/modules/patching/__init__.py#L112-L116
+Security,POST /api/patching/machines/<id>/report,Bring,scan.run,Part of a screen,,Not needed,astraforge/modules/patching/__init__.py#L140-L142
+Releases and tests,POST /api/changes,Ask change,work.edit,To build,B27,No,astraforge/server.py#L1603-L1605
+Releases and tests,POST /api/deploy/prepare,Prepare run,pipeline.run,To build,B34,No,astraforge/server.py#L1832-L1834
+Releases and tests,POST /api/environments,Add environment,release.manage,To build,B34,No,astraforge/server.py#L1677-L1679
+Releases and tests,PUT /api/environments/<id>,Change environment,release.manage,To build,B34,No,astraforge/server.py#L1682-L1684
+Releases and tests,DELETE /api/environments/<id>,Remove environment,release.manage,To build,B34,No,astraforge/server.py#L1687-L1689
+Releases and tests,POST /api/environments/<id>/lock,Lock environment,release.manage,To build,B34,No,astraforge/server.py#L1692-L1694
+Releases and tests,POST /api/evidence/<id>/export,Export evidence,evidence.export,To build,B27,No,astraforge/modules/evidence/__init__.py#L41-L43
+Releases and tests,POST /api/freezes,Add freeze,release.manage,To build,B34,No,astraforge/server.py#L1697-L1699
+Releases and tests,DELETE /api/freezes/<id>,End freeze,release.manage,To build,B34,No,astraforge/server.py#L1702-L1704
+Releases and tests,POST /api/releases/<id>/finish,Finish release,pipeline.run,To build,B34,No,astraforge/server.py#L1665-L1668
+Releases and tests,POST /api/releases/<id>/outside,Link outside,pipeline.read + connection.use,To build,B27,No,astraforge/modules/servicenow/__init__.py#L25-L27
+Releases and tests,POST /api/releases/<id>/outside/prepare,Prepare outside,pipeline.read + connection.change,To build,B27,No,astraforge/modules/servicenow/__init__.py#L30-L32
+Releases and tests,POST /api/tests,Add tests,work.edit,To build,B12,No,astraforge/server.py#L1619-L1621
+Releases and tests,POST /api/tests/from-service,Tests from service,work.edit + connection.use,To build,B27,No,astraforge/server.py#L1624-L1626
+Releases and tests,POST /api/changes/<id>/decide,Decide change,change.review + work.read,Person presses,B29,No,astraforge/server.py#L1613-L1616
+Releases and tests,POST /api/releases/<id>/decide,Decide release,release.approve,Person presses,B29,No,astraforge/server.py#L1654-L1657
+Releases and tests,POST /api/releases/<id>/review,Review release,release.approve,Person presses,B29,No,astraforge/server.py#L1671-L1674
+Releases and tests,POST /api/releases/<id>/start,Start release,pipeline.run,Person presses,B29,No,astraforge/server.py#L1660-L1662
+Releases and tests,POST /api/releases,Ask release,pipeline.read + release.ask,Works today,,Yes,astraforge/server.py#L1644-L1646
+Releases and tests,POST /api/deploy/build,Build pipeline,pipeline.read,Part of a screen,,Not needed,astraforge/server.py#L1817-L1819
+Releases and tests,POST /api/deploy/runs,Runs,pipeline.read,Part of a screen,,Not needed,astraforge/server.py#L1827-L1829
+Releases and tests,POST /api/releases/go,Release go,pipeline.run,Part of a screen,,Not needed,astraforge/server.py#L1649-L1651
+Applications,POST /api/applications,Add application,application.manage,To build,B27,No,astraforge/server.py#L886-L888
+Applications,PUT /api/applications/<id>,Change application,application.manage,To build,B27,No,astraforge/server.py#L891-L893
+Applications,DELETE /api/applications/<id>,Remove application,application.manage,To build,B27,No,astraforge/server.py#L896-L899
+Applications,POST /api/applications/import,Import applications,application.manage,To build,B12,No,astraforge/server.py#L902-L904
+Connections and models,POST /api/chatgpt/sign-out,Chatgpt out,model.manage,To build,B27,No,astraforge/server.py#L691-L694
+Connections and models,DELETE /api/connections/<id>,Remove connection,connection.read,To build,B27,No,astraforge/server.py#L1014-L1017
+Connections and models,POST /api/connections/<id>/repositories,Watch repository,connection.use + work.edit,To build,B27,No,astraforge/modules/codework/__init__.py#L31-L33
+Connections and models,POST /api/connections/<id>/test,Test connection,connection.read,To build,B27,No,astraforge/server.py#L1020-L1022
+Connections and models,DELETE /api/mailbox/links/<id>,Disconnect,app.use,To build,B27,No,astraforge/modules/mailbox/__init__.py#L60-L63
+Connections and models,POST /api/mailbox/mails/<id>/choose,Choose,app.use,To build,B27,No,astraforge/modules/mailbox/__init__.py#L66-L69
+Connections and models,POST /api/mailbox/mails/<id>/draft,Draft,model.use,To build,B27,No,astraforge/modules/mailbox/__init__.py#L77-L79
+Connections and models,POST /api/mailbox/mails/<id>/read,Read,app.use,To build,B27,No,astraforge/modules/mailbox/__init__.py#L72-L74
+Connections and models,DELETE /api/models/<id>,Remove model,model.manage,To build,B27,No,astraforge/server.py#L673-L676
+Connections and models,POST /api/models/<id>/test,Test model,model.manage,To build,B27,No,astraforge/server.py#L679-L681
+Connections and models,POST /api/sync-items/<id>/settle,Settle sync,work.edit,To build,B27,No,astraforge/modules/sync/__init__.py#L66-L69
+Connections and models,DELETE /api/syncs/<id>,Remove sync,work.manage,To build,B27,No,astraforge/modules/sync/__init__.py#L60-L63
+Connections and models,POST /api/syncs/<id>/run,Run sync,work.edit,To build,B27,No,astraforge/modules/sync/__init__.py#L50-L52
+Connections and models,POST /api/chatgpt/start,Chatgpt start,model.manage,Secure box,B24,No,astraforge/server.py#L684-L688
+Connections and models,POST /api/connections,Add connection,connection.read,Secure box,B20,No,astraforge/server.py#L1004-L1006
+Connections and models,PUT /api/connections/<id>,Change connection,connection.read,Secure box,B20,No,astraforge/server.py#L1009-L1011
+Connections and models,POST /api/connections/github-app,Add github app,connection.manage,Secure box,B21,No,astraforge/server.py#L1723-L1725
+Connections and models,POST /api/connections/sign-in,Start sign in,connection.read,Secure box,B21,No,astraforge/server.py#L1713-L1715
+Connections and models,PUT /api/mail-apps/<kind>,Save app,app.system,Secure box,B24,No,astraforge/modules/mailbox/__init__.py#L87-L89
+Connections and models,POST /api/mailbox/connect,Connect,app.use,Secure box,B24,No,astraforge/modules/mailbox/__init__.py#L50-L52
+Connections and models,POST /api/models,Add model,model.manage,Secure box,B24,No,astraforge/server.py#L662-L664
+Connections and models,PUT /api/models/<id>,Update model,model.manage,Secure box,B24,No,astraforge/server.py#L667-L670
+Connections and models,POST /api/syncs/<id>/hook,Sync hook,work.manage,Secure box,B24,No,astraforge/modules/sync/__init__.py#L55-L57
+Connections and models,PUT /api/assistants,Save,app.ai,Person presses,B29,No,astraforge/modules/assistants/__init__.py#L30-L37
+Connections and models,POST /api/connections/<id>/prepare,Prepare write,connection.change,Works today,,Yes,astraforge/server.py#L1030-L1032
+Connections and models,POST /api/connections/<id>/read,Read connection,connection.use,Part of a screen,,Not needed,astraforge/server.py#L1025-L1027
+Connections and models,POST /api/connections/sign-in/finish,Finish sign in,connection.read,Part of a screen,,Not needed,astraforge/server.py#L1718-L1720
+Connections and models,POST /api/mailbox/finish,Finish,app.use,Part of a screen,,Not needed,astraforge/modules/mailbox/__init__.py#L55-L57
+Connections and models,POST /api/mcp,Talk,app.use,Part of a screen,,Not needed,astraforge/modules/assistants/__init__.py#L18-L22
+Connections and models,POST /api/models/discover,Discover,model.manage,Part of a screen,,Not needed,astraforge/server.py#L657-L659
+Connections and models,POST /api/syncs/look,Look at tracker,connection.use,Part of a screen,,Not needed,astraforge/modules/sync/__init__.py#L45-L47
+People and access,DELETE /api/clients/<id>,Remove client,org.signin,To build,B27,No,astraforge/server.py#L423-L426
+People and access,POST /api/divisions,Add division,org.manage,To build,B27,No,astraforge/server.py#L499-L501
+People and access,DELETE /api/invitations/<id>,Withdraw,team.manage,To build,B27,No,astraforge/server.py#L535-L538
+People and access,POST /api/teams,Add team,org.manage,To build,B27,No,astraforge/server.py#L504-L506
+People and access,POST /api/teams/<id>/access-reviews,Start access review,access.review,To build,B27,No,astraforge/modules/evidence/__init__.py#L46-L48
+People and access,PUT /api/teams/<id>/totals-only,Totals only,team.manage,To build,B27,No,astraforge/server.py#L541-L544
+People and access,DELETE /api/tokens/<id>,Revoke token,app.use,To build,B27,No,astraforge/server.py#L391-L394
+People and access,POST /api/identity/providers,Add provider,org.signin,Secure box,B24,No,astraforge/server.py#L446-L448
+People and access,PUT /api/identity/providers/<id>,Change provider,org.signin,Secure box,B24,No,astraforge/server.py#L451-L453
+People and access,POST /api/identity/provisioning,Add provisioning,org.signin,Secure box,B24,No,astraforge/server.py#L468-L471
+People and access,POST /api/access-reviews/<id>/finish,Finish access review,access.review,Person presses,B29,No,astraforge/modules/evidence/__init__.py#L51-L53
+People and access,POST /api/account/password,Change password,app.use,Person presses,B29,No,astraforge/server.py#L351-L355
+People and access,DELETE /api/account/sessions/<id>,End session,app.use,Person presses,B29,No,astraforge/server.py#L358-L362
+People and access,POST /api/account/sign-out-everywhere,Sign out everywhere,app.use,Person presses,B29,No,astraforge/server.py#L365-L370
+People and access,POST /api/approvals/<id>/confirm,Confirm,app.use,Person presses,B29,No,astraforge/server.py#L1035-L1039
+People and access,POST /api/clients,Add client,org.signin,Person presses,B29,No,astraforge/server.py#L413-L415
+People and access,POST /api/clients/<id>/renew,Renew client,org.signin,Person presses,B29,No,astraforge/server.py#L418-L420
+People and access,POST /api/device,Allow device,app.use,Person presses,B29,No,astraforge/server.py#L402-L405
+People and access,DELETE /api/identity/providers/<id>,Remove provider,org.signin,Person presses,B29,No,astraforge/server.py#L456-L459
+People and access,DELETE /api/identity/provisioning/<id>,Remove provisioning,org.signin,Person presses,B29,No,astraforge/server.py#L474-L478
+People and access,POST /api/identity/provisioning/<id>/resume,Resume provisioning,org.signin,Person presses,B29,No,astraforge/server.py#L481-L485
+People and access,PUT /api/people/<id>,Person status,org.manage,Person presses,B29,No,astraforge/server.py#L576-L579
+People and access,POST /api/people/<id>/hand-over,Hand over,org.manage,Person presses,B29,No,astraforge/server.py#L587-L589
+People and access,POST /api/people/<id>/reset,Reset person,org.manage,Person presses,B29,No,astraforge/server.py#L592-L594
+People and access,POST /api/roles,Add role,org.roles,Person presses,B29,No,astraforge/server.py#L602-L604
+People and access,PUT /api/roles/<id>,Change role,org.roles,Person presses,B29,No,astraforge/server.py#L607-L609
+People and access,DELETE /api/roles/<id>,Remove role,org.roles,Person presses,B29,No,astraforge/server.py#L612-L615
+People and access,POST /api/second/<id>/decide,Decide second,app.use,Person presses,B29,No,astraforge/server.py#L624-L626
+People and access,POST /api/teams/<id>/invitations,Invite,team.manage,Person presses,B29,No,astraforge/server.py#L525-L527
+People and access,POST /api/teams/<id>/members,Give role,team.manage,Person presses,B29,No,astraforge/server.py#L514-L516
+People and access,DELETE /api/teams/<id>/members/<person>/<role>,Take role,team.manage,Person presses,B29,No,astraforge/server.py#L519-L522
+People and access,POST /api/tokens,Make token,app.use,Person presses,B29,No,astraforge/server.py#L386-L388
+People and access,POST /api/device/look,Look device,app.use,Part of a screen,,Not needed,astraforge/server.py#L397-L399
+Requests and duties,PUT /api/audit-items/<id>,Result,evidence.export,To build,B27,No,astraforge/modules/duties/__init__.py#L189-L192
+Requests and duties,POST /api/audit-items/<id>/answer,Answer,app.use,To build,B27,No,astraforge/modules/duties/__init__.py#L183-L186
+Requests and duties,POST /api/audits,Add audit,evidence.export,To build,B27,No,astraforge/modules/duties/__init__.py#L152-L154
+Requests and duties,POST /api/audits/<id>/export,Export,evidence.export,To build,B27,No,astraforge/modules/duties/__init__.py#L178-L180
+Requests and duties,POST /api/audits/<id>/finish,Finish,evidence.export,To build,B27,No,astraforge/modules/duties/__init__.py#L172-L175
+Requests and duties,POST /api/audits/<id>/questions,Question,evidence.export,To build,B27,No,astraforge/modules/duties/__init__.py#L162-L164
+Requests and duties,POST /api/audits/<id>/sample,Sample,evidence.export,To build,B27,No,astraforge/modules/duties/__init__.py#L167-L169
+Requests and duties,POST /api/duties,Add,access.review,To build,B27,No,astraforge/modules/duties/__init__.py#L81-L83
+Requests and duties,PUT /api/duties/<id>,Change,access.review,To build,B27,No,astraforge/modules/duties/__init__.py#L86-L88
+Requests and duties,DELETE /api/duties/<id>,Remove,access.review,To build,B27,No,astraforge/modules/duties/__init__.py#L91-L94
+Requests and duties,POST /api/duties/<id>/done,Done,app.use,To build,B27,No,astraforge/modules/duties/__init__.py#L97-L99
+Requests and duties,POST /api/duty-start,Usual,access.review,To build,B27,No,astraforge/modules/duties/__init__.py#L102-L104
+Requests and duties,POST /api/request-desks,Add desk,work.manage,To build,B27,No,astraforge/modules/requests/__init__.py#L91-L93
+Requests and duties,PUT /api/request-desks/<id>,Change desk,work.manage,To build,B27,No,astraforge/modules/requests/__init__.py#L96-L98
+Requests and duties,POST /api/requests/<id>/withdraw,Withdraw,app.use,To build,B27,No,astraforge/modules/requests/__init__.py#L85-L88
+Requests and duties,POST /api/requests/<id>/words,Say,app.use,To build,B27,No,astraforge/modules/requests/__init__.py#L80-L82
+Requests and duties,POST /api/step-lists,Begin,team.manage,To build,B27,No,astraforge/modules/duties/__init__.py#L113-L115
+Requests and duties,DELETE /api/step-lists/<id>,Drop,team.manage,To build,B27,No,astraforge/modules/duties/__init__.py#L118-L121
+Requests and duties,POST /api/step-plans,Add plan,team.manage,To build,B27,No,astraforge/modules/duties/__init__.py#L124-L126
+Requests and duties,PUT /api/step-plans/<id>,Change plan,team.manage,To build,B27,No,astraforge/modules/duties/__init__.py#L129-L131
+Requests and duties,DELETE /api/step-plans/<id>,Remove plan,team.manage,To build,B27,No,astraforge/modules/duties/__init__.py#L134-L137
+Requests and duties,POST /api/steps/<id>/done,Step,app.use,To build,B27,No,astraforge/modules/duties/__init__.py#L140-L143
+Requests and duties,POST /api/requests/<id>,Ask,app.use,Works today,,Yes,astraforge/modules/requests/__init__.py#L70-L72
+Astra Talk,POST /api/talk,Start,app.use,To build,B27,No,astraforge/modules/talk/__init__.py#L28-L30
+Astra Talk,PUT /api/talk-messages/<id>,Edit,app.use,To build,B27,No,astraforge/modules/talk/__init__.py#L71-L74
+Astra Talk,DELETE /api/talk-messages/<id>,Take back,app.use,To build,B27,No,astraforge/modules/talk/__init__.py#L77-L80
+Astra Talk,POST /api/talk/about/<kind>/<id>,About,app.use,To build,B27,No,astraforge/modules/talk/__init__.py#L33-L35
+Astra Talk,PUT /api/talk/out,Out,app.use,To build,B27,No,astraforge/modules/talk/__init__.py#L38-L41
+Astra Talk,PUT /api/talks/<id>,Change,app.use,To build,B27,No,astraforge/modules/talk/__init__.py#L49-L52
+Astra Talk,DELETE /api/talks/<id>,Leave,app.use,To build,B27,No,astraforge/modules/talk/__init__.py#L55-L58
+Astra Talk,POST /api/talks/<id>/ask,Ask,model.use,To build,B27,No,astraforge/modules/talk/__init__.py#L66-L68
+Astra Talk,POST /api/talks/<id>/messages,Send,app.use,To build,B27,No,astraforge/modules/talk/__init__.py#L61-L63
+Astra Talk,PUT /api/talk-settings,Save settings,app.manage,Person presses,B29,No,astraforge/modules/talk/__init__.py#L94-L96
+Rules and data protection,PUT /api/ai/limits/<id>,Ai limit,app.ai,To build,B27,No,astraforge/server.py#L729-L732
+Rules and data protection,POST /api/ai/stop,Stop ai,app.ai,To build,B27,No,astraforge/server.py#L735-L738
+Rules and data protection,POST /api/history/check,Check history,history.read,To build,B27,No,astraforge/server.py#L332-L336
+Rules and data protection,POST /api/purview/test,Test,app.ai,To build,B27,No,astraforge/modules/purview/__init__.py#L203-L205
+Rules and data protection,PUT /api/purview,Save,app.ai,Secure box,B24,No,astraforge/modules/purview/__init__.py#L198-L200
+Rules and data protection,PUT /api/ai/policy,Set ai policy,app.ai,Person presses,B29,No,astraforge/server.py#L702-L705
+Rules and data protection,PUT /api/careful,Set careful rules,app.ai,Person presses,B29,No,astraforge/server.py#L713-L715
+Rules and data protection,POST /api/cases,Ask,case.manage,Person presses,B29,No,astraforge/modules/cases/__init__.py#L29-L31
+Rules and data protection,POST /api/cases/<id>/end,End,case.manage,Person presses,B29,No,astraforge/modules/cases/__init__.py#L49-L52
+Rules and data protection,POST /api/cases/<id>/export,Export,case.manage,Person presses,B29,No,astraforge/modules/cases/__init__.py#L44-L46
+Rules and data protection,POST /api/cases/<id>/read,Read,case.manage,Person presses,B29,No,astraforge/modules/cases/__init__.py#L39-L41
+Rules and data protection,POST /api/cases/<id>/search,Search,case.manage,Person presses,B29,No,astraforge/modules/cases/__init__.py#L34-L36
+Rules and data protection,POST /api/holds,Hold,case.manage,Person presses,B29,No,astraforge/modules/cases/__init__.py#L55-L57
+Rules and data protection,POST /api/holds/<id>/end,Let go,case.manage,Person presses,B29,No,astraforge/modules/cases/__init__.py#L60-L62
+Rules and data protection,PUT /api/kept,Save kept,app.manage,Person presses,B29,No,astraforge/server.py#L311-L313
+Rules and data protection,DELETE /api/bin/<id>,Bin discard,app.use,Works today,,Yes,astraforge/server.py#L1409-L1412
+Rules and data protection,POST /api/bin/<id>/restore,Bin restore,app.use,Works today,,Yes,astraforge/server.py#L1404-L1406
+Rules and data protection,POST /api/careful/wrong,Careful wrong,app.use,Part of a screen,,Not needed,astraforge/server.py#L718-L721
+Rules and data protection,POST /api/kept/preview,Preview kept,app.manage,Part of a screen,,Not needed,astraforge/server.py#L316-L318
+Administration,POST /api/feed/test,Test,app.system,To build,B27,No,astraforge/modules/feed/__init__.py#L200-L202
+Administration,POST /api/feedback,Add feedback,app.use,To build,B27,No,astraforge/server.py#L1745-L1747
+Administration,PUT /api/feedback/<id>,Review feedback,app.manage,To build,B27,No,astraforge/server.py#L1755-L1758
+Administration,DELETE /api/feedback/<id>,Remove feedback,app.use,To build,B27,No,astraforge/server.py#L1771-L1774
+Administration,POST /api/feedback/<id>/vote,Vote feedback,app.use,To build,B27,No,astraforge/server.py#L1777-L1780
+Administration,POST /api/feedback/<id>/work,Feedback work,app.manage,To build,B27,No,astraforge/server.py#L1766-L1768
+Administration,POST /api/improve,Improve draft,app.system + model.use,To build,B27,No,astraforge/modules/improve/__init__.py#L57-L59
+Administration,PUT /api/improve/<id>,Improve save,app.system,To build,B27,No,astraforge/modules/improve/__init__.py#L62-L65
+Administration,DELETE /api/improve/<id>,Improve remove,app.system,To build,B27,No,astraforge/modules/improve/__init__.py#L68-L71
+Administration,POST /api/improve/<id>/build,Improve build,app.system + model.use,To build,B27,No,astraforge/modules/improve/__init__.py#L80-L83
+Administration,POST /api/improve/<id>/tested,Improve tested,app.system,To build,B27,No,astraforge/modules/improve/__init__.py#L91-L94
+Administration,PUT /api/improve/limit,Improve limit,app.system,To build,B27,No,astraforge/modules/improve/__init__.py#L35-L38
+Administration,PUT /api/improve/schedule,Improve schedule,app.system + model.use,To build,B27,No,astraforge/modules/improve/__init__.py#L41-L44
+Administration,POST /api/improve/sort,Improve sort,app.system + model.use,To build,B27,No,astraforge/modules/improve/__init__.py#L52-L54
+Administration,POST /api/jobs/<id>/retry,Retry job,app.system,To build,B27,No,astraforge/server.py#L640-L643
+Administration,POST /api/mail/test,Test mail,app.system,To build,B27,No,astraforge/server.py#L1255-L1261
+Administration,PUT /api/updates/features/<name>,Set feature,app.system,To build,B27,No,astraforge/server.py#L1805-L1808
+Administration,PUT /api/updates/teams/<id>,Set update group,app.system,To build,B27,No,astraforge/server.py#L1799-L1802
+Administration,PUT /api/feed,Save,app.system,Secure box,B24,No,astraforge/modules/feed/__init__.py#L195-L197
+Administration,PUT /api/mail,Save mail server,app.system,Secure box,B24,No,astraforge/server.py#L1249-L1252
+Administration,POST /api/improve/<id>/approve,Improve approve,app.system,Person presses,B29,No,astraforge/modules/improve/__init__.py#L74-L77
+Administration,POST /api/improve/<id>/review,Improve review,app.system,Person presses,B29,No,astraforge/modules/improve/__init__.py#L97-L99
+Administration,POST /api/updates/release,Known release,app.system,Person presses,B29,No,astraforge/server.py#L1811-L1813
+Administration,POST /api/errors,Browser error,app.use,Part of a screen,,Not needed,astraforge/server.py#L1788-L1791
+Administration,POST /api/feedback/link,Feedback link,app.manage,Part of a screen,,Not needed,astraforge/server.py#L1750-L1752

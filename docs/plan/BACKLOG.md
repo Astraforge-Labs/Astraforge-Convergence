@@ -145,3 +145,7 @@ The scheduled task cannot do these. Items that depend on them stay marked `[L]`.
 - [ ] A Microsoft 365 test tenant with Purview and a mailbox, and a Google test account, for T60 and T67
 - [ ] A decision about the order of 1.0.1, 1.1, 1.2 and 1.3
 - [ ] The first signed release of AstraForge, with a key that is kept offline. Without it no company can load an update from inside the app
+
+## Phoenix: words into work
+
+The owner-directed follow-up is tracked in [Phoenix plan](phoenix/README.md), including 42 build items, 89 planned tests and the 302-action coverage inventory. The historical T01–T87 entries above remain unchanged.

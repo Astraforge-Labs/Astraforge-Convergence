@@ -1,0 +1,28 @@
+# Phoenix: words into work
+
+Baseline: squash-merged main, 71b930efee1128f88b31a82952f89292a358d99b. Work only on feature/phoenix; main is not a development branch. This is an owner-directed build, not the old scheduled team-edition backlog.
+
+The attached inventories are a planning snapshot from the prior handover, not independently certified results. All 89 tests are initially not run. Coverage classifications and historical source locations must be reconciled with the actual routes before they are marked implemented.
+
+## Acceptance gates
+
+1. B01, B02, B08: permission-filtered tool instructions, bounded lookup rounds, clear failure reporting. No model output alone is evidence of a successful action.
+2. B03–B11: typed durable plans with dependency validation, immutable preview tied to approval, reauthorization per step, idempotency, restart recovery, honest progress, safe retry/compensation. Skip dependent work when a prerequisite fails; don't skip unrelated work. Never promise Undo for irreversible external actions.
+3. B12–B19: extract structured rows deterministically, preserve source row identity, match people only when unambiguous, validate dates and dependencies, show duplicates/change preview. Harden the isolated parser. Established file-processing libraries are candidates; dependency approval, license/pin/security review and package-free fallback must precede adoption.
+4. B20–B26: forms scoped to a typed integration, submitted directly to credential storage and never to the model. Use established OAuth where available. Test secrets in logs, stored chat, errors, model payload, and artifacts. For arbitrary endpoints validate destination and redirect boundaries, block unsafe internal destinations by default and enforce connector policy. Never auto-approve.
+5. B27–B31: reconcile 302-action inventory, don't expose raw HTTP or unrestricted endpoints. For each capability track input schema, permission, risk, confirmation, result, undo, and tests. CI rejects uncovered new state-changing routes unless an explicit classification is justified.
+6. B32–B35: goals, deployment plans and scheduled monitoring, including restart, notification, actual completion evidence and human approval gates.
+7. B36–B39: onboarding, modes, accessible and responsive UI without hiding security decisions.
+8. B40–B42: cross-cutting attack/authorization tests for every increment, not an afterthought.
+
+## Release gate
+
+Preserve the original release checklist. Run SQLite and PostgreSQL, package-free startup, security scan, required browser/role checks, and regression for each touched area. Treat mocked models and real models as different evidence. The complete checklist import (T005) needs a staged test without goals and a final one after B32, with a real small local model and strong model. Do not claim completeness until all mandatory tests pass and remaining live integration limitations are disclosed. Keep main unchanged until reviewed.
+
+## Source inventories
+
+- [Build list](build.csv): 42 items, dependencies, acceptance criteria.
+- [Tests](tests.csv): 89 planned tests and their evidence fields.
+- [Coverage](coverage.csv): 302 classified state-changing actions.
+
+No model or credentials are required for simulated tests; live acceptance needs user-authorized test accounts and configured models, not production secrets.
