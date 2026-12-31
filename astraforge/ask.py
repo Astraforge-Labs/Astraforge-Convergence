@@ -319,7 +319,7 @@ LOOKS = {
     "changes": Look("Changes to review", "work.read", "text, state (asked, approved, refused), days", _changes, _change_rows, True),
     "tests": Look("Test runs", "work.read", "text, failed (true), days", _tests, _test_rows, True),
     "applications": Look("Applications", "application.read", "text", _applications, _application_rows),
-    "repositories": Look("Repositories", "code.read", "text. The repositories of the applications", coding.repositories),
+    "repositories": Look("Repositories", "code.read", "text", coding.repositories),
     "code": Look("Code", "code.read", "repository (owner/name), branch (else the main one), path (a part of it), find (a text in the files). Without find it lists the files", coding.code, strange=True),
     "file": Look("A file", "code.read", f"repository, branch, path, from (first line), lines (up to 2000, {coding.LINES} without a number)", coding.file, strange=True),
     "services": Look("Connected tools", "connection.use", "no filters. The tools of the company that are connected, and what each can be asked for", outside.services),
@@ -459,8 +459,7 @@ These examples show exactly what you write. An instruction stands alone, with no
             ("put the report on my list for friday", f'DO {{"do": "list.add", "tasks": [{{"text": "Write the report", "due": "{week:%Y-%m-%d}"}}]}}'),
             ("move the dentist to 3 pm", f'DO {{"do": "calendar.change", "item": "Dentist", "starts": "{next_:%Y-%m-%d}T15:00"}}'),
             ("cancel the dentist", 'DO {"do": "calendar.remove", "item": "Dentist"}'),
-            ("the report is done", 'DO {"do": "list.done", "item": "report"}'),
-            *(() if small else (("make a table of our costs: rent 900, food 300", 'DO {"do": "sheet.make", "title": "Costs", "sheets": [{"name": "Costs", "rows": [["Item", "Cost"], ["Rent", 900], ["Food", 300], ["Total", "=SUM(B2:B3)"]]}]}'),)),
+            *(() if small else (("the report is done", 'DO {"do": "list.done", "item": "report"}'), ("make a table of our costs: rent 900, food 300", 'DO {"do": "sheet.make", "title": "Costs", "sheets": [{"name": "Costs", "rows": [["Item", "Cost"], ["Rent", 900], ["Food", 300], ["Total", "=SUM(B2:B3)"]]}]}'),)),
             ("undo that", 'DO {"do": "undo"}')))
 
     def _views(self, person: access.Actor) -> str:

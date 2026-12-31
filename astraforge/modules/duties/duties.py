@@ -118,15 +118,14 @@ class Duties:
 
     def usual(self, team) -> dict:
         """The duties that every company or team has, once. Dates and owners can be changed after that."""
-        team, me, made = self.place(team), access.current(), 0
+        team, me = self.place(team), access.current()
         with self.db.write() as db:
             there = {r["kind"] for r in db.execute("SELECT kind FROM duties WHERE team_id=?", (team,)).fetchall()}
             for kind, title, every, note in COMPANY if team == access.EVERYWHERE else TEAM:
                 if kind not in there:
                     self._insert(db, new_id(), team, kind, title, note, every, self.today(min(every, 30)), (me.id, me.name))
-                    made += 1
-            log(db, "duty.saved", "The usual duties", f"{made} added", "" if team == access.EVERYWHERE else team)
-        return {"added": made}
+            log(db, "duty.saved", "The usual duties", "", "" if team == access.EVERYWHERE else team)
+        return {"usual": len(there | {k for k, *_ in (COMPANY if team == access.EVERYWHERE else TEAM)})}
 
     def remove(self, duty: str) -> None:
         with self.db.write() as db:

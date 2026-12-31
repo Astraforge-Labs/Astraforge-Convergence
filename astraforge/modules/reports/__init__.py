@@ -31,7 +31,7 @@ def start(app) -> Measures:
     card = lambda add, person: summary.card(add, person)  # noqa: E731
     card.whole = True
     app.home_cards.append(card)
-    app.looks["totals"] = Look("Totals of the teams", "report.read", "days (7, 30 or 90). Tickets done, releases and security issues as numbers, with the time before. No single ticket", look)
+    app.looks["totals"] = Look("Team totals", "report.read", "days (7, 30, 90)", look)
     app.jobs.every("reports.summary", 3600, lambda payload, job: {"told": summary.look()})
     return measures
 

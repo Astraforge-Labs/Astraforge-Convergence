@@ -112,6 +112,8 @@ class RequestTests(Desk):
         self.ask(self.carl)
 
     def test_the_chat_sends_one_only_with_a_yes(self):
+        if not self.app.db.shared:
+            self.skipTest("alone there is no other team")
         from astraforge.abilities import Said
         with access.acting_as(self.dev):
             told = "\n".join(i.text for i in self.app.looks["requests"].find(self.app, {})[0])

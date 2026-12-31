@@ -148,7 +148,7 @@ class Audits:
         return {"taken": len(taken), "of": len(found)}
 
     def _item(self, item: str) -> dict:
-        row, me = self.db.one("SELECT i.*,a.finished FROM audit_items i JOIN audits a ON a.id=i.audit_id WHERE i.id=?", item) or self.db.one("SELECT i.*,NULL AS finished FROM audit_items i WHERE i.id=?", item), access.current()
+        row, me = self.db.one("SELECT * FROM audit_items WHERE id=?", item), access.current()
         if not row or row["owner_id"] != me.id and not me.can("evidence.read", row["team_id"]):
             raise NotFound("That question does not exist any more.")
         return row

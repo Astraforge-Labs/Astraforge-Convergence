@@ -71,7 +71,9 @@ class DutyTests(DutyCase):
 
     def test_the_usual_ones_come_once_and_an_access_review_is_its_own_proof(self):
         admin, lead = self.person("Ada", ("platform_admin", EVERYWHERE)), self.person("Lea", ("tech_lead", self.red))
-        self.assertEqual([self.call(admin, "POST", "/api/duty-start", {"team": EVERYWHERE})["added"] for _ in range(2)], [5, 0])
+        for _ in range(2):
+            self.call(admin, "POST", "/api/duty-start", {"team": EVERYWHERE})
+            self.assertEqual(len(self.call(admin, "GET", "/api/duties")["duties"]), 5)
         self.call(lead, "POST", "/api/duty-start", {})
         if "evidence" not in self.app.parts:
             return

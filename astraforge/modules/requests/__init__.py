@@ -54,7 +54,9 @@ def start(app) -> Requests:
     app.projects.listeners.append(service.moved)
     app.feedback.takers["desk"] = ("A team that takes requests", service.for_ideas, service.take_idea)
     app.home_cards.append(service.card)
-    app.looks["requests"] = Look("Requests to other teams", "app.use", "text (words). The own requests with their state, and which teams take requests", look, strange=True)
+    if not app.db.shared:  # alone there is no other team
+        return service
+    app.looks["requests"] = Look("Requests", "app.use", "text. Own ones, and which teams take some", look, strange=True)
     app.plans.abilities["request.send"] = Ability("Ask another team for something", "app.use", "to (a team from the look requests, such as IT support), title, text, kind", send, "The team can close the request again.", "The other team reads this.",
                                                   says="ask request report need want broken help support tell send")
     return service

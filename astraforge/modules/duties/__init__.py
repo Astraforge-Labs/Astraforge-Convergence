@@ -61,7 +61,8 @@ def look(app, q: dict):
 def start(app) -> Service:
     service = Service(app)
     app.home_cards.append(card)
-    app.looks["duties"] = Look("Duties that come back", "app.use", "no filters. Access reviews, restore tests, new keys and other duties with their dates", look)
+    if app.db.shared:
+        app.looks["duties"] = Look("Duties", "app.use", "no filters", look)
     app.records["duties"] = service.duties.record
     app.listen("access.reviewed", service.duties.reviewed)
     app.jobs.handlers["duties.arrived"] = lambda payload, job: service.lists.arrived(payload["kind"], payload["name"])  # a job, so that a mistake in the steps never stops the directory

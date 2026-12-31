@@ -59,7 +59,7 @@ def start(app) -> Calendar:
     found = Calendar(app)
     app.day.private.append("calendar_links")
     app.views.around.append(found.missing)
-    app.looks["calendar"] = Look("Calendar of the work", "work.read", "days (from today on, 14 without a number). Sprints, deadlines, freezes, planned releases and who is away. The own meetings are in my_calendar", look)
+    app.looks["calendar"] = Look("Calendar of the work", "work.read", "days (from today on, 14 without a number). Sprints, deadlines, freezes, releases, who is away. Own meetings: my_calendar", look)
     app.plans.abilities["calendar.invite"] = Ability("Invite people to a meeting", "app.use", "title, starts and ends (2027-01-19T14:00 in the time of the person), to (email addresses that the person gave), place, text. It also stands in the own calendar", invite, "Delete the event to take the invitation back. The people get a message then.", "This sends mail to other people.")
     app.focus.pages["calendar"] = Shown("Calendar", "app.use", "calendar", {})
     app.steps.append(lambda step, has: step("app.use", "calendar", "Bring in your calendar", "Outlook, Google or any calendar with an address. Only you see its events.", "calendar", bool(found.links())))
