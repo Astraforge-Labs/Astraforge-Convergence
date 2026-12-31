@@ -13,6 +13,7 @@ AstraForge is one program with a core and modules. The core holds what everythin
 | `feed` | Sends the history to Microsoft Sentinel, Splunk, a syslog server or an own address |
 | `goals` | Work that goes on for days, step by step, until it is proven |
 | `improve` | From feedback to a reviewed change with an AI model. Off unless `ASTRAFORGE_IMPROVE=on` |
+| `localtests` | Tests of a project from a folder on this computer, on a copy and without a network. Only in the personal edition |
 | `mailbox` | What in the own Outlook, Gmail, Teams and Slack needs an answer |
 | `patching` | What is old in repositories and on machines, what attackers use now, and when an update fits |
 | `purview` | Asks Microsoft Purview about questions and answers of the AI |
@@ -22,6 +23,7 @@ AstraForge is one program with a core and modules. The core holds what everythin
 | `servicenow` | Change requests that hold back a release, and incidents |
 | `shelves` | Folders with files and documents that a team shares, with earlier versions |
 | `sync` | Keeps projects and Jira or Azure Boards the same |
+| `talk` | Astra Talk: messages between people, in groups and beside a ticket. Off until the company turns it on |
 
 `python -m astraforge modules` lists the modules of your copy. More parts of the core will become modules, see [the list below](#not-a-module-yet).
 

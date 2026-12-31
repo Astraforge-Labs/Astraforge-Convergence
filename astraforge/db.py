@@ -472,6 +472,14 @@ CREATE TABLE talk_files(
   id TEXT PRIMARY KEY, message_id TEXT NOT NULL REFERENCES talk_messages(id) ON DELETE CASCADE, talk_id TEXT NOT NULL, person_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, stored_id TEXT NOT NULL, created REAL NOT NULL);
 CREATE INDEX talk_files_by_message ON talk_files(message_id);
 CREATE INDEX talk_files_by_content ON talk_files(stored_id);
+""", """
+CREATE TABLE guests(
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, team_id TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  level TEXT NOT NULL, ends REAL, added_by TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(project_id, person_id));
+CREATE INDEX guests_by_person ON guests(person_id);
+ALTER TABLE invitations ADD COLUMN project_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE invitations ADD COLUMN level TEXT NOT NULL DEFAULT '';
+ALTER TABLE teams ADD COLUMN totals_only INTEGER NOT NULL DEFAULT 0;
 """]
 
 

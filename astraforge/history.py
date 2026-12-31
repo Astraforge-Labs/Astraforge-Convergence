@@ -63,7 +63,8 @@ EVENTS = {
     "release.activated": "Switched the release",
     "role.updated": "Changed a built-in role", "role.removed": "Removed role from the list", "role.saved": "Saved role", "scan.saved": "Scanned",
     "task.added": "Added task", "task.changed": "Changed task", "task.deleted": "Deleted task", "task.restored": "Brought back task", "task.gone": "Deleted task for good", "task.imported": "Imported tasks",
-    "task.linked": "Linked task", "task.moved": "Moved task", "team.created": "Added team", "token.created": "Made a token", "token.revoked": "Revoked a token",
+    "task.linked": "Linked task", "task.moved": "Moved task", "guest.added": "Role for one project given", "guest.removed": "Role for one project removed", "team.changed": "Team changed",
+    "team.created": "Added team", "token.created": "Made a token", "token.revoked": "Revoked a token",
 }
 PRIVATE = {"description", "content", "text", "body", "key", "password", "token", "secret", "config", "secret_ref", "client_secret"}  # only the fact of a change is kept
 SEALED = ("id", "time", "event", "action", "target", "result", "team_id", "person_id", "person", "item", "old_values", "new_values")

@@ -87,7 +87,7 @@ class People:
         self.second, rights = second, ("org.manage",)
         second.handle("role.give", rights, lambda item, p: self.give(item, p["role"], p["team"], p["ends"]))
         second.handle("role.change", ("org.roles",), lambda item, p: self.save_role(p["name"], p["permissions"], item))
-        second.handle("person.invite", rights, lambda item, p: self.invite(p["name"], p["email"], p["role"], p["team"]), "team.manage")
+        second.handle("person.invite", rights, lambda item, p: self.invite(p["name"], p["email"], p["role"], p["team"], p.get("project", ""), p.get("level", "")), "team.manage")
 
     def _wait(self, kind: str, item: str, title: str, lines: list[str], payload: dict) -> dict | None:
         return self.second.need(kind, EVERYWHERE, item, title, lines, payload) if self.second else None
@@ -102,36 +102,40 @@ class People:
     def actor(self, person_id: str) -> Actor | None:
         """Today's rights. Called for each request, so a removed right ends with the next one."""
         # a role in a division counts in each of its teams, also in one that is made later
-        rows = self.db.rows("""SELECT p.name,coalesce(t.id,m.team_id) AS team_id,r.permissions FROM people p LEFT JOIN memberships m ON m.person_id=p.id AND (m.ends IS NULL OR m.ends>?)
+        rows = self.db.rows("""SELECT p.name,coalesce(t.id,m.team_id) AS team_id,m.role_id,r.permissions,(SELECT max(x.totals_only) FROM teams x WHERE x.id=coalesce(t.id,m.team_id)) AS totals_only FROM people p LEFT JOIN memberships m ON m.person_id=p.id AND (m.ends IS NULL OR m.ends>?)
                                LEFT JOIN teams t ON t.division_id=m.team_id LEFT JOIN roles r ON r.id=m.role_id WHERE p.id=? AND p.status='active'""", time.time(), person_id)
         if not rows:
             return None
         rights: dict[str, frozenset[str]] = {}
         for row in rows:
             if row["permissions"]:
-                rights[row["team_id"]] = rights.get(row["team_id"], frozenset()) | (frozenset(json.loads(row["permissions"])) & PERMISSIONS.keys())
-        return Actor(person_id, rows[0]["name"], rights)
+                rights[row["team_id"]] = rights.get(row["team_id"], frozenset()) | _counts(row)
+        guest: dict[str, frozenset[str]] = {}
+        for row in self.db.rows("SELECT team_id,level FROM guests WHERE person_id=? AND (ends IS NULL OR ends>?)", person_id, time.time()) if self.db.shared and EVERYWHERE not in rights else ():
+            if row["team_id"] not in rights:  # a role in the team counts for each of its projects
+                guest[row["team_id"]] = guest.get(row["team_id"], frozenset()) | access.LEVELS[row["level"]][1]
+        return Actor(person_id, rows[0]["name"], rights, guest)
 
     def why(self, person_id: str, permission: str, team: str) -> list[dict]:
         """Every membership that gives this permission in this team."""
         if permission not in PERMISSIONS:
             raise AppError("That permission does not exist.")
         self._team(team, "team.read")
-        rows = self.db.rows("""SELECT m.team_id,m.source,m.ends,r.name AS role,r.permissions,(SELECT d.name FROM divisions d WHERE d.id=m.team_id) AS division FROM memberships m JOIN roles r ON r.id=m.role_id JOIN people p ON p.id=m.person_id
-                               WHERE m.person_id=? AND m.team_id IN (?,?,(SELECT division_id FROM teams WHERE id=?)) AND p.status='active' AND (m.ends IS NULL OR m.ends>?)""", person_id, team, EVERYWHERE, team, time.time())
+        rows = self.db.rows("""SELECT m.team_id,m.source,m.ends,m.role_id,r.name AS role,r.permissions,(SELECT totals_only FROM teams WHERE id=?) AS totals_only,(SELECT d.name FROM divisions d WHERE d.id=m.team_id) AS division FROM memberships m JOIN roles r ON r.id=m.role_id JOIN people p ON p.id=m.person_id
+                               WHERE m.person_id=? AND m.team_id IN (?,?,(SELECT division_id FROM teams WHERE id=?)) AND p.status='active' AND (m.ends IS NULL OR m.ends>?)""", team, person_id, team, EVERYWHERE, team, time.time())
         return [{"role": r["role"], "everywhere": r["team_id"] == EVERYWHERE, "division": r["division"], "source": r["source"], "ends": r["ends"]}
-                for r in rows if permission in json.loads(r["permissions"])]
+                for r in rows if permission in _counts(r)]
 
     def me(self) -> dict:
         person = access.current()
         names = {t["id"]: t["name"] for t in self.db.rows("SELECT id,name FROM teams")}
-        return {"id": person.id, "name": person.name, "permissions": PERMISSIONS, "tokens": sorted(PERMISSIONS.keys() - access.ORGANIZATION - access.DECIDES), "everywhere": sorted(person.rights.get(EVERYWHERE, ())),
-                "teams": [{"id": t, "name": names[t], "permissions": sorted(p)} for t, p in sorted(person.rights.items()) if t in names]}
+        return {"id": person.id, "name": person.name, "guest": bool(person.guest) and not person.rights, "permissions": PERMISSIONS, "tokens": sorted(PERMISSIONS.keys() - access.ORGANIZATION - access.DECIDES), "everywhere": sorted(person.rights.get(EVERYWHERE, ())),
+                "teams": [{"id": t, "name": names[t], "permissions": sorted(p)} for t, p in sorted({**person.rights, **person.guest}.items()) if t in names]}
 
     # -- structure --------------------------------------------------------------
     def structure(self) -> dict:
         where, teams = access.only("team.read", "t.id")
-        rows = self.db.rows(f"""SELECT t.id,t.name,t.division_id AS division,(SELECT count(DISTINCT person_id) FROM memberships m WHERE m.team_id=t.id) AS people
+        rows = self.db.rows(f"""SELECT t.id,t.name,t.division_id AS division,t.totals_only,(SELECT count(DISTINCT person_id) FROM memberships m WHERE m.team_id=t.id) AS people
                                 FROM teams t WHERE {where} ORDER BY lower(t.name)""", *teams)
         divisions = self.db.rows("SELECT id,name FROM divisions ORDER BY lower(name)")
         if not access.current().can("org.manage"):
@@ -161,7 +165,7 @@ class People:
         if team == PERSONAL_TEAM and person is access.LOCAL_PERSON:
             return
         with access.acting_as(person):
-            if not (team in person.rights or EVERYWHERE in person.rights) or not self.db.one("SELECT 1 AS ok FROM teams WHERE id=?", team):
+            if not (team in person.rights or team in person.guest or EVERYWHERE in person.rights) or not self.db.one("SELECT 1 AS ok FROM teams WHERE id=?", team):
                 raise NotFound("That team does not exist.")
 
     def _division(self, place: str) -> str:
@@ -196,12 +200,14 @@ class People:
         return self.db.rows("""SELECT p.id,p.name,p.email,p.status,r.id AS role,r.name AS role_name,m.source,m.ends FROM memberships m JOIN people p ON p.id=m.person_id
                                JOIN roles r ON r.id=m.role_id WHERE m.team_id=? ORDER BY lower(p.name), r.name""", team)
 
-    def who_can(self, permission: str, team: str, db=None) -> list[dict]:
-        """People who hold this permission in this team today. The caller has checked access to the team."""
-        query = """SELECT DISTINCT p.id,p.name,r.permissions FROM people p JOIN memberships m ON m.person_id=p.id JOIN roles r ON r.id=m.role_id
+    def who_can(self, permission: str, team: str, db=None, project: str = "") -> list[dict]:
+        """People who hold this permission in this team today, with a project also those who have a role for it. The caller has checked access."""
+        query = """SELECT DISTINCT p.id,p.name,m.role_id,r.permissions,(SELECT totals_only FROM teams WHERE id=?) AS totals_only FROM people p JOIN memberships m ON m.person_id=p.id JOIN roles r ON r.id=m.role_id
                                WHERE m.team_id IN (?,'*',(SELECT division_id FROM teams WHERE id=?)) AND p.status='active' AND (m.ends IS NULL OR m.ends>?)"""
-        rows = db.execute(query, (team, team, time.time())).fetchall() if db else self.db.rows(query, team, team, time.time())
-        found = {r["id"]: r["name"] for r in rows if permission in json.loads(r["permissions"])}
+        ask = (lambda q, *values: db.execute(q, values).fetchall()) if db else self.db.rows
+        found = {r["id"]: r["name"] for r in ask(query, team, team, team, time.time()) if permission in _counts(r)}
+        if project:
+            found |= {r["id"]: r["name"] for r in ask("SELECT p.id,p.name,g.level FROM guests g JOIN people p ON p.id=g.person_id WHERE g.project_id=? AND p.status='active' AND (g.ends IS NULL OR g.ends>?)", project, time.time()) if permission in access.LEVELS[r["level"]][1]}
         if team == PERSONAL_TEAM:
             found[access.LOCAL_PERSON.id] = access.LOCAL_PERSON.name
         return [{"id": i, "name": n} for i, n in sorted(found.items(), key=lambda p: p[1].lower())]
@@ -283,6 +289,64 @@ class People:
         if gone and len(gone) == len(able):
             raise Conflict("This is the last platform administrator. Give the role to someone else first.")
 
+    # -- a role for one project -------------------------------------------------------
+    def _project(self, project: str):
+        """Whoever manages the team decides, and has to see the project themselves."""
+        if not self.db.shared:
+            raise AppError("Only you use this copy. Roles for one project belong to the server edition.")
+        row = self.db.one("SELECT id,name,team_id,closed FROM projects WHERE id=?", project)
+        access.reach(row and row["team_id"], "work.read", (), "That project no longer exists.")
+        access.require("team.manage", row["team_id"])
+        return row
+
+    def guests(self, project: str) -> dict:
+        row = self._project(project)
+        return {"levels": [[k, name] for k, (name, _) in access.LEVELS.items()], "guests": self.db.rows("SELECT p.id,p.name,p.email,p.status,g.level,g.ends FROM guests g JOIN people p ON p.id=g.person_id WHERE g.project_id=? ORDER BY lower(p.name)", project),
+                "waiting": self.db.rows("SELECT id,name,email,level,expires FROM invitations WHERE project_id=? AND used IS NULL AND expires>? ORDER BY created DESC", project, time.time()),
+                "people": self.db.rows("SELECT id,name,email FROM people WHERE status='active' AND id NOT IN (SELECT person_id FROM api_clients) ORDER BY lower(name) LIMIT 5000") if access.current().can("org.manage", EVERYWHERE) else [], "closed": bool(row["closed"])}
+
+    def add_guest(self, project: str, person: str, level, ends: float | None = None) -> None:
+        row = self._project(project)
+        if level not in access.LEVELS:
+            raise AppError("Choose what they may do.")
+        if not all(access.current().can(p, row["team_id"]) or access.current().can("org.manage", EVERYWHERE) for p in access.LEVELS[level][1]):
+            raise Forbidden("This gives rights that you do not have. Ask a platform administrator.")
+        if ends is not None and ends <= time.time():
+            raise AppError("Choose an end date in the future.")
+        who = self.db.one("SELECT name FROM people WHERE id=? AND status='active'", person)
+        if not who:
+            raise NotFound("That person does not exist.")
+        has = self.actor(person).rights
+        if row["team_id"] in has or EVERYWHERE in has:
+            raise Conflict(f"{who['name']} has a role in the whole team already. Change it on the Teams page.")
+        with self.db.write() as db:
+            db.execute("INSERT INTO guests VALUES(?,?,?,?,?,?,?) ON CONFLICT(project_id,person_id) DO UPDATE SET level=excluded.level,ends=excluded.ends,added_by=excluded.added_by", (project, row["team_id"], person, level, ends, access.current().id, time.time()))
+            log(db, "guest.added", f"{who['name']} to {'a confidential project' if row['closed'] else row['name']}", team=row["team_id"], item=person, after={"may": access.LEVELS[level][0], "ends": ends})
+
+    def remove_guest(self, project: str, person: str) -> None:
+        row = self._project(project)
+        with self.db.write() as db:
+            if not db.execute("DELETE FROM guests WHERE project_id=? AND person_id=?", (project, person)).rowcount:
+                raise NotFound("That person has no role for this project.")
+            db.execute("DELETE FROM watchers WHERE project_id=? AND person_id=?", (project, person))
+            log(db, "guest.removed", f"{self._person_name(db, person)} from {'a confidential project' if row['closed'] else row['name']}", team=row["team_id"], item=person)
+
+    def invite_guest(self, project: str, name, email, level) -> dict:
+        row = self._project(project)
+        if level not in access.LEVELS:
+            raise AppError("Choose what they may do.")
+        return self.invite(name, email, "partner", row["team_id"], project, level)
+
+    def totals_only(self, team: str, on: bool) -> None:
+        """Whether someone whose only role here is Manager sees the totals of the team without its single tickets."""
+        self._team(team, "team.manage")
+        with self.db.write() as db:
+            row = db.execute("SELECT name FROM teams WHERE id=?", (team,)).fetchone()
+            if not row:
+                raise NotFound("That team does not exist.")
+            db.execute("UPDATE teams SET totals_only=? WHERE id=?", (int(on), team))
+            log(db, "team.changed", row["name"], "managers see totals only" if on else "managers see tickets", team, team)
+
     # -- roles ----------------------------------------------------------------------
     def roles(self) -> list[dict]:
         rows = self.db.rows("SELECT id,name,permissions FROM roles ORDER BY lower(name)")
@@ -328,25 +392,26 @@ class People:
             log(db, "role.removed", row["name"], item=role)
 
     # -- invitations ------------------------------------------------------------------
-    def invite(self, name, email, role: str, team: str) -> dict:
+    def invite(self, name, email, role: str, team: str, project: str = "", level: str = "") -> dict:
         """The secret is shown once. Only its hash is stored."""
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
         found = self._grantable(role, team)
         name, email, secret = _name(name), _email(email), secrets.token_urlsafe(32)
         strong = self.strong(json.loads(found["permissions"]))
+        role_name = found["name"]
         if strong or not access.current().can("org.manage", EVERYWHERE):  # nobody makes a second account for themselves
-            waits = self._wait("person.invite", "", f"Invite {name} as {found['name']} {self._place(team)}", [email, *strong], {"name": name, "email": email, "role": role, "team": team})
+            waits = self._wait("person.invite", project, f"Invite {name} {'for one project of' if project else f'as {role_name}'} {self._place(team).removeprefix('in ') if project else self._place(team)}", [email, *([access.LEVELS[level][0]] if project else strong)], {"name": name, "email": email, "role": role, "team": team, **({"project": project, "level": level} if project else {})})
             if waits:
                 return waits
         with self.db.write() as db:
-            db.execute("INSERT INTO invitations(id,secret_hash,name,email,team_id,role_id,invited_by,expires,created) VALUES(?,?,?,?,?,?,?,?,?)",
-                       (new_id(), _hash(secret), name, email, team, role, access.current().id, time.time() + INVITATION_LIFE, time.time()))
-            log(db, "person.invited", name, team="" if self._wide(team) else team, after={"role": role, "everywhere": team == EVERYWHERE})
+            db.execute("INSERT INTO invitations(id,secret_hash,name,email,team_id,role_id,invited_by,expires,created,project_id,level) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                       (new_id(), _hash(secret), name, email, team, role, access.current().id, time.time() + INVITATION_LIFE, time.time(), project, level))
+            log(db, "person.invited", name, team="" if self._wide(team) else team, after={"role": "one project" if project else role, "everywhere": team == EVERYWHERE})
         return {"secret": secret}
 
     def invitations(self, team: str) -> list[dict]:
         self._team(team, "team.manage")
-        return self.db.rows("SELECT i.id,i.name,i.email,r.name AS role,i.expires FROM invitations i JOIN roles r ON r.id=i.role_id WHERE i.team_id=? AND i.used IS NULL AND i.expires>? ORDER BY i.created DESC", team, time.time())
+        return self.db.rows("SELECT i.id,i.name,i.email,r.name AS role,i.expires FROM invitations i JOIN roles r ON r.id=i.role_id WHERE i.team_id=? AND i.project_id='' AND i.used IS NULL AND i.expires>? ORDER BY i.created DESC", team, time.time())
 
     def withdraw(self, invitation: str) -> None:
         row = self.db.one("SELECT name,team_id FROM invitations WHERE id=? AND used IS NULL", invitation)
@@ -360,7 +425,7 @@ class People:
     def accept(self, secret: str) -> str:
         """Makes the person and their membership. The inviter must still be allowed to give this role."""
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            row = db.execute("UPDATE invitations SET used=? WHERE secret_hash=? AND used IS NULL AND expires>? RETURNING name,email,team_id,role_id,invited_by",
+            row = db.execute("UPDATE invitations SET used=? WHERE secret_hash=? AND used IS NULL AND expires>? RETURNING name,email,team_id,role_id,invited_by,project_id,level",
                              (time.time(), _hash(secret), time.time())).fetchone()
         inviter = row and self.actor(row["invited_by"])
         if not inviter:
@@ -368,9 +433,20 @@ class People:
         with access.acting_as(inviter):
             self._team(row["team_id"], "org.manage" if row["team_id"] == EVERYWHERE else "team.manage")
             self._grantable(row["role_id"], row["team_id"])
+            if row["project_id"]:
+                self._project(row["project_id"])
+                person = self.add_person(row["name"], row["email"])
+                self.add_guest(row["project_id"], person, row["level"])
+                return person
             person = self.add_person(row["name"], row["email"])
             self.give(person, row["role_id"], row["team_id"], source="invitation")
         return person
+
+
+def _counts(row) -> frozenset[str]:
+    """The rights of one membership. A team can keep its single tickets from someone who is there only as a manager."""
+    rights = frozenset(json.loads(row["permissions"])) & PERMISSIONS.keys()
+    return frozenset(p for p in rights if not p.startswith(("work.", "goal."))) if row["totals_only"] and row["role_id"] == "manager" else rights
 
 
 def _hash(secret: str) -> str:

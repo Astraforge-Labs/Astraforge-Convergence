@@ -86,8 +86,19 @@ There is no other way in.
 
 Chats, own files, documents that are not shared, to-dos and calendars belong to one person. In AstraForge only two people together can read them, with the right *case.manage*, inside the limits of an investigation. The right counts only for the whole organization, a second administrator has to agree when someone gets it, and no token can have it. An administrator who gives it to themselves needs a second administrator for that, a second person for the investigation, and leaves four events in the history. Whoever runs the server or the database can read it without AstraForge.
 
+Messages in Astra Talk belong to the people in the conversation, and one about an item to whoever may see that item now. The database keeps this rule too. Only an investigation by two people reaches them otherwise. Astra Talk is not end-to-end encrypted, so whoever runs the server or its database could read them.
+
+## Guests of one project
+
+A guest is in no team. The session of the database does not name the team, so its rows stay hidden also when a check in the app is missing, and only the project opens through a list of its own. A guest gets four levels of rights to tickets and none to code, scans, releases, connections or models, and cannot hide a ticket from the team. They see the names of the people of the team, to mention them. A token of a guest opens nothing.
+
+## Local tests
+
+Only the personal edition runs code of a project, on a copy, in a place without network, without the home folder and the data of AstraForge, with a limit for time and output. On Linux this uses the namespaces of the kernel, elsewhere a container without rights. It stops mistakes and simple attacks. It is not a virtual machine: do not run code that you believe to be an attack.
+
 ## Known gaps
 
+- A guest hears that something in the tickets of the team has changed, without what or where, because the live updates name only the kind of thing.
 - The check for sensitive data finds what has a clear form. A password in a sentence without the word password, a number in a picture or text in another writing gets through.
 - A legal hold covers chats, files, documents, tickets, comments, to-dos and calendars. It does not cover goals, plans of the AI and what lies in other tools.
 - Syslog has no answer, so an event that is on its way when the line breaks can be lost. HTTPS has one.

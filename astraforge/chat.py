@@ -213,6 +213,11 @@ class Chat:
         me, words = access.current().id, files.search_words(text)
         if not words:
             return self.db.rows("SELECT id,title,model_id,updated,folder_id,pinned FROM conversations WHERE person_id=? ORDER BY updated DESC LIMIT 1000", me)
+        if self.db.shared and any(len(w) > 4 for w in words):  # see SEARCH in rowrules.py. An index knows no word of one or two letters
+            titled = " AND ".join("lower(c.title) LIKE ? ESCAPE '\\'" for _ in words)
+            rows = self.db.rows(f"SELECT c.id,c.title,c.model_id,c.updated,c.folder_id,c.pinned,(SELECT m.content FROM messages m WHERE m.id=s.place) AS found FROM conversations c LEFT JOIN said_in(?) s ON s.conversation=c.id "  # astraforge-ignore: python-sql-text our own text with ? marks
+                                f"WHERE c.person_id=? AND (s.place IS NOT NULL OR {titled}) ORDER BY c.updated DESC LIMIT 100", "\n".join(words), me, *words)
+            return [{**r, "found": files.around(r["found"] or "", text)} for r in rows]
         said, titled = (" AND ".join(f"lower({c}) LIKE ? ESCAPE '\\'" for _ in words) for c in ("m.content", "c.title"))
         rows = self.db.rows(f"SELECT c.id,c.title,c.model_id,c.updated,c.folder_id,c.pinned,(SELECT m.content FROM messages m WHERE m.conversation_id=c.id AND {said} ORDER BY m.id LIMIT 1) AS found FROM conversations c "  # astraforge-ignore: python-sql-text every part is our own text with ? marks
                             f"WHERE c.person_id=? AND ({titled} OR EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND {said})) ORDER BY c.updated DESC LIMIT 100", *words, me, *words, *words)

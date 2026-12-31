@@ -215,9 +215,9 @@ class Projects:
                 "priority": _number(data.get("priority") or 2, 1, 4, "Priority"), "points": _number(data.get("points"), 0, 1000, "Points"),
                 "due": _date(data.get("due"))}
 
-    def _owner(self, db, name: str, team: str) -> str | None:
+    def _owner(self, db, name: str, team: str, project: str) -> str | None:
         """The person behind the name, when exactly one person who can see the ticket has it."""
-        found = [p["id"] for p in self.people.who_can("work.read", team, db) if p["name"].lower() == name.lower()] if name else []
+        found = [p["id"] for p in self.people.who_can("work.read", team, db, project) if p["name"].lower() == name.lower()] if name else []
         return found[0] if len(found) == 1 else None
 
     @staticmethod
@@ -265,15 +265,16 @@ class Projects:
                 raise NotFound("That sprint does not exist any more.")
             task = self._insert(db, project_id, values, state, _link(data.get("source_url")), kind, parent, fields, sprint)
             if data.get("confidential") and self.db.shared:  # before anyone hears of it
-                self.closed.write(db, "ticket", [task], self.closed.wanted(db, "ticket", team, data["confidential"]))
+                self.closed.may("work.edit", team)
+                self.closed.write(db, "ticket", [task], self.closed.wanted(db, "ticket", team, data["confidential"], project_id))
             log(db, "task.added", values["title"], team=team, item=task, after={**values, "type": kind, "state": state["name"]})
             self._assign(db, task, values["owner"], team)
             self._happened(db, task, "added", f"Added to {state['name']}")
             return {"id": task}
 
     def _assign(self, db, task_id: str, owner: str, team: str) -> None:
-        person = self._owner(db, owner, team)
-        old = db.execute("SELECT owner_id FROM tasks WHERE id=?", (task_id,)).fetchone()["owner_id"]
+        row = db.execute("SELECT owner_id,project_id FROM tasks WHERE id=?", (task_id,)).fetchone()
+        person, old = self._owner(db, owner, team, row["project_id"]), row["owner_id"]
         if person != old:
             db.execute("UPDATE tasks SET owner_id=? WHERE id=?", (person, task_id))
             if person:

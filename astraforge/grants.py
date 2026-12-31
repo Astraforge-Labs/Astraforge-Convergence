@@ -113,7 +113,7 @@ class Grants:
     def _store(self, connector: str, name: str, config: dict, secret: dict, team: str, personal: bool = False) -> str:
         ref, connection = self.vault.put(secret), new_id()
         with self.db.write() as db:
-            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,status,checked,owner_id,owner,keyed,personal) VALUES(?,?,?,?,?,?,?,'working',?,?,?,?,?)", (connection, connector, name, json.dumps(config), ref, time.time(), team, time.time(), access.current().id, access.current().name, time.time(), int(bool(personal))))
+            db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,status,checked,owner_id,owner,keyed,personal,read_only) VALUES(?,?,?,?,?,?,?,'working',?,?,?,?,?,?)", (connection, connector, name, json.dumps(config), ref, time.time(), team, time.time(), access.current().id, access.current().name, time.time(), int(bool(personal)), int(self.db.shared and not personal)))
             log(db, "connection.added", name, team=team, item=connection, after={"service": connector, "only for": access.current().name if personal else "the team"})
         return connection
 

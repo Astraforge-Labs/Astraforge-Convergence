@@ -122,6 +122,16 @@ In VS Code, install Microsoft's SARIF Viewer extension to see another scanner's 
 python -m astraforge scan C:\code\my-app --fail-on high
 ```
 
+## Run your tests here
+
+On a PC, **Local tests** beside a project runs the tests of a folder and shows the results next to the tickets that they name. They run on a copy, without a network, without your keys and with a time limit. Linux needs nothing for this. On Windows and macOS it uses Docker Desktop, with an image that is there already. From a terminal:
+
+```powershell
+python -m astraforge test C:\code\my-app
+```
+
+These results never count as proof for a release, because the folder can hold changes that are in no commit.
+
 ## Reports
 
 ![Reports with a definition and a table for each chart](docs/images/reports.png)

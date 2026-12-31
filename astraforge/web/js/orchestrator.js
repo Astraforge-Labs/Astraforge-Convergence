@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {$, area, asked, bin, button, confirmDialog, del, dialog, empty, field, get, h, head, filterBar, icon, iconButton, input, keepAsked, layout, level, link, loadModule, may, moduleTabs, panel, path, post, PRIORITY, put, recall, remember, say, scroll, section, select, setSide, tabs, toast, withModules} from "./ui.js";
-import {canClose, closedDialog, lock} from "./closed.js";
+import {secretLink} from "./teams.js";
+import {canClose, closedDialog, guestDialog, lock} from "./closed.js";
 import {enableDrag} from "./drag.js";
 import {markdown} from "./markdown.js";
 import {planPage} from "./plan.js";
@@ -28,6 +29,7 @@ async function editProject(existing) {
   const shares = select([["nothing", "Nothing about the ticket"], ["state", "Only how far it is"], ["title", "Its title, date and how far it is"]], existing?.shares || "nothing");
   const box = dialog(existing ? "Project details" : "New project", [h("div", {class: "form-row"}, field("Name", f.name), field("Short name", f.code, "Stands in ticket numbers, such as PAY-12.")), apps.length ? field("Application", f.application) : null, existing ? field("When another team waits for a ticket here, it sees", shares) : null,
     existing && canClose() && button("Who can see it", () => { box.close(); closedDialog("project", existing.id, reload); }, {symbol: existing.closed ? "lock" : "users"}),
+    existing && canClose() && may("team.manage") && button("Guests", () => { box.close(); guestDialog(existing, secretLink); }, {symbol: "user-plus"}),
     existing && button("Team channel", () => { box.close(); teamChannel(existing); }, {symbol: "bell"}),
     existing && (may("work.remove") || !existing.tasks.length) && button("Delete project", () => { box.close(); confirmDialog("Delete this project?", `This deletes ${existing.name} with ${existing.tasks.length} ${existing.tasks.length === 1 ? "ticket" : "tickets"} and ${existing.sprints.length} ${existing.sprints.length === 1 ? "sprint" : "sprints"}, with all comments and files. Nobody can bring it back.`, "Delete project", async () => { await del("/projects/" + existing.id); remember("project", null); location.hash = "orchestrator"; await open(); }); }, {kind: "danger"})],
     {label: existing ? "Save changes" : "Create project", submit: async () => {

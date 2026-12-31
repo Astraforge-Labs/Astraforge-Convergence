@@ -109,6 +109,7 @@ class Connectors:
         self.db, self.vault = db, vault
         self.tokens: dict[str, tuple[str, float]] = {}
         self.lock = threading.Lock()
+        self.second = None  # set by the app
         self.grants = None  # set by Grants: tokens from a sign-in or a GitHub App
         approvals.handlers["connector"] = lambda p: self._run_write(p)
 
@@ -179,9 +180,15 @@ class Connectors:
         row = self.owned(connection_id)
         info, me = manifest(row["connector"]), access.current()
         name = (" ".join(str(data.get("name") or row["name"]).split()))[:80]
+        if set(data.get("fields") or {}) - {f["id"] for f in info["fields"] if f.get("type") == "secret"}:  # another address would get the saved key
+            raise AppError("Only the key can be renewed. For another address or account, add a new connection.")
         allowed = self.limits(row["connector"], data["allowed"]) if "allowed" in data else row["allowed"]
         read_only = int(bool(data["read_only"])) if "read_only" in data else row["read_only"]
         secret = {k: str(v) for k, v in (data.get("fields") or {}).items() if v}
+        self._forget(connection_id)
+        waits = self._ask(row, name, bool(read_only), allowed)
+        if waits:
+            allowed, read_only = row["allowed"], row["read_only"]
         config, keyed = row["config"], row["keyed"]
         if secret:
             if config.get("service") or config.get("app"):
@@ -203,7 +210,33 @@ class Connectors:
         with self.db.write() as db:
             db.execute("UPDATE connections SET name=?,allowed=?,read_only=?,config=?,keyed=? WHERE id=?", (name, json.dumps(allowed), read_only, json.dumps(config), keyed, connection_id))
             log(db, "connection.changed", name, "new key" if secret else "done", row["team_id"], connection_id, {"allowed": ", ".join(row["allowed"]) or "everything", "reading only": bool(row["read_only"])}, {"allowed": ", ".join(allowed) or "everything", "reading only": bool(read_only), "by": me.name})
-        return {"id": connection_id}
+        return {"id": connection_id, **(waits or {})}
+
+    # -- a second person for what can change things elsewhere ---------------------------
+    def _ask(self, row: dict, name: str, read_only: bool, allowed: list[str]) -> dict | None:
+        """A connection of a team that can change things in another tool, or in more places than before, needs a second person. An own one
+        works only for its person, and each change with it still needs their yes."""
+        info, wider = manifest(row["connector"]), bool(row["allowed"]) and (not allowed or not set(allowed) <= set(row["allowed"]))
+        if not self.second or row["personal"] or read_only or not (row["read_only"] or wider) or not (info.get("limit") or any(o.get("writes") for o in info["operations"])):
+            return None
+        return self.second.need("connection.write", row["team_id"], row["id"], f"{name} may change things in {info['name']}",
+                                [f"It is limited to {', '.join(allowed)}" if allowed else "It has no limit here, only that of its key", *(["More places than before"] if wider else [])], {"allowed": allowed, "team": row["team_id"]})
+
+    def join(self, second) -> None:
+        self.second = second
+        second.handle("connection.write", ("risk.approve",), self._open_up, "connection.manage")
+
+    def _open_up(self, connection_id: str, payload: dict) -> None:
+        with self.db.write() as db:
+            row = db.execute("UPDATE connections SET read_only=0,allowed=? WHERE id=? RETURNING name,team_id", (json.dumps(payload["allowed"]), connection_id)).fetchone()
+            if not row:
+                raise NotFound("That connection no longer exists.")
+            log(db, "connection.changed", row["name"], "done", row["team_id"], connection_id, after={"allowed": ", ".join(payload["allowed"]) or "everything", "reading only": False})
+
+    def _forget(self, connection_id: str) -> None:
+        """What was asked before does not count any more, once the connection changed or is gone."""
+        with self.db.write() as db:
+            db.execute("UPDATE seconds SET state='replaced' WHERE kind='connection.write' AND item=? AND state='asked'", (connection_id,))
 
     def save(self, connector: str, name: str, given: dict, team: str | None = None, allowed=None, read_only: bool = False, personal: bool = False) -> dict:
         info, team = manifest(connector), self.place({"team": team, "personal": personal})
@@ -212,14 +245,17 @@ class Connectors:
         ref = self.vault.put({k: v for k, v in values.items() if k in secret_ids})
         config = {k: v for k, v in values.items() if k not in secret_ids}
         row = {"id": new_id(), "connector": connector, "name": (name.strip() or info["name"])[:80]}
+        waits = self._ask({**row, "team_id": team, "read_only": True, "personal": personal, "allowed": []}, row["name"], bool(read_only), limits)
+        read_only = read_only or bool(waits)  # until someone agreed
         with self.db.write() as db:
             db.execute("INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,allowed,read_only,owner_id,owner,keyed,personal) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (row["id"], connector, row["name"], json.dumps(config), ref, time.time(), team, json.dumps(limits), int(bool(read_only)), me.id, me.name, time.time(), int(bool(personal))))
             log(db, "connection.added", row["name"], team=team, item=row["id"], after={"service": info["name"], "limited to": ", ".join(limits) or "nothing", "reading only": bool(read_only), "only for": me.name if personal else "the team"})
-        return row
+        return {**row, **(waits or {})}
 
     def remove(self, connection_id: str) -> None:
         row = self.owned(connection_id)
+        self._forget(connection_id)
         with self.db.write() as db:
             db.execute("DELETE FROM connections WHERE id=?", (connection_id,))
             log(db, "connection.removed", row["name"], team=row["team_id"], item=connection_id)

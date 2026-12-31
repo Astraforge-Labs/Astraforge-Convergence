@@ -74,7 +74,7 @@ class Tickets:
         """Who can see this project, for the owner field and for mentions."""
         row = self.db.one("SELECT team_id FROM projects WHERE id=?", project)
         access.reach(row and row["team_id"], "work.read", ("work",), "That project no longer exists.")
-        return self.people.who_can("work.read", row["team_id"])
+        return self.people.who_can("work.read", row["team_id"], project=project)
 
     # -- comments -----------------------------------------------------------------
     def comment(self, task_id: str, text) -> dict:
@@ -86,7 +86,7 @@ class Tickets:
             task = self._task(db, task_id)
             db.execute("INSERT INTO comments(id,task_id,project_id,person_id,author,text,created) VALUES(?,?,?,?,?,?,?)", (comment, task_id, task["project_id"], person.id, person.name, text, time.time()))
             log(db, "comment.added", task["title"], team=task["team_id"], item=task_id)
-            named = self._mentioned(db, text, task["team_id"])
+            named = self._mentioned(db, text, task["team_id"], task["project_id"])
             self.notices.tell(db, task, "mentioned", named)
             self.notices.tell(db, task, "commented", self.notices.interested(db, task) - named)
             if not person.id.startswith("rule:"):
@@ -95,10 +95,10 @@ class Tickets:
             self.tell(db, task, "commented")
         return {"id": comment}
 
-    def _mentioned(self, db, text: str, team: str) -> set[str]:
+    def _mentioned(self, db, text: str, team: str, project: str) -> set[str]:
         """Only people who can see the ticket. Naming someone else tells them nothing and gives them nothing."""
         found, rest = set(), text.lower()
-        for person in sorted(self.people.who_can("work.read", team, db), key=lambda p: -len(p["name"])):
+        for person in sorted(self.people.who_can("work.read", team, db, project), key=lambda p: -len(p["name"])):
             name = "@" + person["name"].lower()
             if re.search(re.escape(name) + r"(?!\w)", rest):
                 found.add(person["id"])

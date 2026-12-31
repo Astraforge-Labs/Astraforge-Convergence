@@ -270,11 +270,9 @@ class Talk:
     def file(self, file: str):
         self.me()
         row = self.db.one("SELECT * FROM talk_files WHERE id=?", file)
-        if not row:
-            raise NotFound("That file does not exist any more.")
-        _, own = self._talk(row["talk_id"])
+        _, own = self._talk(row["talk_id"] if row else "")  # the same answer for a file that is not there and for one of others
         if own and row["created"] < own["since"]:
-            raise NotFound("That file does not exist any more.")
+            raise NotFound(GONE)
         return answer(row["name"], row["type"], self.app.store.get(row["stored_id"]))
 
     # -- who is in it --------------------------------------------------------------------------------------

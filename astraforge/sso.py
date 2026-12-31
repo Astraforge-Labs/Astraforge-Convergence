@@ -253,7 +253,7 @@ class SignOn:
             if not self.db.one("SELECT 1 AS ok FROM scim_groups g JOIN scim_clients c ON c.id=g.client_id WHERE c.provider_id=? LIMIT 1", row["id"]):  # otherwise the pushed groups decide
                 self.directory.apply(person, row["id"], values)
         who = self.people.actor(person)
-        if not who or not who.rights:
+        if not who or not (who.rights or who.guest):
             raise Refused(NO_ACCESS)
         self.accounts.end(old_session)
         self.accounts.note(person, "account.signed_in", f"through {row['name']}")

@@ -50,7 +50,7 @@ class Notices:
         """`about` names what the message is about, so that only the right people hear of a confidential item."""
         only = self.closed.only(db, *about) if about and people and self.closed else None
         people = people if only is None else set(people) & only
-        me, told, may = access.current(), 0, {p["id"] for p in self.people.who_can(right, team, db)} if people else set()
+        me, told, may = access.current(), 0, {p["id"] for p in self.people.who_can(right, team, db, dict(about).get("project", ""))} if people else set()
         for person in sorted(filter(None, people)):
             if person not in may or person == me.id and kind not in ("due", "ready", "attacked", "refused"):
                 continue

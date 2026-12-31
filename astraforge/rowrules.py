@@ -129,3 +129,25 @@ CREATE TRIGGER held BEFORE DELETE ON talk_files FOR EACH ROW EXECUTE FUNCTION ke
 CREATE TRIGGER held BEFORE DELETE ON talks FOR EACH ROW EXECUTE FUNCTION keep_talk_all();
 """ + rule("talks", "in_talk(id) OR about_kind='ticket' AND EXISTS(SELECT 1 FROM tasks t WHERE t.id=about_id) OR about_kind='release' AND EXISTS(SELECT 1 FROM releases r WHERE r.id=about_id) OR about_kind='issue' AND EXISTS(SELECT 1 FROM issues i WHERE i.id=about_id)") \
     + "".join(rule(t, "EXISTS(SELECT 1 FROM talks k WHERE k.id=talk_id)") for t in ("talk_members", "talk_messages", "talk_files"))
+
+# Someone with a role for one project is not in its team. The session does not name the team, so every other row of it stays hidden by itself.
+GUESTS = """
+CREATE FUNCTION guest_projects() RETURNS SETOF TEXT LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public, pg_temp AS
+$$ SELECT g.project_id FROM guests g WHERE g.person_id=current_setting('app.person', true) AND (g.ends IS NULL OR g.ends>extract(epoch FROM now())) $$;
+""" + renew("projects", f"({area('work')} OR id IN (SELECT guest_projects())) AND (closed=0 OR may_open('project', id))", f"{area('work')} OR id IN (SELECT guest_projects())")
+
+# The search in the own chats. The rule for each row would stand in the way of an index, so this asks as the owner of the tables and only ever
+# looks at chats of the person in the session. Without pg_trgm, which some servers do not offer, it reads all of these chats instead.
+SEARCH = """
+CREATE FUNCTION said_in(words TEXT) RETURNS TABLE(conversation TEXT, place BIGINT) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public, pg_temp AS $$
+DECLARE w TEXT; q TEXT := 'SELECT m.conversation_id, min(m.id) FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.person_id=current_setting(''app.person'', true)';
+BEGIN
+  FOREACH w IN ARRAY string_to_array(words, E'\\n') LOOP q := q || format(' AND lower(m.content) LIKE %L', w); END LOOP;
+  RETURN QUERY EXECUTE q || ' GROUP BY m.conversation_id';
+END $$;
+DO $$ BEGIN
+  CREATE EXTENSION IF NOT EXISTS pg_trgm;
+  CREATE INDEX messages_by_word ON messages USING gin (lower(content) gin_trgm_ops);
+EXCEPTION WHEN insufficient_privilege OR undefined_file OR feature_not_supported OR undefined_object THEN RAISE NOTICE 'pg_trgm is not here, so the search in chats is slower';
+END $$;
+"""

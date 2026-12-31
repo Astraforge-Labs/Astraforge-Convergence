@@ -40,8 +40,8 @@ class Closed:
         with self.db.read() as db:
             row = self._row(db, kind, item)
             named = [r["person_id"] for r in db.execute("SELECT person_id FROM named WHERE kind=? AND item_id=?", (kind, item)).fetchall()]
-        could = self.people.who_can(KINDS[kind][1], row["team_id"])
-        return {"closed": bool(row["closed"]), "people": [p for p in could if p["id"] in named], "could": could, "may": access.current().can(KINDS[kind][2], row["team_id"])}
+        could = self.people.who_can(KINDS[kind][1], row["team_id"], project=row["project_id"])
+        return {"closed": bool(row["closed"]), "people": [p for p in could if p["id"] in named], "could": could, "may": access.current().can(KINDS[kind][2], row["team_id"]) and row["team_id"] not in access.current().guest}
 
     def set(self, kind: str, item: str, closed: bool, people=None) -> dict:
         """Whoever closes something stays on the list, so that it is never lost to everyone."""
@@ -52,9 +52,9 @@ class Closed:
         me = access.current()
         with self.db.write() as db:
             row = self._row(db, kind, item)
-            access.require(KINDS[kind][2], row["team_id"])
-            could = {p["id"]: p["name"] for p in self.people.who_can(KINDS[kind][1], row["team_id"], db)}
-            wanted = self.wanted(db, kind, row["team_id"], people) if closed else set()
+            self.may(KINDS[kind][2], row["team_id"])
+            could = {p["id"]: p["name"] for p in self.people.who_can(KINDS[kind][1], row["team_id"], db, row["project_id"])}
+            wanted = self.wanted(db, kind, row["team_id"], people, row["project_id"]) if closed else set()
             if closed and self._synced(db, kind, item):
                 raise Conflict("This is kept the same with another tool, where everyone could read it. Take it out of the sync first.")
             self.write(db, kind, self._all(db, kind, item), wanted)
@@ -62,13 +62,20 @@ class Closed:
             log(db, "item.closed", WORD[kind] if closed else row["title"], f"open to {len(wanted)} {'person' if len(wanted) == 1 else 'people'}" if closed else "open to the team again", row["team_id"], "" if closed else item, after={"people": ", ".join(sorted(could.get(p, me.name) for p in wanted))} if closed else None)
         return self.show(kind, item)
 
+    @staticmethod
+    def may(right: str, team: str) -> None:
+        """A guest of one project never hides something from the team that it belongs to."""
+        access.require(right, team)
+        if team in access.current().guest:
+            raise Forbidden("Only someone of the team decides who can see this.")
+
     def _all(self, db, kind: str, item: str) -> list[str]:
         """An issue can hold the same problem from other scanners. They are open or closed together."""
         return [item, *(r["id"] for r in db.execute("SELECT id FROM issues WHERE joined_to=?", (item,)).fetchall())] if kind == "issue" else [item]
 
-    def wanted(self, db, kind: str, team: str, people) -> set[str]:
+    def wanted(self, db, kind: str, team: str, people, project: str = "") -> set[str]:
         """Only people whose role lets them see this kind of thing in the team, and always whoever asks."""
-        could = {p["id"] for p in self.people.who_can(KINDS[kind][1], team, db)}
+        could = {p["id"] for p in self.people.who_can(KINDS[kind][1], team, db, project)}
         return {access.current().id} | (could & {str(p) for p in people} if isinstance(people, list) else set())
 
     def write(self, db, kind: str, items: list[str], wanted: set[str]) -> None:

@@ -54,6 +54,7 @@ class IsolationTests(Records):
         text = (reply.body if isinstance(reply.body, bytes) else b"".join(reply.body)).decode("utf-8", "replace")
         text = re.sub(r"[0-9a-f]{32}", "an id", re.sub(r"\bN\d+\b", "N", text))
         text = re.sub(r'"key": "[\w-]{43}"', '"key": "a new key"', text)  # a machine gets a random one, as it gets a random id
+        text = re.sub(r'"at": \d+\.\d+', '"at": now', text)  # the clock of the server, which says nothing about the record
         return reply.status, text, self.calls - before
 
     def body(self, of):

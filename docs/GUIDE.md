@@ -48,6 +48,17 @@ What you delete stays in **Settings, Bin** for 30 days. To be asked before every
 - *Answer* lets a model write a draft. You copy it into your own mail program. AstraForge never sends a mail for you.
 - Only you see this list. AstraForge keeps no mail. It only remembers what you put away.
 
+### Astra Talk
+
+**Insights, Astra Talk** is for messages between colleagues, when your company has turned it on. Write to one person or to a group, or press *Talk about it* on a ticket, a release or an issue.
+
+- Only the people in a conversation can read it. One about a ticket is open to everyone who may see that ticket, and to nobody else.
+- Someone who comes to a group later sees only what is written from then on.
+- `@` and a name tells someone, also in a conversation that they made quiet. *Take it back* removes the text and the files for everyone.
+- With the sparkle a model sums it up or finds work in it. Everyone there sees that it reads. A ticket is made only after your yes.
+- It is private, but not end-to-end encrypted. In an investigation by two people with a special role it can be read, and you are normally told.
+- You do not want it? **Settings, Astra Talk**. Then nobody can write to you.
+
 **Passwords and card numbers.** AstraForge takes passwords and keys out before a question goes to a model, and asks you when it finds a card number or something like it. Do not put a password into the chat on purpose. If it is wrong, press *This is none*. Your administrator then sees only the form, such as `#### ####`.
 
 Only you see your chats, files and folders. An administrator does not see them in AstraForge. Whoever runs the server can read its database. In a company, two people with a special role can open an investigation, for a reason and a time, and you are normally told when it ends.
@@ -74,6 +85,8 @@ With your own account in GitHub or another tool, choose **Connections**, then th
 - **Rules** do small steps by themselves. Start with a template.
 - **Reports** shows delivery and flow over time.
 - **Who can see it** in a ticket or in the details of a project makes it confidential. Then only the people you choose find it, and not even an administrator. On a new ticket, tick *Confidential* before you save, so that nobody hears of it first.
+- **Guests** in the details of a project lets someone from outside work in this project only. They see no code, no issues, no releases and nothing else of your team. Give an end date.
+- **Local tests** beside a project, on your own PC, runs the tests of a folder on a copy, without a network. On Windows it needs Docker Desktop.
 
 ## Security champion and AppSec lead
 

@@ -20,7 +20,7 @@ async function githubApp(done) {
 function limitBoxes(info, c) {
   const list = area({rows: 3, placeholder: "Everything that the key can open"}), only = h("input", {type: "checkbox", checked: !!c.read_only});
   list.value = c.allowed.join("\n");
-  return [[info.limit ? field(`${info.limit.word} it may be used for`, list, `One in each line: ${info.limit.help}. Leave it empty for no limit.`) : null, info.operations.some(o => o.writes) || info.limit ? h("label", {class: "check-row"}, only, h("span", {}, "For reading only")) : null], () => ({allowed: info.limit ? list.value.split("\n").map(x => x.trim()).filter(Boolean) : [], read_only: only.checked})];
+  return [[info.limit ? field(`${info.limit.word} it may be used for`, list, `One in each line: ${info.limit.help}. Leave it empty for no limit.`) : null, info.operations.some(o => o.writes) || info.limit ? h("label", {class: "check-row"}, only, h("span", {}, place() === "the server" ? "For reading only. To let it change something, someone who decides about security has to agree." : "For reading only")) : null], () => ({allowed: info.limit ? list.value.split("\n").map(x => x.trim()).filter(Boolean) : [], read_only: only.checked})];
 }
 function changeConnection(c, info) {
   const name = input({value: c.name, maxlength: 80}), [limits, readLimits] = limitBoxes(info, c), secrets = c.config.service || c.config.app ? [] : info.fields.filter(f => f.type === "secret").map(f => [f, input({type: "password", autocomplete: "new-password", placeholder: "Leave empty to keep the saved one"})]);

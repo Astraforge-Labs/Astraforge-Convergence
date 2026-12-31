@@ -5937,6 +5937,142 @@
     ]
    }
   },
+  "/api/v1/local-tests/{id}": {
+   "get": {
+    "operationId": "get_api_v1_local_tests_id",
+    "tags": [
+     "local-tests"
+    ],
+    "summary": "Show",
+    "description": "Permissions: work.read",
+    "x-permissions": [
+     "work.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "localtests",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_local_tests_id",
+    "tags": [
+     "local-tests"
+    ],
+    "summary": "Save",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "localtests",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/local-tests/{id}/run": {
+   "post": {
+    "operationId": "post_api_v1_local_tests_id_run",
+    "tags": [
+     "local-tests"
+    ],
+    "summary": "Run",
+    "description": "Permissions: work.edit",
+    "x-permissions": [
+     "work.edit"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "localtests",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/made": {
    "get": {
     "operationId": "get_api_v1_made",
@@ -9022,6 +9158,147 @@
     "parameters": [
      {
       "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{id}/guests": {
+   "get": {
+    "operationId": "get_api_v1_projects_id_guests",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Guests",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_projects_id_guests",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Add guest",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/projects/{id}/guests/{person}": {
+   "delete": {
+    "operationId": "delete_api_v1_projects_id_guests_person",
+    "tags": [
+     "projects"
+    ],
+    "summary": "Remove guest",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "person",
       "in": "path",
       "required": true,
       "schema": {
@@ -13694,6 +13971,54 @@
      },
      {
       "name": "role",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/teams/{id}/totals-only": {
+   "put": {
+    "operationId": "put_api_v1_teams_id_totals_only",
+    "tags": [
+     "teams"
+    ],
+    "summary": "Totals only",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
       "in": "path",
       "required": true,
       "schema": {

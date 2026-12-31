@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterator, Mapping
 
 from .errors import AppError, Forbidden, NotFound
@@ -74,6 +74,10 @@ EVERYWHERE = "*"
 PERSONAL_TEAM = "personal"
 REFUSED = "You do not have access to do this."
 
+# What a role for one project can give. Whoever has one is not in the team and sees nothing else of it
+LEVELS = {"see": ("Read tickets", frozenset({"app.use", "work.read"})), "comment": ("Read and comment", frozenset({"app.use", "work.read", "work.comment"})),
+          "work": ("Add and change tickets", frozenset({"app.use", "work.read", "work.comment", "work.edit"})), "lead": ("Also plan sprints", frozenset({"app.use", "work.read", "work.comment", "work.edit", "work.plan"}))}
+
 DECIDES = {"risk.approve", "change.review", "release.approve"}  # the word of a person. A token never has these
 ORGANIZATION = {"org.manage", "org.roles", "org.signin", "app.manage", "app.system", "app.ai", "case.manage"}  # these change something for every team
 STRONG = DECIDES | ORGANIZATION | {"release.emergency"}  # an administrator gives these only with a second one
@@ -86,6 +90,7 @@ class Actor:
     id: str
     name: str
     rights: Mapping[str, frozenset[str]]
+    guest: Mapping[str, frozenset[str]] = field(default_factory=dict)  # teams where they only have a role for single projects. The database shows which
 
     def can(self, permission: str, team: str | None = None) -> bool:
         """With a team: may they do this there? Without one: may they do it in any team?
@@ -95,11 +100,11 @@ class Actor:
         if permission not in PERMISSIONS:
             raise ValueError(f"Unknown permission: {permission}")
         teams = (EVERYWHERE,) if permission in ORGANIZATION and team is None else self.rights if team is None else (team, EVERYWHERE)
-        return any(permission in self.rights.get(t, ()) for t in teams)
+        return any(permission in self.rights.get(t, ()) for t in teams) or permission in (self.guest.get(team, ()) if team else frozenset().union(*self.guest.values()))
 
     def within(self, team: str) -> "Actor":
         """The same person, limited to one team. Rights that count everywhere count there too."""
-        return Actor(self.id, self.name, {team: self.rights.get(team, frozenset()) | self.rights.get(EVERYWHERE, frozenset())})
+        return Actor(self.id, self.name, {team: self.rights.get(team, frozenset()) | self.rights.get(EVERYWHERE, frozenset())} if team not in self.guest else {}, {team: self.guest[team]} if team in self.guest else {})
 
     def teams(self, permission: str) -> set[str]:
         """The teams where they hold this permission. EVERYWHERE is included as such."""
@@ -207,7 +212,8 @@ def reach(team: str | None, read: str, areas: tuple[str, ...], missing: str) -> 
 
 def only(permission: str, column: str = "team_id") -> tuple[str, list[str]]:
     """A condition for a list, so that it holds only records of teams where the person has this permission."""
-    teams = sorted(current().teams(permission))
+    person = current()
+    teams = sorted(person.teams(permission) | {t for t, rights in person.guest.items() if permission in rights})
     if EVERYWHERE in teams:
         return "1=1", []
     return (f"{column} IN ({','.join('?' * len(teams))})", teams) if teams else ("1=0", [])

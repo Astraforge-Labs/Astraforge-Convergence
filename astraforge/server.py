@@ -33,7 +33,7 @@ from .chatgpt import ChatGPTSignIn
 from .cops import Cops
 from .day import Day, clock
 from .db import Database
-from .errors import AppError, Conflict, NotFound
+from .errors import AppError, Conflict, Forbidden, NotFound
 from .ask import LOOKS, Look, help_
 from .feedback import Errors, Feedback
 from .focus import Focus
@@ -94,6 +94,7 @@ class App:
         self.places, self.looks = Places(self.db), dict(LOOKS)  # what a link can open, and what the AI may look up. A module may add its own
         self.chat = Chat(self)
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
+        self.connectors.join(self.second)
         self.applications = Catalog(self.db)
         self.github = github.GitHub(self.db, self.connectors, self.approvals, self.applications, self.tickets)
         self.issues = Issues(self.db, self.people, self.notices, self.jobs, self.projects, self.second)
@@ -210,6 +211,9 @@ def check_routes() -> None:
 TEAM_AREAS = {"application", "work", "model", "connection", "code", "scan", "pipeline", "goal", "release"}
 
 
+NOT_FOR_GUESTS = ("feedback", "requests", "mailbox", "goals", "talk", "talks", "talk-messages", "talk-files", "talk-settings", "assistants", "mcp")  # for people of the company, also without a right in a team
+
+
 def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict, team: str | None = None):
     """Runs one API request. Both web servers use this, so the checks are the same.
 
@@ -225,6 +229,8 @@ def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict,
             team = wanted = None  # something for the whole organization, which the service checks
         for named in filter(None, (team, wanted)):
             app.people.known(person, named)
+        if person.guest and not person.rights and r.path.split("/")[2] in NOT_FOR_GUESTS:
+            raise Forbidden("You have a role for one project here. This part is for the people of the company.")
         if team and r.permissions[0].split(".")[0] in TEAM_AREAS:
             person = person.within(team)
         body = {**body, "looking_at": team}
@@ -263,9 +269,9 @@ def _as_person(person: access.Actor, needed: tuple, events):
 def status(app, q):
     person = access.current()
     there = person.within(q["looking_at"]) if q.get("looking_at") else person
-    return {"version": __version__, "edition": "server" if app.db.shared else "personal", "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
+    return {"version": __version__, "edition": "server" if app.db.shared else "personal", "guest": bool(person.guest) and not person.rights, "folder": "" if app.db.shared else str(app.db.folder), "keys": app.vault.protection,
             "settings": style.saved(app.db), "chatgpt": app.chatgpt.connected(),
-            "modules": [modules.shown(m) for m in modules.active()],
+            "modules": [modules.shown(m) for m in modules.active() if not (person.guest and not person.rights and m.id in NOT_FOR_GUESTS)],
             "features": app.updates.features(), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
 
 
@@ -529,6 +535,31 @@ def invitations(app, q, id):
 @route("DELETE", "/api/invitations/<id>", "team.manage")
 def withdraw(app, q, id):
     app.people.withdraw(id)
+    return {}
+
+
+@route("PUT", "/api/teams/<id>/totals-only", "team.manage")
+def totals_only(app, q, id):
+    app.people.totals_only(id, q.get("on") is True)
+    return {}
+
+
+@route("GET", "/api/projects/<id>/guests", "team.manage")
+def guests(app, q, id):
+    return app.people.guests(id)
+
+
+@route("POST", "/api/projects/<id>/guests", "team.manage")
+def add_guest(app, q, id):
+    if q.get("email"):
+        return app.people.invite_guest(id, q.get("name"), q["email"], str(q.get("level") or ""))
+    app.people.add_guest(id, str(q.get("person") or ""), str(q.get("level") or ""), float(q["ends"]) if q.get("ends") else None)
+    return {}
+
+
+@route("DELETE", "/api/projects/<id>/guests/<person>", "team.manage")
+def remove_guest(app, q, id, person):
+    app.people.remove_guest(id, person)
     return {}
 
 

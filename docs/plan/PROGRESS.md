@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, Astra Talk and the open points, on `feature/convergence-closure`
+
+- **Built:** T70 to T73 as the module `talk`, with a row rule that knows who is in a conversation, and triggers for the legal hold. T75 as the table `guests` and a second part of the rights of a person (`Actor.guest`). The session of the database never names the team of a guest, so every row outside the project stays hidden by itself. T76 as an index on parts of words and a function that looks only at chats of the person in the session. T77 as the module `localtests`. T78 in `connector.py`.
+- **Tested:** Both databases, every role with every request, and a browser with two people who write to each other, a guest, a phone and both looks. Docker was a stand-in that notes how it is called, because there is none on this machine.
+- **Open:** T74 waits for the owner. A guest has no AI, no Astra Talk and no reports. Someone who has a role in the team cannot have a stronger one for a single project. Local tests have not been tried with a real Docker or on Windows.
+- **For the next run:** `people.who_can(..., project=...)` also finds guests. Give the project whenever someone is to hear about one. A new actor that is made from the rights of another one leaves the guest part out, on purpose.
+
 ## 2026-12-31, live updates and mail, on `feature/convergence-closure`
 
 - **Built:** T66 as `live.py` and the last part of `app.js`: a short question every three seconds, compared with the rights of that moment. T67 to T69 as the module `mailbox`: sorting by fixed rules (`sort.py`), four readers (`services.py`), and a list that lies only in memory.

@@ -38,7 +38,7 @@ CAN = {  # the reviewed table: what each role may do, beyond opening the app and
 }
 
 # Read before anyone has signed in, or only by services for administrators. They hold no work and no readable key.
-OPEN_TABLES = {"ai_limits", "api_clients", "identities", "identity_providers", "invitations", "memberships", "role_mappings", "scim_members", "scim_users"}
+OPEN_TABLES = {"ai_limits", "api_clients", "guests", "identities", "identity_providers", "invitations", "memberships", "role_mappings", "scim_members", "scim_users"}
 
 
 class PeopleCase(AppCase):

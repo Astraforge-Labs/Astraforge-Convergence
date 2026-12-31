@@ -15,8 +15,11 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
+from contextlib import suppress
 from pathlib import Path
 
+MOST = 20_000_000  # letters of output
 HIDDEN = ("/home", "/run", "/mnt", "/media", "/srv")
 OUTSIDE = (("1.1.1.1", 443), ("8.8.8.8", 53))
 SETUP = "This needs Linux with `unshare`. Or start a container with --network none, see lab/README.md."
@@ -56,7 +59,10 @@ def _inside(folder: str, command: list[str]) -> None:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as link:  # turns on the address of this computer itself
         fcntl.ioctl(link, 0x8914, struct.pack("16sh", b"lo", 0x1 | 0x40))
     keep = [Path(p).resolve() for p in (sys.executable, sys.prefix, folder, *filter(None, os.environ.pop("READABLE", "").split(os.pathsep)))]
-    for place in (*HIDDEN, os.environ["REAL_HOME"]):
+    for own in (folder, os.environ["HOME"]):  # these two stay open to write. The rest of the disk does not, where the kernel lets us close it
+        subprocess.run(["mount", "--bind", own, own], check=True)
+    subprocess.run(["mount", "-o", "remount,bind,ro", "/"], check=False, stderr=subprocess.DEVNULL)
+    for place in (*HIDDEN, os.environ["REAL_HOME"], *filter(None, os.environ.pop("HIDE", "").split(os.pathsep))):
         real = Path(place).resolve()
         if real.is_dir() and real != Path("/") and not any(k.is_relative_to(real) for k in keep):
             subprocess.run(["mount", "-t", "tmpfs", "none", str(real)], check=True)
@@ -69,19 +75,36 @@ def _inside(folder: str, command: list[str]) -> None:
     os.execvp(command[0], command)
 
 
-def run(command: list[str], folder: Path, seconds: int = 900, environment: dict | None = None, readable: tuple = ()) -> tuple[int, str]:
+def run(command: list[str], folder: Path, seconds: int = 900, environment: dict | None = None, readable: tuple = (), hide: tuple = ()) -> tuple[int, str]:
     """The exit code and the output. The folder is the only place that the command is meant to write to."""
     if not available():
         raise RuntimeError(SETUP)
     with tempfile.TemporaryDirectory() as home:
-        env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": home, "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "REAL_HOME": str(Path.home()), "READABLE": os.pathsep.join(map(str, readable)), **(environment or {})}
+        env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": home, "TMPDIR": home, "HIDE": os.pathsep.join(map(str, hide)), "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "REAL_HOME": str(Path.home()), "READABLE": os.pathsep.join(map(str, readable)), **(environment or {})}
         work = subprocess.Popen(["unshare", "-rnmpf", "--kill-child", sys.executable, "-I", str(Path(__file__).resolve()), str(folder), *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, start_new_session=True)
-        try:
-            text = work.communicate(timeout=seconds)[0]
-        except subprocess.TimeoutExpired:
-            os.killpg(work.pid, signal.SIGKILL)
-            text = work.communicate()[0] + f"\nStopped after {seconds} seconds.".encode()
-        return work.returncode, text.decode("utf-8", "replace")
+        return collect(work, seconds, lambda: os.killpg(work.pid, signal.SIGKILL))
+
+
+def collect(work: subprocess.Popen, seconds: int, stop) -> tuple[int, str]:
+    """What a command says until it ends. One that runs too long or says too much is stopped, so that it fills neither time nor memory."""
+    why: list[str] = []
+
+    def end(text: str) -> None:
+        if not why and work.poll() is None:
+            why.append(text)
+            with suppress(OSError):
+                stop()
+    clock = threading.Timer(seconds, end, (f"Stopped after {seconds} seconds.",))
+    clock.start()
+    text = bytearray()
+    while part := work.stdout.read1(65536):
+        text += part
+        if len(text) > MOST:
+            end("Stopped, because it writes too much.")
+            del text[MOST:]
+    work.wait()
+    clock.cancel()
+    return work.returncode, "\n".join([text.decode("utf-8", "replace"), *why])
 
 
 if __name__ == "__main__":

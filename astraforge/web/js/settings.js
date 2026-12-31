@@ -25,7 +25,8 @@ export function applyLook() {
 dark.addEventListener("change", applyLook);
 let shared = false;
 /** In the server edition, theme and density belong to the person. The name and colour belong to the organization. */
-export function setEdition(edition) { shared = edition === "server"; }
+let guest = false;  // someone with a role for one project only
+export function setEdition(edition, only) { shared = edition === "server"; guest = !!only; }
 export function ownLook() { if (shared) Object.assign(look, {mode: "dark", density: "comfortable"}, recall("look", {})); }
 export async function change(next) {
   Object.assign(look, next);
@@ -74,7 +75,7 @@ async function account() {
   return h("div", {class: "page-narrow"}, h("section", {class: "setting-group"}, h("h2", {}, "Sign-in"), setting("Email address", "You sign in with this address.", h("span", {}, mine.login || "Company sign-in")),
     setting("Sign out", mine.sessions.length === 1 ? "You are signed in on one device." : `You are signed in on ${mine.sessions.length} devices.`, h("div", {class: "btn-row"}, button("Sign out", signOut), button("Sign out everywhere", async () => { await post("/account/sign-out-everywhere"); location.replace("/"); }, {kind: "danger"}))),
     mine.login && setting("Recovery codes", "Each one replaces the authenticator code once, if you lose your phone.", h("span", {class: mine.recovery_codes < 3 ? "tag tag-warning" : "tag"}, `${mine.recovery_codes} left`))),
-    mine.sessions.length > 1 && h("section", {class: "setting-group"}, h("h2", {}, "Where you are signed in"), table(["Device", "Since", "Last used", ""], mine.sessions.map(s => h("tr", {}, h("td", {}, s.device || "A device", s.this ? h("span", {class: "tag tag-success"}, "This one") : null), h("td", {class: "muted"}, when(s.created)), h("td", {class: "muted"}, when(s.seen)), h("td", {}, s.this ? null : button("Sign out", async () => { await del("/account/sessions/" + s.id); toast("Signed out there"); await render(); })))))),
+    mine.sessions.length > 1 && h("section", {class: "setting-group"}, h("h2", {}, "Where you are signed in"), table(["Device", "Since", "Last used", ""], mine.sessions.map(s => h("tr", {}, h("td", {}, s.device || "A device", s.this ? h("span", {class: "tag tag-success"}, "This one") : null), h("td", {class: "muted"}, when(s.created)), h("td", {class: "muted"}, when(s.seen)), h("td", {}, s.this ? null : button("Sign out there", async () => { await del("/account/sessions/" + s.id); toast("Signed out there"); await render(); })))))),
     mine.login && h("form", {class: "setting-group stack", onsubmit: e => { e.preventDefault(); save.click(); }}, h("h2", {}, "Change password"), field("Current password", old), field("New password", next, "At least 12 characters. A few unrelated words work well."), field("Authenticator code", code), h("div", {class: "btn-row"}, save = button("Change password", async () => { await post("/account/password", {old: old.value, new: next.value, code: code.value}); location.replace("/"); }, {kind: "primary"})), h("p", {class: "muted small"}, "You will sign in again on every device.")));
 }
 const shown = values => Object.entries(values).map(([k, v]) => `${k.replaceAll("_", " ")}: ${v === null || v === "" ? "empty" : Array.isArray(v) ? v.join(", ") : v}`);
@@ -196,6 +197,7 @@ let save;
 function visible() {
   const server = shared, modules = moduleTabs("settings"), ofOffice = id => OFFICE.includes(id) || ORGANIZATION.includes(modules.find(m => m.id === id)?.tab.permission);
   return withModules("settings", server ? [...TABS.slice(0, 7), ["mail", "Mail"], ...TABS.slice(7)] : TABS).filter(([id]) => {
+    if (guest && ["feedback", "tokens"].includes(id)) return false;
     if (!server) return !["account", "tokens", "system"].includes(id);
     if (id === "general" && !admin) return true;
     return ofOffice(id) === admin && (!admin || (id === "start" ? office() : !RIGHT[id] || may(RIGHT[id])));

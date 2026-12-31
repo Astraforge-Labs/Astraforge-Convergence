@@ -2,6 +2,12 @@
 
 ## 1.0.0rc1, not released
 
+- **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.
+- **Guests:** someone from outside, or from another team, works in one project and sees nothing else of the team. Four levels, with an end date if you like.
+- **Totals only:** a team can keep single tickets from its managers. They still see the reports.
+- **A second person for connections that can change something.** A new connection of a team only reads. Whoever decides about security exceptions agrees before it may write, or write in more places. A saved key can no longer be sent to another address by changing the connection.
+- **Local tests** in the personal edition: the tests of a project run on a copy of its folder, without a network and without your keys, on Linux by itself and elsewhere with Docker. Also `astraforge test FOLDER`.
+- **The search in chats is fast** with many messages: hundredths of a second instead of half a second for 60,000 messages.
 - **Live updates:** boards, releases, issues and messages change within a few seconds when someone else works on them. What you are writing is never taken away. `ASTRAFORGE_LIVE=off` turns it off.
 - **Mail that needs you:** each person connects the own Outlook, Gmail, Teams or Slack, only for reading. Fixed rules show what waits for an answer and why. A mail becomes a ticket, a to-do or a meeting, and a model can write a draft. AstraForge keeps no mail and sends none.
 - An open page alone no longer keeps someone signed in who went away.

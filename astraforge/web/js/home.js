@@ -13,7 +13,7 @@ function start(steps, again) {
 }
 /** Everything that waits, by what this person may do. */
 function waits({cards, steps}, again) {
-  const full = cards.filter(c => c.count), rest = cards.filter(c => !c.count && !c.later);
+  const full = cards.filter(c => c.count), rest = cards.filter(c => !c.count && !c.later && c.empty);
   const slow = c => { const spot = h("div", {hidden: true}); quietly(() => get(c.later)).then(got => { if (got.count) { spot.hidden = false; spot.replaceChildren(card({...c, ...got})); } }).catch(() => {}); return spot; };  // it asks another service, so the page does not wait for it
   const card = c => h("section", {class: "home-card", "aria-label": c.title}, h("header", {}, icon(SYMBOL[c.id] || "file-text", true), h("h3", {class: "grow"}, c.title), h("span", {class: "num"}, c.count)), h("ul", {}, c.items.map(line)), c.count > c.items.length ? c.to ? h("a", {class: "home-more", href: "#" + c.to}, `Show all ${c.count}`) : h("p", {class: "muted small home-more"}, `${c.count - c.items.length} more`) : null);
   return h("section", {class: "home", "aria-label": "What waits for you"}, h("h2", {class: "home-hello"}, full.length ? "What waits for you" : "Nothing waits for you right now"), start(steps, again),

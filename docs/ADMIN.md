@@ -51,6 +51,13 @@ Confidential tickets, projects and issues are open only to the people on their l
 - **Ask your lawyer first.** In many countries you may read private messages of employees only under conditions, or only after you told the works council. AstraForge keeps the rules that you give it. It does not know the law.
 - A hold does not reach what is only in a backup, in another tool, or in a chat outside AstraForge.
 
+## Astra Talk, guests and connections
+
+- **Astra Talk is off.** Turn it on in **Settings, Astra Talk**, for everyone or without some teams. You cannot read a conversation that you are not in. Tell people that it is not end-to-end encrypted: whoever runs the server or its database could read it. Retention, legal hold and investigations cover it.
+- **Guests** see one project. Whoever manages the team adds them. An invitation for someone new needs an administrator, like every other account. Look at them at the same time as at the members of a team: **Guests** in the details of each project.
+- **Managers see only totals** is a switch on the page of a team. It counts for people whose only role there is Manager.
+- **Connections only read at first.** To let one change something, untick *For reading only*. Someone with the right to decide about security exceptions, such as the AppSec lead, has to agree. When nobody else has that right, it goes on at once and the history says so. An own connection of one person needs no second one.
+
 ## Microsoft Purview
 
 If your company uses Entra ID and Purview, **Administration, Microsoft Purview** connects them. Purview then says whether a question may go to a model, and keeps questions and answers for its own search, holds and investigations.

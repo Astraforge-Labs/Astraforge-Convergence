@@ -120,18 +120,18 @@ An invented company with 18 roles was played through on the server edition, with
 
 ## 1.3 Astra Talk, an optional module
 
-- [ ] **T70 Messages between people.** One to one and in groups, with files, mentions and quiet hours. Off until a company turns it on. A team or a person can stay out. *Accept:* AstraForge works fully without it; no administrator opens a message in the app; text is shown as text; the isolation tests cover it. Called private, never end-to-end encrypted. *Needs T66.*
-- [ ] **T71 Talk beside the work.** A conversation on a ticket, a release or an incident. *Accept:* it has the rights of that item, also when the item becomes confidential. *Needs T70.*
-- [ ] **T72 The AI in a conversation.** It writes a summary or prepares tickets, only when a member asks. *Accept:* everyone in the conversation sees that it reads; words of others change nothing without a yes. *Needs T70.*
-- [ ] **T73 Rules for messages.** Retention, legal hold, investigation and the check for sensitive data cover them too. *Accept:* the tests of T57 to T62 pass with messages. *Needs T57, T58, T59, T62 and T70.*
+- [x] **T70 Messages between people.** One to one and in groups, with files, mentions and quiet hours. Off until a company turns it on. A team or a person can stay out. *Accept:* AstraForge works fully without it; no administrator opens a message in the app; text is shown as text; the isolation tests cover it. Called private, never end-to-end encrypted. *Needs T66.*
+- [x] **T71 Talk beside the work.** A conversation on a ticket, a release or an incident. *Accept:* it has the rights of that item, also when the item becomes confidential. *Needs T70.*
+- [x] **T72 The AI in a conversation.** It writes a summary or prepares tickets, only when a member asks. *Accept:* everyone in the conversation sees that it reads; words of others change nothing without a yes. *Needs T70.*
+- [x] **T73 Rules for messages.** Retention, legal hold, investigation and the check for sensitive data cover them too. *Accept:* the tests of T57 to T62 pass with messages. *Needs T57, T58, T59, T62 and T70.*
 - [?] **T74 End-to-end encryption.** Not an own one. A connection to Element (Matrix) for companies that need it. The owner decides after the first use of Talk.
 
 ## Later
 
-- [ ] **T75 Roles for one project, and guests.** Also a setting for each team whether a manager sees single tickets. *Needs a merged pilot.*
-- [ ] **T76 Faster search.** Under half a second with 60,000 chat messages on PostgreSQL. It takes about 1.5 seconds under load today.
-- [ ] **T77 Local tests.** Run the tests of a project in an isolated folder and show the results.
-- [ ] **T78 A second yes for connections that can write.** The AppSec lead agrees. Until then a new connection starts as read-only.
+- [x] **T75 Roles for one project, and guests.** Also a setting for each team whether a manager sees single tickets. *Needs a merged pilot.*
+- [x] **T76 Faster search.** Under half a second with 60,000 chat messages on PostgreSQL. It took about 1.5 seconds under load. Now it takes between 10 and 50 thousandths of a second without other load, with 120,000 messages in the database and 60,000 of them from one person, when PostgreSQL offers `pg_trgm`.
+- [x] **T77 Local tests.** Run the tests of a project in an isolated folder and show the results.
+- [x] **T78 A second yes for connections that can write.** The AppSec lead agrees. Until then a new connection starts as read-only.
 
 ## Owner tasks
 

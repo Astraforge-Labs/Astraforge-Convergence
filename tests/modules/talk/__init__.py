@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+import time
+
 from astraforge import access
+from astraforge.db import new_id
 from tests.modules import Facts
 
 
@@ -9,11 +12,13 @@ def turn_on(app, **more) -> None:
 
 
 def sample(case):
-    """Between two people of the red team. The one who asks for it is in it."""
+    """A group of the red team with only the one who asks for it, so that the number of people stays as it is."""
     service, me = case.app.part("talk"), access.current()
-    turn_on(case.app, everyone=True)
-    mate = service.people()[0]["id"]
-    talk = service.start([mate], "SECRET group")["id"]
+    turn_on(case.app)
+    talk, now = new_id(), time.time()
+    with access.acting_as(access.SYSTEM), case.app.db.write() as db:
+        db.execute("INSERT INTO talks(id,kind,name,person_id,created,updated) VALUES(?,'group','SECRET group',?,?,?)", (talk, me.id, now, now))
+        db.execute("INSERT INTO talk_members(talk_id,person_id,name,since,seen) VALUES(?,?,?,?,?)", (talk, me.id, me.name, now, now))
     message = service.send(talk, {"text": "SECRET words", "files": [{"name": "SECRET.txt", "data": "eA=="}]})["id"]
     with access.acting_as(access.SYSTEM):
         file = case.app.db.one("SELECT id FROM talk_files WHERE message_id=?", message)["id"]

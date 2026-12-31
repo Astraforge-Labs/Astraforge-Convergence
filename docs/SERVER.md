@@ -220,6 +220,10 @@ At 600 people the 2 processors were the limit. Real people click less often than
 
 The lower rows are estimates from the first. Run `tools/load.py` on your own machine before you rely on them. It makes its own database and removes it again.
 
+### Search in chats
+
+The search uses the extension `pg_trgm`, which comes with PostgreSQL. AstraForge adds it with the update when the owner account may do that. If not, the search still works and reads all chats of the person, about half a second for 60,000 messages. An administrator of the database can add it before the update: `CREATE EXTENSION pg_trgm;`
+
 ## Live updates
 
 An open page asks every three seconds whether something has changed. This needs no setting in the proxy. On our test machine with two cores, one server answered 380 such questions a second, and 500 open pages need 170. `ASTRAFORGE_LIVE=off` turns it off. Pages then change when someone opens them.
