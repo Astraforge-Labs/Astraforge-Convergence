@@ -62,7 +62,7 @@ class DoCase(TalkCase):
 
 
 class PolicyTests(DoCase):
-    ASKS = {"service.change", "project.delete", "sprint.run", "sprint.remove", "issue.exception", "code.publish", "release.ask", "bin.empty"}  # each new ability has to be put on one side, here
+    ASKS = {"application.create", "environment.create", "service.change", "project.delete", "sprint.run", "sprint.remove", "issue.exception", "code.publish", "release.ask", "bin.empty"}  # each new ability has to be put on one side, here
 
     def test_the_list_of_what_always_asks(self):
         self.assertEqual({n for n, a in ABILITIES.items() if a.asks}, self.ASKS)

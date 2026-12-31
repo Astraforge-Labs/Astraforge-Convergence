@@ -382,7 +382,69 @@ class AnswerTests(AskCase):
         objective = [x["objective"] for x in events if x["type"] == "objective"][-1]
         self.assertFalse(objective["complete"])
         self.assertTrue(all(i["state"] == "open" for i in objective["items"]))
-        self.assertEqual(len(self.net.requests) - start, 2)
+        self.assertEqual(len(self.net.requests) - start, 3)
+
+    def test_native_call_uses_normal_confirmation_and_tool_result(self):
+        args = json.dumps({"instruction": 'DO {"do":"application.create","name":"Native app"}'})
+        replies = [sse({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call1","function":{"name":"astraforge_instruction","arguments":args}}]},"finish_reason":"tool_calls"}]}),openai_reply("Waiting for you.")]
+        with access.acting_as(self.lea):
+            model = self.add_model("openai", context=32000)
+        fake = self.online(lambda r: (200, replies.pop(0) if replies else openai_reply("Waiting for you.")))
+        events = list(self.call(self.lea, "POST", f"/api/conversations/{self.chat}/send",
+                                {"model":model,"text":"Create application Native app"}))
+        plan = next(e["plan"] for e in events if e["type"] == "plan")
+        self.assertEqual(plan["status"], "waiting")
+        result = next(m for r in fake.requests for m in r["json"]["messages"] if m["role"] == "tool")
+        self.assertEqual(result["tool_call_id"], "call1")
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.one("SELECT id FROM applications WHERE name='Native app'"))
+
+    def test_objective_counts_and_names_cannot_be_satisfied_by_one_todo(self):
+        events, answer = self.ask('LOOK {"what":"objective","items":[{"area":"Personal to-dos","count":1,"names":["login"]}]}',
+                                  'DO {"do":"list.add","text":"login"}', "Done.", "Done.", "Done.",
+                                  text="Create 5 to-dos: login, signup, cart, pay, mail")
+        objective = [e["objective"] for e in events if e["type"] == "objective"][-1]
+        self.assertFalse(objective["complete"])
+        entry = next(i for i in objective["items"] if i["title"] == "Personal to-dos")
+        self.assertEqual((entry["done"], entry["expected"], entry["remaining"]), (1, 5, 4))
+        self.assertEqual(entry["missing"], ["signup", "cart", "pay", "mail"])
+        self.assertIn("4 remaining", answer["content"])
+
+    def test_named_objective_uses_current_records_and_not_wrong_names(self):
+        events, _ = self.ask('DO {"do":"list.add","text":"login"}',
+                             "Done.", "Done.",
+                             'DO {"do":"list.add","text":"other"}',
+                             "Done.", "Done.", "Done.",
+                             text="Create 2 to-dos: login, signup")
+        entry = [e["objective"] for e in events if e["type"] == "objective"][-1]["items"][0]
+        self.assertEqual((entry["done"], entry["remaining"], entry["missing"]), (1, 1, ["signup"]))
+        with access.acting_as(self.lea):
+            todo = self.app.db.one("SELECT id FROM todos WHERE text='login'")["id"]
+            self.app.day.remove(todo)
+            entry = self.app.chat.get(self.chat)["objective"]["items"][0]
+            self.assertEqual((entry["done"], entry["remaining"], entry["missing"]), (0, 2, ["login", "signup"]))
+
+    def test_objective_wording_and_model_classification(self):
+        cases = ["this is my project plan, set everything up for the team",
+                 "I need a project with 5 tickets and 2 sprints",
+                 "lets create a project and tickets",
+                 "here is the plan, go do it"]
+        for request in cases:
+            if request == cases[-1]:
+                with access.acting_as(self.lea):
+                    file = self.app.files.add("plan.csv", b"Title\nReview\n")["id"]
+                self.say[:] = ["No action yet."] * 3
+                events = list(self.call(self.lea, "POST", f"/api/conversations/{self.chat}/send", {"model": self.model, "text": request, "files": [file]}))
+            else:
+                events, _ = self.ask("No action yet.", "No action yet.", "No action yet.", text=request)
+            self.assertTrue(any(e["type"] == "objective" for e in events), request)
+        with access.acting_as(self.lea):
+            fresh = self.app.chat.create(self.model)["id"]
+        events, _ = self.ask('LOOK {"what":"objective","items":[{"area":"Personal to-dos","count":2,"names":["login","signup"]}]}',
+                             "No action yet.", "No action yet.", "No action yet.", text="Please handle these two errands", chat=fresh)
+        objective = [e["objective"] for e in events if e["type"] == "objective"][-1]
+        self.assertEqual(objective["items"][0]["missing"], ["login", "signup"])
+        self.assertFalse(objective["complete"])
 
     def test_objective_model_stops_after_one_item_and_continues_the_other(self):
         events, _ = self.ask('DO {"do":"list.add","text":"Review"}', "All done.",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Iterator
 from urllib.parse import quote, urlsplit
 
@@ -127,11 +128,71 @@ def _with_pictures(kind: str, message: dict) -> dict:
     return {"role": role, "content": [*parts, {"type": "input_text" if kind == "chatgpt" else "text", "text": text}]}
 
 
-def _build(model: dict, key: str, system: str, messages: list[dict]) -> tuple[str, dict, dict]:
+NATIVE = {"openai", "chatgpt", "anthropic", "gemini"}
+TOOL_NAME = "astraforge_instruction"
+TOOL_SCHEMA = {"type": "object", "properties": {"instruction": {"type": "string", "description": "One complete LOOK, SHOW or DO line with a JSON object, following AstraForge's system instructions."}}, "required": ["instruction"], "additionalProperties": False}
+TOOL_DESCRIPTION = "Prepare or look up one AstraForge operation. The application enforces permissions, confirmation and validation. Never approve or send credentials."
+
+
+def _call_line(args) -> str | None:
+    try:
+        data = json.loads(args) if isinstance(args, str) else args
+        if not isinstance(data, dict) or set(data) != {"instruction"} or not isinstance(data["instruction"], str):
+            return None
+        match = re.fullmatch(r"\s*(LOOK|SHOW|DO)\s+(\{.*\})\s*", data["instruction"], re.S)
+        if not match or len(data["instruction"]) > 40000:
+            return None
+        body = json.loads(match[2])
+        if not isinstance(body, dict):
+            return None
+        return match[1] + " " + json.dumps(body, ensure_ascii=False)
+    except (ValueError, TypeError, RecursionError):
+        return None
+
+
+def _native_messages(kind: str, messages: list[dict]) -> list[dict]:
+    out = []
+    for m in messages:
+        calls, results = m.get("native_calls"), m.get("native_results")
+        if calls:
+            args = lambda c: {"instruction": c["instruction"]}
+            if kind == "openai":
+                out.append({"role": "assistant", "content": None, "tool_calls": [{"id": c["id"], "type": "function", "function": {"name": TOOL_NAME, "arguments": json.dumps(args(c))}} for c in calls]})
+            elif kind == "chatgpt":
+                out.extend({"type": "function_call", "call_id": c["id"], "name": TOOL_NAME, "arguments": json.dumps(args(c))} for c in calls)
+            elif kind == "anthropic":
+                out.append({"role": "assistant", "content": [{"type": "tool_use", "id": c["id"], "name": TOOL_NAME, "input": args(c)} for c in calls]})
+            else:
+                out.append({"role": "model", "parts": [{"functionCall": {"name": TOOL_NAME, "args": args(c), **({"id": c["id"]} if c.get("id") else {})}, **({"thoughtSignature": c["signature"]} if c.get("signature") else {})} for c in calls]})
+        elif results:
+            if kind == "openai":
+                out.extend({"role": "tool", "tool_call_id": c["id"], "content": m["content"]} for c in results)
+            elif kind == "chatgpt":
+                out.extend({"type": "function_call_output", "call_id": c["id"], "output": m["content"]} for c in results)
+            elif kind == "anthropic":
+                out.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": c["id"], "content": m["content"]} for c in results]})
+            else:
+                out.append({"role": "user", "parts": [{"functionResponse": {"name": TOOL_NAME, "response": {"result": m["content"]}, **({"id": c["id"]} if c.get("id") else {})}} for c in results]})
+        else:
+            out.append(_with_pictures(kind, m))
+    return out
+
+
+def _tools(kind: str) -> list[dict]:
+    if kind == "anthropic":
+        return [{"name": TOOL_NAME, "description": TOOL_DESCRIPTION, "input_schema": TOOL_SCHEMA}]
+    if kind == "gemini":
+        # Gemini's OpenAPI subset supports this simple object without additionalProperties.
+        return [{"functionDeclarations": [{"name": TOOL_NAME, "description": TOOL_DESCRIPTION, "parameters": {"type": "OBJECT", "properties": {"instruction": {"type": "STRING", "description": TOOL_SCHEMA["properties"]["instruction"]["description"]}}, "required": ["instruction"]}}]}]
+    function = {"name": TOOL_NAME, "description": TOOL_DESCRIPTION, "parameters": TOOL_SCHEMA}
+    return [{"type": "function", **function, "strict": True}] if kind == "chatgpt" else [{"type": "function", "function": {**function, "strict": True}}]
+
+
+def _build(model: dict, key: str, system: str, messages: list[dict], native=False) -> tuple[str, dict, dict]:
     kind, base, name = preset(model["provider"])["kind"], model["base_url"], model["model"]
     limit, temperature = model["max_output"], model.get("temperature")
     headers = _headers(kind, model["provider"], key)
-    messages = [_with_pictures(kind, m) for m in messages]
+    messages = _native_messages(kind, messages) if native else [_with_pictures(kind, m) for m in messages]
     if kind == "ollama":
         options = {"num_ctx": model["context"], "num_predict": limit}
         options["temperature"] = 0.2 if temperature is None else temperature  # small models keep to the form much better when they are calm
@@ -146,16 +207,18 @@ def _build(model: dict, key: str, system: str, messages: list[dict]) -> tuple[st
             config["temperature"] = temperature
         return (f"{base}/v1beta/models/{quote(name, safe='')}:streamGenerateContent?alt=sse", headers,
                 {"systemInstruction": {"parts": [{"text": system}]}, "generationConfig": config,
-                 "contents": messages})
+                 "contents": messages, **({"tools": _tools(kind)} if native else {})})
     elif kind == "chatgpt":
-        return base + "/responses", headers, {"model": name, "instructions": system, "input": messages, "store": False, "stream": True}
+        return base + "/responses", headers, {"model": name, "instructions": system, "input": messages, "store": False, "stream": True, **({"tools": _tools(kind)} if native else {})}
     else:
-        native = model["provider"] in ("openai", "azure-openai")
+        openai_api = model["provider"] in ("openai", "azure-openai")
         body = {"model": name, "stream": True, "messages": [{"role": "system", "content": system}, *messages],
-                ("max_completion_tokens" if native else "max_tokens"): limit}
-        if native:
+                ("max_completion_tokens" if openai_api else "max_tokens"): limit}
+        if openai_api:
             body["stream_options"] = {"include_usage": True}
         path = "/chat/completions"
+    if native:
+        body["tools"] = _tools(kind)
     if temperature is not None:
         body["temperature"] = temperature
     return base + path, headers, body
@@ -221,16 +284,22 @@ STOPS = {"length": "length", "max_tokens": "length", "MAX_TOKENS": "length", "ma
          "content_filter": "filtered", "SAFETY": "filtered", "refusal": "filtered", "RECITATION": "filtered"}
 
 
-def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator[dict]:
+def stream(model: dict, key: str, system: str, messages: list[dict], native=False) -> Iterator[dict]:
     """Yields {"text"} pieces and one final {"done": reason, "input": tokens}."""
     info = preset(model["provider"])
     kind = info["kind"]
-    url, headers, body = _build(model, key, system, messages)
+    native = native and model["provider"] in NATIVE
+    url, headers, body = _build(model, key, system, messages, native)
     finish, tokens, ended = "", None, False
+    calls = {}
     with net.open_url(url, method="POST", headers={"Content-Type": "application/json", "Accept": "*/*", **headers},
                       body=json.dumps(body).encode(), timeout=300, allow_private=bool(info.get("local"))) as response:
         if response.status != 200:
-            raise _failure(response.status, response.read(8192), urlsplit(url).hostname, response.getheader("Retry-After"), kind == "chatgpt")
+            raw = response.read(8192)
+            if native and response.status in (400, 422) and any(word in raw.lower() for word in (b"tool", b"function calling", b"function_call")):
+                yield from stream(model, key, system, messages, native=False)
+                return
+            raise _failure(response.status, raw, urlsplit(url).hostname, response.getheader("Retry-After"), kind == "chatgpt")
         for event in _lines(response):
             if event.get("error"):
                 raise _failure(500, json.dumps(event["error"]).encode(), urlsplit(url).hostname, response.getheader("Retry-After"), kind == "chatgpt")
@@ -242,8 +311,15 @@ def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator
             elif kind == "anthropic":
                 if event["type"] == "message_start":
                     tokens = event["message"].get("usage", {}).get("input_tokens")
+                elif native and event["type"] == "content_block_start" and event.get("content_block", {}).get("type") == "tool_use":
+                    block = event["content_block"]
+                    calls[event["index"]] = {"id": block.get("id"), "name": block.get("name"), "args": json.dumps(block["input"]) if block.get("input") else ""}
                 elif event["type"] == "content_block_delta":
-                    text = event["delta"].get("text", "")
+                    delta = event["delta"]
+                    if native and delta.get("type") == "input_json_delta" and event.get("index") in calls:
+                        calls[event["index"]]["args"] += delta.get("partial_json", "")
+                    else:
+                        text = delta.get("text", "")
                 elif event["type"] == "message_delta":
                     finish = event["delta"].get("stop_reason") or finish
                 elif event["type"] == "message_stop":
@@ -252,6 +328,11 @@ def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator
                 tokens = event.get("usageMetadata", {}).get("promptTokenCount", tokens)
                 for candidate in event.get("candidates", [])[:1]:
                     text = "".join(p.get("text", "") for p in candidate.get("content", {}).get("parts", []) if not p.get("thought"))
+                    if native:
+                        for part in candidate.get("content", {}).get("parts", []):
+                            if part.get("functionCall"):
+                                call = part["functionCall"]
+                                calls[len(calls)] = {"id": call.get("id"), "name": call.get("name"), "args": call.get("args"), "signature": part.get("thoughtSignature")}
                     if candidate.get("finishReason"):
                         finish, ended = candidate["finishReason"], True
                 if event.get("promptFeedback", {}).get("blockReason"):
@@ -260,8 +341,15 @@ def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator
                 step = event.get("type")
                 if step == "response.output_text.delta":
                     text = event.get("delta", "")
+                elif native and step == "response.output_item.done" and event.get("item", {}).get("type") == "function_call":
+                    item = event["item"]
+                    calls[event["output_index"]] = {"id": item.get("call_id"), "name": item.get("name"), "args": item.get("arguments")}
                 elif step in ("response.completed", "response.incomplete"):
                     result = event.get("response", {})
+                    if native and step == "response.completed":
+                        for index, item in enumerate(result.get("output", [])):
+                            if item.get("type") == "function_call":
+                                calls[index] = {"id": item.get("call_id"), "name": item.get("name"), "args": item.get("arguments")}
                     tokens = (result.get("usage") or {}).get("input_tokens")
                     finish = (result.get("incomplete_details") or {}).get("reason", "stop") if step.endswith("incomplete") else "stop"
                     ended = True
@@ -273,14 +361,33 @@ def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator
             else:
                 tokens = (event.get("usage") or {}).get("prompt_tokens", tokens)
                 for choice in event.get("choices", [])[:1]:
-                    text = (choice.get("delta") or {}).get("content") or ""
+                    delta = choice.get("delta") or {}
+                    text = delta.get("content") or ""
+                    if native:
+                        for bit in delta.get("tool_calls") or []:
+                            call = calls.setdefault(bit["index"], {"id": "", "name": "", "args": ""})
+                            function = bit.get("function") or {}
+                            call["id"] += bit.get("id") or ""
+                            call["name"] += function.get("name") or ""
+                            call["args"] += function.get("arguments") or ""
                     if choice.get("finish_reason"):
                         finish, ended = choice["finish_reason"], True
             if text:
                 yield {"text": text}
     if not ended:
         raise ServiceError("The model stopped before finishing its answer.")
-    yield {"done": STOPS.get(finish, "complete"), "input": tokens}
+    reason = STOPS.get(finish, "complete")
+    if native and calls and reason == "complete":
+        if len(calls) > 6:
+            raise ServiceError("The model sent too many tool calls at once. Ask for fewer.")
+        decoded = []
+        for call in calls.values():
+            line = _call_line(call.get("args"))
+            if call.get("name") != TOOL_NAME or not line or (kind != "gemini" and not call.get("id")):
+                raise ServiceError("The model sent an invalid tool call. No calls from this response were used.")
+            decoded.append({"id": call.get("id"), "instruction": line, **({"signature": call["signature"]} if call.get("signature") else {})})
+        yield {"text": "\n" + "\n".join(c["instruction"] for c in decoded), "native_calls": decoded}
+    yield {"done": reason, "input": tokens}
 
 
 def full_answer(events: Iterator[dict]) -> str:

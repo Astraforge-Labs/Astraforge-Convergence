@@ -72,3 +72,12 @@ No model or credentials are required for simulated tests; live acceptance needs 
 - P03/P04 pending: per-item semantic verification, generalized objective decomposition, all answer/connection completion paths, reliable server-side automatic continuation across browser close/restart, safe failed-step retry, native provider tool calls, real-model and browser acceptance. Structured deployment plans remain unimplemented and the objective card explicitly reports this.
 
 - Focused integration regression: 201 discovered, 193 passed, 8 environment-specific skips. Subsequent focused chat regression 31/31 passed. Actual 88-row workbook through isolated plan API and SQLite: 99 operations, zero failures, ledger tracks 6 areas. Offline scanner 0 findings (303 files); JavaScript syntax passed. Browser launch unavailable in this executor (Chromium missing previously). Full CI and live provider tests remain mandatory.
+
+
+## Review corrections — c1d8bd1
+
+- The previous-version baseline now references the rewritten commit with the identical Git tree. Existing mandatory approval policy for application and environment creation remains unchanged; the policy inventory now explicitly includes both shared-state operations.
+- Objective requirements save explicit quantities and names before execution; a model can declare structured requirements before a plan exists. For known creation routes a returned identity must resolve to a current database record; duplicate identities and unrelated names do not satisfy the requested count. Explicit quantities and names cannot be lowered or replaced by the model. General free-text semantic requirements and non-creation effects remain limited to recorded plan evidence.
+- Two no-progress continuation attempts are allowed after a reply without actions; actual progress resets the counter. Broader work-intent fallback and model-declared objectives cover ordinary wording and attached plans.
+- Native tool request/stream/result adapters for OpenAI, ChatGPT plan, Anthropic and Gemini all use the existing typed LOOK/SHOW/DO interpreter, not a separate write path. Unsupported native tool schemas fall back before execution; an incomplete or invalid native call is not executed. No provider can approve, elevate privileges or enter credentials. Simulated-provider tests are not real-model acceptance.
+- Full CI, the owner's real models, browser flows and unrestricted semantic decomposition remain distinct release gates.

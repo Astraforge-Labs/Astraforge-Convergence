@@ -2,7 +2,7 @@
 
 ## 1.0.0rc1, not released
 
-- **Phoenix objective loop preview:** persisted operation progress in chat, bounded continuation, provider-supplied reset times, missing-connection secure setup offers, attachment-aware small-model hints and tolerant checklist date normalization. Semantic per-item verification, durable unattended continuation and native tools remain pending.
+- **Phoenix objective loop preview:** persisted operation progress in chat, bounded continuation, provider-supplied reset times, missing-connection secure setup offers, attachment-aware small-model hints and tolerant checklist date normalization. Exact named creation requirements and counts are checked against persisted plan results and database records; two no-progress retries and native tool adapters for OpenAI, ChatGPT plan, Anthropic and Gemini share the existing action gate. General semantic verification, durable unattended continuation and live-provider acceptance remain pending.
 
 - **Phoenix project monitoring and protected setup:** an optional real-ticket completion goal in checklist plans, confirmed application registration and protected environment creation, contextual secret-entry guidance and an opt-in local model context hint. Full AI coverage and real-model acceptance remain open.
 

@@ -102,7 +102,7 @@ function objectiveCard(o, live = false) {
   box.append(...[h("header", {}, h("h3", {class: "grow"}, "Objective progress"), h("span", {class: "tag"}, `${complete} of ${o.items.length} areas`)),
     h("p", {class: "small muted"}, "Recorded operations, not a guarantee that every detail of the request is complete."),
     h("ul", {class: "agree-list"}, o.items.map(i => h("li", {}, h("div", {class: "grow"}, h("strong", {}, i.title),
-      i.total ? h("p", {class: "small muted"}, `${i.done} of ${i.total} recorded changes done`) : null, i.reason ? h("p", {class: "small muted"}, i.reason) : null), h("span", {class: "tag " + (i.state === "done" ? "tag-success" : i.state === "failed" ? "tag-danger" : "tag-warning")}, i.state)))),
+      i.total ? h("p", {class: "small muted"}, `${i.done} of ${i.total} recorded changes done`) : null, i.missing?.length ? h("p", {class: "small muted"}, "Missing: " + i.missing.join(", ")) : null, i.remaining ? h("p", {class: "small muted"}, i.remaining + " remaining") : null, i.reason ? h("p", {class: "small muted"}, i.reason) : null), h("span", {class: "tag " + (i.state === "done" ? "tag-success" : i.state === "failed" ? "tag-danger" : "tag-warning")}, i.state)))),
     o.note ? h("p", {class: "small"}, o.note) : null, clock, actions].filter(Boolean));
   if (clock) setTimeout(tick, 0);
   return box;
