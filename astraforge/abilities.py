@@ -555,6 +555,52 @@ def _release(d: Draft, q: dict) -> None:
     d.title, d.label = f"Ask for the release {version} to {place['name']}", "Ask for the release"
 
 
+def _new_application(d: Draft, q: dict) -> None:
+    allowed = {"name", "description", "owner", "repositories", "importance", "sensitivity", "stage", "reviewers", "environments"}
+    if set(q) - allowed - {"do"}:
+        raise AppError("Application creation accepts catalogue fields only.")
+    team = access.team_for_new("application.manage", None)
+    service = d.app.applications
+    values, repos = service._fields(q), service._repos(q)
+    if any(a["team"] == team and a["name"].casefold() == values["name"].casefold() for a in service.list()["applications"]):
+        raise Conflict("Your team already has an application with this name.")
+    body = {**values, "repositories": repos, "team": team}
+    d.add(values["name"], "POST", "/api/applications", body,
+          fields=[[k.replace("_", " ").title(), None, ", ".join(map(str, v)) if isinstance(v, list) else v] for k, v in body.items() if k != "team" and v],
+          team=team)
+    d.title, d.label = "Register " + values["name"], "Register application"
+
+
+def _new_environments(d: Draft, q: dict) -> None:
+    """Only new protected environment records, never pipeline bindings or weaker policy."""
+    from .catalog import _repo
+    if set(q) - {"do", "repository", "names", "approvals"}:
+        raise AppError("This creates protected environments only. Connect or configure a pipeline separately in Astra Deploy.")
+    team = access.team_for_new("release.manage", None)
+    names = q.get("names")
+    if not isinstance(names, list) or not 1 <= len(names) <= 10 or any(not isinstance(n, str) or not n.strip() or len(n.strip()) > 60 for n in names):
+        raise AppError("Give 1 to 10 environment names.")
+    names = [n.strip() for n in names]
+    if len({n.casefold() for n in names}) != len(names):
+        raise AppError("Each environment needs a different name.")
+    repo = _repo(str(q.get("repository") or ""))
+    approvals = q.get("approvals", 1)
+    if type(approvals) is not int or not 1 <= approvals <= 5:
+        raise AppError("Choose 1 to 5 human approvals.")
+    old = d.app.db.rows("SELECT name,position FROM environments WHERE team_id=? AND lower(repo)=lower(?)", team, repo)
+    if {n.casefold() for n in names} & {r["name"].casefold() for r in old}:
+        raise Conflict("An environment already exists for this repository. Open Astra Deploy to review it.")
+    start = max((r["position"] for r in old), default=-1) + 1
+    if start + len(names) > 51:
+        raise AppError("There is no room for more environments.")
+    for index, name in enumerate(names, start):
+        body = {"name": name, "repo": repo, "team": team, "approvals": approvals, "position": index,
+                "needs_tests": True, "strict": True, "alone": False}
+        d.add(name, "POST", "/api/environments", body, fields=[["Repository", None, repo], ["Human approvals", None, approvals],
+              ["Passing tests required", None, "Yes"], ["Stop on critical issues", None, "Yes"], ["Pipeline bound", None, "None"]], team=team)
+    d.title, d.label = f"Create {plural(len(names), 'protected environment')}", "Create environments"
+
+
 # -- own things -------------------------------------------------------------------------------
 def _text(q: dict, *names: str) -> str:
     """The first of these that holds words. A gap that a model left open, such as [title], counts as nothing."""
@@ -872,6 +918,8 @@ def _event(d: Draft, q: dict) -> None:
 
 
 ABILITIES = {
+    "application.create": Ability("Register an application", "application.manage", "name, description, owner, repositories (owner/name list), importance, sensitivity, stage, reviewers, environments", _new_application, NEVER, "This registers a shared application and may link existing records."),
+    "environment.create": Ability("Create protected environments", "release.manage", 'repository (owner/name), names (list), approvals (1–5, default 1). No pipeline binding or deployment', _new_environments, NEVER, "This creates shared release-policy records. Approvals and passing tests remain required."),
     "service.change": Ability("Change something in a connected tool", "connection.change", "connection (its name), change (as listed by the look services), params. Only when the person wants it in that tool", outside.change, "AstraForge cannot take this back in the other tool. It can send a correction.", "This changes something in another tool."),
     "project.create": Ability("Create a project", "work.manage", 'name, code (short name such as PAY), sprints: [{name, starts, ends, goal}], tickets (as in ticket.create, with optional sprint name of a planned sprint)', _new_project),
     "project.delete": Ability("Delete a project", "work.remove", "project. Everything in it is lost for good", _delete_project, NEVER, "This cannot be brought back."),
@@ -915,6 +963,7 @@ ABILITIES = {
 
 
 SAYS = {
+    "application.create": "register application create catalog", "environment.create": "create environment deploy configure",
     "project.create": "create add make new start set project plan", "ticket.create": "create add make new write open split break plan log raise ticket task bug story epic",
     "ticket.change": "change set update assign reassign give rename edit make priority owner due mark put move raise lower", "ticket.move": "move put close finish done complete start reopen mark resolve set progress review",
     "ticket.close": "close finish done complete mark resolve move set", "ticket.comment": "comment write note reply answer say tell add ask", "ticket.wait": "wait link block depend first before", "ticket.free": "wait link block depend unlink remove free",
@@ -1055,9 +1104,14 @@ class Plans:
             raise AppError("Give a start and end date before scheduling reminders.")
         if data.get("personal_todo") is True:
             actions.append({"do": "list.add", "tasks": [{"text": f"Review {name} checklist", "due": day(data.get("end"))}]})
-        return self._batch({"actions": actions}, known, offset, conversation, life, source, depend_on_first=True, import_file=record) if len(actions) > 1 else self.prepare(plan_data, known, offset, conversation, life, source, said=None, import_file=record)
+        track = None
+        if data.get("track_goal") is True:
+            if "goals" not in self.app.parts or not actor.can("goal.run", team):
+                raise Forbidden("Project goals are unavailable to this person. Remove track_goal or ask an administrator.")
+            track = {"title": f"Complete {name} checklist", "ends": day(data.get("end"))}
+        return self._batch({"actions": actions}, known, offset, conversation, life, source, depend_on_first=True, import_file=record, track_goal=track) if len(actions) > 1 or track else self.prepare(plan_data, known, offset, conversation, life, source, said=None, import_file=record)
 
-    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False, *, import_file: str | None = None) -> dict:
+    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False, *, import_file: str | None = None, track_goal: dict | None = None) -> dict:
         """Compile independent creations to one existing, persistent human-approved plan.
 
         Children go through the same authorized ability preparers as single
@@ -1070,7 +1124,7 @@ class Plans:
         if not access.current().can("ai.change"):
             raise Forbidden("Your role cannot change work through the AI.")
         actions = data.get("actions")
-        if not isinstance(actions, list) or not 2 <= len(actions) <= BATCH_ACTIONS:
+        if not isinstance(actions, list) or not (1 if track_goal else 2) <= len(actions) <= BATCH_ACTIONS:
             raise AppError(f"A batch needs 2 to {BATCH_ACTIONS} creation actions.")
         draft = Draft(self.app, known or {})
         draft.offset, draft.conversation, draft.undo = offset, conversation, CAN
@@ -1104,6 +1158,16 @@ class Plans:
         if len({s["team"] for s in draft.steps if s["team"]}) > 1:
             raise AppError("Choose one team for a creation batch. Personal work may be included.")
         draft.title = draft.label = "Create work"
+        if track_goal:
+            if not import_file or draft.steps[0]["request"][:2] != ["POST", "/api/projects"]:
+                raise AppError("A tracked import goal needs a newly created project.")
+            needs = [n for n, step in enumerate(draft.steps) if step["team"]]
+            at = draft.add(track_goal["title"], "POST", "/api/goals", {**track_goal, "track_project": {"$step": 0}},
+                           fields=[["Completion", None, "All actual project tickets completed"], ["Target date", None, track_goal["ends"] or "Not set"]],
+                           team="")
+            draft.steps[at]["needs"] = needs
+            draft.undo = "You can undo eligible project, ticket and calendar changes. The goal is a separate monitor; stop it in Goals if no longer needed."
+            draft.title = draft.label = "Create work and track goal"
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             db.execute("INSERT INTO plans(id,person_id,conversation_id,title,label,undo,steps,status,slow,source,created,expires,why,direct) VALUES(?,?,?,?,?,?,?,'waiting',?,?,?,?,?,?)",

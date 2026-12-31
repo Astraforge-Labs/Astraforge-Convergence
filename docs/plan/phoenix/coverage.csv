@@ -136,7 +136,7 @@ Security,POST /api/patching/items/<id>/plan,Plan,scan.read,Part of a screen,,Not
 Security,POST /api/patching/machines/<id>/report,Bring,scan.run,Part of a screen,,Not needed,astraforge/modules/patching/__init__.py#L140-L142
 Releases and tests,POST /api/changes,Ask change,work.edit,To build,B27,No,astraforge/server.py#L1603-L1605
 Releases and tests,POST /api/deploy/prepare,Prepare run,pipeline.run,To build,B34,No,astraforge/server.py#L1832-L1834
-Releases and tests,POST /api/environments,Add environment,release.manage,To build,B34,No,astraforge/server.py#L1677-L1679
+Releases and tests,POST /api/environments,Add environment,release.manage,To build,B34,Partial,astraforge/server.py#L1677-L1679
 Releases and tests,PUT /api/environments/<id>,Change environment,release.manage,To build,B34,No,astraforge/server.py#L1682-L1684
 Releases and tests,DELETE /api/environments/<id>,Remove environment,release.manage,To build,B34,No,astraforge/server.py#L1687-L1689
 Releases and tests,POST /api/environments/<id>/lock,Lock environment,release.manage,To build,B34,No,astraforge/server.py#L1692-L1694
@@ -156,7 +156,7 @@ Releases and tests,POST /api/releases,Ask release,pipeline.read + release.ask,Wo
 Releases and tests,POST /api/deploy/build,Build pipeline,pipeline.read,Part of a screen,,Not needed,astraforge/server.py#L1817-L1819
 Releases and tests,POST /api/deploy/runs,Runs,pipeline.read,Part of a screen,,Not needed,astraforge/server.py#L1827-L1829
 Releases and tests,POST /api/releases/go,Release go,pipeline.run,Part of a screen,,Not needed,astraforge/server.py#L1649-L1651
-Applications,POST /api/applications,Add application,application.manage,To build,B27,No,astraforge/server.py#L886-L888
+Applications,POST /api/applications,Add application,application.manage,To build,B27,Partial,astraforge/server.py#L886-L888
 Applications,PUT /api/applications/<id>,Change application,application.manage,To build,B27,No,astraforge/server.py#L891-L893
 Applications,DELETE /api/applications/<id>,Remove application,application.manage,To build,B27,No,astraforge/server.py#L896-L899
 Applications,POST /api/applications/import,Import applications,application.manage,To build,B12,No,astraforge/server.py#L902-L904

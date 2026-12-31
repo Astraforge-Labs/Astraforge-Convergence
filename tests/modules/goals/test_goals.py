@@ -209,6 +209,48 @@ class StateTests(GoalCase):
         self.yes(shown)
         self.assertEqual(self.look(goal)["state"], "done")
 
+    def test_project_goal_tracks_actual_tickets_not_empty_search_results(self):
+        with access.acting_as(self.lea):
+            goal = self.goals.add({"title": "Finish Payments", "ends": SOON,
+                                   "steps": [{"kind": "project_done", "project": "PAY"}]})["id"]
+        shown = self.look(goal)
+        self.assertEqual(shown["state"], "running")
+        self.assertIn("remain open", shown["steps"][0]["note"])
+        with access.acting_as(self.lea):
+            for row in self.app.projects.get(self.project)["tasks"]:
+                if row["stage"] < 3:
+                    self.app.projects.move_task(row["id"], 3, None)
+        self.assertEqual(self.look(goal)["state"], "done")
+
+    def test_project_goal_does_not_count_deleted_or_inaccessible_tickets_as_done(self):
+        with access.acting_as(self.lea):
+            goal = self.goals.add({"title": "Finish Payments", "steps": [{"kind": "project_done", "project": "PAY"}]})["id"]
+            for row in self.app.projects.get(self.project)["tasks"]:
+                if row["stage"] < 3:
+                    self.app.projects.move_task(row["id"], 3, None)
+            self.app.projects.delete(self.project)
+        self.assertEqual(self.look(goal)["state"], "waiting")
+        with access.acting_as(self.eve), self.assertRaises(AppError):
+            self.goals.add({"steps": [{"kind": "project_done", "project_id": self.project}]})
+
+    def test_import_can_create_project_tickets_and_read_only_goal_on_one_yes(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("checklist.csv", b"Title\nReview release\nVerify tests\n")
+            plan = self.app.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Release readiness",
+                "code": "READY", "track_goal": True}, {1: ["upload", file["id"], "File", file["name"]]})
+            self.assertEqual((plan["status"], plan["total"]), ("waiting", 4))
+            self.assertEqual(self.goals.list()["goals"], [])
+        done = self.call(self.lea, "POST", f"/api/plans/{plan['id']}/yes")
+        self.assertEqual((done["status"], done["done"]), ("done", 4))
+        with access.acting_as(self.lea):
+            goal = self.goals.list()["goals"][0]["id"]
+            project = self.app.db.one("SELECT id FROM projects WHERE code='READY'")["id"]
+        self.assertEqual(self.look(goal)["state"], "running")
+        with access.acting_as(self.lea):
+            for t in self.app.projects.get(project)["tasks"]:
+                self.app.projects.move_task(t["id"], 3, None)
+        self.assertEqual(self.look(goal)["state"], "done")
+
     def test_wrong_goals_are_refused_at_the_start(self):
         with access.acting_as(self.lea):
             for data in ({"steps": [{"kind": "x"}]}, {"steps": "x"}, {"steps": [1]}, {"steps": [{"kind": "until", "date": "soon"}]}, {"steps": [{"kind": "tickets", "where": {}}]}, {"steps": [{"kind": "tickets", "where": {"under": "x"}}]}, {"steps": [{"kind": "do", "change": {"do": "release.approve"}}]},

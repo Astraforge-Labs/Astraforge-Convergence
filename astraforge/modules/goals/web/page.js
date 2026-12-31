@@ -12,6 +12,14 @@ function start() {
   dialog("Fix issues, up to the release", [h("p", {class: "muted"}, "Finds the open security issues, gives them to their owners, waits for the fixes, proves them with a new scan, and tells you when you can release. It asks you before each change."), field("Name", f.title), h("div", {class: "form-row"}, field("Issues", f.severity), field("Repository", f.repository)), field("Owners have time until", f.due), h("div", {class: "form-row"}, field("Release to", f.environment, "Leave it empty to stop after the proof."), field("Version", f.version))],
     {label: "Start", submit: async () => { const made = await post("/goals", Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.value]))); location.hash = "goals/" + made.id; }});
 }
+async function trackProject() {
+  const projects = await get("/projects");
+  if (!projects.length) return dialog("Track a project", h("p", {}, "Create a project with tickets first."));
+  const project = select(projects.map(p => [p.id, p.name])), title = input({maxlength: 160, placeholder: "Deliver this project"}), ends = input({type: "date"});
+  dialog("Track a project", [field("Project", project), field("Goal name", title), field("Target date", ends),
+    h("p", {class: "muted small"}, "Tracks completion of the project's actual tickets. Deleted or inaccessible work does not count as completed.")],
+    {label: "Start", submit: async () => { const made = await post("/goals", {title: title.value || "Deliver " + project.selectedOptions[0].textContent, ends: ends.value, steps: [{kind: "project_done", project_id: project.value}]}); location.hash = "goals/" + made.id; }});
+}
 const step = (s, n) => h("li", {class: "goal-step", "data-state": s.state}, h("span", {class: "goal-mark"}, s.state === "done" ? icon("check", true) : s.state === "now" ? icon("clock", true) : null, h("span", {class: "sr-only"}, s.state === "done" ? "Done: " : s.state === "now" ? "Now: " : "Later: ")), h("div", {class: "grow"}, h("h3", {}, s.title), s.note ? h("p", {class: "muted small"}, s.note) : null,
   s.results.length ? h("ul", {class: "goal-results"}, s.results.map(r => h("li", {}, tag(RESULT, r.result), h("a", {href: "#open/issue/" + r.id}, r.title), h("span", {class: "small muted"}, r.why)))) : null, s.proofs.length ? h("p", {class: "small"}, icon("shield-check", true), ` The comparison is signed and kept${s.proofs.length > 1 ? `, ${s.proofs.length} repositories` : ""}.`) : null, s.plan ? planCard(s.plan) : null));
 
@@ -25,8 +33,8 @@ async function one(id) {
 }
 export async function open(id) {
   if (id) return one(id);
-  const {goals} = await get("/goals"), add = may("goal.run") ? button("New goal", start, {kind: "primary", symbol: "plus"}) : null;
-  layout({main: [head("Goals", "Work that goes on for days, step by step", [add], {plain: true}), scroll("Goals", goals.length ? h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, ["Goal", "State", "Step", "Until", "Last look"].map(t => h("th", {scope: "col"}, t)))), h("tbody", {}, goals.map(g => h("tr", {}, h("td", {}, h("a", {href: "#goals/" + g.id}, g.title), g.own ? null : h("div", {class: "small muted"}, "By " + g.author)), h("td", {}, tag(STATE, g.state), g.needs ? h("div", {class: "small muted truncate"}, g.needs) : null), h("td", {class: "num"}, `${Math.min(g.place + 1, g.steps)} of ${g.steps}`), h("td", {}, g.ends || ""), h("td", {class: "muted"}, when(g.updated))))))
+  const {goals} = await get("/goals"), add = may("goal.run") ? button("Security goal", start, {symbol: "plus"}) : null, track = may("goal.run") && may("work.read") ? button("Track project", trackProject, {kind: "primary", symbol: "plus"}) : null;
+  layout({main: [head("Goals", "Work that goes on for days, step by step", [add, track], {plain: true}), scroll("Goals", goals.length ? h("table", {class: "grid-table"}, h("thead", {}, h("tr", {}, ["Goal", "State", "Step", "Until", "Last look"].map(t => h("th", {scope: "col"}, t)))), h("tbody", {}, goals.map(g => h("tr", {}, h("td", {}, h("a", {href: "#goals/" + g.id}, g.title), g.own ? null : h("div", {class: "small muted"}, "By " + g.author)), h("td", {}, tag(STATE, g.state), g.needs ? h("div", {class: "small muted truncate"}, g.needs) : null), h("td", {class: "num"}, `${Math.min(g.place + 1, g.steps)} of ${g.steps}`), h("td", {}, g.ends || ""), h("td", {class: "muted"}, when(g.updated))))))
     : empty("No goals yet", "Say in the chat what you want to reach, for example: find our critical issues, give them to the owners, prove the fixes, and tell me when we can release.", add))]});
 }
 document.addEventListener("work", () => { const id = location.hash.match(/^#goals\/([0-9a-f]{32})$/)?.[1]; if (id && !document.querySelector("dialog[open]")) setTimeout(() => { if (location.hash === "#goals/" + id) one(id).catch(() => {}); }, 5200); });  // the goal goes on after a yes

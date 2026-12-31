@@ -2,6 +2,8 @@
 
 ## 1.0.0rc1, not released
 
+- **Phoenix project monitoring and protected setup:** an optional real-ticket completion goal in checklist plans, confirmed application registration and protected environment creation, contextual secret-entry guidance and an opt-in local model context hint. Full AI coverage and real-model acceptance remain open.
+
 - **Phoenix setup and import safeguards:** secure human-operated connection/model setup cards in chat, prevention of identical checklist imports, and a CI gate for mutation-route inventory coverage. Changed-row reconciliation and browser/live verification remain open.
 
 - **Phoenix checklist import preview:** Excel/CSV open rows can be compiled into a project, sprints, tickets and optional personal reminders and a to-do in one confirmed background plan. Real-model verification and goal setup remain open.

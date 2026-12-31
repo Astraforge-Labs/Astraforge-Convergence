@@ -2,6 +2,12 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, Phoenix project monitoring and protected setup
+
+- **Built:** Read-only project-completion goal and optional inclusion in checklist import; confirmed application and protected environment setup; opt-in context hint and secure connection picker after detected secret removal.
+- **Tested:** Actual checklist through deterministic plan API and SQLite: 99 completed steps, zero failed (88 tickets, 2 sprints, 6 reminders, 1 project, 1 to-do, 1 goal). Isolated tests for protected environment creation and duplicate prevention, actual goal completion and deleted work; JavaScript syntax check and clean offline scan.
+- **Open:** Live models, browser and PostgreSQL verification of new changes, remaining planned tasks and AI coverage, complete goal undo, general deployment plan execution.
+
 ## 2026-12-31, Phoenix connection cards and duplicate imports
 
 - **Built:** Typed secure setup cards for catalog connections and models (user presses and existing API checks), durable per-person/team identical-checklist detection (migration 39), CI action inventory gate for all 302 mutation routes.

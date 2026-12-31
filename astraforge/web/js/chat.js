@@ -3,6 +3,7 @@
 import {lookFirst, $, api, area, button, del, dialog, facts, field, get, h, head, icon, iconButton, input, layout, may, offset, panel, post, put, recall, remember, say, select, showTalk, teamHeader, toast, when} from "./ui.js";
 import * as home from "./home.js";
 import {planCard, showLink} from "./agree.js";
+import {chooseConnection} from "./connections.js";
 import {markdown} from "./markdown.js";
 import {choose, face, saveAs, shown, takes, upload} from "./files.js";
 
@@ -179,7 +180,11 @@ function measure() {
     } catch { /* the send button still reports real problems */ }
   }, 250);
 }
-function note(text, bad) { $("#chatNote")?.replaceChildren(...(text ? [h("p", {class: `note ${bad ? "note-danger" : "note-warning"}`, role: bad ? "alert" : null}, icon("info", true), h("span", {}, text))] : [])); }
+let credentialWarning = false;
+function note(text, bad) {
+  $("#chatNote")?.replaceChildren(...(text ? [h("p", {class: `note ${bad ? "note-danger" : "note-warning"}`, role: bad ? "alert" : null}, icon("info", true), h("span", {}, text)),
+    credentialWarning && (may("connection.manage") || may("connection.own")) ? button("Choose a secure connection form", chooseConnection) : null].filter(Boolean) : []));
+}
 function chips() {
   const box = $("#chips");
   if (!box) return;
@@ -228,7 +233,7 @@ async function send(forced, instead, sure) {
   const typed = $("#message").value, sentFiles = files;
   const from = where === "side" ? location.hash.slice(1) : where === "home" && day?.sentence.about ? "event/" + day.sentence.about : "";
   let started = false, going = "", again = false;
-  told = "";
+  told = ""; credentialWarning = false;
   stopper = new AbortController();
   try {
     if (!current) {
@@ -267,7 +272,10 @@ async function send(forced, instead, sure) {
       if (event.type === "plan") { parts.push(planCard(event.plan)); if (event.plan.status !== "waiting") document.dispatchEvent(new Event("work")); }
       if (event.type === "look") { seen.push([event.title, event.count]); live.replaceChildren(looks(seen), h("p", {class: "thinking"}, "Reading")); }
       if (event.type === "start" && (event.omitted || event.shortened)) warning = event.omitted ? `${event.omitted} older messages were left out to make room.` : "An earlier message was shortened to make room.";
-      if (event.type === "start" && event.hidden?.length) warning = "What looked like a password or a key was taken out before it went to the model. " + warning;
+      if (event.type === "start" && event.hidden?.length) {
+        credentialWarning = event.hidden.some(k => ["key", "token", "password"].includes(k));
+        warning = (credentialWarning ? "A detected password or key was removed. Enter it in a secure form, not chat. " : "Sensitive data was removed before sending. ") + warning;
+      }
       if (event.type === "error") throw new Error(event.error);
     };
     for (;;) {
@@ -313,7 +321,7 @@ async function goThere(place) {
 export async function open(id) {
   if (stopper) { if (id !== current?.id) stopper.abort(); else if (where === "page") return; }
   const wanted = id?.startsWith("folder-") ? id.slice(7) : null;
-  if (wanted ? wanted !== folder?.id || current : id !== current?.id) { files = []; draft = ""; }
+  if (wanted ? wanted !== folder?.id || current : id !== current?.id) { files = []; draft = ""; told = ""; credentialWarning = false; }
   if (handed) [files, handed] = [handed, null];
   closeSide(true);
   [models, conversations, folders] = await Promise.all([get("/models"), get("/conversations"), get("/folders")]);

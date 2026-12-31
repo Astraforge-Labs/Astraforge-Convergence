@@ -102,6 +102,52 @@ class PhoenixBatchTests(PlanCase):
                     self.plans.prepare({"do": "plan.batch", "actions": actions})
             self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM plans")["n"], before)
 
+class PhoenixCatalogueTests(PlanCase):
+    def test_application_registration_uses_existing_catalogue_and_confirmation(self):
+        plan = self.do(self.lea, {"do": "application.create", "name": "Aegis", "description": "Test app",
+                                 "repositories": ["example/aegis"], "sensitivity": "internal"})
+        self.assertEqual(plan["status"], "waiting")
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.one("SELECT id FROM applications WHERE name='Aegis'"))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 1))
+        with access.acting_as(self.lea):
+            app = next(a for a in self.app.applications.list()["applications"] if a["name"] == "Aegis")
+            self.assertEqual(app["repositories"], ["example/aegis"])
+        with self.assertRaises(AppError):
+            self.do(self.ben, {"do": "application.create", "name": "Not permitted"})
+
+    def test_environment_creation_is_protected_and_never_starts_pipeline(self):
+        query = {"do": "environment.create", "repository": "example/aegis", "names": ["Development", "UAT", "Production"]}
+        plan = self.do(self.lea, query)
+        self.assertEqual((plan["status"], plan["total"]), ("waiting", 3))
+        done = self.yes(self.lea, plan)
+        self.assertEqual((done["status"], done["done"]), ("done", 3))
+        with access.acting_as(self.lea):
+            places = self.app.db.rows("SELECT * FROM environments WHERE repo='example/aegis'")
+            self.assertEqual(len(places), 3)
+            for row in places:
+                self.assertGreaterEqual(row["approvals"], 1)
+                self.assertEqual((row["needs_tests"], row["strict"], row["alone"], row["workflow"]), (1, 1, 0, None))
+            self.assertFalse(self.app.db.rows("SELECT * FROM releases WHERE repo='example/aegis'"))
+        for extra in ({"approvals": 0}, {"alone": True}, {"workflow": 5}, {"connection": "foreign"}):
+            with self.subTest(extra), self.assertRaises(AppError):
+                self.do(self.lea, {**query, "repository": "example/new", **extra})
+        with self.assertRaises(AppError):
+            self.do(self.ben, query)
+        with self.assertRaises(AppError):
+            self.do(self.lea, query)  # do not create duplicates
+
+
+    def test_two_pending_environment_plans_cannot_create_the_same_name(self):
+        query = {"do": "environment.create", "repository": "example/concurrent", "names": ["Test"]}
+        first, second = self.do(self.lea, query), self.do(self.lea, {**query, "names": ["test"]})
+        self.assertEqual(self.yes(self.lea, first)["status"], "done")
+        self.assertEqual(self.yes(self.lea, second)["failed"], 1)
+        with access.acting_as(self.lea):
+            self.assertEqual(len(self.app.db.rows("SELECT id FROM environments WHERE repo='example/concurrent'")), 1)
+
+
 class ChecklistPlanTests(PlanCase):
     def test_file_becomes_a_waiting_project_with_every_open_row(self):
         with access.acting_as(self.lea):
@@ -195,7 +241,7 @@ class YesTests(PlanCase):
     def test_nothing_changes_before_the_yes(self):
         def everything():
             with access.acting_as(access.SYSTEM):
-                return json.dumps([self.app.db.rows(f"SELECT * FROM {t} ORDER BY id") for t in ("tasks", "comments", "projects", "sprints", "issues", "exceptions", "releases", "todos", "memories", "events", "task_needs")], default=str)
+                return json.dumps([self.app.db.rows(f"SELECT * FROM {t} ORDER BY id") for t in ("tasks", "comments", "projects", "sprints", "issues", "exceptions", "releases", "todos", "memories", "events", "task_needs", "applications", "environments")], default=str)
         before = everything()
         for data in EVERY(self):
             with self.subTest(data["do"]):
@@ -600,7 +646,7 @@ class ChatTests(TalkCase):
 
 def EVERY(self) -> list[dict]:
     """One request for each ability that needs no outside service."""
-    return [{"do": "project.create", "name": "New", "tickets": [{"title": "A"}]}, {"do": "ticket.create", "project": "Payments", "title": "A"}, {"do": "ticket.change", "items": [1], "set": {"priority": "low"}}, {"do": "ticket.move", "items": [1], "to": "Review"}, {"do": "ticket.close", "items": [1]}, {"do": "ticket.delete", "items": [1]}, {"do": "project.delete", "project": "Payments"},
+    return [{"do": "application.create", "name": "New application"}, {"do": "environment.create", "repository": "example/new", "names": ["Dev"]}, {"do": "project.create", "name": "New", "tickets": [{"title": "A"}]}, {"do": "ticket.create", "project": "Payments", "title": "A"}, {"do": "ticket.change", "items": [1], "set": {"priority": "low"}}, {"do": "ticket.move", "items": [1], "to": "Review"}, {"do": "ticket.close", "items": [1]}, {"do": "ticket.delete", "items": [1]}, {"do": "project.delete", "project": "Payments"},
             {"do": "ticket.comment", "items": [1], "text": "Hi"}, {"do": "ticket.wait", "items": [1], "for": 2}, {"do": "sprint.create", "project": "Payments", "name": "S"}, {"do": "issue.give", "items": [3]}, {"do": "issue.exception", "items": [3], "reason": "Later", "until": SOON},
             {"do": "release.ask", "environment": "Live", "version": "9", "commit": "c" * 40}, {"do": "list.add", "text": "x"}, {"do": "calendar.add", "title": "x", "starts": "2027-01-19T14:00", "ends": "2027-01-19T15:00"}, {"do": "memory.add", "text": "x"},
             {"do": "document.make", "title": "x", "text": "x"}, {"do": "sheet.make", "title": "x", "rows": [["x", 1]]}]

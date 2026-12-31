@@ -189,6 +189,9 @@ class Releases:
                 db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,days=?,alone=?,checks=?,needs_change=?,strict=? WHERE id=?", (*values.values(), environment))
                 log(db, "environment.changed", name, team=team, item=environment, **changes(old, values))
             else:
+                self.db.lock(db, "teams", team)
+                if db.execute("SELECT 1 FROM environments WHERE team_id=? AND lower(repo)=lower(?) AND lower(name)=lower(?)", (team, repo, name)).fetchone():
+                    raise Conflict("An environment with that name already exists for this repository.")
                 environment = new_id()
                 db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,days,alone,checks,needs_change,strict,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
                 log(db, "environment.added", name, team=team, item=environment, after=values)
