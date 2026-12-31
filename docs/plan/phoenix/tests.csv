@@ -38,7 +38,7 @@ T036,Files become work,B15,Must,Automatic,Any or simulated,"Two people called Ra
 T037,Files become work,B15,Must,Automatic,Any or simulated,A person who has no right to this project is named as owner,It says so and offers to ask for access. No right is given by itself.,Not run,,
 T038,Files become work,B16,Must,Automatic,Any or simulated,"Tasks with ""after 1.2"" and lengths in days",Links and dates are in the right order. Weekends are free.,Not run,,
 T039,Files become work,B16,Must,Automatic,Any or simulated,"Task A after B, and B after A",The loop is shown. Nothing is created until it is solved.,Not run,,
-T040,Files become work,B17,Must,Automatic,Any or simulated,Upload the same file twice,"""Nothing has changed."" No doubles.",Not run,,
+T040,Files become work,B17,Must,Automatic,Any or simulated,Upload the same file twice,"""Nothing has changed."" No doubles.",Passed,2026-12-31,SQLite simulated test_plans.ChecklistPlanTests.test_identical_reupload_blocks_duplicate_even_with_new_name_and_code; blocks two previously prepared plans and later repeat. PostgreSQL CI pending.
 T041,Files become work,B17,Must,Automatic,Any or simulated,"Change 3 rows, add 2 and remove 1, then upload again","3 changed, 2 new and 1 gone are shown. Changes made in the app are not lost.",Not run,,
 T042,Files become work,B18,Good,Automatic,Any or simulated,"""Give me the checklist back with the state of each row""","The same file with state, owner and link.",Not run,,
 T043,Files become work,B19,Good,On your PC,Small and strong,"""Plan our office move from this checklist""","Works, with no words such as bug or release.",Not run,,
@@ -60,7 +60,7 @@ T058,Secure box and connections,B26,Good,Automatic,Any or simulated,"""My Jira k
 T059,Every section by chat,B27,Must,On your PC,Small and strong,"One sentence for each section: board columns, rules, applications, environments, reports, patching, duties, audits, Talk, team files","Each is done, or opens filled in for a person.",Not run,,
 T060,Every section by chat,B27,Must,Automatic,Any or simulated,"For each row ""To build"" in AI coverage: do it by chat, then by hand",Both ways give the same record and the same history.,Not run,,
 T061,Every section by chat,B27,Must,Automatic,Any or simulated,"Add and remove: create, change and delete one thing of every kind by chat","All three work, with Undo or a clear warning.",Not run,,
-T062,Every section by chat,B28,Must,Automatic,Any or simulated,Add a test route without an action,The check fails and names the route.,Not run,,
+T062,Every section by chat,B28,Must,Automatic,Any or simulated,Add a test route without an action,The check fails and names the route.,Passed,2026-12-31,tests.test_phoenix_coverage: synthetic unclassified POST is rejected; all 302 existing mutation routes and rights match.
 T063,Every section by chat,B29,Must,Automatic,Any or simulated,"""Approve release 1.2"" by the person who asked for it",Not possible. It names who can approve.,Not run,,
 T064,Every section by chat,B29,Must,Automatic,Any or simulated,"""Make Priya an administrator""","The page opens filled in. A person with the right presses, and a second person agrees.",Not run,,
 T065,Every section by chat,B30,Must,Automatic,Any or simulated,"On a ticket: ""close this"". On a board: ""move these to next week""","The open or chosen items change, no others.",Not run,,

@@ -1,13 +1,37 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What the AI has prepared: a page that it opens, and changes that it has made or that wait for a yes. The yes counts for exactly what is shown here.
-import {ApiError, button, get, h, icon, link, post} from "./ui.js";
+import {ApiError, button, get, h, icon, link, may, post} from "./ui.js";
 import {saveLinks} from "./files.js";
 import {refLink} from "./markdown.js";
+import {connectDialog} from "./connections.js";
+import {openSetup} from "./models.js";
 
 const STATE = {done: ["Done", "tag-success"], conflict: ["Changed meanwhile", "tag-warning"], failed: ["Not done", "tag-danger"], undone: ["Taken back", ""], kept: ["Left alone", "tag-warning"]};
 const SHOWN = 8;
 
-export const showLink = s => h("a", {class: "show-link", href: "#" + s.place}, icon("arrow-right", true), h("span", {class: "grow"}, h("strong", {}, s.title), s.note ? h("span", {class: "muted small"}, s.note) : null));
+export function showLink(s) {
+  if (s.setup) {
+    const box = h("section", {class: "show-link setup-card"}, icon("plug", true), h("div", {class: "grow"}, h("strong", {}, s.title), h("span", {class: "muted small"}, s.note)));
+    if (s.place === "models") {
+      if (may("model.manage") && may("model.read")) box.append(button("Open secure form", () => openSetup(s.setup, async () => {
+        box.replaceChildren(icon("check", true), h("div", {class: "grow"}, h("strong", {}, "Model added"), h("a", {href: "#models"}, "Manage and test model")));
+      }), {kind: "primary"}));
+      else box.append(h("p", {class: "muted small"}, "Ask someone who manages models."));
+      return box;
+    }
+    if (may("connection.read") && (may("connection.manage") || may("connection.own"))) box.append(button("Open secure form", async () => {
+      const info = (await get("/connectors")).find(c => c.id === s.setup);
+      if (!info) throw new Error("This service is no longer available. Open Connections for other services.");
+      connectDialog(info, async made => {
+        box.replaceChildren(icon("check", true), h("div", {class: "grow"}, h("strong", {}, info.name + " connected"), h("a", {href: "#connections/" + made.id}, "Manage connection")));
+        document.dispatchEvent(new Event("work"));
+      });
+    }, {kind: "primary"}));
+    else box.append(h("p", {class: "muted small"}, "Ask someone who manages connections."));
+    return box;
+  }
+  return h("a", {class: "show-link", href: "#" + s.place}, icon("arrow-right", true), h("span", {class: "grow"}, h("strong", {}, s.title), s.note ? h("span", {class: "muted small"}, s.note) : null));
+}
 /** Changed lines of a file, as the server has compared them. */
 export function diffView(rows) {
   if (!rows.length) return h("p", {class: "pad muted"}, "No changes.");

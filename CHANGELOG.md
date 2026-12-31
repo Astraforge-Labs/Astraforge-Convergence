@@ -2,6 +2,8 @@
 
 ## 1.0.0rc1, not released
 
+- **Phoenix setup and import safeguards:** secure human-operated connection/model setup cards in chat, prevention of identical checklist imports, and a CI gate for mutation-route inventory coverage. Changed-row reconciliation and browser/live verification remain open.
+
 - **Phoenix checklist import preview:** Excel/CSV open rows can be compiled into a project, sprints, tickets and optional personal reminders and a to-do in one confirmed background plan. Real-model verification and goal setup remain open.
 
 - **Phoenix preview:** small-model creation instructions, bounded help lookups, and clearer no-change fallback; compound creation plans can create a project with sprints and tickets alongside personal tasks and calendar events, subject to one human confirmation. Full plan ingestion and real-model acceptance are still pending.

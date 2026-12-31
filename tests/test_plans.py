@@ -161,6 +161,28 @@ class ChecklistPlanTests(PlanCase):
             self.assertFalse(self.app.db.one("SELECT id FROM events WHERE title LIKE 'Review Conflict%'"))
             self.assertFalse(self.app.db.one("SELECT id FROM todos WHERE text LIKE 'Review Conflict%'"))
 
+    def test_identical_reupload_blocks_duplicate_even_with_new_name_and_code(self):
+        data = b"Title,Expected result\nCheck login,Works\n"
+        with access.acting_as(self.lea):
+            first = self.app.files.add("first.csv", data)
+            second = self.app.files.add("renamed.csv", data)
+            query = {"do": "plan.import_checklist", "file": 1, "name": "Original", "code": "ORG"}
+            plan = self.plans.prepare(query, {1: ["upload", first["id"], "File", first["name"]]})
+            pending = self.plans.prepare({**query, "name": "Second", "code": "SEC"}, {1: ["upload", second["id"], "File", second["name"]]})
+        self.assertEqual(self.yes(self.lea, plan)["done"], 2)
+        self.assertEqual(self.yes(self.lea, pending)["done"], 0)
+        with access.acting_as(self.lea):
+            with self.assertRaisesRegex(AppError, "already imported"):
+                self.plans.prepare({**query, "name": "Third", "code": "THD"}, {1: ["upload", second["id"], "File", second["name"]]})
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='SEC'"))
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM checklist_imports")["n"], 1)
+        with access.acting_as(self.eve):
+            self.assertFalse(self.app.db.rows("SELECT * FROM checklist_imports WHERE person_id=?", self.eve.id))
+        self.assertEqual(self.undo(self.lea, plan)["status"], "undone")
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.db.rows("SELECT * FROM checklist_imports WHERE person_id=?", self.lea.id))
+            self.assertEqual(self.plans.prepare(query, {1: ["upload", first["id"], "File", first["name"]]})["status"], "waiting")
+
     def test_other_person_cannot_import_the_file(self):
         with access.acting_as(self.lea):
             file = self.app.files.add("private.csv", b"Title\nPrivate\n")
@@ -452,6 +474,32 @@ class FocusTests(PlanCase):
         with access.acting_as(self.person("Mia", ("manager", self.red))), self.assertRaises(NotFound):
             self.app.focus.place({"tab": "issues"})
 
+    def test_connection_setup_is_a_typed_human_only_card(self):
+        with access.acting_as(self.lea):
+            before = self.app.connectors.list()
+            found = self.app.focus.place({"tab": "connections", "setup": "github"})
+            self.assertEqual(found["setup"], "github")
+            self.assertEqual(found["place"], "connections")
+            self.assertEqual(self.app.connectors.list(), before)
+            for given in ({"tab": "connections", "setup": "https://evil.example"},
+                          {"tab": "connections", "setup": "github", "fields": {"token": "not-a-secret"}},
+                          {"tab": "home", "setup": "github"}):
+                with self.subTest(given), self.assertRaises(AppError):
+                    self.app.focus.place(given)
+        viewer_role = self.people.save_role("Connection viewer", ["app.use", "connection.read"])["id"]
+        viewer = self.person("Viewer", (viewer_role, self.red))
+        with access.acting_as(viewer), self.assertRaises(AppError):
+            self.app.focus.place({"tab": "connections", "setup": "github"})
+
+    def test_model_setup_uses_only_known_provider_and_requires_management(self):
+        with access.acting_as(self.lea):
+            card = self.app.focus.place({"tab": "models", "setup": "ollama"})
+            self.assertEqual((card["setup"], card["place"]), ("ollama", "models"))
+            with self.assertRaises(AppError):
+                self.app.focus.place({"tab": "models", "setup": "ollama", "base_url": "https://evil.example"})
+        with access.acting_as(self.ben), self.assertRaises(AppError):
+            self.app.focus.place({"tab": "models", "setup": "ollama"})
+
     def test_what_someone_looks_at(self):
         with access.acting_as(self.lea):
             tell = self.app.focus.describe
@@ -500,6 +548,25 @@ class ChatTests(TalkCase):
             events = self.ask(self.ben, 'SHOW {"tab": "issues", "late": true, "open": ' + flag + "}", "Here.")
             shown = next(e for e in events if e["type"] == "show")
             self.assertEqual((shown["place"], shown["open"]), ("cops/issues?late=1&by=ai", opened))
+
+    def test_setup_card_stays_in_chat_and_does_not_create_a_connection(self):
+        events = self.ask(self.lea, 'SHOW {"tab":"connections","setup":"github","open":true}', "Use the form.", text="Connect GitHub")
+        card = next(e for e in events if e["type"] == "show")
+        self.assertEqual((card["setup"], card["open"]), ("github", False))
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.connectors.list())
+            saved = self.app.chat.get(self.talk)["messages"][-1]["work"]["shows"]
+            self.assertEqual(saved[0]["setup"], "github")
+        self.assertIn('setup', self.fake.requests[0]["json"]["messages"][0]["content"])
+        self.assertIn("No connection has been created", self.fake.requests[-1]["json"]["messages"][-1]["content"])
+
+    def test_model_setup_is_not_a_model_mutation(self):
+        events = self.ask(self.lea, 'SHOW {"tab":"models","setup":"ollama","open":true}', "Use the form.", text="Add an Ollama model")
+        card = next(e for e in events if e["type"] == "show")
+        self.assertEqual((card["setup"], card["place"], card["open"]), ("ollama", "models", False))
+        with access.acting_as(self.lea):
+            self.assertEqual(len(self.app.models.list()), 1)  # only the stand-in model
+        self.assertIn("No model has been created", self.fake.requests[-1]["json"]["messages"][-1]["content"])
 
     def test_this_means_the_open_item(self):
         self.ask(self.ben, "Fine.", page=f"orchestrator/{self.project}/ticket/{self.task}")

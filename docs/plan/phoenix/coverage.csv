@@ -174,13 +174,13 @@ Connections and models,POST /api/sync-items/<id>/settle,Settle sync,work.edit,To
 Connections and models,DELETE /api/syncs/<id>,Remove sync,work.manage,To build,B27,No,astraforge/modules/sync/__init__.py#L60-L63
 Connections and models,POST /api/syncs/<id>/run,Run sync,work.edit,To build,B27,No,astraforge/modules/sync/__init__.py#L50-L52
 Connections and models,POST /api/chatgpt/start,Chatgpt start,model.manage,Secure box,B24,No,astraforge/server.py#L684-L688
-Connections and models,POST /api/connections,Add connection,connection.read,Secure box,B20,No,astraforge/server.py#L1004-L1006
+Connections and models,POST /api/connections,Add connection,connection.read,Secure box,B20,Partial,astraforge/server.py#L1004-L1006
 Connections and models,PUT /api/connections/<id>,Change connection,connection.read,Secure box,B20,No,astraforge/server.py#L1009-L1011
 Connections and models,POST /api/connections/github-app,Add github app,connection.manage,Secure box,B21,No,astraforge/server.py#L1723-L1725
 Connections and models,POST /api/connections/sign-in,Start sign in,connection.read,Secure box,B21,No,astraforge/server.py#L1713-L1715
 Connections and models,PUT /api/mail-apps/<kind>,Save app,app.system,Secure box,B24,No,astraforge/modules/mailbox/__init__.py#L87-L89
 Connections and models,POST /api/mailbox/connect,Connect,app.use,Secure box,B24,No,astraforge/modules/mailbox/__init__.py#L50-L52
-Connections and models,POST /api/models,Add model,model.manage,Secure box,B24,No,astraforge/server.py#L662-L664
+Connections and models,POST /api/models,Add model,model.manage,Secure box,B24,Partial,astraforge/server.py#L662-L664
 Connections and models,PUT /api/models/<id>,Update model,model.manage,Secure box,B24,No,astraforge/server.py#L667-L670
 Connections and models,POST /api/syncs/<id>/hook,Sync hook,work.manage,Secure box,B24,No,astraforge/modules/sync/__init__.py#L55-L57
 Connections and models,PUT /api/assistants,Save,app.ai,Person presses,B29,No,astraforge/modules/assistants/__init__.py#L30-L37

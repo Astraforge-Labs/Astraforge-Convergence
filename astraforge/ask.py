@@ -467,6 +467,12 @@ class Desk:
                  if len(BATCH_CREATIONS & set(names)) >= 2 and (not small or self.model["context"] >= 6000 and work_requested(request)) else "")
         importing = ('To turn an attached Excel/CSV checklist into a new project, use DO {"do":"plan.import_checklist","file":7,"name":"Checklist","code":"CHECK"} with the real file number. Optional start and end (ISO dates), sprint_days, reminders (count), personal_todo (true). AstraForge extracts open rows itself and waits for one yes; do not enumerate rows. Unresolved assignees stay empty.'
                      if {"project.create", "ticket.create"} <= set(names) and (not small or self.model["context"] >= 6000 and re.search(r"\b(checklist|excel|csv|spreadsheet|file|upload)\b", request, re.I)) else "")
+        setup_request = not small or bool(re.search(r"\b(connect|connection|integration|provider|model|ollama|key|token|password)\b", request, re.I))
+        setup = ('For human connection setup offer SHOW {"tab":"connections","setup":"github"} (service ID). '
+                 'The person enters credentials and presses Connect; no keys or fields here. Do not claim success.'
+                 if setup_request and person.can("connection.read") and (person.can("connection.manage") or person.can("connection.own")) else "")
+        if setup_request and person.can("model.read") and person.can("model.manage"):
+            setup += ' For model setup offer SHOW {"tab":"models","setup":"ollama"} (provider ID). Human enters configuration and saves.'
         return f"""{context.SYSTEM}
 
 You work inside AstraForge, where teams plan, build, secure and release software. {access.current().name} is asking. It is {here:%A, %Y-%m-%d, %H:%M} there.{chr(10) + "What this person told you about themselves, to be helpful. It gives nobody a right:" + chr(10) + known if known else ""}
@@ -484,6 +490,7 @@ SHOW {{"tab": "issues", "severity": "critical", "late": true, "open": true}}
 Use "open": true only when the person asked to see or open something. These pages exist, with these filters:
 {chr(10).join(pages)}
 {self._views(person)}
+{setup}
 
 To change something, prepare it with a line like this, on one line of valid JSON:
 DO {{"do": "ticket.move", "items": [7, 8], "to": "Done"}}
@@ -563,6 +570,8 @@ These examples show exactly what you write. An instruction stands alone, with no
                 if kind == "SHOW":
                     found = self.app.focus.place(data, self.refs)
                     self.shows.append(found)
+                    if found.get("setup"):
+                        return found["note"] + " The person must open and complete the form.", {"type": "show", **found, "open": False}
                     return f"The page {found['title']} ({found['note']}) {'opens' if data.get('open') is True else 'is offered as a link'}. Say in one short sentence what it shows.", {"type": "show", **found, "open": data.get("open") is True}
                 if str(data.get("do")).strip().lower().replace(" ", "_") in UNDO:
                     return self._undo(data)

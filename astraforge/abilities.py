@@ -83,6 +83,7 @@ class Draft:
     def __init__(self, app, known: dict[int, list]):
         self.app, self.known, self.steps, self.title, self.label, self.slow, self.undo = app, known, [], "", "", False, ""
         self.conversation: str | None = None
+        self.import_file: str | None = None
         self.why, self.new = "", []  # why this one waits for a yes, and texts that the person should have said
 
     def add(self, text: str, method: str, path: str, body: dict, item: list | None = None, fields: list | None = None, check: dict | None = None, back: list | None = None, team: str = "", quiet: bool = False) -> int:
@@ -214,7 +215,7 @@ def _new_project(d: Draft, q: dict) -> None:
     if not team:
         raise AppError("Choose a team at the top of the window first.")
     d.title = d.label = f"Create the project {name}"
-    made = d.add(name, "POST", "/api/projects", {"name": name, "code": str(q.get("code") or "").upper()[:10], "team": team if d.app.db.shared else None}, fields=[["Name", None, name]], back=["DELETE", "/api/projects/$id", {}], team=team)
+    made = d.add(name, "POST", "/api/projects", {"name": name, "code": str(q.get("code") or "").upper()[:10], "team": team if d.app.db.shared else None, **({"import_file": d.import_file} if d.import_file else {})}, fields=[["Name", None, name]], back=["DELETE", "/api/projects/$id", {}], team=team)
     sprints = q.get("sprints") or []
     if not isinstance(sprints, list) or len(sprints) > 50:
         raise AppError("sprints must be a list of at most 50 planned sprints.")
@@ -960,7 +961,7 @@ class Plans:
         return [n for n, a in self.abilities.items() if me.can(a.right)] if me.can("ai.change") and not self.app.models.control.stopped() else []
 
     # -- making ---------------------------------------------------------------------------
-    def prepare(self, data: dict, known: dict | None = None, offset: int = 0, conversation: str | None = None, life: int = LIFE, source: str = "", said: Said | None = None) -> dict:
+    def prepare(self, data: dict, known: dict | None = None, offset: int = 0, conversation: str | None = None, life: int = LIFE, source: str = "", said: Said | None = None, *, import_file: str | None = None) -> dict:
         """With `said`, what the person asked for in the chat, small changes start at once. Everything else waits for the yes."""
         name = str(data.get("do")).strip()
         if name == "plan.batch":
@@ -978,6 +979,7 @@ class Plans:
             raise NotFound("That is not possible here, or this person may not do it. AstraForge has these: " + ", ".join(self.able()) + ".")
         draft = Draft(self.app, known or {})
         draft.offset, draft.undo, draft.conversation = offset, ability.undo, conversation
+        draft.import_file = import_file
         ability.prepare(draft, data)
         same = {json.dumps(s["request"], sort_keys=True) for s in draft.steps}
         if said and said.done >= same:  # a model that repeats itself does not do it twice
@@ -1015,6 +1017,7 @@ class Plans:
         team = access.team_for_new("work.manage", None)
         if not actor.can("work.edit", team):
             raise Forbidden("You may not create tickets in that team.")
+        self.app.projects.check_import(text, team)
         tickets = []
         people = self.app.people.who_can("work.read", team)
         for row in rows:
@@ -1052,9 +1055,9 @@ class Plans:
             raise AppError("Give a start and end date before scheduling reminders.")
         if data.get("personal_todo") is True:
             actions.append({"do": "list.add", "tasks": [{"text": f"Review {name} checklist", "due": day(data.get("end"))}]})
-        return self._batch({"actions": actions}, known, offset, conversation, life, source, depend_on_first=True) if len(actions) > 1 else self.prepare(plan_data, known, offset, conversation, life, source, said=None)
+        return self._batch({"actions": actions}, known, offset, conversation, life, source, depend_on_first=True, import_file=record) if len(actions) > 1 else self.prepare(plan_data, known, offset, conversation, life, source, said=None, import_file=record)
 
-    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False) -> dict:
+    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False, *, import_file: str | None = None) -> dict:
         """Compile independent creations to one existing, persistent human-approved plan.
 
         Children go through the same authorized ability preparers as single
@@ -1071,6 +1074,7 @@ class Plans:
             raise AppError(f"A batch needs 2 to {BATCH_ACTIONS} creation actions.")
         draft = Draft(self.app, known or {})
         draft.offset, draft.conversation, draft.undo = offset, conversation, CAN
+        draft.import_file = import_file
         seen = set()
         for action in actions:
             if not isinstance(action, dict):

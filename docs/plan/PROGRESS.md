@@ -2,6 +2,12 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, Phoenix connection cards and duplicate imports
+
+- **Built:** Typed secure setup cards for catalog connections and models (user presses and existing API checks), durable per-person/team identical-checklist detection (migration 39), CI action inventory gate for all 302 mutation routes.
+- **Tested:** SQLite simulated model setup, permission denial, duplicate pending plans, undo and synthetic unclassified route. All 12 CI jobs on the previous Phoenix head passed. Browser launch blocked by missing Chromium executable; new PostgreSQL CI pending.
+- **Open:** Changed-row reconciliation, live connection/use continuation, other secure forms, real models, generalized orchestration and broader AI coverage.
+
 ## 2026-12-31, Phoenix checklist import
 
 - **Built:** An explicit Excel/CSV checklist import capability; open rows become a project with optional planned sprints, weekday due dates, a personal review to-do and reminders. One human confirmation; failed project creation blocks dependent personal follow-ups. Source references preserved; no third-party packages added.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import re
 import time
@@ -125,13 +126,41 @@ class Projects:
         if values["application_id"] and not db.execute("SELECT 1 FROM applications WHERE id=? AND team_id=?", (values["application_id"], team)).fetchone():
             raise NotFound("That application does not exist.")
 
+    @staticmethod
+    def _import_fingerprint(text: str) -> str:
+        # Fingerprint the extracted table, not the filename; no file contents
+        # or fingerprint are returned by the project API.
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    def check_import(self, text: str, team: str) -> None:
+        access.require("work.manage", team)
+        if self.db.one("SELECT 1 FROM checklist_imports WHERE person_id=? AND team_id=? AND fingerprint=?",
+                       access.current().id, team, self._import_fingerprint(text)):
+            raise Conflict("This checklist was already imported. Open the existing project to review it.")
+
     def create(self, data: dict) -> dict:
         values, project, team = self._fields(data), new_id(), access.team_for_new("work.manage", data.get("team"))
         with self.db.write() as db:
+            source = data.get("import_file")
+            fingerprint = None
+            if source:
+                # The plan passes only the real file reference. The server
+                # rechecks ownership and recreates the fingerprint at execution.
+                row = db.execute("SELECT text,note FROM files WHERE id=? AND person_id=?",
+                                 (str(source), access.current().id)).fetchone()
+                if not row or row["note"]:
+                    raise NotFound("The checklist is no longer available. Upload it again.")
+                fingerprint = self._import_fingerprint(row["text"])
             self._application(db, values, team)
             code = self._code(db, values["name"], team, _text(data.get("code"), 10).upper())
             db.execute("INSERT INTO projects(id,name,sprint,starts,ends,capacity,application_id,created,team_id,code) VALUES(?,?,?,?,?,?,?,?,?,?)",
                        (project, *values.values(), time.time(), team, code))
+            if fingerprint and not db.execute(
+                "INSERT INTO checklist_imports(person_id,team_id,fingerprint,project_id) VALUES(?,?,?,?) ON CONFLICT(person_id,team_id,fingerprint) DO NOTHING",
+                (access.current().id, team, fingerprint, project)).rowcount:
+                # The same transaction rolls back the new project on conflict,
+                # even if approvals were clicked concurrently on two servers.
+                raise Conflict("This checklist was already imported. Open the existing project to review it.")
             if values["sprint"]:  # a sprint that starts together with the project
                 db.execute("INSERT INTO sprints(id,project_id,name,starts,ends,people,state,created) VALUES(?,?,?,?,?,?,'active',?)", (project, project, values["sprint"], values["starts"], values["ends"], json.dumps({"Team": values["capacity"]} if values["capacity"] else {}), time.time()))
             log(db, "project.created", values["name"], team=team, item=project, after=values)

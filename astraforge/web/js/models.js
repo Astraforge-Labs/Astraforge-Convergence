@@ -28,18 +28,18 @@ export function addModel() {
   dialog("Add a model", h("div", {class: "stack"}, group("A strong online model", "It understands more, asks less and makes fewer mistakes. Choose the strongest one that your provider offers. What you ask goes to that provider, which may charge for it.", providers.filter(p => !p.local), "Recommended"),
     group("A model on your own machine", "For organizations whose data may not leave. What you ask stays on that machine, and the answers are simpler.", providers.filter(p => p.local))), {wide: true});
 }
-async function signIn() {
+async function signIn(done) {
   dialog("Use your ChatGPT plan", [h("p", {}, "You sign in on OpenAI's own page and choose whether AstraForge may use your plan. AstraForge never sees your password."), h("p", {class: "muted small"}, "It works with eligible ChatGPT plans, within your plan's limits. You can set a limit or remove access in ChatGPT settings.")], {label: "Continue to OpenAI", submit: async () => {
     const {url} = await post("/chatgpt/start");
     window.open(url, "_blank", "noopener");
     setTimeout(() => dialog("Finish signing in", h("p", {}, "Complete the sign-in in the new tab, then continue here."), {label: "I have signed in", submit: async () => {
       signedIn = (await get("/status")).chatgpt;
       if (!signedIn) throw new Error("The sign-in is not finished yet.");
-      setTimeout(() => setUp(provider("chatgpt")));
+      setTimeout(() => setUp(provider("chatgpt"), done));
     }}));
   }});
 }
-function setUp(p) {
+function setUp(p, done) {
   const base = input({value: p.base, placeholder: "https://", readonly: !!p.base && !p.local}), key = input({type: "password", autocomplete: "new-password", placeholder: p.key === "optional" ? "Optional" : ""});
   const model = input({list: "found", placeholder: "Press Find models, or type a name"}), name = input({placeholder: "Same as the model"}), found = h("datalist", {id: "found"}), [f, more] = limits({sees: !p.local}), [r, ruleFields] = rules({}, p.local), [share, shareFields] = sharing();
   const same = models.find(m => m.provider === p.id);
@@ -59,9 +59,8 @@ function setUp(p) {
     h("details", {}, h("summary", {}, icon("chevron-right", true), "Limits"), h("div", {class: "stack"}, more)), h("details", {}, h("summary", {}, icon("chevron-right", true), "Rules"), h("div", {class: "stack"}, ruleFields)), shareFields, p.local ? null : h("p", {class: "muted small"}, "What you send to this model leaves AstraForge and is handled under the provider's terms.")],
     {label: "Add model", submit: async () => {
       const made = await post("/models", {...values(), model: model.value, name: name.value, sees: f.sees.checked, context: f.context.value, max_output: f.max_output.value, temperature: f.temperature.value, max_sensitivity: r.max_sensitivity.value, price_in: r.price_in.value, price_out: r.price_out.value, ...share()});
-      await open();
-      selected = models.find(m => m.id === made.id);
-      render();
+      if (done) await done(made);
+      else { await open(); selected = models.find(m => m.id === made.id); render(); }
       toast("Model added. Test it to check that it answers.");
     }});
 }
@@ -116,12 +115,24 @@ function render() {
   layout({side: selected && modelPanel(), main: [head("Models", "", [may("model.manage") && button("Add model", addModel, {kind: "primary", symbol: "plus"})], {side: !!selected, plain: names.length > 1}), names.length > 1 ? tabs("Models", names, tab, id => { location.hash = "models/" + id; }) : null, scroll("Models", models.length ? table(["Name", "Provider", "Model", "Runs", "Context"], models.map(m => h("tr", {"aria-selected": m.id === selected?.id ? "true" : null}, h("td", {}, h("button", {type: "button", class: "link", onclick: () => { selected = m; render(); setSide(modelPanel(), true); }}, m.name)), h("td", {}, h("span", {class: "row"}, logo(provider(m.provider).logo, provider(m.provider).name), provider(m.provider).name)), h("td", {class: "mono"}, h("span", {class: "truncate"}, m.model)), h("td", {}, isLocal(m) ? `On ${place()}` : "Online"), h("td", {class: "num"}, m.context.toLocaleString()))))
     : empty("Add your first AI model", "Connect the strongest one you can, with an API key or your ChatGPT plan. Choose a model on your own machine when your data may not leave it.", may("model.manage") && button("Add model", addModel, {kind: "primary"})))]});
 }
-export async function open(view) {
-  tab = ["usage", "rules"].includes(view) ? view : "models";
+async function loadCatalog() {
   let status;
   [models, providers, status] = await Promise.all([get("/models"), get("/providers"), get("/status")]);
   signedIn = status.chatgpt;
-  if (status.edition === "server" && !teams.length) { const me = await get("/me"); everywhere = me.everywhere.includes("model.manage"); if (me.everywhere.length) teams = (await get("/organization")).teams; }
+  everywhere = false; teams = [];
+  if (status.edition === "server") { const me = await get("/me"); everywhere = me.everywhere.includes("model.manage"); if (me.everywhere.length) teams = (await get("/organization")).teams; }
+}
+export async function openSetup(id, done) {
+  if (!may("model.manage")) throw new Error("Ask someone who manages models.");
+  await loadCatalog();
+  const p = provider(id);
+  if (!p) throw new Error("This provider is not available.");
+  if (p.kind === "chatgpt" && !signedIn) await signIn(done);
+  else setUp(p, done);
+}
+export async function open(view) {
+  tab = ["usage", "rules"].includes(view) ? view : "models";
+  await loadCatalog();
   if (tab === "usage" && may("report.read")) usage = await get("/ai/usage"); else if (tab === "rules" && may("app.ai")) [policy, careful] = await Promise.all([get("/ai/policy"), get("/careful")]); else tab = "models";
   selected = models.find(m => m.id === selected?.id) || null;
   render();

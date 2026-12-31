@@ -91,6 +91,8 @@ class Focus:
 
     def place(self, given: dict, known: dict | None = None, count: bool = True) -> dict:
         """The address for a page with its filters, and a line that says what it shows."""
+        if "setup" in given:
+            return self._secure_setup(given)
         page = self.pages.get(str(given.get("tab") or "").lower())
         if not page or not access.current().can(page.right):
             raise NotFound("That page does not exist, or this person may not open it.")
@@ -104,6 +106,30 @@ class Focus:
             found = look.find(self.app, {**words, **({"project": where} if where else {})})[1]
             note += f". {found} found"
         return {"place": place + ("?" + urlencode({**filters, "by": "ai"}) if filters else ""), "title": page.title, "note": note}
+
+    def _secure_setup(self, given: dict) -> dict:
+        """Offer a human-operated form, never a write or model-supplied credential."""
+        from .connector import catalog
+        tab = given.get("tab")
+        if tab not in ("connections", "models") or set(given) - {"tab", "setup", "open"}:
+            raise AppError("A setup needs only a service or provider name. Enter credentials in the secure form, not the chat.")
+        me = access.current()
+        if tab == "models":
+            from .providers import BY_ID
+            if not me.can("model.read") or not me.can("model.manage"):
+                raise NotFound("You may not add models. Ask someone who manages models.")
+            provider = BY_ID.get(str(given["setup"]).lower())
+            if not provider or self.app.db.shared and provider["kind"] == "chatgpt":
+                raise AppError("Choose an available AI provider from Models.")
+            return {"place": "models", "setup": provider["id"], "title": "Add " + provider["name"],
+                    "note": "Open the secure form. No model has been created."}
+        if not me.can("connection.read") or not (me.can("connection.manage") or me.can("connection.own")):
+            raise NotFound("You may not add a connection. Ask someone who manages connections.")
+        info = catalog().get(str(given["setup"]).lower())
+        if not info:
+            raise AppError("Choose a supported service from Connections.")
+        return {"place": "connections", "setup": info["id"], "title": "Connect " + info["name"],
+                "note": "Open the secure form. No connection has been created."}
 
     @staticmethod
     def _word(name: str, value: str) -> str:
