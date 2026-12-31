@@ -120,7 +120,7 @@ def kinds(request: str, spreadsheet=False) -> list[dict]:
         last = end
     if spreadsheet and (not items or any(i["area"] == "Board tickets" and i["action"] == "create" for i in items) or re.search(r"\bproject plan\b", request, re.I)) and not any(i["area"] == "Project" for i in items):
         items.insert(0, {"area": "Project", "action": "create", "count": 1, "names": [], "exact": False})
-    return items or [{"area": "Other requested work", "action": "create", "count": 1, "names": [], "exact": False}]
+    return items
 
 
 def _spec(items: list) -> list[dict]:

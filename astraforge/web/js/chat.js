@@ -52,14 +52,33 @@ function answer(message, last, links) {
   const actions = h("div", {class: "msg-actions"}, iconButton("copy", "Copy answer", async () => { await navigator.clipboard.writeText(message.content); toast("Copied"); }), iconButton("file-text", "Keep as a document", () => keep(message)), message.id ? iconButton("download", "Save this answer as a file", () => saveAs(["docx", "pdf", ...(/^\s*\|?\s*:?-+:?\s*\|/m.test(message.content) ? ["xlsx"] : []), "md"], k => `/conversations/${current.id}/file/${k}?message=${message.id}`, "Save this answer as")) : null);
   if (last && message.id) actions.append(iconButton("refresh-cw", "Ask again, with the model that is chosen now", () => { const q = current.messages.at(-2); return send(q.content, q); }));
   if (last && ["length", "stopped"].includes(message.finish)) actions.append(button("Continue", () => send("Continue exactly where your last answer stopped. Do not repeat anything.")));
-  return h("article", {class: "msg-ai"}, message.work?.looks?.length ? looks(message.work.looks) : null, body, (message.work?.shows || []).map(showLink), (message.work?.plans || []).map(id => planCard(id)), wrong ? h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, "This answer names something that AstraForge did not look up. Check it before you rely on it.")) : null, notes[message.finish] && h("p", {class: "muted small"}, notes[message.finish]), actions);
+  return h("article", {class: "msg-ai"}, message.work?.looks?.length ? looks(message.work.looks) : null, (message.work?.plans || []).map(id => planCard(id)), body, (message.work?.shows || []).map(showLink), wrong ? h("p", {class: "note note-warning"}, icon("info", true), h("span", {}, "This answer names something that AstraForge did not look up. Check it before you rely on it.")) : null, notes[message.finish] && h("p", {class: "muted small"}, notes[message.finish]), actions);
 }
 /** What the person wrote. It can be changed, and then the conversation goes on from there. */
 function question(m) {
   const box = h("div", {class: "msg-own"}, shown(m.files), m.content ? h("div", {class: "msg-user"}, m.content) : null);
   if (m.id) box.append(h("div", {class: "msg-actions"}, iconButton("copy", "Copy question", async () => { await navigator.clipboard.writeText(m.content); toast("Copied"); }), iconButton("pencil", "Change this question", () => {
     const text = area({value: m.content, rows: Math.min(12, m.content.split("\n").length + 2), "aria-label": "Your question"}), later = current.messages.length - current.messages.findIndex(x => x.id === m.id) > 2;
-    box.replaceChildren(...[shown(m.files), h("form", {class: "msg-edit", onsubmit: e => { e.preventDefault(); if (text.value.trim()) send(text.value.trim(), m); }}, text, h("p", {class: "muted small"}, later ? "The answer and everything after it are replaced." : "The answer is replaced."), h("div", {class: "btn-row"}, h("button", {class: "btn btn-primary"}, "Ask"), button("Cancel", render)))].filter(Boolean));
+    const editFiles = [...m.files], material = h("div", {}, shown(editFiles)), ask = h("button", {class: "btn btn-primary"}, "Ask");
+    let uploading = false;
+    const form = h("form", {class: "msg-edit", onsubmit: e => {
+      e.preventDefault();
+      if (!uploading && (text.value.trim() || editFiles.length)) send(text.value.trim(), {...m, files: editFiles});
+    }}, text, h("p", {class: "muted small"}, later ? "The answer and everything after it are replaced." : "The answer is replaced."), h("div", {class: "btn-row"}, ask, button("Cancel", render)));
+    text.addEventListener("paste", async event => {
+      const pasted = event.clipboardData?.getData("text/plain") || "";
+      if (!pasted.trim()) return;
+      event.preventDefault();
+      if (uploading || editFiles.length >= 10) { toast("Wait for the upload or remove a file first."); return; }
+      uploading = ask.disabled = true;
+      try {
+        const made = await upload(new File([pasted], "Pasted text.txt", {type: "text/plain"}), current.id);
+        editFiles.push(made);
+        material.replaceChildren(...[shown(editFiles)].filter(Boolean));
+      } catch (error) { toast(error.message); }
+      finally { uploading = ask.disabled = false; }
+    });
+    box.replaceChildren(material, form);
     text.focus();
   })));
   return box;
@@ -75,9 +94,9 @@ function composer(placeholder) {
       h("span", {class: "grow"}), h("button", {class: "send", id: "send", "aria-label": "Send message", disabled: true}, icon("arrow-up"))));
   box.addEventListener("input", measure);
   takes(form, attach);
-  box.addEventListener("paste", event => {  // a long text is easier to read as a file, and the model finds the right part of it
+  box.addEventListener("paste", event => {  // Pasted text is material, never part of the direct instruction.
     const text = event.clipboardData?.getData("text/plain") || "";
-    if (event.clipboardData?.files.length || text.length < 8000) return;
+    if (event.clipboardData?.files.length || !text.trim()) return;
     event.preventDefault();
     attach([new File([text], "Pasted text.txt", {type: "text/plain"})]);
   });
@@ -112,7 +131,7 @@ function objectiveCard(o, live = false) {
 }
 function thread() {
   const items = current?.messages || [], links = !items.some(m => m.work?.looks?.length);
-  return h("div", {class: "scroll", id: "chatScroll", tabindex: "0", role: "region", "aria-label": "Conversation"}, items.length || current?.objective ? h("div", {class: "thread", id: "thread"}, items.map((m, i) => m.role === "user" ? question(m) : answer(m, i === items.length - 1, links)), current?.objective && !stopper ? objectiveCard(current.objective) : null)
+  return h("div", {class: "scroll", id: "chatScroll", tabindex: "0", role: "region", "aria-label": "Conversation"}, items.length || current?.objective ? h("div", {class: "thread", id: "thread"}, items.map((m, i) => m.role === "user" ? question(m) : answer(m, i === items.length - 1, links)), current?.objective && !current.objective.complete && !stopper ? objectiveCard(current.objective) : null)
     : h("div", {class: "thread talk-start"}, h("p", {class: "muted"}, "Ask about what you see here, or for something else."), STARTERS.filter(x => may(x[2])).map(([symbol, text]) => h("button", {type: "button", class: "btn", onclick: () => send(text)}, icon(symbol, true), text))));
 }
 const noModel = () => models.length ? null : !may("model.manage") ? h("div", {class: "home-try ask-model"}, h("p", {}, h("strong", {}, "You can ask an AI here as soon as there is a model for you."), " Ask your administrator or team lead to add one for your team.")) : h("div", {class: "home-try ask-model"}, h("p", {}, h("strong", {}, "Add an AI model, then ask for what you need here."), " A strong online model works best, with an API key or your ChatGPT plan. Choose one on your own machine when your data may not leave it."), button("Add a model", () => { location.hash = "models"; }, {kind: "primary"}));
@@ -288,7 +307,7 @@ async function send(forced, instead, sure) {
     let reply = "", rest = "", painted = 0, warning = "", progress = null;
     const parts = [];
     const reader = response.body.getReader(), decoder = new TextDecoder();
-    const paint = () => { const follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; live.replaceChildren(...(seen.length ? [looks(seen)] : []), ...markdown(reply, {links: false}), ...parts, ...(progress ? [objectiveCard(progress, true)] : [])); if (follow) scroller.scrollTop = scroller.scrollHeight; painted = performance.now(); };
+    const paint = () => { const follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; live.replaceChildren(...(seen.length ? [looks(seen)] : []), ...parts, ...markdown(reply, {links: false}), ...(progress && !progress.complete ? [objectiveCard(progress, true)] : [])); if (follow) scroller.scrollTop = scroller.scrollHeight; painted = performance.now(); };
     const take = line => {
       if (!line.trim()) return;
       const event = JSON.parse(line);
