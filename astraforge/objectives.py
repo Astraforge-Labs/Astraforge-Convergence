@@ -56,7 +56,7 @@ def _action(verb: str, area: str) -> str:
 def _quantity(text: str):
     # Only a number immediately before the noun or its bounded modifiers, not
     # a number belonging to an earlier requirement or a ticket key/date.
-    part = re.search(r"(?<![\w-])(" + NUMBER + r")\s+(?:out\s+)?of\s+(?:(?:the|my|these)\s+)?(?:" + NUMBER + r")\s+(?:[a-z][a-z-]*\s+){0,4}$", text, re.I)
+    part = re.search(r"(?<![\w-])(" + NUMBER + r")\s+(?:out\s+)?of\s+(?:(?:the|my|these|those|your)\s+(?:(?:" + NUMBER + r")\s+)?|(?:" + NUMBER + r")\s+)(?:[a-z][a-z-]*\s+){0,4}$", text, re.I)
     match = part or re.search(r"(?<![\w-])(" + NUMBER + r")\s+(?:[a-z][a-z-]*\s+){0,4}$", text, re.I)
     if not match or not part and re.search(r"\b(and|or|with|to|from|of|for)\b", text[match.end(1):], re.I):
         return None

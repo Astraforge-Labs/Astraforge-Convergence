@@ -518,11 +518,15 @@ class AnswerTests(AskCase):
             ("create 5 new urgent tasks", "Board tickets", 5, "create"),
             ("delete two completed to-dos", "Personal to-dos", 2, "delete"),
             ("delete 2 of 6 to-dos", "Personal to-dos", 2, "delete"),
+            ("delete two of my to-dos", "Personal to-dos", 2, "delete"),
+            ("clear five of the urgent to-dos", "Personal to-dos", 5, "delete"),
             ("move three of ten tickets to done", "Board tickets", 3, "move"),
             ("delete zero to-dos", "Personal to-dos", 0, "delete"),
             ("assign three high priority tickets to Lea", "Board tickets", 3, "change")):
             entry = next(i for i in kinds(request) if i["area"] == area)
             self.assertEqual((entry["count"], entry["action"], entry["exact"]), (count, action, True), request)
+            from astraforge.ask import work_requested
+            self.assertTrue(work_requested(request), request)
 
     def test_objective_wording_and_model_classification(self):
         cases = ["this is my project plan, set everything up for the team",

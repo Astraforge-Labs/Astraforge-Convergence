@@ -386,12 +386,12 @@ CREATION_HINTS = (
 
 def work_requested(text: str) -> bool:
     """Conservative fallback wording; never used to authorize a write."""
-    action = r"(?:create|add|make|set up|schedule|assign|move|import|update|delete|remove|change|close|finish|complete|edit|rename|reschedule|plan|build|register|connect)"
-    lead = r"\s*(?:(?:please|can you|could you|i want you to|i need you to|would you)\s+)*"
+    action = r"(?:create|add|make|set up|schedule|assign|unassign|move|import|update|delete|remove|erase|trash|clear|change|close|finish|complete|resolve|tick|mark|edit|rename|reschedule|plan|build|register|connect)"
+    lead = r"\s*(?:(?:please|can you|could you|i want you to|i need you to|i want to|i need to|would you)\s+)*"
     if re.match(r"\s*(?:how|why|what|when|where|which|can I)\b", text, re.I):
         return False
     return bool(re.match(lead + action + r"\b", text, re.I) or
-                re.search(r"\b(?:let['’]?s|please|can you|could you|i want you to|i need you to|go)\s+" + action + r"\b", text, re.I) or
+                re.search(r"\b(?:let['’]?s|please|can you|could you|i want you to|i need you to|i want to|i need to|go)\s+" + action + r"\b", text, re.I) or
                 re.match(lead + r"(?:group|organize|organise|sort|take|use|read)\b[^.!?]{0,300}\band\s+" + action + r"\b", text, re.I) or
                 re.search(r"\b(?:i need|we need|i want|we want)\s+(?:a |an |the |some |\d+ )?(?:project|tickets?|sprints?|to[ -]?dos?|reminders?|goals?|applications?|environments?)\b", text, re.I) or
                 re.search(r"\b(?:set (?:everything|it|this) up|go do it)\b", text, re.I))
