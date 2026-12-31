@@ -837,12 +837,12 @@ def remove_my_file(app, q, id):
 
 @route("POST", "/api/room", "model.use")
 def room(app, q):
-    return app.chat.room(q.get("conversation"), q.get("model", ""), str(q.get("text", "")), q.get("files"), q.get("folder") or None)
+    return app.chat.room(q.get("conversation"), q.get("model", ""), str(q.get("text", "")), q.get("files"), q.get("folder") or None, q.get("pasted"))
 
 
 @route("POST", "/api/conversations/<id>/send", "model.use")
 def send(app, q, id):
-    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""), q.get("files"), q.get("instead"), q.get("sure") is True)
+    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""), q.get("files"), q.get("instead"), q.get("sure") is True, q.get("pasted"))
 
 
 # Changes that the AI has prepared. Each belongs to the person who asked for it

@@ -49,6 +49,7 @@ PAGES = {
     "documents": Page("Made with you", "app.use", "made", {}, "", "made"),
     "my files": Page("My files", "app.use", "files", {"text": WORDS}, "", "upload"),
     "bin": Page("Bin", "app.use", "settings/bin", {}),
+    "calendar": Page("Calendar", "app.use", "home", {}),
     "home": Page("Home", "app.use", "home", {}),
 }
 
