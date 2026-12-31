@@ -447,9 +447,16 @@ class AnswerTests(AskCase):
             tasks = [self.app.projects.add_task(self.project, {"title": f"Move {n}"})["id"] for n in range(10)]
         command = lambda ids: 'DO ' + json.dumps({"do":"ticket.move","items":["ticket:"+i for i in ids],"to":"Done"})
         events, _ = self.ask(command(tasks[:3]), command(tasks[3:6]), "Done.", text="Move 3 of 10 tickets to done")
-        entry = [e["objective"] for e in events if e["type"] == "objective"][-1]["items"][0]
-        self.assertEqual((entry["action"], entry["state"], entry["done"], entry["remaining"]), ("move", "done", 3, 0))
+        # A quantity alone does not identify which three of which ten. The
+        # same cap must hold before and after one explicit plan confirmation.
+        plan = next(e["plan"] for e in events if e["type"] == "plan")
+        self.assertEqual(plan["status"], "waiting")
         with access.acting_as(self.lea):
+            self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM tasks WHERE project_id=? AND title LIKE 'Move %' AND stage=3", self.project)["n"], 0)
+        self.call(self.lea, "POST", f"/api/plans/{plan['id']}/yes")
+        with access.acting_as(self.lea):
+            entry = self.app.chat.get(self.chat)["objective"]["items"][0]
+            self.assertEqual((entry["action"], entry["state"], entry["done"], entry["remaining"]), ("move", "done", 3, 0))
             self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM tasks WHERE project_id=? AND title LIKE 'Move %' AND stage=3", self.project)["n"], 3)
         self.assertEqual(len([e for e in events if e["type"] == "plan"]), 1)
 
