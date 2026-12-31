@@ -87,7 +87,7 @@ class People:
         self.second, rights = second, ("org.manage",)
         second.handle("role.give", rights, lambda item, p: self.give(item, p["role"], p["team"], p["ends"]))
         second.handle("role.change", ("org.roles",), lambda item, p: self.save_role(p["name"], p["permissions"], item))
-        second.handle("person.invite", rights, lambda item, p: self.invite(p["name"], p["email"], p["role"], p["team"], p.get("project", ""), p.get("level", "")), "team.manage")
+        second.handle("person.invite", rights, lambda item, p: self.invite(p["name"], p["email"], p["role"], p["team"], p.get("project", ""), p.get("level", ""), p.get("by", "")), "team.manage")
 
     def _wait(self, kind: str, item: str, title: str, lines: list[str], payload: dict) -> dict | None:
         return self.second.need(kind, EVERYWHERE, item, title, lines, payload) if self.second else None
@@ -392,7 +392,7 @@ class People:
             log(db, "role.removed", row["name"], item=role)
 
     # -- invitations ------------------------------------------------------------------
-    def invite(self, name, email, role: str, team: str, project: str = "", level: str = "") -> dict:
+    def invite(self, name, email, role: str, team: str, project: str = "", level: str = "", by: str = "") -> dict:
         """The secret is shown once. Only its hash is stored."""
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
         found = self._grantable(role, team)
@@ -400,12 +400,12 @@ class People:
         strong = self.strong(json.loads(found["permissions"]))
         role_name = found["name"]
         if strong or not access.current().can("org.manage", EVERYWHERE):  # nobody makes a second account for themselves
-            waits = self._wait("person.invite", project, f"Invite {name} {'for one project of' if project else f'as {role_name}'} {self._place(team).removeprefix('in ') if project else self._place(team)}", [email, *([access.LEVELS[level][0]] if project else strong)], {"name": name, "email": email, "role": role, "team": team, **({"project": project, "level": level} if project else {})})
+            waits = self._wait("person.invite", project, f"Invite {name} {'for one project of' if project else f'as {role_name}'} {self._place(team).removeprefix('in ') if project else self._place(team)}", [email, *([access.LEVELS[level][0]] if project else strong)], {"name": name, "email": email, "role": role, "team": team, **({"project": project, "level": level, "by": access.current().id} if project else {})})
             if waits:
                 return waits
         with self.db.write() as db:
             db.execute("INSERT INTO invitations(id,secret_hash,name,email,team_id,role_id,invited_by,expires,created,project_id,level) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                       (new_id(), _hash(secret), name, email, team, role, access.current().id, time.time() + INVITATION_LIFE, time.time(), project, level))
+                       (new_id(), _hash(secret), name, email, team, role, by or access.current().id, time.time() + INVITATION_LIFE, time.time(), project, level))
             log(db, "person.invited", name, team="" if self._wide(team) else team, after={"role": "one project" if project else role, "everywhere": team == EVERYWHERE})
         return {"secret": secret}
 

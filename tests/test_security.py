@@ -486,7 +486,10 @@ class ReleaseTests(ReleaseCase):
                 return 204, b""
             return 200, {"sha": head["sha"], "commit": {"tree": {"sha": "t"}}}
         net = self.online(reply)
-        connection = self.call(self.lead, "POST", "/api/connections", {"connector": "github", "fields": {"token": "t"}})["id"]
+        made = self.call(self.lead, "POST", "/api/connections", {"connector": "github", "fields": {"token": "t"}})
+        connection = made["id"]
+        if "waits" in made:  # a connection that may start something needs a second person
+            self.call(self.sec, "POST", f"/api/second/{made['waits']}/decide", {"yes": True})
         self.call(self.ops, "PUT", f"/api/environments/{self.test}", {"name": "Test", "repo": "o/r", "connection": connection, "workflow": 5})
         release = self.ask(self.test)["id"]
         ticket = self.do(self.ops, release, "start")

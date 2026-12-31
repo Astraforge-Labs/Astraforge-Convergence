@@ -146,7 +146,10 @@ class GuestTests(PeopleCase):
         self.assertEqual((actor.rights, actor.can("work.comment", self.red), actor.can("team.read", self.red)), ({}, True, False))
         waits = self.ask(self.lea, "POST", f"/api/projects/{self.pay}/guests", {"name": "Quin", "email": "quin@partner.example", "level": "see"})
         self.assertIn("waits", waits)  # nobody but an administrator makes accounts alone
-        self.assertIn("secret", self.ask(ada, "POST", f"/api/second/{waits['waits']}/decide", {"yes": True}))
+        with access.acting_as(access.SETUP):
+            self.people.take(ada.id, "tech_lead", self.red)
+        made = self.ask(ada, "POST", f"/api/second/{waits['waits']}/decide", {"yes": True})  # who agrees need not see the project
+        self.assertTrue(self.people.actor(self.people.accept(made["secret"])).can("work.read", self.red))
 
     def test_a_manager_can_be_kept_to_totals(self):
         max_ = self.person("Max", ("manager", self.red))

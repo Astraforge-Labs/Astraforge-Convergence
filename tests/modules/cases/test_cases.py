@@ -148,7 +148,7 @@ class HoldTests(Both):
 
     def test_each_table_has_its_trigger_and_nobody_reads_a_copy_directly(self):
         tables = {r["name"] for r in self.everything("SELECT c.relname AS name FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid WHERE t.tgname='held'")}
-        self.assertEqual(tables, {*WATCHED, "shelf_items", "shelf_versions"})
+        self.assertEqual(tables, {*WATCHED, "shelf_items", "shelf_versions", "talks", "talk_messages", "talk_files"})
         self.hold(self.sam.id)
         self.write("DELETE FROM conversations WHERE id=?", self.talk(self.sam, "Words"))
         for who in (self.sam, self.ira, access.LOCAL_PERSON):
