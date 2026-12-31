@@ -654,7 +654,7 @@ class TalkTests(DoCase):
 
     def test_undo_an_older_one_and_what_was_changed_since(self):
         first, second = self.todo(self.lea), self.todo(self.lea, "Write the report")
-        self.ask(self.lea, 'DO {"do": "list.done", "items": ["Call Ben", "report"]}', "Done.", text="both are done")
+        self.ask(self.lea, 'DO {"do": "list.done", "items": ["Call Ben", "report"]}', "Done.", text="Tick off Call Ben and Write the report")
         self.call(self.lea, "PUT", f"/api/todos/{second}", {"text": "Write the long report"})
         events = self.ask(self.lea, 'LOOK {"what": "my_changes"}', 'DO {"do": "undo", "item": 1}', "One is back.", text="undo what you did to my list")
         plan = self.plan_of(events)
@@ -687,7 +687,7 @@ class TalkTests(DoCase):
         with access.acting_as(self.lea):
             events = []
             with self.assertRaises(AppError):
-                for e in self.app.chat.send(self.talk, self.model, "ben is called", MINUTES):
+                for e in self.app.chat.send(self.talk, self.model, "Tick off Call Ben", MINUTES):
                     events.append(e)
             last = self.app.chat.get(self.talk)["messages"][-1]
         self.assertEqual((last["role"], last["work"]["plans"], "Done" in last["content"]), ("assistant", [self.plan_of(events)["id"]], True))
@@ -696,7 +696,7 @@ class TalkTests(DoCase):
         """Models that only ever write the instruction still give an answer."""
         self.todo(self.lea)
         line = 'DO {"do": "list.done", "item": "Call Ben"}'
-        events = self.ask(self.lea, line, line, line, text="ben is called")
+        events = self.ask(self.lea, line, line, line, text="Tick off Call Ben")
         self.assertIn("Done.", "".join(e.get("text", "") for e in events))
         events = self.ask(self.lea, *['DO {"do": "project.delete", "project": "Payments"}'] * 3, text="delete payments")
         self.assertIn("waits for your yes", "".join(e.get("text", "") for e in events))

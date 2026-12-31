@@ -384,8 +384,37 @@ CREATION_HINTS = (
 )
 
 
+def own_request(text: str) -> tuple[str, bool]:
+    """Separate instructions from quoted/forwarded material. Unclear provenance is not authority.
+
+    The chat composer sends pasted text as an attachment, so it never enters
+    this field. These checks also cover older clients and manually quoted mail.
+    A colon in an explicit creation request can introduce a list of names.
+    """
+    original = text
+    text = text.split("--- Attached: ", 1)[0]
+    boundary = re.search(r"(?im)^\s*(?:>|```|~~~|from:|subject:|forwarded message|-----original message)", text)
+    if boundary:
+        text = text[:boundary.start()]
+    reading = re.match(r"\s*(?:(?:please|can you|could you|would you)\s+)*(?:summarize|summarise|translate|explain|check|answer|rewrite|shorten|analyze|analyse|review|what does|what is|how does)\b", text, re.I)
+    if reading:
+        boundary = re.search(r'[:\n"“]', text)
+        if boundary:
+            text = text[:boundary.start()]
+    else:
+        # A quoted title within an instruction is allowed; quoted sentences
+        # and multiline pasted blocks are not itself new instructions.
+        boundary = re.search(r'(?is)["“][^"”\n]*[.!?]\s*[^"”]*["”]|\n\s*\n', text)
+        if boundary:
+            text = text[:boundary.start()]
+    return text.strip(), text.strip() != original.strip()
+
+
 def work_requested(text: str) -> bool:
     """Conservative fallback wording; never used to authorize a write."""
+    text, _ = own_request(text)
+    if re.match(r"\s*(?:(?:please|can you|could you|would you)\s+)*(?:summarize|summarise|translate|explain|check|answer|rewrite|shorten|analyze|analyse|review)\b", text, re.I):
+        return False
     action = r"(?:start a project|create|add|make|set up|schedule|assign|unassign|move|import|update|delete|remove|erase|trash|clear|change|close|finish|complete|resolve|tick|mark|edit|rename|reschedule|plan|build|register|connect)"
     lead = r"\s*(?:(?:please|can you|could you|i want you to|i need you to|i want to|i need to|would you)\s+)*"
     if re.match(r"\s*(?:how|why|what|when|where|which|can I)\b", text, re.I):

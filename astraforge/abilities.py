@@ -68,7 +68,7 @@ class Said:
 
     def names(self, item: dict | None) -> bool:
         """The person has named this item themselves, or it is open beside the chat."""
-        return bool(item) and (item["id"] == self.opened or item["kind"] == "ticket" and bool(re.search(rf"(?<![a-z0-9]){re.escape(item['label'].lower())}(?![0-9])", self.own)))
+        return bool(item) and (item["id"] == self.opened or any(re.search(r"(?<![\w-])" + re.escape(value.casefold()) + r"(?![\w-])", self.own) for value in (item.get("title", ""), item.get("label", "") if item["kind"] == "ticket" else "") if value))
 
     def wants(self, says: str) -> bool:
         """The last messages of the person speak of such a change. A text that the model has read cannot fake that. Before it has read anything, a yes to its own question counts too."""
@@ -983,7 +983,7 @@ SAYS = {
     "ticket.close": "close finish done complete mark resolve move set", "ticket.comment": "comment write note reply answer say tell add ask", "ticket.wait": "wait link block depend first before", "ticket.free": "wait link block depend unlink remove free",
     "ticket.delete": "delete remove clear bin trash clean drop erase", "ticket.plan": "plan sprint put move add backlog schedule", "sprint.create": "create add make new plan sprint start", "sprint.change": "change rename move extend shorten set update edit goal",
     "issue.give": "give assign ticket owner create make hand send distribute", "code.change": "change fix write add update edit refactor remove make implement create rename replace delete correct", "scan.run": "scan check test run look",
-    "list.add": "add put remind remember list todo note need want", "list.change": "change move put set rename edit update due tomorrow later", "list.done": "done finish complete tick check did mark close", "list.remove": "delete remove clear bin trash clean drop erase",
+    "list.add": "add create make put remind remember list todo note need want", "list.change": "change move put set rename edit update due tomorrow later", "list.done": "done finish complete tick check did mark close", "list.remove": "delete remove clear bin trash clean drop erase",
     "calendar.add": "add put book schedule plan create make calendar meeting event remind block set", "calendar.change": "move change reschedule shift postpone push bring rename later earlier instead set update edit extend shorten delay",
     "calendar.remove": "delete remove cancel clear bin drop erase", "document.make": "write make create draft put turn save keep prepare generate give want need export document doc word pdf report file page letter summary summarize", "document.change": "change edit rewrite update add remove shorten extend fix correct replace write make translate improve put insert rename", "sheet.make": "make create put turn save keep prepare generate give want need export table sheet excel spreadsheet list csv xlsx", "sheet.change": "change edit update add remove fix correct replace put set insert calculate sum make rename",
     "made.remove": "delete remove clear bin trash clean drop", "memory.add": "remember note know keep save", "memory.change": "remember change update correct", "memory.remove": "forget delete remove",
@@ -1058,17 +1058,6 @@ class Plans:
         if said and said.done >= same:  # a model that repeats itself does not do it twice
             raise AppError("This was done already in this answer. Do not write it again, and say that it is done.")
         why = self._why(name, ability, draft, said)
-        if why is None and said and said.resuming:
-            from .objectives import kinds, category, step_action
-            permitted = {(i["area"], i["action"]) for i in kinds(said.request)}
-            if not all((category(s), step_action(s)) in permitted and (s["back"] or s.get("already")) for s in draft.steps):
-                why = "This is outside the reversible work specified by the original request."
-        if why and said and objective and name == "ticket.move" and not said.attached and not access.through_token():
-            from .objectives import mixed_states, created_tickets, _target
-            if mixed_states(said.request) and not self.app.models.control.policy()["ask_all"] and not self.app.day.settings()["ask"] and not draft.why and said.count + len(draft.steps) <= BATCH_DIRECT_MAX:
-                prior = [s for r in self.db.rows("SELECT steps FROM plans WHERE objective_id=? AND person_id=?", objective, access.current().id) for s in json.loads(r["steps"])]
-                if all(_target(s) in created_tickets(prior) and (s["back"] or s.get("already")) for s in draft.steps):
-                    why = None
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)
@@ -1165,7 +1154,7 @@ class Plans:
         draft = Draft(self.app, known or {})
         draft.offset, draft.conversation, draft.undo = offset, conversation, CAN
         draft.import_file, draft.objective = import_file, objective
-        seen = set()
+        seen, groups = set(), []
         for action in actions:
             if not isinstance(action, dict):
                 raise AppError("Each action in a batch must be an object.")
@@ -1181,6 +1170,7 @@ class Plans:
             seen.add(canonical)
             first = len(draft.steps)
             ability.prepare(draft, action)
+            groups.append((name, ability, draft.steps[first:]))
             if depend_on_first and first:
                 for step in draft.steps[first:]:
                     step["needs"] = [0]  # server-generated: project creation must succeed
@@ -1192,7 +1182,7 @@ class Plans:
                     raise Forbidden("This person may not create tickets in that team.")
         # For a delegated two-column split, put the new tickets in their requested
         # final states in the same preview/transactional plan, including file plans.
-        from .objectives import mixed_states, category, creates, kinds, step_action
+        from .objectives import mixed_states, category, creates
         request = said.request if said else ""
         if objective:
             original = self.db.one("SELECT request FROM objectives WHERE id=? AND person_id=?", objective, access.current().id)
@@ -1220,13 +1210,9 @@ class Plans:
             draft.steps[at]["needs"] = needs
             draft.undo = "You can undo eligible project, ticket and calendar changes. The goal is a separate monitor; stop it in Goals if no longer needed."
             draft.title = draft.label = "Create work and track goal"
-        permitted = {(i["area"], i["action"]) for i in kinds(request)}
-        from .ask import work_requested
-        direct = bool(said and work_requested(said.request) and said.request and not said.attached and not said.strange and not said.looked and not import_file and not track_goal and not draft.why and draft.undo == CAN
-                      and not access.through_token() and not self.app.models.control.policy()["ask_all"] and not self.app.day.settings()["ask"]
-                      and said.count + len(draft.steps) <= BATCH_DIRECT_MAX
-                      and all((s["back"] or s.get("already")) and (category(s), step_action(s)) in permitted for s in draft.steps))
-        why = "" if direct else "Review all of these changes together. Nothing starts without your yes."
+        why = self._why("plan.batch", None, draft, said, groups=groups, batch=True)
+        direct = why is None
+        why = why or ""
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)
@@ -1265,26 +1251,252 @@ class Plans:
         prior = [s for r in db.execute("SELECT steps FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)) for s in json.loads(r["steps"])]
         reserve(db, dict(record), prior, [], reviewing=json.loads(row["steps"]))
 
-    def _why(self, name: str, ability: Ability, draft: Draft, said: Said | None) -> str | None:
-        """Why this waits for a yes. None lets it start at once. The model has no part in this."""
+    def _target_names(self, step: dict) -> tuple[dict | None, list[str]]:
+        """Read the real target, not the model's description or the preview's truncated label."""
+        item = step.get("item")
+        check = step.get("check") or {}
+        if check.get("kind") in ("memory", "sprint"):
+            kind, identity = check["kind"], check["id"]
+            row = self.db.one("SELECT text AS title FROM memories WHERE id=? AND person_id=?", identity, access.current().id) if kind == "memory" else self.db.one("SELECT name AS title FROM sprints WHERE id=?", identity)
+            return ({"kind": kind, "id": identity}, [row["title"]]) if row else (None, [])
+        if not item:
+            return None, []
+        found = self.app.places.open(item["kind"], item["id"])
+        # Fixed queries; full names, not the abbreviated preview.
+        queries = {"todo": "SELECT text AS title FROM todos WHERE id=?", "event": "SELECT title FROM events WHERE id=?",
+                   "made": "SELECT title FROM made WHERE id=?", "ticket": "SELECT title FROM tasks WHERE id=?",
+                   "project": "SELECT name AS title FROM projects WHERE id=?"}
+        q = queries.get(item["kind"])
+        row = self.db.one(q, item["id"]) if q else None
+        names = [row["title"]] if row else []
+        if item["kind"] == "ticket":
+            names.append(found["label"])
+        if item["kind"] == "project":
+            code = self.db.one("SELECT code FROM projects WHERE id=?", item["id"])
+            if code:
+                names.append(code["code"])
+        return found, names
+
+    def _unique_name(self, item: dict, name: str) -> bool:
+        """Duplicate visible names do not implicitly designate one record."""
+        kind = item["kind"]
+        queries = {"todo": "SELECT id FROM todos WHERE person_id=? AND lower(text)=lower(?)",
+                   "event": "SELECT id FROM events WHERE person_id=? AND lower(title)=lower(?)",
+                   "made": "SELECT id FROM made WHERE person_id=? AND lower(title)=lower(?)",
+                   "memory": "SELECT id FROM memories WHERE person_id=? AND lower(text)=lower(?)"}
+        if kind in queries:
+            return len(self.db.rows(queries[kind], access.current().id, name)) == 1
+        if kind == "ticket":
+            candidates = self.db.rows("SELECT t.id,p.team_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE lower(t.title)=lower(?) OR lower(p.code || '-' || CAST(t.number AS TEXT))=lower(?)", name, name)
+        elif kind == "project":
+            candidates = self.db.rows("SELECT id,team_id FROM projects WHERE lower(name)=lower(?) OR lower(code)=lower(?)", name, name)
+        elif kind == "sprint":
+            candidates = self.db.rows("SELECT s.id,p.team_id FROM sprints s JOIN projects p ON p.id=s.project_id WHERE lower(s.name)=lower(?)", name)
+        else:
+            return False
+        return [r["id"] for r in candidates if access.current().can("work.read", r["team_id"])] == [item["id"]]
+
+    @staticmethod
+    def _mentions(text: str, name: str) -> bool:
+        return bool(name.strip() and re.search(r"(?<![\w-])" + re.escape(name.strip().casefold()) + r"(?![\w-])", text.casefold()))
+
+    def _protected(self, step, said):
+        item, names = self._target_names(step)
+        exclusion = re.search(r"\b(?:but\s+keep|except|excluding|leave|keep|do not|don't|never|without changing|not)\b", said.request.casefold())
+        if exclusion and item and any(self._mentions(said.request[exclusion.start():], n) for n in names):
+            raise Conflict("This action contradicts an explicitly protected item: " + step["text"] + ". No changes were prepared.")
+        return exclusion
+
+    def _scope(self, name: str, step: dict, said: Said, created: set) -> str | None:
+        """Conservatively bind existing-record mutations to the user's operation and target."""
+        from .objectives import creates
+        if creates(step):
+            return None
+        item, names = self._target_names(step)
+        request = said.request.casefold()
+        # Never let an explicit exclusion become a target merely by mentioning its name.
+        exclusion = self._protected(step, said)
+        if exclusion:
+            request = request[:exclusion.start()]
+        verbs = {
+            "list.remove": "delete|remove|erase|trash|drop|bin|cancel",
+            "ticket.delete": "delete|remove|erase|trash|drop|bin", "project.delete": "delete|remove|erase",
+            "calendar.remove": "delete|remove|cancel|trash", "made.remove": "delete|remove|trash",
+            "memory.remove": "forget|delete|remove", "sprint.remove": "delete|remove|cancel",
+            "list.done": "tick(?: off)?|mark|complete|finish|close",
+            "list.change": "move|change|update|edit|rename|reschedule|set|mark|tick(?: off)?",
+            "ticket.move": "move|close|finish|complete|resolve|reopen|mark|put|set",
+            "ticket.close": "close|finish|complete|resolve|mark",
+            "ticket.change": "change|update|assign|reassign|unassign|edit|rename|set|mark|make",
+            "ticket.plan": "plan|schedule|put|move|add",
+            "ticket.comment": "comment|add a comment to|write a comment on",
+            "calendar.change": "move|change|reschedule|shift|postpone|rename|edit|update|set",
+            "document.change": "change|edit|rewrite|update|rename|shorten|extend",
+            "sheet.change": "change|edit|update|rename|set",
+            "memory.change": "change|update|edit|remember", "sprint.change": "change|rename|move|update|edit|set",
+        }.get(name)
+        if not item or not verbs:
+            return "Review the proposed operation and its exact targets first."
+        # A completion declaration can name a personal to-do by a unique
+        # partial title. Independently resolve it over the person's own list.
+        if name == "list.done" and item["kind"] == "todo":
+            declaration = re.fullmatch(r"\s*(?:the\s+)?(.+?)\s+is\s+(?:done|finished|complete)[.!]?\s*", request)
+            if declaration:
+                phrase = declaration[1].strip(" \"'“”")
+                rows = self.db.rows("SELECT id,text FROM todos WHERE person_id=?", access.current().id)
+                exact = [r for r in rows if r["text"].casefold() == phrase.casefold()]
+                fits = exact or [r for r in rows if self._mentions(r["text"], phrase)]
+                if len(fits) == 1 and fits[0]["id"] == item["id"]:
+                    return None
+                return "Review which personal to-do is complete."
+        # A clause beginning with an allowed operation is the only positive authority.
+        # A name in a destination, new value, or unrelated clause cannot name the target.
+        all_verbs = r"create|add|make|start|delete|remove|move|assign|change|update|close|schedule|keep|edit|rename|set|mark|tick|forget|cancel"
+        clauses = re.split(r"[;\n]|(?:,\s*|\b(?:and|then)\s+)(?=(?:" + all_verbs + r")\b)", request)
+        for clause in clauses:
+            m = re.match(r"\s*(?:(?:please|can you|could you|would you|i want you to|and|then)\s+)*(?:" + verbs + r")\b\s*(.*)", clause)
+            if not m:
+                continue
+            tail = m[1]
+            subject = re.split(r"\s+(?:to|into|with|as|from|in|under|for)\s+", tail, maxsplit=1)[0]
+            # Remove only leading type/determiner words and trailing politeness.
+            # Titles containing these words also get a chance to match verbatim.
+            clean = lambda v: " ".join(v.strip(" \"'“”.,!?").split())
+            target = clean(subject)
+            plain = re.sub(r"^(?:(?:the|my|this|a|an|ticket|task|to-do|todo|calendar|event|meeting|document|project|sprint|memory|named|called)\s+)+", "", target)
+            targets = {clean(t) for t in re.split(r"\s+and\s+|,", target) + re.split(r"\s+and\s+|,", plain)}
+            targets |= {re.sub(r"\s+please$", "", t) for t in targets}
+            # Values such as 'urgent' may follow a ticket key without 'to'.
+            if name == "ticket.change":
+                targets |= {t.split()[0] for t in targets if re.match(r"^[a-z][a-z0-9]*-\d+\b", t)}
+            named = any(clean(n.casefold()) in targets and self._unique_name(item, n) for n in names)
+            # A singular, explicit filter can identify exactly one target,
+            # but a group request still needs a review of all selected records.
+            if item["kind"] == "ticket" and target in {"my late ticket", "the late ticket"}:
+                matches, total = self.app.looks["tickets"].find(self.app, {"late": True, "mine": target.startswith("my "), "most": 2})
+                named = total == 1 and len(matches) == 1 and matches[0].id == item["id"]
+            opened = item["id"] == said.opened and target in {"this", "it", "this one", "this ticket", "this task", "this event", "this document", "this project", "this to-do"}
+            own_created = item["id"] in created and name == "ticket.move" and bool(re.search(r"\b(?:tasks?|tickets?)\b", subject))
+            if not (named or opened or own_created or step.get("already")):
+                continue
+            if name in ("ticket.move", "ticket.close"):
+                state = next((f[2] for f in step["fields"] if f[0] == "State"), "")
+                synonyms = {"Backlog": ("to do", "backlog", "reopen"), "Done": ("done", "closed", "close", "finish", "complete"), "In progress": ("in progress", "inprogress"), "Review": ("review", "resolved")}
+                destination = tail[len(subject):] if len(tail) > len(subject) else ""
+                expression = clause[:m.start(1)] + " " + destination
+                if not any(self._mentions(expression, word) for word in (str(state), *synonyms.get(state, ())) if word):
+                    continue
+            if name == "list.change":
+                body = step["request"][2]
+                if "done" in body and not re.search(r"\b(?:done|tick|complete|finish|reopen|open|mark)\b", clause):
+                    continue
+                if "text" in body and not self._mentions(clause, body["text"]):
+                    continue
+                if "due" in body and not re.search(r"\b(?:due|move|reschedule|until|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", clause):
+                    continue
+            if name == "ticket.plan":
+                sprint = next((f[2] for f in step["fields"] if f[0] == "Sprint"), "")
+                if not sprint or not self._mentions(tail[len(subject):], sprint):
+                    continue
+            if name in ("calendar.change", "sprint.change", "memory.change"):
+                # Additional fields are scope too; do not allow a title change
+                # to silently invite people, alter location or rewrite unrelated data.
+                if any(field not in ("When", "Starts", "Ends") and not self._mentions(clause, str(value))
+                       for field, _, value in step["fields"]):
+                    continue
+            if name == "ticket.change":
+                for field, _, value in step["fields"]:
+                    if field == "Owner" and not self._mentions(clause, str(value)):
+                        break
+                    if field != "Owner" and not self._mentions(clause, str(value)):
+                        break
+                else:
+                    return None
+                continue
+            return None
+        return "Review the exact operation and items: the request does not clearly name these targets."
+
+    def _why(self, name: str, ability: Ability | None, draft: Draft, said: Said | None, *, groups=None, batch=False) -> str | None:
+        """One decision for single and compound plans. None is direct permission."""
+        from .objectives import creates, category, step_action, kinds, created_tickets, mixed_states
+        from .ask import work_requested
         shown = [s for s in draft.steps if not s["quiet"]]
         if said is None or access.through_token():
             return ""
+        if draft.conversation or batch:
+            for step in shown:
+                if not creates(step):
+                    self._protected(step, said)
         if self.app.models.control.policy()["ask_all"]:
             return "Your organization wants a yes before each change."
         if self.app.day.settings()["ask"]:
             return "You want to be asked before each change."
+        if draft.why:
+            return draft.why
+        groups = groups or [(name, ability, draft.steps)]
+        if any(a.asks for _, a, _ in groups):
+            return next(a.asks for _, a, _ in groups if a.asks)
         if name.endswith((".delete", ".remove")) and (len(shown) > 1 or re.search(r"\b(?:delete|remove|clear|trash|erase)\s+all\b", said.request, re.I)):
             return f"Review the {len(shown)} items to be deleted."
-        if draft.why or ability.asks:
-            return draft.why or ability.asks
-        if said.attached and draft.objective:
-            return "This request has attached or folder material. Review the proposed changes first."
-        if said.count + len(shown) > AT_ONCE:
+        if said.attached and (draft.conversation or draft.objective or batch):
+            return "This request has attached or pasted material. Review the proposed changes first."
+        def creation(step):
+            return creates(step) or step["request"][:2] in (["POST", "/api/made"], ["POST", "/api/memories"])
+        existing = [s for s in shown if not creation(s)]
+        if said.count + len(shown) > (BATCH_DIRECT_MAX if batch and not existing else AT_ONCE):
             return "These are many changes, so look at them first."
-        if said.looked and (not said.wants(ability.says) or said.strange and not ability.own and not all(said.names(s["item"]) for s in shown)):
-            return "The AI has read text that other people wrote, so look at this first."
-        if name.endswith((".delete", ".remove")) and not said.wants(ability.says) or not all(said.knows(t) for t in draft.new):
+        if batch and (not work_requested(said.request) or said.strange or said.looked or draft.import_file or draft.undo != CAN):
+            return "Review all of these changes together. Nothing starts without your yes."
+        # Only persisted, successful creations in this same objective can authorize a delegated split.
+        created = set()
+        if draft.objective and mixed_states(said.request):
+            prior = [s for r in self.db.rows("SELECT steps FROM plans WHERE objective_id=? AND person_id=?", draft.objective, access.current().id) for s in json.loads(r["steps"])]
+            created = created_tickets(prior)
+        if draft.conversation or batch:
+            permitted = {(i["area"], i["action"]) for i in kinds(said.request)}
+            for action, a, steps in groups:
+                for step in steps:
+                    # A newly created parent and its children have no existing target.
+                    if creation(step):
+                        affirmative = work_requested(said.request) or bool(re.match(
+                            r"\s*(?:(?:please|can you|could you)\s+)*(?:put|remind|remember|write|book|draft|generate|save)\b", said.request, re.I))
+                        if not affirmative or not said.wants(a.says):
+                            return "Review the proposed creation: it was not clearly requested."
+                        area = category(step)
+                        # A generic creation verb cannot authorize creating a
+                        # different kind of record. The model only proposes it.
+                        extra = {"list.add": r"\b(?:list|to[ -]?do|remind)\b",
+                                 "calendar.add": r"\b(?:calendar|events?|meetings?|appointments?|calls?|reminders?|schedule|book)\b",
+                                 "document.make": r"\b(?:document|letter|report|file|word|pdf)\b",
+                                 "sheet.make": r"\b(?:table|sheet|spreadsheet|excel|csv)\b",
+                                 "memory.add": r"\bremember\b",
+                                 "ticket.create": r"\b(?:ticket|task|bug|story|epic)s?\b"}
+                        if (area, "create") not in permitted and not (action in extra and re.search(extra[action], said.request, re.I)):
+                            return "Review the proposed creation: this kind of record was not clearly requested."
+                        path = step["request"][1]
+                        parent = re.fullmatch(r"/api/projects/([0-9a-f]{32})/(?:tasks|sprints)", path) if isinstance(path, str) else None
+                        if parent:
+                            project = self.app.places.open("project", parent[1])
+                            record = self.db.one("SELECT name,code FROM projects WHERE id=?", parent[1])
+                            if not any(self._mentions(said.request, record[k]) and self._unique_name(project, record[k]) for k in ("name", "code")) and project["id"] != said.opened:
+                                return "Which project should receive the new work? Review the proposed project first."
+                        if batch and ((category(step), step_action(step)) not in permitted or not step["back"]):
+                            return "Review all proposed creations first."
+                        continue
+                    why = self._scope(action, step, said, created)
+                    if why:
+                        return why
+            if not said.request.strip():
+                return "No direct instruction from the person. Review the proposed changes first."
+        if said.resuming:
+            permitted = {(i["area"], i["action"]) for i in kinds(said.request)}
+            if not all((category(s), step_action(s)) in permitted and (s["back"] or s.get("already")) for s in draft.steps):
+                return "This is outside the reversible work specified by the original request."
+        if said.looked and any(not said.wants(a.says) or said.strange and not a.own and not all(said.names(s["item"]) or (s.get("item") or {}).get("id") in created for s in steps if not s["quiet"]) for _, a, steps in groups):
+            # Scope above already validates named existing records in live chat.
+            if not (draft.conversation and existing and not any(creates(s) for s in shown) and all(self._scope(action, s, said, created) is None for action, _, steps in groups for s in steps)):
+                return "The AI has read text that other people wrote, so look at this first."
+        if any(n.endswith((".delete", ".remove")) and not said.wants(a.says) for n, a, _ in groups) or not all(said.knows(t) for t in draft.new):
             return "This did not come up in the chat, so look at it first."
         return None
 

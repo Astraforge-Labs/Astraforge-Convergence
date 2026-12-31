@@ -2,6 +2,10 @@
 
 ## 1.0.0rc1, not released
 
+- **Chat review checkpoint:** pasted material is attached separately; read requests do not become mutation objectives. Ordinary answers and clarification questions are preserved, and verified progress or plan results take precedence. New assertion-based regressions cover the audit examples.
+
+- **Plan authorization review checkpoint:** individual and batch actions share the plan approval decision. Existing records need an identifiable target and operation; explicit exclusions cannot be used as permission. Unclear proposals wait for review. Creation-only batches retain the existing upper limit.
+
 - **Phoenix real-test corrections:** delegated Backlog/In progress splits verify the final states of newly created tickets; reversible direct batches up to 100 changes can start without a yes, while file-derived plans and multiple deletions still wait. Named to-do deletion requires an exact unique target. A no-progress continuation stops with human resolution controls.
 
 - **Phoenix objective safety:** action-specific creation, change, move and deletion evidence; explicit quantity reservations enforced before plan creation and rechecked before approval. Numeric words, modifiers and partitive quantities are understood; excess or mismatched steps require a fresh explicit human request.
