@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, path, post, quietly, recall, remember, scroll, SECTION, section, select, setModules, setPlace, shortSection, toast, turnOn, when} from "./ui.js";
+import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, hasModule, head, icon, layout, loadModule, may, on, path, post, quietly, recall, remember, scroll, SECTION, section, select, setModules, setPlace, setTalking, shortSection, toast, turnOn, when} from "./ui.js";
 import * as home from "./home.js";
 import * as chat from "./chat.js";
 import * as files from "./files.js";
@@ -59,7 +59,7 @@ function rail() {
   $("#rail").replaceChildren(...[h("div", {class: "rail-items"}, [one(open[0]), ...open.filter(s => s[0] === "files").map(one), ...GROUPS.map(group)].filter(Boolean)), h("div", {class: "end rail-foot"}, foot.map(s => one(s.slice(0, 3))), size)].filter(Boolean));
 }
 /** Documents and views that this person has pinned stand in the menu. */
-async function pins() { pinned = (await get("/made")).own.filter(m => m.pinned).slice(0, 12).map(m => ["made", m.title, "made/" + m.id]); last = ""; rail(); mark(); }
+async function pins() { pinned = (await get("/made")).own.filter(m => m.pinned).slice(0, 12).map(m => ["made", m.title, "made/" + m.id]); last = ""; rail(); mark(); await talk(); }
 document.addEventListener("pins", () => pins().catch(() => {}));
 function unfold(top, open) { top.setAttribute("aria-expanded", String(open)); document.getElementById(top.getAttribute("aria-controls")).hidden = !open; }
 let last = "";
@@ -157,6 +157,16 @@ bell.before(h("button", {type: "button", class: "ask-btn", id: "askBtn", hidden:
 }}, icon("message-square", true), h("span", {}, "Ask")));
 document.addEventListener("moved", () => mark());
 document.addEventListener("work", () => { if (!document.querySelector("dialog[open]") && path().split("/")[0] !== "chat" && !/^(home)?$/.test(path())) route(); });  // something was changed by a plan, so the page beside the chat is read again
+/** How many conversations hold something new, beside the place in the menu. */
+async function talk() {
+  if (!shared || !hasModule("talk")) return;
+  const got = await get("/talk/unread"), place = document.querySelector('#rail [data-to="talk"]');
+  setTalking(got.on);
+  if (!place) return;
+  place.querySelector(".count-dot")?.remove();
+  if (got.fresh) place.append(h("span", {class: "count-dot"}, got.fresh, h("span", {class: "sr-only"}, " conversations with something new")));
+}
+document.addEventListener("talked", () => talk().catch(() => {}));
 /** What each page shows, in the words of live.py. */
 const SHOWS = {orchestrator: ["work"], cops: ["issues"], deploy: ["releases", "changes"], connections: ["connections"], models: ["models"], applications: ["applications"], goals: ["goals"], shelves: ["files"], requests: ["requests", "work"], evidence: ["releases"]};
 const fresh = h("button", {type: "button", class: "btn fresh", id: "freshBtn", hidden: true, onclick: () => again(true)}, icon("refresh-cw", true), "Show what is new");
@@ -181,6 +191,7 @@ async function news() {
     [on, since, misses] = [got.on, got.at, 0];
     const has = kind => got.changed?.includes(kind) || got.changed?.includes("all");
     if (has("notices")) quietly(notices).catch(() => {});
+    if (has("talk")) quietly(talk).catch(() => {});
     if (got.changed?.length) {
       const name = path().split("/")[0];
       document.dispatchEvent(new CustomEvent("live", {detail: has}));  // a module may do something of its own with it
@@ -219,4 +230,4 @@ async function teamSwitch() {
   $(".bar-end").prepend(pick);
 }
 document.addEventListener("teams", () => teamSwitch().catch(() => {}));
-get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); setModules(info.modules); addPages(info.modules); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); rail(); pins().catch(() => {}); news(); if (shared) { $("#themeBtn").after(h("button", {type: "button", class: "icon-btn", id: "outBtn", "aria-label": "Sign out", title: "Sign out", onclick: () => settings.signOut().catch(error => toast(error.message))}, icon("log-out"))); await teamSwitch(); } }).catch(() => {}).then(route);
+get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); setModules(info.modules); addPages(info.modules); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); rail(); pins().catch(() => {}); news(); talk().catch(() => {}); if (shared) { $("#themeBtn").after(h("button", {type: "button", class: "icon-btn", id: "outBtn", "aria-label": "Sign out", title: "Sign out", onclick: () => settings.signOut().catch(error => toast(error.message))}, icon("log-out"))); await teamSwitch(); } }).catch(() => {}).then(route);

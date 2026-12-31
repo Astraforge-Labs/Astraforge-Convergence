@@ -12332,6 +12332,639 @@
     }
    }
   },
+  "/api/v1/talk": {
+   "get": {
+    "operationId": "get_api_v1_talk",
+    "tags": [
+     "talk"
+    ],
+    "summary": "Talks",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_talk",
+    "tags": [
+     "talk"
+    ],
+    "summary": "Start",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/talk-files/{id}": {
+   "get": {
+    "operationId": "get_api_v1_talk_files_id",
+    "tags": [
+     "talk-files"
+    ],
+    "summary": "File",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/talk-messages/{id}": {
+   "put": {
+    "operationId": "put_api_v1_talk_messages_id",
+    "tags": [
+     "talk-messages"
+    ],
+    "summary": "Edit",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_api_v1_talk_messages_id",
+    "tags": [
+     "talk-messages"
+    ],
+    "summary": "Take back",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/talk-settings": {
+   "get": {
+    "operationId": "get_api_v1_talk_settings",
+    "tags": [
+     "talk-settings"
+    ],
+    "summary": "Settings",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/talk/about/{kind}/{id}": {
+   "post": {
+    "operationId": "post_api_v1_talk_about_kind_id",
+    "tags": [
+     "talk"
+    ],
+    "summary": "About",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/talk/out": {
+   "put": {
+    "operationId": "put_api_v1_talk_out",
+    "tags": [
+     "talk"
+    ],
+    "summary": "Out",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/talk/people": {
+   "get": {
+    "operationId": "get_api_v1_talk_people",
+    "tags": [
+     "talk"
+    ],
+    "summary": "People",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/talk/unread": {
+   "get": {
+    "operationId": "get_api_v1_talk_unread",
+    "tags": [
+     "talk"
+    ],
+    "summary": "Unread",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/talks/{id}": {
+   "get": {
+    "operationId": "get_api_v1_talks_id",
+    "tags": [
+     "talks"
+    ],
+    "summary": "Talk",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_talks_id",
+    "tags": [
+     "talks"
+    ],
+    "summary": "Change",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_api_v1_talks_id",
+    "tags": [
+     "talks"
+    ],
+    "summary": "Leave",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/talks/{id}/ask": {
+   "post": {
+    "operationId": "post_api_v1_talks_id_ask",
+    "tags": [
+     "talks"
+    ],
+    "summary": "Ask",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/talks/{id}/messages": {
+   "post": {
+    "operationId": "post_api_v1_talks_id_messages",
+    "tags": [
+     "talks"
+    ],
+    "summary": "Send",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "talk",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/tasks/{id}": {
    "put": {
     "operationId": "put_api_v1_tasks_id",

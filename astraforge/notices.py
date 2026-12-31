@@ -21,9 +21,9 @@ from .errors import AppError, ServiceError
 from .history import log
 from .vault import Vault
 
-KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you", "attacked": "Attackers use this", "soon": "Starts soon", "refused": "Look at this", "request": "answered your request", "idea": "answered your idea", "duty": "Needs doing", "summary": "Your summary", "privacy": "About your data"}
-START = {"email": ["assigned", "mentioned", "waiting", "decided", "request", "duty", "summary", "privacy"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
-OWN = ("soon", "request", "idea", "duty", "summary", "privacy")  # about something of the person alone, so no right of a team is asked
+KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you", "attacked": "Attackers use this", "soon": "Starts soon", "refused": "Look at this", "request": "answered your request", "idea": "answered your idea", "duty": "Needs doing", "summary": "Your summary", "privacy": "About your data", "message": "Someone wrote to you"}
+START = {"email": ["assigned", "mentioned", "waiting", "decided", "request", "duty", "summary", "privacy", "message"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
+OWN = ("soon", "request", "idea", "duty", "summary", "privacy", "message")  # about something of the person alone, so no right of a team is asked
 KEEP = 90 * 86400
 CHANNELS = {"slack": re.compile(r"hooks\.slack\.com"), "teams": re.compile(r"[\w.-]+\.(webhook\.office\.com|logic\.azure\.com|environment\.api\.powerplatform\.com)")}
 PLACE = "orchestrator/{project_id}/ticket/{id}"
@@ -106,7 +106,7 @@ class Notices:
         if not row:
             return dict(START)
         kept = {**START, **json.loads(row["data"])}
-        since = [k for k in KINDS if k not in kept.get("kinds", [x for x in KINDS if x not in ("attacked", "soon", "refused", "request", "idea", "duty", "summary", "privacy")])]  # a kind that came later is on until someone turns it off
+        since = [k for k in KINDS if k not in kept.get("kinds", [x for x in KINDS if x not in ("attacked", "soon", "refused", "request", "idea", "duty", "summary", "privacy", "message")])]  # a kind that came later is on until someone turns it off
         return {**kept, "app": [*kept["app"], *since]}
 
     def save_settings(self, data: dict) -> None:

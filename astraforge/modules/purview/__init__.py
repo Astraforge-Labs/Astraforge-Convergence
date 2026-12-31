@@ -208,4 +208,4 @@ def test(app, q):
 module = Module(
     id="purview", name="Microsoft Purview", about="Asks Microsoft Purview whether a question may go to a model, and records questions and answers there.",
     start=Purview, routes=routes, changes=(TABLES,), events={"purview.changed": "Changed Microsoft Purview", "purview.stopped": "Purview stopped something"},
-    tab=Tab("Microsoft Purview", "settings", after="mail,updates", permission="app.ai"))
+    tab=Tab("Microsoft Purview", "settings", after="mail,updates", permission="app.ai", server=True))

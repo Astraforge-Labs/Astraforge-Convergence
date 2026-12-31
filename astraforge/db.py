@@ -456,6 +456,22 @@ CREATE INDEX shelf_versions_by_content ON shelf_versions(stored_id);
 -- So that a person can tell the devices apart where they are signed in, and end one of them.
 ALTER TABLE sessions ADD COLUMN id TEXT NOT NULL DEFAULT '';
 ALTER TABLE sessions ADD COLUMN device TEXT NOT NULL DEFAULT '';
+""", """
+-- Astra Talk: messages between people. The tables stand here for the same reason as those of team folders.
+CREATE TABLE talks(
+  id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', pair TEXT UNIQUE, about_kind TEXT NOT NULL DEFAULT '', about_id TEXT NOT NULL DEFAULT '', person_id TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL);
+CREATE UNIQUE INDEX talks_by_item ON talks(about_kind, about_id) WHERE about_id<>'';
+CREATE TABLE talk_members(
+  talk_id TEXT NOT NULL REFERENCES talks(id) ON DELETE CASCADE, person_id TEXT NOT NULL, name TEXT NOT NULL, since REAL NOT NULL, seen REAL NOT NULL, muted INTEGER NOT NULL DEFAULT 0, gone REAL, PRIMARY KEY(talk_id, person_id));
+CREATE INDEX talk_members_by_person ON talk_members(person_id);
+CREATE TABLE talk_messages(
+  id TEXT PRIMARY KEY, talk_id TEXT NOT NULL REFERENCES talks(id) ON DELETE CASCADE, person_id TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL, ai TEXT NOT NULL DEFAULT '', created REAL NOT NULL, edited REAL, removed REAL);
+CREATE INDEX talk_messages_by_talk ON talk_messages(talk_id, created);
+CREATE INDEX talk_messages_by_time ON talk_messages(created);
+CREATE TABLE talk_files(
+  id TEXT PRIMARY KEY, message_id TEXT NOT NULL REFERENCES talk_messages(id) ON DELETE CASCADE, talk_id TEXT NOT NULL, person_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, stored_id TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX talk_files_by_message ON talk_files(message_id);
+CREATE INDEX talk_files_by_content ON talk_files(stored_id);
 """]
 
 

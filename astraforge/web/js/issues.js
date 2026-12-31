@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Issues with deadlines, and exceptions.
-import {area, asked, askedList, button, dialog, empty, facts, field, filterBar, get, h, icon, input, keepAsked, levelLabel, may, panel, post, put, recall, scroll, section, select, SEVERITY, table, toast, when} from "./ui.js";
+import {area, asked, askedList, button, dialog, empty, facts, field, filterBar, get, h, icon, input, keepAsked, levelLabel, may, panel, post, put, recall, scroll, section, select, SEVERITY, table, talkAbout, toast, when} from "./ui.js";
 import {closedButton, lock} from "./closed.js";
 
 const STATE = {open: "Open", accepted: "Accepted for now", fixed: "Fixed", wrong: "Not a problem"}, ASKED = {asked: ["Waiting", "tag-warning"], approved: ["Approved", "tag-success"], refused: ["Refused", ""], ended: ["Ended", ""]};
@@ -57,7 +57,7 @@ export async function issuePanel(id, again) {
     i.also.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Joined with this issue"), i.also.map(a => h("div", {class: "row-line"}, h("div", {class: "grow small"}, `${a.tool}: ${a.title}`, h("div", {class: "muted"}, a.why)), may("scan.run") ? button("Split", async () => { await post(`/issues/${a.id}/split`); await again(); }) : null))) : null,
     i.exceptions.length ? h("div", {class: "stack stack-tight"}, h("h3", {}, "Exceptions"), i.exceptions.map(e => h("div", {class: "small"}, h("span", {class: "tag " + ASKED[e.state][1]}, ASKED[e.state][0]), ` ${e.asked_name}, until ${e.until}`, h("div", {class: "muted"}, e.reason)))) : null,
     h("div", {class: "stack stack-tight"}, i.task ? h("a", {class: "btn", href: `#orchestrator/${i.task.project_id}/ticket/${i.task.id}`}, `Open ticket #${i.task.number}`) : i.state === "open" && may("work.edit") ? button("Add to board", toTask, {kind: "primary", symbol: "plus"}) : null, i.state === "open" && may("work.edit") && !i.exceptions.some(e => e.state === "asked") ? button("Ask for an exception", ask, {symbol: "clock"}) : null,
-      may("risk.approve") && ["open", "wrong"].includes(i.state) ? button(i.state === "open" ? "Not a problem" : "Open it again", () => markIssue(i, again)) : null, may("risk.approve") || i.closed ? closedButton("issue", id, i.closed, again) : null));
+      talkAbout("issue", i.id), may("risk.approve") && ["open", "wrong"].includes(i.state) ? button(i.state === "open" ? "Not a problem" : "Open it again", () => markIssue(i, again)) : null, may("risk.approve") || i.closed ? closedButton("issue", id, i.closed, again) : null));
 }
 export async function exceptionsView(again) {
   const all = await get("/exceptions"), names = Object.fromEntries(Object.entries(ASKED).map(([k, v]) => [k, v[0]])), kept = askedList("cops/exceptions", all, {words: e => `${e.title} ${e.reason} ${e.asked_name}`, states: names, state: e => e.state});

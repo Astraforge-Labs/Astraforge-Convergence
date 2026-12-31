@@ -25,10 +25,11 @@ RULES = {
     "todos": ("To-dos that are done", 7, "SELECT id,person_id,'' AS team,'' AS project,done AS moment FROM todos WHERE done IS NOT NULL AND done<?"),
     "tickets": ("Tickets that are done and that nobody changed since", 90, "SELECT t.id,'' AS person_id,p.team_id AS team,t.project_id AS project,t.updated AS moment FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.stage=3 AND t.updated<?"),
     "shared": ("Shared documents that nobody changed since", 30, "SELECT id,person_id,team_id AS team,'' AS project,updated AS moment FROM made WHERE shared=1 AND updated<?"),
+    "messages": ("Messages in Astra Talk", 7, "SELECT id,person_id,'' AS team,talk_id AS project,created AS moment FROM talk_messages WHERE created<?"),
     "usage": ("Who used which AI model, and how much", 32, ""),
     "answers": ("Decided requests for a second person", 90, ""),
 }
-TABLE = {"chats": "conversations", "files": "files", "events": "events", "todos": "todos", "tickets": "tasks", "shared": "made"}
+TABLE = {"chats": "conversations", "files": "files", "events": "events", "todos": "todos", "tickets": "tasks", "shared": "made", "messages": "talk_messages"}
 WHOLE = {"usage": ("ai_usage", "time<?"), "answers": ("seconds", "state<>'asked' AND created<?")}  # these hold nothing of a team
 LEVELS = ("chats", "tickets")  # only of these the app knows how sensitive they are
 ALWAYS = {"Messages in the app": "90 days", "What was deleted, in the bin": "30 days", "Scans": "the last 10 of each branch", "Finished background work": "7 days",
@@ -120,6 +121,8 @@ class Keep:
             for m in self.db.rows("SELECT person_id,team_id FROM memberships"):
                 members.setdefault(m["person_id"], set()).add(m["team_id"])
         gone = []
+        if what == "messages" and people:  # a message to someone on hold stays too
+            projects = projects | {r["talk_id"] for r in self.db.rows("SELECT talk_id,person_id FROM talk_members") if r["person_id"] in people}
         for item in self.db.rows(RULES[what][2], now - min(times) * 86400):
             if item["person_id"] in people or item["team"] in teams or item["project"] in projects:
                 continue

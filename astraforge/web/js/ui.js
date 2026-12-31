@@ -312,7 +312,7 @@ export function failed(error, retry) { return empty("This could not be loaded", 
 let modules = [];
 const loaded = {};
 export function setModules(list) { modules = list; }
-export const moduleTabs = place => modules.filter(m => m.tab?.place === place && (!m.switch || on(m.switch)) && (!m.tab.permission || may(m.tab.permission)));
+export const moduleTabs = place => modules.filter(m => m.tab?.place === place && (!m.switch || on(m.switch)) && (!m.tab.permission || may(m.tab.permission)) && (!m.tab.server || home === "the server"));
 export const hasModule = id => modules.some(m => m.id === id);
 /** The tabs of a page, with those of modules after the tab that they name. */
 export function withModules(place, list) {
@@ -321,6 +321,10 @@ export function withModules(place, list) {
   return all;
 }
 /** What modules add to a place of the core: "release" for each release in the list, "connection" for the page of a connection. */
+/** A way to the conversation about an item, where Astra Talk is on. */
+export const talkAbout = (kind, id) => talking && hasModule("talk") ? h("a", {class: "btn", href: `#talk/about/${kind}/${id}`}, icon("message-square", true), "Talk about it") : null;
+let talking = false;
+export function setTalking(on) { talking = on; }
 export const moduleParts = place => Promise.all(modules.filter(m => m[place]).map(m => loadModule(m.id, {script: m[place]})));
 export function loadModule(id, {script, style}) {
   const styled = () => new Promise(done => document.head.append(h("link", {rel: "stylesheet", href: `/modules/${id}/${style}`, onload: done, onerror: done})));

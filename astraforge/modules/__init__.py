@@ -48,6 +48,7 @@ class Tab:
     script: str = "tab.js"
     style: str = ""
     permission: str = ""
+    server: bool = False  # only where several people work
 
 
 @dataclass(frozen=True)

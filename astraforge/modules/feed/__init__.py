@@ -204,4 +204,4 @@ def test(app, q):
 
 module = Module(
     id="feed", name="Feed for security tools", about="Sends the history to Microsoft Sentinel, Splunk or another tool that watches for attacks.",
-    start=Feed, routes=routes, events={"feed.changed": "Changed the feed for security tools"}, tab=Tab("Security tools", "settings", after="mail,updates", permission="app.system"))
+    start=Feed, routes=routes, events={"feed.changed": "Changed the feed for security tools"}, tab=Tab("Security tools", "settings", after="mail,updates", permission="app.system", server=True))

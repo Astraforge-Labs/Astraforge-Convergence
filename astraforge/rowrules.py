@@ -104,3 +104,28 @@ $$ BEGIN IF EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=OLD.id) THEN RE
 CREATE TRIGGER held_content BEFORE DELETE ON stored FOR EACH ROW EXECUTE FUNCTION keep_content();
 """ + "".join(f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n" for table, columns in WATCHED.items())
 SHELVES = "".join(f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n" for table, columns in (("shelf_items", "name,text,stored_id"), ("shelf_versions", "")))
+
+# Astra Talk. Someone sees a conversation that they are in, and one about a ticket, a release or an issue exactly as long as they see that item.
+TALK = """
+CREATE FUNCTION in_talk(talk TEXT) RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public, pg_temp AS
+$$ SELECT current_setting('app.person', true)='system' OR EXISTS(SELECT 1 FROM talk_members m WHERE m.talk_id=$1 AND m.gone IS NULL AND m.person_id=current_setting('app.person', true)) $$;
+CREATE FUNCTION keep_talk() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public, pg_temp AS $$
+DECLARE who TEXT; o JSONB := to_jsonb(OLD); same BOOLEAN := FALSE;
+BEGIN
+  IF TG_OP='UPDATE' THEN same := o->'text' IS NOT DISTINCT FROM to_jsonb(NEW)->'text'; END IF;
+  IF NOT same AND EXISTS(SELECT 1 FROM holds WHERE ended IS NULL) THEN  -- who wrote it, or anyone who could read it
+    SELECT p INTO who FROM (SELECT OLD.person_id AS p, 0 AS n UNION ALL SELECT m.person_id, 1 FROM talk_members m WHERE m.talk_id=OLD.talk_id) x WHERE on_hold(p, '', '') ORDER BY n LIMIT 1;
+    IF who IS NOT NULL THEN
+      PERFORM copy_held(TG_TABLE_NAME, lower(TG_OP), who, '', '', o || jsonb_build_object('names', (SELECT string_agg(m.name, ', ' ORDER BY m.name) FROM talk_members m WHERE m.talk_id=OLD.talk_id)));
+    END IF;
+  END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END $$;
+CREATE FUNCTION keep_talk_all() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public, pg_temp AS
+$$ BEGIN DELETE FROM talk_messages WHERE talk_id=OLD.id; RETURN OLD; END $$;
+CREATE TRIGGER held BEFORE DELETE OR UPDATE ON talk_messages FOR EACH ROW EXECUTE FUNCTION keep_talk();
+CREATE TRIGGER held BEFORE DELETE ON talk_files FOR EACH ROW EXECUTE FUNCTION keep_talk();
+CREATE TRIGGER held BEFORE DELETE ON talks FOR EACH ROW EXECUTE FUNCTION keep_talk_all();
+""" + rule("talks", "in_talk(id) OR about_kind='ticket' AND EXISTS(SELECT 1 FROM tasks t WHERE t.id=about_id) OR about_kind='release' AND EXISTS(SELECT 1 FROM releases r WHERE r.id=about_id) OR about_kind='issue' AND EXISTS(SELECT 1 FROM issues i WHERE i.id=about_id)") \
+    + "".join(rule(t, "EXISTS(SELECT 1 FROM talks k WHERE k.id=talk_id)") for t in ("talk_members", "talk_messages", "talk_files"))

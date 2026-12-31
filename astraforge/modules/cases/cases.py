@@ -23,7 +23,7 @@ from .holds import WHOLE, words
 
 GONE = "That investigation does not exist, or it is not yours."
 LONGEST, MOST, BYTES = 90, 1000, 200 * 1024 * 1024
-WHAT = {"chats": "Chats with the AI", "files": "Files", "documents": "Documents and tables", "personal": "To-dos, calendar and what the AI remembers"}
+WHAT = {"talk": "Messages with colleagues", "chats": "Chats with the AI", "files": "Files", "documents": "Documents and tables", "personal": "To-dos, calendar and what the AI remembers"}
 README = """Investigation {number}: {title}
 
 Made by AstraForge Convergence {version} on {when}. items.json holds everything in one file for other tools.
@@ -164,6 +164,8 @@ class Cases:
                     said.setdefault(m["conversation_id"], []).append(m)
                 for t in talks:
                     chat(t["id"], t["person_id"], t["title"], said.get(t["id"], []))
+            if "talk" in what:
+                self._talks(row, who, marks, start, end, put, people)
             if "files" in what:
                 for f in self.db.rows(f"SELECT id,person_id,name,text,stored_id,created FROM files WHERE person_id IN ({marks}) AND created>=? AND created<?", *who, start, end):  # astraforge-ignore: python-sql-text only ? marks
                     put("files", f["id"], f["person_id"], f["name"], f["created"], f["text"], stored=f["stored_id"])
@@ -180,6 +182,18 @@ class Cases:
             self._kept(who, what, marks, put, chat)
         return sorted(out, key=lambda i: i["time"], reverse=True)
 
+    def _talks(self, row, who, marks, start, end, put, people) -> None:
+        """Conversations that one of these people was in, with what the others wrote in this time. Without it, nobody could understand them."""
+        said: dict[str, list] = {}
+        for m in self.db.rows(f"SELECT x.id,x.talk_id,x.author,x.text,x.created FROM talk_messages x WHERE x.created>=? AND x.created<? AND x.removed IS NULL AND x.talk_id IN (SELECT talk_id FROM talk_members WHERE person_id IN ({marks})) ORDER BY x.created", start, end, *who):  # astraforge-ignore: python-sql-text only ? marks
+            said.setdefault(m["talk_id"], []).append(m)
+        for talk, messages in said.items():
+            members = self.db.rows("SELECT person_id,name,since,gone FROM talk_members WHERE talk_id=? ORDER BY lower(name)", talk)
+            for own in (m for m in members if m["person_id"] in people):
+                inside = [m for m in messages if m["created"] >= own["since"] and (not own["gone"] or m["created"] <= own["gone"])]
+                if inside:
+                    put("talk", f"{talk}.{own['person_id']}", own["person_id"], ", ".join(m["name"] for m in members)[:160], inside[-1]["created"], "\n\n".join(f"[{_time(m['created'])}] {m['author']}:\n{m['text']}" for m in inside))
+
     def _kept(self, who, what, marks, put, chat) -> None:
         """What a legal hold has kept, after the person deleted or changed it."""
         talks: dict[str, list] = {}
@@ -190,6 +204,10 @@ class Cases:
                 talks.setdefault(d["conversation_id"], []).append({**d, "person": c["person_id"]})
             elif c["kind"] == "conversations":
                 titles[c["record"]] = d["title"], c["person_id"]
+            elif c["kind"] == "talk_messages" and "talk" in what and d["text"]:
+                put("talk", mark, c["person_id"], d.get("names") or "A conversation", d["created"], f"[{_time(d['created'])}] {d['author']}:\n{d['text']}", gone)
+            elif c["kind"] == "talk_files" and "talk" in what:
+                put("talk", mark, c["person_id"], d["name"], d["created"], "", gone, stored=d["stored_id"])
             elif c["kind"] == "files" and "files" in what:
                 put("files", mark, c["person_id"], d["name"], d["created"], d["text"], gone, stored=d["stored_id"])
             elif c["kind"] in ("made", "made_versions") and "documents" in what and d.get("kind") != "view":
