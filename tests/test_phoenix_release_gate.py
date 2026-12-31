@@ -92,6 +92,13 @@ class ReleaseGate(test_ask.AskCase):
         with access.acting_as(self.lea):
             self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='UNX'"))
 
+    def test_af01_unique_filtered_target_is_resolved_by_the_server(self):
+        events, _ = self.ask('DO {"do":"ticket.close","items":["PAY-4"]}', "Waiting.",
+                             text="Close the late ticket")
+        self.assertEqual([e["plan"]["status"] for e in events if e["type"] == "plan"], ["waiting"])
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.db.one("SELECT stage FROM tasks WHERE id=?", self.free)["stage"], 0)
+
     def test_af02_batch_unrelated_existing_tickets(self):
         with access.acting_as(self.lea):
             project = self.app.projects.create({"name": "Other", "code": "OTH"})["id"]

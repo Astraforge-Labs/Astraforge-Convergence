@@ -1370,6 +1370,11 @@ class Plans:
             if name == "ticket.change":
                 targets |= {t.split()[0] for t in targets if re.match(r"^[a-z][a-z0-9]*-\d+\b", t)}
             named = any(clean(n.casefold()) in targets and self._unique_name(item, n) for n in names)
+            # A singular, explicit filter can identify exactly one target,
+            # but a group request still needs a review of all selected records.
+            if item["kind"] == "ticket" and target in {"my late ticket", "the late ticket"}:
+                matches, total = self.app.looks["tickets"].find(self.app, {"late": True, "mine": target.startswith("my "), "most": 2})
+                named = total == 1 and len(matches) == 1 and matches[0].id == item["id"]
             opened = item["id"] == said.opened and target in {"this", "it", "this one", "this ticket", "this task", "this event", "this document", "this project", "this to-do"}
             own_created = item["id"] in created and name == "ticket.move" and bool(re.search(r"\b(?:tasks?|tickets?)\b", subject))
             if not (named or opened or own_created or step.get("already")):
