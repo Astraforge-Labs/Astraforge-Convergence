@@ -6,7 +6,7 @@ Newest first. Each run adds: date, item, what was built, how it was tested (simu
 
 - **Built:** One store for the content of files: the database, a folder, S3 or Azure Blob. PDF, Word, Excel, PowerPoint and pictures in the chat, read in a process of its own. My files. Documents and tables with formulas that the AI makes and changes, Word, Excel and PDF files without packages, earlier versions. Search in chats and files, folders with instructions and files, changing a question, asking again, and a shared copy.
 - **Tested:** Both databases, without packages, without modules, and a real browser in light and dark, wide and narrow. The PDF reader was compared with pdftotext on 35 files, and about 7,800 damaged files were given to all readers. The files that AstraForge makes were opened with LibreOffice, openpyxl, python-docx, pypdf and qpdf. S3 and Azure Blob were local stand-ins.
-- **Open:** No real bucket, container, ClamAV or AI model that sees pictures has been used. Real Word and Excel have not opened the files yet.
+- **Open:** Real S3 storage was tried only with Garage on one machine. No bucket at Amazon, no container at Azure, no ClamAV and no AI model that sees pictures has been used. Real Word and Excel have not opened the files yet.
 - **For the next run:** `store.py` knows the content and `files.py` the person. A new kind of file needs a reader in `papers.py`, which may import nothing from the app. Everything that others wrote has to set `strange` in the chat.
 
 ## 2026-12-30, rights and protection for a trial in a company, on `feature/convergence-pilot`
