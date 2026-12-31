@@ -23,7 +23,9 @@ def card(add, person) -> None:
 
 def start(app) -> Evidence:
     app.home_cards.append(card)
-    return Evidence(app.db, app.people, app.proofs.signer, app.history)
+    evidence = Evidence(app.db, app.people, app.proofs.signer, app.history)
+    evidence.tell = app.tell
+    return evidence
 
 
 @routes("GET", "/api/evidence", "evidence.read")

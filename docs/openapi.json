@@ -434,6 +434,411 @@
     ]
    }
   },
+  "/api/v1/audit-items/{id}": {
+   "put": {
+    "operationId": "put_api_v1_audit_items_id",
+    "tags": [
+     "audit-items"
+    ],
+    "summary": "Result",
+    "description": "Permissions: evidence.export",
+    "x-permissions": [
+     "evidence.export"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/audit-items/{id}/answer": {
+   "post": {
+    "operationId": "post_api_v1_audit_items_id_answer",
+    "tags": [
+     "audit-items"
+    ],
+    "summary": "Answer",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/audits": {
+   "get": {
+    "operationId": "get_api_v1_audits",
+    "tags": [
+     "audits"
+    ],
+    "summary": "Audits",
+    "description": "Permissions: evidence.read",
+    "x-permissions": [
+     "evidence.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_audits",
+    "tags": [
+     "audits"
+    ],
+    "summary": "Add audit",
+    "description": "Permissions: evidence.export",
+    "x-permissions": [
+     "evidence.export"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/audits/{id}": {
+   "get": {
+    "operationId": "get_api_v1_audits_id",
+    "tags": [
+     "audits"
+    ],
+    "summary": "Audit",
+    "description": "Permissions: evidence.read",
+    "x-permissions": [
+     "evidence.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/audits/{id}/export": {
+   "post": {
+    "operationId": "post_api_v1_audits_id_export",
+    "tags": [
+     "audits"
+    ],
+    "summary": "Export",
+    "description": "Permissions: evidence.export",
+    "x-permissions": [
+     "evidence.export"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/audits/{id}/finish": {
+   "post": {
+    "operationId": "post_api_v1_audits_id_finish",
+    "tags": [
+     "audits"
+    ],
+    "summary": "Finish",
+    "description": "Permissions: evidence.export",
+    "x-permissions": [
+     "evidence.export"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/audits/{id}/questions": {
+   "post": {
+    "operationId": "post_api_v1_audits_id_questions",
+    "tags": [
+     "audits"
+    ],
+    "summary": "Question",
+    "description": "Permissions: evidence.export",
+    "x-permissions": [
+     "evidence.export"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/audits/{id}/sample": {
+   "post": {
+    "operationId": "post_api_v1_audits_id_sample",
+    "tags": [
+     "audits"
+    ],
+    "summary": "Sample",
+    "description": "Permissions: evidence.export",
+    "x-permissions": [
+     "evidence.export"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/bin": {
    "get": {
     "operationId": "get_api_v1_bin",
@@ -2981,6 +3386,263 @@
       "$ref": "#/components/parameters/Team"
      }
     ]
+   }
+  },
+  "/api/v1/duties": {
+   "get": {
+    "operationId": "get_api_v1_duties",
+    "tags": [
+     "duties"
+    ],
+    "summary": "Page",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_duties",
+    "tags": [
+     "duties"
+    ],
+    "summary": "Add",
+    "description": "Permissions: access.review",
+    "x-permissions": [
+     "access.review"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/duties/{id}": {
+   "put": {
+    "operationId": "put_api_v1_duties_id",
+    "tags": [
+     "duties"
+    ],
+    "summary": "Change",
+    "description": "Permissions: access.review",
+    "x-permissions": [
+     "access.review"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_api_v1_duties_id",
+    "tags": [
+     "duties"
+    ],
+    "summary": "Remove",
+    "description": "Permissions: access.review",
+    "x-permissions": [
+     "access.review"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/duties/{id}/done": {
+   "post": {
+    "operationId": "post_api_v1_duties_id_done",
+    "tags": [
+     "duties"
+    ],
+    "summary": "Done",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/duty-start": {
+   "post": {
+    "operationId": "post_api_v1_duty_start",
+    "tags": [
+     "duty-start"
+    ],
+    "summary": "Usual",
+    "description": "Permissions: access.review",
+    "x-permissions": [
+     "access.review"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
    }
   },
   "/api/v1/environments": {
@@ -9075,6 +9737,313 @@
     }
    }
   },
+  "/api/v1/request-desks": {
+   "post": {
+    "operationId": "post_api_v1_request_desks",
+    "tags": [
+     "request-desks"
+    ],
+    "summary": "Add desk",
+    "description": "Permissions: work.manage",
+    "x-permissions": [
+     "work.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "requests",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/request-desks/{id}": {
+   "put": {
+    "operationId": "put_api_v1_request_desks_id",
+    "tags": [
+     "request-desks"
+    ],
+    "summary": "Change desk",
+    "description": "Permissions: work.manage",
+    "x-permissions": [
+     "work.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "requests",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/requests": {
+   "get": {
+    "operationId": "get_api_v1_requests",
+    "tags": [
+     "requests"
+    ],
+    "summary": "Page",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "requests",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/requests/{id}": {
+   "post": {
+    "operationId": "post_api_v1_requests_id",
+    "tags": [
+     "requests"
+    ],
+    "summary": "Ask",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "requests",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "operationId": "get_api_v1_requests_id",
+    "tags": [
+     "requests"
+    ],
+    "summary": "Show",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "requests",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/requests/{id}/withdraw": {
+   "post": {
+    "operationId": "post_api_v1_requests_id_withdraw",
+    "tags": [
+     "requests"
+    ],
+    "summary": "Withdraw",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "requests",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/requests/{id}/words": {
+   "post": {
+    "operationId": "post_api_v1_requests_id_words",
+    "tags": [
+     "requests"
+    ],
+    "summary": "Say",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "requests",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/roles": {
    "get": {
     "operationId": "get_api_v1_roles",
@@ -9761,6 +10730,312 @@
     ]
    }
   },
+  "/api/v1/step-lists": {
+   "get": {
+    "operationId": "get_api_v1_step_lists",
+    "tags": [
+     "step-lists"
+    ],
+    "summary": "Lists",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "post": {
+    "operationId": "post_api_v1_step_lists",
+    "tags": [
+     "step-lists"
+    ],
+    "summary": "Begin",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/step-lists/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_step_lists_id",
+    "tags": [
+     "step-lists"
+    ],
+    "summary": "Drop",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/step-plans": {
+   "post": {
+    "operationId": "post_api_v1_step_plans",
+    "tags": [
+     "step-plans"
+    ],
+    "summary": "Add plan",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/step-plans/{id}": {
+   "put": {
+    "operationId": "put_api_v1_step_plans_id",
+    "tags": [
+     "step-plans"
+    ],
+    "summary": "Change plan",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "operationId": "delete_api_v1_step_plans_id",
+    "tags": [
+     "step-plans"
+    ],
+    "summary": "Remove plan",
+    "description": "Permissions: team.manage",
+    "x-permissions": [
+     "team.manage"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/steps/{id}/done": {
+   "post": {
+    "operationId": "post_api_v1_steps_id_done",
+    "tags": [
+     "steps"
+    ],
+    "summary": "Step",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "duties",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/suggestions": {
    "post": {
     "operationId": "post_api_v1_suggestions",
@@ -9799,6 +11074,38 @@
       }
      }
     }
+   }
+  },
+  "/api/v1/summary": {
+   "get": {
+    "operationId": "get_api_v1_summary",
+    "tags": [
+     "summary"
+    ],
+    "summary": "Weekly",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "reports",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
    }
   },
   "/api/v1/sync-items/{id}/settle": {

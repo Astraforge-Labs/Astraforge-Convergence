@@ -10,6 +10,8 @@ from ...rowrules import PERSON, TEAM, rule
 from .. import Change, Module, Page
 from . import blocks
 from .measures import Measures
+from .summary import Summary
+from ...ask import Item, Look
 
 routes = Routes()
 # "IF NOT EXISTS" and "IF EXISTS", because early copies made these tables in the core.
@@ -25,7 +27,23 @@ def start(app) -> Measures:
     measures = Measures(app.db, app.jobs)
     measures.allowed = lambda: app.updates.allowed("dashboards")
     blocks.add(app.views, measures)
+    summary = measures.summary = Summary(app, measures)
+    card = lambda add, person: summary.card(add, person)  # noqa: E731
+    card.whole = True
+    app.home_cards.append(card)
+    app.looks["totals"] = Look("Totals of the teams", "report.read", "days (7, 30 or 90). Tickets done, releases and security issues as numbers, with the time before. No single ticket", look)
+    app.jobs.every("reports.summary", 3600, lambda payload, job: {"told": summary.look()})
     return measures
+
+
+def look(app, q: dict):
+    found = app.part("reports").summary.read(q.get("days"))
+    return [Item(f"{x['text']} | {x['note']}", raw=True) for x in found["lines"]], len(found["lines"])
+
+
+@routes("GET", "/api/summary", "app.use")
+def weekly(app, q):
+    return app.part("reports").summary.read(q.get("days"))
 
 
 @routes("GET", "/api/measures", "app.use")

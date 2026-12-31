@@ -11,3 +11,7 @@
 .team-fill{flex:none;width:calc(var(--part)*200px);height:12px;border-radius:0 4px 4px 0;background:var(--accent)}
 .report-bar .select,.report-bar select{width:auto;max-width:100%;flex:none}
 @media(max-width:600px){.measures{grid-template-columns:minmax(0,1fr);padding-inline:var(--s4)} .team-fill{width:calc(var(--part)*90px)}}
+.summary{list-style:none;margin:0;padding:0}
+.summary li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s2);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.summary .good{color:var(--success)}
+.summary .bad{color:var(--danger)}

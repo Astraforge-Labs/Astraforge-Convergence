@@ -106,7 +106,9 @@ class App:
         self.errors = Errors(self.db, self.jobs)
         self.jobs.failed = self.errors.add
         self.updates = Updates(self.db, self.jobs, self.errors, self.people, self.notices)
-        self.feedback = Feedback(self.db)
+        self.feedback = Feedback(self.db, self.notices)
+        self.feedback.takers["project"] = ("A project", self._own_projects, self._idea_ticket)
+        self.projects.listeners.append(self.feedback.moved)
         self.proofs = Proofs(self.db, Signer(self.db, self.vault))
         self.keep = Keep(self.db, self.jobs, self.files)
         self.guard = Guard(self.db, self.people, self.notices) if self.db.shared else None  # one person needs no watching
@@ -123,6 +125,7 @@ class App:
         if self.db.shared:
             self.add_team_services(os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
         self._listeners: dict[str, list] = {}
+        self.records: dict = {}  # what modules add to the record of an audit: name and a function that gets the team, the first and the last day
         self.steps: list = []  # modules add functions that name a first step, see home.py
         self.hooks: dict = {}  # who answers /hooks/<name>/<id>, with an own secret for each id
         self.parts: dict[str, object] = {}
@@ -141,6 +144,15 @@ class App:
     def routes() -> list[str]:
         """The public list of requests, as text."""
         return [f"{r.method} {r.path} needs {' and '.join(r.permissions)}" for r in ROUTES]
+
+    def _own_projects(self) -> list[list[str]]:
+        where, teams = access.only("work.edit")
+        return [[p["id"], p["name"]] for p in self.db.rows(f"SELECT id,name FROM projects WHERE {where} ORDER BY lower(name)", *teams)]  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+
+    def _idea_ticket(self, idea: dict, project: str) -> tuple[str, str]:
+        votes = f"{idea['votes']} {'vote' if idea['votes'] == 1 else 'votes'}"
+        task = self.projects.add_task(project, {"title": idea["title"], "description": f"From an idea with {votes}\n\n{idea['text']}".strip()})["id"]
+        return f"orchestrator/{project}/ticket/{task}", task
 
     def request(self, method: str, path: str, body: dict):
         """The same door as for a click, with the rights of the person who asks now."""
@@ -168,7 +180,7 @@ class App:
         self.sso = SignOn(self.db, self.vault, self.people, self.accounts, url)
         self.scim = Scim(self.db, self.people, self.sso.directory, url)
         self.tokens = Tokens(self.db, self.people, url)
-        self.tokens.notices = self.notices
+        self.tokens.notices, self.scim.tell = self.notices, self.tell
         self.second.handle("person.reset", ("org.manage",), lambda item, p: self.accounts.make_reset(item))
         self.second.handle("signin.mappings", ("org.signin",), lambda item, p: self.sso.map(item, p["mappings"]))
         self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
@@ -1678,6 +1690,16 @@ def feedback_link(app, q):
 def review_feedback(app, q, id):
     app.feedback.review(id, q)
     return {}
+
+
+@route("GET", "/api/feedback/<id>/ways", "app.manage")
+def feedback_ways(app, q, id):
+    return app.feedback.ways(id)
+
+
+@route("POST", "/api/feedback/<id>/work", "app.manage")
+def feedback_work(app, q, id):
+    return app.feedback.work(id, str(q.get("way") or ""), str(q.get("to") or ""))
 
 
 @route("DELETE", "/api/feedback/<id>", "app.use")

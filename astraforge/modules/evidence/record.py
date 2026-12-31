@@ -57,7 +57,7 @@ def _time(value) -> str | None:
 
 class Evidence:
     def __init__(self, db: Database, people, signer: Signer, history):
-        self.db, self.people, self.signer, self.seals = db, people, signer, history
+        self.db, self.people, self.signer, self.seals, self.tell = db, people, signer, history, None
 
     def record(self, release: str) -> dict:
         row = self.db.one("SELECT r.*,e.name AS place,e.approvals AS needed FROM releases r LEFT JOIN environments e ON e.id=r.environment_id WHERE r.id=?", release)
@@ -175,4 +175,6 @@ class Evidence:
         with self.db.write() as db:
             db.execute("UPDATE access_reviews SET decisions=?,finished=? WHERE id=?", (json.dumps(rows), time.time(), review))
             log(db, "access.review_finished", row["name"], f"{sum(not r['keep'] for r in rows)} of {len(rows)} removed", row["team_id"], review)
+        if self.tell:
+            self.tell("access.reviewed", team=row["team_id"])
         return {"removed": sum(not r["keep"] for r in rows)}

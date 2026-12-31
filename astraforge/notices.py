@@ -21,8 +21,9 @@ from .errors import AppError, ServiceError
 from .history import log
 from .vault import Vault
 
-KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you", "attacked": "Attackers use this", "soon": "Starts soon", "refused": "Look at this"}
-START = {"email": ["assigned", "mentioned", "waiting", "decided"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
+KINDS = {"assigned": "gave you a ticket", "mentioned": "mentioned you", "commented": "commented", "moved": "moved a ticket", "due": "Due soon", "rule": "A rule wrote to you", "waiting": "waits for you", "decided": "answered you", "ready": "Finished for you", "attacked": "Attackers use this", "soon": "Starts soon", "refused": "Look at this", "request": "answered your request", "idea": "answered your idea", "duty": "Needs doing", "summary": "Your summary"}
+START = {"email": ["assigned", "mentioned", "waiting", "decided", "request", "duty", "summary"], "app": list(KINDS), "zone": "", "offset": 0, "quiet": None}
+OWN = ("soon", "request", "idea", "duty", "summary")  # about something of the person alone, so no right of a team is asked
 KEEP = 90 * 86400
 CHANNELS = {"slack": re.compile(r"hooks\.slack\.com"), "teams": re.compile(r"[\w.-]+\.(webhook\.office\.com|logic\.azure\.com|environment\.api\.powerplatform\.com)")}
 PLACE = "orchestrator/{project_id}/ticket/{id}"
@@ -57,10 +58,20 @@ class Notices:
                                (new_id(), person, team, kind, title[:300], text[:500], me.name, place, time.time(), f"{once}:{person}" if once else None)).rowcount
         return told
 
+    def own(self, db, people: set, kind: str, title: str, place: str, text: str = "", once: str = "") -> int:
+        """Something that belongs to these people alone, such as an answer to what they asked. The caller has checked that it is theirs."""
+        me, told = access.current(), 0
+        for person in sorted(filter(None, people)):
+            if person == me.id and kind in ("request", "idea"):
+                continue
+            told += db.execute("INSERT INTO notifications(id,person_id,team_id,kind,title,note,by_person,place,created,once) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                               (new_id(), person, access.EVERYWHERE, kind, title[:300], text[:500], "" if kind in ("duty", "summary") else me.name, place, time.time(), f"{once}:{person}" if once else None)).rowcount
+        return told
+
     def wait(self, db, team: str, right: str, title: str, place: str, names: list[str] | None = None, about: tuple = ()) -> int:
         """Tells everyone who may decide, or only those that the catalogue names."""
         wanted = {n.lower() for n in names or []}
-        return self.say(db, team, {p["id"] for p in self.people.who_can(right, team, db) if not wanted or p["name"].lower() in wanted}, "waiting", title, place, about=about)
+        return self.say(db, team, {p["id"] for p in self.people.who_can(right, team, db) if not wanted or p["name"].lower() in wanted}, "waiting", title, place, right=right, about=about)
 
     def announce(self, db, task, event: str, text: str) -> None:
         """Queues a message for the team's channel, if the project has one and wants this event."""
@@ -72,6 +83,8 @@ class Notices:
     @staticmethod
     def _still(person, r) -> bool:
         """Whether someone may still read what they were told. Rights are checked now, not only when it was written."""
+        if r["kind"] in OWN:
+            return True
         if r["team_id"] == access.EVERYWHERE:
             return any(person.can(right) for right in access.ORGANIZATION)
         return person.can("app.use" if r["kind"] in ("waiting", "decided") else "work.read", r["team_id"])
@@ -81,7 +94,7 @@ class Notices:
         person = access.current()
         wanted = set(self.settings()["app"])
         rows = self.db.rows("SELECT id,team_id,kind,title,note,by_person,place,created,seen FROM notifications WHERE person_id=? ORDER BY created DESC LIMIT 100", person.id)
-        rows = [{**r, "team": r.pop("team_id"), "text": KINDS[r["kind"]]} for r in rows if r["kind"] in wanted and (r["kind"] == "soon" or self._still(person, r))]
+        rows = [{**r, "team": r.pop("team_id"), "text": KINDS[r["kind"]]} for r in rows if r["kind"] in wanted and self._still(person, r)]
         return {"unread": sum(r["seen"] is None for r in rows), "items": rows}
 
     def seen(self, notice: str | None) -> None:
@@ -93,7 +106,7 @@ class Notices:
         if not row:
             return dict(START)
         kept = {**START, **json.loads(row["data"])}
-        since = [k for k in KINDS if k not in kept.get("kinds", [x for x in KINDS if x not in ("attacked", "soon", "refused")])]  # a kind that came later is on until someone turns it off
+        since = [k for k in KINDS if k not in kept.get("kinds", [x for x in KINDS if x not in ("attacked", "soon", "refused", "request", "idea", "duty", "summary")])]  # a kind that came later is on until someone turns it off
         return {**kept, "app": [*kept["app"], *since]}
 
     def save_settings(self, data: dict) -> None:
@@ -149,7 +162,7 @@ class Notices:
             to = self.db.one("SELECT email FROM people WHERE id=? AND status='active'", row["person_id"])
             items = [n for n in waiting if person and n["kind"] in settings["email"] and self._still(person, n)]
             if mail["host"] and to and items:
-                lines = [f"{n['by_person'] + ' ' if n['kind'] not in ('due', 'ready') else ''}{KINDS[n['kind']]}: {n['title']}\n{self.url}/#{n['place']}" for n in items]
+                lines = [f"{n['by_person'] + ' ' if n['by_person'] and n['kind'] not in ('due', 'ready') else ''}{KINDS[n['kind']]}: {n['title']}\n{self.url}/#{n['place']}" for n in items]
                 self.email(to["email"], items[0]["title"] if len(items) == 1 else f"{len(items)} updates", "\n\n".join(lines) + "\n\nChange what you receive in Settings, Notifications.")
                 sent += 1
             with self.db.write() as db:

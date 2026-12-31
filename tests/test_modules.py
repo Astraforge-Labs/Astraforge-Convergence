@@ -245,7 +245,7 @@ for path in ("/api/measures", "/api/measures/read", "/api/projects/x/sync", "/ap
 try: web.static("/modules/reports/page.js")
 except NotFound: pass
 else: raise AssertionError("the script is served")
-assert not {"dashboard.saved", "sync.saved", "evidence.exported", "improve.sorted", "release.linked", "rule.saved", "code.watched"} & set(history.EVENTS) and not updates.FEATURES and not app.hooks and not app.projects.listeners and not app.releases.checks and not app.home_cards
+assert not {"dashboard.saved", "sync.saved", "evidence.exported", "improve.sorted", "release.linked", "rule.saved", "code.watched"} & set(history.EVENTS) and not updates.FEATURES and not app.hooks and app.projects.listeners == [app.feedback.moved] and not app.releases.checks and not app.home_cards
 ask("GET", "/api/home")
 project = ask("POST", "/api/projects", name="Plan")["id"]
 ask("POST", f"/api/projects/{project}/tasks", title="Works without any module")

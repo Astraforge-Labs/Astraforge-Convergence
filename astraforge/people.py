@@ -22,10 +22,10 @@ _WORK = "work.comment work.edit work.delete"
 _LINKS = "connection.read connection.use"
 _CODE = f"{_BASE} {_AI} {_WORK} {_LINKS} scan.read code.read code.edit code.publish scan.run pipeline.read release.ask connection.own"
 _TOTALS = "report.read report.security report.release"
-_READ = "app.use team.read application.read work.read scan.read pipeline.read history.read history.export evidence.read evidence.export " + _TOTALS
-_ORGANIZATION = "app.use team.read team.manage org.manage org.roles org.signin access.review history.read history.export"
+_READ = "app.use team.read application.read work.read scan.read pipeline.read history.read history.export evidence.read evidence.export model.read model.use " + _TOTALS
+_ORGANIZATION = "app.use model.read model.use ai.change team.read team.manage org.manage org.roles org.signin access.review history.read history.export"
 BUILT_IN = {role: (name, frozenset(text.split())) for role, name, text in (
-    ("executive", "Executive", f"app.use application.read team.read {_TOTALS}"),
+    ("executive", "Executive", f"app.use application.read team.read model.read model.use ai.change {_TOTALS}"),
     ("manager", "Manager", f"{_BASE} {_AI} work.comment {_TOTALS}"),
     ("product_owner", "Product owner", f"{_BASE} {_AI} {_WORK} work.plan work.manage report.read report.release"),
     ("scrum_master", "Scrum master", f"{_BASE} {_AI} {_WORK} work.plan work.manage report.read"),
@@ -39,6 +39,10 @@ BUILT_IN = {role: (name, frozenset(text.split())) for role, name, text in (
     ("cloud_reviewer", "Cloud security reviewer", f"{_BASE} {_AI} {_LINKS} scan.read code.read pipeline.read change.review"),
     ("auditor", "Auditor", _READ),
     ("compliance", "Compliance", f"{_READ} work.comment access.review"),
+    ("intern", "Intern", f"{_BASE} model.use ai.change work.comment work.edit code.read code.edit"),
+    ("support", "Support agent", f"{_BASE} {_AI} {_WORK}"),
+    ("team_owner", "Team owner without code", f"{_BASE} {_AI} {_WORK} work.plan work.manage team.manage access.review report.read"),
+    ("partner", "Partner from outside", "app.use team.read work.read work.comment work.edit"),
     ("access_admin", "Access administrator", _ORGANIZATION),
     ("integration_owner", "Integration owner", "app.use team.read application.read connection.read connection.manage model.read model.manage app.ai"),
     ("platform_admin", "Platform administrator", f"{_ORGANIZATION} app.manage app.system app.ai application.read application.manage model.read model.manage connection.read connection.manage"),

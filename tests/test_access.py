@@ -30,6 +30,8 @@ EXPECTED = {
     "POST /api/feedback": "app.use",
     "POST /api/feedback/link": "app.manage",
     "PUT /api/feedback/<id>": "app.manage",
+    "GET /api/feedback/<id>/ways": "app.manage",
+    "POST /api/feedback/<id>/work": "app.manage",
     "DELETE /api/feedback/<id>": "app.use",
     "POST /api/feedback/<id>/vote": "app.use",
     "GET /api/feedback/<id>/prepare": "app.manage",

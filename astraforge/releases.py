@@ -87,10 +87,28 @@ class Releases:
         for check in self.checks.values():
             for release, links in check.links(where, teams).items():
                 linked.setdefault(release, []).extend(links)
-        ends = {p["id"]: p["days"] * 86400 for p in places}
-        return {"environments": [{**{k: p[k] for k in ("id", "name", "repo", "position", "approvals", "needs_tests", "locked", "locked_by", "connection_id", "workflow", "branch", "days", "alone")}, "checks": sorted(required(p)), "team": p["team_id"], "current": now.get(p["id"])} for p in places],
-                "freezes": freezes, "releases": [{**self._shape(r, names), "links": linked.get(r["id"], []), "valid_until": self._since(r) + ends.get(r["environment_id"], 0) if r["state"] == "approved" else None} for r in rows],
+        ends, risks = {p["id"]: p["days"] * 86400 for p in places}, self._risks([r for r in rows if r["state"] in LIVE])
+        return {"environments": [{**{k: p[k] for k in ("id", "name", "repo", "position", "approvals", "needs_tests", "locked", "locked_by", "connection_id", "workflow", "branch", "days", "alone", "strict")}, "checks": sorted(required(p)), "team": p["team_id"], "current": now.get(p["id"])} for p in places],
+                "freezes": freezes, "releases": [{**self._shape(r, names), "links": linked.get(r["id"], []), "risks": risks.get(r["id"]), "valid_until": self._since(r) + ends.get(r["environment_id"], 0) if r["state"] == "approved" else None} for r in rows],
                 "checks": [{"id": c.id, "title": c.title} for c in self.checks.values()]}
+
+    def _risks(self, rows: list[dict]) -> dict[str, dict]:
+        """Open critical and high issues of the repository of each release that is on its way. The numbers count every issue, the titles are only those that this person may see."""
+        if not rows:
+            return {}
+        teams, repos = sorted({r["team_id"] for r in rows}), sorted({r["repo"].lower() for r in rows})
+        wanted = f"state='open' AND joined_to IS NULL AND severity>=3 AND team_id IN ({','.join('?' * len(teams))}) AND lower(repo) IN ({','.join('?' * len(repos))})"
+        with self.db.read() as db, self.db.everything(db):
+            counted = db.execute(f"SELECT team_id,lower(repo) AS repo,severity,count(*) AS n FROM issues WHERE {wanted} GROUP BY team_id,lower(repo),severity", (*teams, *repos)).fetchall()  # astraforge-ignore: python-sql-text only ? marks are added
+        where, able = access.only("scan.read")
+        seen = self.db.rows(f"SELECT id,title,severity,due,team_id,lower(repo) AS repo FROM issues WHERE {wanted} AND {where} ORDER BY severity DESC,due LIMIT 500", *teams, *repos, *able)  # astraforge-ignore: python-sql-text only ? marks and our own text are added
+        out = {}
+        for r in rows:
+            here = lambda x, r=r: (x["team_id"], x["repo"]) == (r["team_id"], r["repo"].lower())  # noqa: E731
+            number = {c["severity"]: c["n"] for c in counted if here(c)}
+            if number:
+                out[r["id"]] = {"critical": number.get(4, 0), "high": number.get(3, 0), "issues": [{k: i[k] for k in ("id", "title", "severity", "due")} for i in seen if here(i)][:10]}
+        return out
 
     @staticmethod
     def _shape(r: dict, names: dict) -> dict:
@@ -119,6 +137,8 @@ class Releases:
             found.append("In an emergency, one named person may release alone")
         if new["needs_tests"] < old["needs_tests"]:
             found.append("Passing tests are not needed any more")
+        if new["strict"] < old["strict"]:
+            found.append("A new critical security issue does not stop a release at once any more")
         found += [f"The check {c} is not needed any more" for c in sorted(required(old) - checks)]
         if new["position"] != old["position"]:
             found.append(said("Order", "position"))
@@ -139,10 +159,12 @@ class Releases:
         connection, workflow = data.get("connection") or None, int(data["workflow"]) if data.get("workflow") else None
         values = {"name": name, "repo": repo, "approvals": needed, "position": position, "needs_tests": int(bool(data.get("needs_tests"))), "connection_id": connection, "workflow": workflow, "branch": str(data.get("branch") or "main").strip()[:200], "days": days, "alone": int(bool(data.get("alone")))}
         checks = {str(c) for c in data.get("checks") or []} | ({"servicenow"} if data.get("needs_change") else set())
-        values |= {"checks": json.dumps(sorted(checks)), "needs_change": int("servicenow" in checks)}  # the old column too, because the version before still reads it during an update
+        values |= {"checks": json.dumps(sorted(checks)), "needs_change": int("servicenow" in checks), "strict": int(bool(data.get("strict")))}  # the old column too, because the version before still reads it during an update
         if environment:
             with self.db.read() as db:
                 old = self._place(db, environment)
+            if "strict" not in data:  # a client that does not know it changes nothing about it
+                values["strict"] = old["strict"]
             team, weaker = old["team_id"], self._weaker(old, values, checks)
         else:
             team = access.team_for_new("release.manage", data.get("team"))
@@ -164,11 +186,11 @@ class Releases:
                 if row["personal"]:
                     raise AppError("Releases go on when someone is away, so an environment needs a connection of the team.")
             if environment:
-                db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,days=?,alone=?,checks=?,needs_change=? WHERE id=?", (*values.values(), environment))
+                db.execute("UPDATE environments SET name=?,repo=?,approvals=?,position=?,needs_tests=?,connection_id=?,workflow=?,branch=?,days=?,alone=?,checks=?,needs_change=?,strict=? WHERE id=?", (*values.values(), environment))
                 log(db, "environment.changed", name, team=team, item=environment, **changes(old, values))
             else:
                 environment = new_id()
-                db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,days,alone,checks,needs_change,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
+                db.execute("INSERT INTO environments(name,repo,approvals,position,needs_tests,connection_id,workflow,branch,days,alone,checks,needs_change,strict,id,team_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (*values.values(), environment, team))
                 log(db, "environment.added", name, team=team, item=environment, after=values)
         return {"id": environment}
 
@@ -249,8 +271,11 @@ class Releases:
         before = db.execute("SELECT id,name FROM environments WHERE team_id=? AND lower(repo)=lower(?) AND position<? ORDER BY position DESC LIMIT 1", (row["team_id"], row["repo"], place["position"])).fetchone()
         if before and not db.execute("SELECT 1 AS ok FROM releases WHERE environment_id=? AND commit_id=? AND state='done'", (before["id"], row["commit_id"])).fetchone():
             found.append(f"This commit was not released to {before['name']} yet.")
-        late = db.execute("""SELECT count(*) AS n FROM issues WHERE team_id=? AND lower(repo)=lower(?) AND state='open' AND joined_to IS NULL AND severity=4 AND due<?""", (row["team_id"], row["repo"], datetime.date.today().isoformat())).fetchone()["n"]
-        if late:
+        critical = db.execute("SELECT due FROM issues WHERE team_id=? AND lower(repo)=lower(?) AND state='open' AND joined_to IS NULL AND severity=4", (row["team_id"], row["repo"])).fetchall()
+        late = sum(i["due"] < datetime.date.today().isoformat() for i in critical)
+        if critical and place["strict"]:
+            found.append(f"{len(critical)} critical {'issue is' if len(critical) == 1 else 'issues are'} open.")
+        elif late:
             found.append(f"{late} critical {'issue is' if late == 1 else 'issues are'} past the deadline.")
         return found
 

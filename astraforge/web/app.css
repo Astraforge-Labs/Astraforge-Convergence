@@ -48,7 +48,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);flex:none
 .brand-mark{object-fit:contain}
 [data-theme="dark"] .swatch,.swatch{background:var(--swatch)}
 @media(max-width:600px){.form-row{grid-template-columns:minmax(0,1fr)}.catalog-group,.pad{padding-inline:var(--s4)}.lane-cards{min-height:80px}}
-a.btn{text-decoration:none}
+a.btn{text-decoration:none}a.btn:not(.btn-primary){color:var(--text)}
 #board{position:relative}
 .form-row .input,.form-row .select{min-width:0;width:100%}
 .quick{display:flex;gap:var(--s1);min-width:0;overflow-x:auto;scrollbar-width:none}

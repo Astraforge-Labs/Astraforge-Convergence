@@ -420,6 +420,12 @@ ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE files ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
 CREATE INDEX conversations_by_folder ON conversations(folder_id);
 CREATE INDEX files_by_folder ON files(folder_id);
+""", """
+-- An environment can refuse a release while any critical issue is open. An idea knows the ticket or goal that came out of it.
+ALTER TABLE environments ADD COLUMN strict INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE feedback ADD COLUMN place TEXT NOT NULL DEFAULT '';
+ALTER TABLE feedback ADD COLUMN task_id TEXT NOT NULL DEFAULT '';
+CREATE INDEX feedback_by_task ON feedback(task_id);
 """]
 
 

@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, what a day in a company showed, on `feature/convergence-closure`
+
+- **Built:** T79 to T87. Two modules: `requests` (a desk of a team, the request, and a short talk) and `duties` (duties, steps for joiners and leavers, audits). `reports/summary.py`. Migration 32 for strict environments and for the place of an idea. Four roles.
+- **Tested:** Both databases, every role with every new request, and a browser with seven people in light and dark, wide and narrow. Simulated: no real directory, no mail server and no AI model.
+- **Open:** The day for a duty is a day of the server and not of the person. A step that waits for another team is done when its ticket is done.
+- **For the next run:** `notices.own` tells someone about something of their own without a right of a team. `app.records` collects what an audit has to hold. `app.feedback.takers` is where a module offers a place for ideas.
+
 ## 2026-12-31, files, documents and folders, on `feature/convergence-pilot-v2`
 
 - **Built:** One store for the content of files: the database, a folder, S3 or Azure Blob. PDF, Word, Excel, PowerPoint and pictures in the chat, read in a process of its own. My files. Documents and tables with formulas that the AI makes and changes, Word, Excel and PDF files without packages, earlier versions. Search in chats and files, folders with instructions and files, changing a question, asking again, and a shared copy.

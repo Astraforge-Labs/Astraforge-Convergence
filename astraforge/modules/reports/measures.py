@@ -14,7 +14,7 @@ from ...db import Database, new_id
 from ...errors import AppError, NotFound
 from ...history import log
 
-SMALL = 4  # a team needs this many active members before others see its numbers
+from ...home import SMALL  # a team needs this many active members before others see its numbers
 DAY = 86400
 BACK = 365
 ZERO = datetime.date(1970, 1, 1).toordinal()
@@ -86,6 +86,18 @@ class Measures:
                 db.executemany("INSERT INTO daily_totals VALUES(?,?,?,?,?,?)", rows[at:until])
             at = until
         return {"days": today - first + 1}
+
+    small = SMALL
+
+    def open_to(self, names) -> list[str]:
+        """Those that this person may see for at least one team. The others would only be a wrong zero."""
+        able = {a: bool(self._teams(a)[0]) for a in AREAS}
+        return [m for m in names if able[area(m)]]
+
+    @staticmethod
+    def better(measure: str) -> str:
+        """up, down, or nothing when neither is good by itself."""
+        return MEASURES[measure][2]
 
     def _oldest(self, today: int) -> int:
         """The first day with anything to count, at most a year ago. A new server has nothing, and is ready at once."""

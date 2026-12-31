@@ -13,7 +13,11 @@ For whoever runs AstraForge for a team. The details are in [SERVER.md](SERVER.md
 7. **Administration, Kept data:** choose how long chats, files and other personal data stay, and how much space each person has for files. To keep files outside the database or to scan them for malware, see [SERVER.md](SERVER.md).
 8. **Pipelines:** add the question to AstraForge, see [RELEASES.md](RELEASES.md). Without it, someone can start a deployment in GitHub or Azure DevOps and go past the approvals.
 
+9. **Duties and audits, Duties:** press *Add the usual duties* and give each one to someone. It reminds two weeks before, on the day, and when it is late. What you write when it is done is the proof for an audit.
+
 ## Every week
+
+- **Settings, Feedback:** answer new ideas. *Make it work* turns one into a ticket. The state follows the ticket, and everyone who voted hears of it.
 
 - **Administration, System:** failed jobs, the last backup, connections that do not work.
 - **Administration, History:** filter for *refused*. A few are normal. Many from one person are worth a question.

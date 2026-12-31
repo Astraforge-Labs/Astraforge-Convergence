@@ -13,7 +13,7 @@ from tests.modules import facts
 from tests.support import AppCase
 
 CAN = {  # the reviewed table: what each role may do, beyond opening the app and seeing the team
-    "executive": "report.read report.security report.release application.read",
+    "executive": "report.read report.security report.release application.read model.read model.use ai.change",
     "manager": "report.read report.security report.release model.read model.use ai.change goal.run application.read work.read work.comment",
     "product_owner": "report.read report.release model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete work.plan work.manage",
     "scrum_master": "report.read model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete work.plan work.manage",
@@ -25,11 +25,15 @@ CAN = {  # the reviewed table: what each role may do, beyond opening the app and
     "champion": "model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete connection.read connection.use code.read scan.read scan.run",
     "appsec_lead": "report.read report.security report.release history.read evidence.read model.read model.use ai.change goal.run application.read application.manage work.read work.comment work.edit work.delete connection.read connection.use code.read scan.read scan.run risk.approve pipeline.read change.review",
     "cloud_reviewer": "model.read model.use ai.change goal.run application.read work.read connection.read connection.use code.read scan.read pipeline.read change.review",
-    "auditor": "report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read scan.read pipeline.read",
-    "compliance": "access.review report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read work.comment scan.read pipeline.read",
-    "access_admin": "org.manage org.roles org.signin team.manage access.review history.read history.export",
+    "auditor": "model.read model.use report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read scan.read pipeline.read",
+    "compliance": "model.read model.use access.review report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read work.comment scan.read pipeline.read",
+    "intern": "model.read model.use ai.change application.read work.read work.comment work.edit code.read code.edit",
+    "support": "model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete",
+    "team_owner": "team.manage access.review report.read model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete work.plan work.manage",
+    "partner": "work.read work.comment work.edit",
+    "access_admin": "model.read model.use ai.change org.manage org.roles org.signin team.manage access.review history.read history.export",
     "integration_owner": "app.ai model.read model.manage application.read connection.read connection.manage",
-    "platform_admin": "app.manage app.system app.ai org.manage org.roles org.signin team.manage access.review history.read history.export model.read model.manage application.read application.manage connection.read connection.manage",
+    "platform_admin": "model.read model.use ai.change app.manage app.system app.ai org.manage org.roles org.signin team.manage access.review history.read history.export model.read model.manage application.read application.manage connection.read connection.manage",
 }
 
 # Read before anyone has signed in, or only by services for administrators. They hold no work and no readable key.
@@ -56,7 +60,7 @@ class PeopleCase(AppCase):
 class RoleTests(PeopleCase):
     def test_each_role_against_each_permission(self):
         self.assertEqual(set(CAN), set(people.BUILT_IN))
-        self.assertEqual(len(CAN), 17)
+        self.assertEqual(len(CAN), 21)
         for role, text in CAN.items():
             allowed = set(text.split()) | {"app.use", "team.read"}
             who = self.person(role.title().replace("_", ""), (role, self.red))

@@ -22,7 +22,7 @@ const PLACES = [["Home", "Go to", "home", "house"], ["Feedback", "Settings", "se
 function addPages(modules) {
   for (const {id, page, switch: feature} of modules.filter(m => m.page)) {
     const at = SECTIONS.findIndex(s => s[0] === page.after);
-    SECTIONS.splice(at < 0 ? SECTIONS.length - 1 : at + 1, 0, [id, page.label, page.icon, {open: async (...parts) => (await loadModule(id, page)).open(...parts)}, page.permission.split(" "), feature]);
+    SECTIONS.splice(at < 0 ? SECTIONS.length - 1 : at + 1, 0, [id, page.label, page.icon, {open: async (...parts) => (await loadModule(id, page)).open(...parts)}, page.permission.split(" "), feature, page.server]);
     PLACES.push([page.label, "Go to", id, page.icon]);
     (GROUPS.find(g => g[0] === page.group) || GROUPS[4])[3].push([id, page.label, id]);
   }
@@ -34,11 +34,12 @@ const GROUPS = [["orchestrator", "orchestrator", "kanban", [["orchestrator", "Bo
   ["deploy", "deploy", "rocket", [["deploy", "Releases", "deploy/releases"], ["deploy", "Changes", "deploy/changes"], ["deploy", "Pipelines", "deploy/pipelines"], ["deploy", "Infrastructure", "deploy/infrastructure"], ["deploy", "Runs", "deploy/runs"]]],
   ["insights", "Insights", "chart", [["made", "Documents and views", "made"]]],
   ["setup", "Set up", "plug", [["connections", "Connections", "connections"], ["models", "AI models", "models"], ["teams", "Teams and people", "teams"], ["waiting", "Second person", "waiting"]]]];
+const LESS = new Set(["orchestrator//plan", "orchestrator//tests", "cops/findings", "cops/compare", "deploy/pipelines", "deploy/infrastructure", "deploy/runs", "calendar", "patching", "goals"]);
 let open = [], shared = false, pinned = [], bell;
 const roomy = matchMedia("(min-width:1241px)");
 /** The menu: groups that open and close, or only the icons. On a smaller window always one row of places. */
 function rail() {
-  open = SECTIONS.filter(s => [s[4]].flat().some(may) && (shared || !["teams", "waiting", "admin"].includes(s[0])) && (!s[5] || on(s[5])));
+  open = SECTIONS.filter(s => [s[4]].flat().some(may) && (shared || !["teams", "waiting", "admin"].includes(s[0]) && !s[6]) && (!s[5] || on(s[5])));
   const wide = roomy.matches && recall("menu", "wide") !== "icons", kept = new Set(recall("menuOpen", [])), here = id => open.some(s => s[0] === id);
   $("#app").classList.toggle("menu-wide", wide);
   $("#app").classList.toggle("menu-icons", roomy.matches && !wide);
@@ -46,8 +47,9 @@ function rail() {
   const size = roomy.matches ? h("button", {type: "button", class: "rail-size", "aria-expanded": String(wide), "aria-label": wide ? "Show only icons" : "Show the whole menu", title: wide ? "Show only icons" : "Show the whole menu", onclick: () => { remember("menu", wide ? "icons" : "wide"); last = ""; rail(); mark(); $(".rail-size").focus(); }}, icon("panel-left")) : null;
   if (!wide) return $("#rail").replaceChildren(...open.map(one), ...(size ? [size] : []));
   const link = ([, label, to]) => h("a", {href: "#" + to, "data-to": to}, label);
+  const watches = shared && may("evidence.export") && !may("work.edit") && !may("code.read");  // an auditor needs what was decided, not the tools. The pages stay open to them
   const group = ([id, label, symbol, places]) => {
-    const shown = [...places, ...(id === "insights" ? pinned : [])].filter(p => here(p[0]));
+    const shown = [...places, ...(id === "insights" ? pinned : [])].filter(p => here(p[0]) && !(watches && LESS.has(p[2])));
     if (!shown.length) return null;
     const list = h("div", {class: "rail-list", id: "menu-" + id, hidden: !kept.has(id)}, shown.map(link));
     const top = h("button", {type: "button", class: "rail-top", "aria-expanded": String(kept.has(id)), "aria-controls": "menu-" + id, onclick: () => { unfold(top, list.hidden); remember("menuOpen", [...recall("menuOpen", []).filter(x => x !== id), ...(list.hidden ? [] : [id])]); }}, icon(symbol), h("span", {class: "grow"}, section(label)), icon("chevron-right", true));

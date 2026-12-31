@@ -15,6 +15,6 @@ def changes(do):
 
 
 facts = Facts(
-    routes={"GET /api/measures": "app.use", "GET /api/measures/read": "app.use", "GET /api/measures/split": "app.use", "POST /api/measures/count": "app.manage",
+    routes={"GET /api/measures": "app.use", "GET /api/measures/read": "app.use", "GET /api/measures/split": "app.use", "GET /api/summary": "app.use", "POST /api/measures/count": "app.manage",
             "POST /api/dashboards": "app.use", "PUT /api/dashboards/<id>": "app.use", "DELETE /api/dashboards/<id>": "app.use"},
     no_event={"POST /api/measures/count"}, ids={"dashboards": "board"}, tables=("daily_totals", "dashboards"), sample=sample, changes=changes)

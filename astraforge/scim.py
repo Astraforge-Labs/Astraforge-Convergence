@@ -244,6 +244,7 @@ def _change(resource: dict, op: str, path: str, value) -> None:
 class Scim:
     def __init__(self, db: Database, people: People, directory: Directory, url: str = ""):
         self.db, self.people, self.directory, self.base = db, people, directory, url + "/scim/v2"
+        self.tell = None  # set by the app: says that someone came or left
 
     # -- administration
     def clients(self) -> dict:
@@ -420,6 +421,8 @@ class Scim:
                        (person, client["id"], data["userName"], json.dumps(data), time.time()))
             db.execute("UPDATE people SET name=?,email=?,external_id=? WHERE id=?", (name, email, external, person))
         self._status(client, person, active)
+        if active and self.tell:
+            self.tell("person.joined", who=name)
         return self._user(client, person)
 
     def _save_user(self, client: dict, old: dict, body: dict) -> dict:
@@ -447,6 +450,8 @@ class Scim:
             if not active:
                 self._removing(client, 1)
             self.people.set_status(person, "active" if active else "disabled")
+            if not active and self.tell:
+                self.tell("person.left", who=self.db.one("SELECT name FROM people WHERE id=?", person)["name"])
 
     def _remove_user(self, client: dict, user: dict) -> None:
         self._status(client, user["id"], False)

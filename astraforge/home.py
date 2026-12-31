@@ -8,7 +8,7 @@ import time
 from . import access
 
 
-def page(app) -> dict:
+def page(app, modules: bool = True) -> dict:
     person, db, today, cards = access.current(), app.db, datetime.date.today().isoformat(), []
 
     def card(name: str, title: str, permission: str, column: str, query: str, shape, empty: str, *values, to: str = "") -> None:
@@ -18,6 +18,7 @@ def page(app) -> dict:
         where, teams = access.only(permission, column)
         rows = db.rows(query.format(where=where), *teams, *values)
         cards.append({"id": name, "title": title, "count": len(rows), "items": [shape(r) for r in rows[:8]], "empty": empty, "to": to})
+    card.put = cards.append  # for a card that is not a list of rows
     ticket = lambda r: {"text": f"#{r['number']} {r['title']}", "note": r["name"], "due": r["due"], "late": bool(r["due"] and r["due"] < today), "to": f"orchestrator/{r['project_id']}/ticket/{r['id']}", "ref": ("ticket", r["id"])}  # noqa: E731
     who = "local" if person.id == access.LOCAL_PERSON.id else person.id
 
@@ -49,12 +50,15 @@ def page(app) -> dict:
         card("ready", "Releases ready to start or running", "pipeline.run", "r.team_id", "SELECT r.id,r.version,r.state,e.name FROM releases r JOIN environments e ON e.id=r.environment_id WHERE {where} AND r.state IN ('approved','running') ORDER BY r.created LIMIT 100",
              lambda r: {"text": f"{r['version']} to {r['name']}", "note": "Running" if r["state"] == "running" else "Approved, start it", "to": f"deploy/releases/{r['id']}", "ref": ("release", r["id"])}, "Nothing is ready to release.", to="deploy/releases")
     for add in app.home_cards:
-        add(card, person)
+        if modules or not getattr(add, "whole", False):  # the summary asks for the other cards itself
+            add(card, person)
     if person.can("report.read"):
         where, teams = access.only("report.read", "t.id") if app.db.shared or access.EVERYWHERE not in person.teams("report.read") else ("1=1", [])
         names = {r["id"]: r["name"] for r in db.rows(f"SELECT t.id,t.name FROM teams t WHERE {where}", *teams)}  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
         found = totals(app, set(names))
-        cards.append({"id": "totals", "title": "Your teams", "count": len(found), "items": [{"text": names[t], "note": f"{n['open']} open tickets, {n['done']} done in 30 days" + (f", {n['issues']} open security issues" if person.can('report.security', t) or person.can('scan.read', t) else ""), "to": "teams"} for t, n in sorted(found.items(), key=lambda x: names[x[0]].lower())][:50], "empty": "You have no team yet.", "to": ""})
+        few = small(app, {t for t in names if not person.can("work.read", t)}) if app.db.shared else set()
+        note = lambda t, n: f"Fewer than {SMALL} members, so no numbers" if t in few else f"{n['open']} open tickets, {n['done']} done in 30 days" + (f", {n['issues']} open security issues" if person.can("report.security", t) or person.can("scan.read", t) else "")  # noqa: E731
+        cards.append({"id": "totals", "title": "Your teams", "count": len(found), "items": [{"text": names[t], "note": note(t, n), "to": "teams"} for t, n in sorted(found.items(), key=lambda x: names[x[0]].lower())][:50], "empty": "You have no team yet.", "to": ""})
     if app.db.shared and person.can("app.system"):
         with access.acting_as(access.SYSTEM):
             dead = db.rows("SELECT kind,error FROM jobs WHERE status='dead' ORDER BY finished DESC LIMIT 100")
@@ -63,6 +67,7 @@ def page(app) -> dict:
     return {"name": person.name, "cards": cards}
 
 
+SMALL = 4  # a team needs this many members before someone who does not see its work gets its numbers. The reports use the same
 CORE = ("teams", "project", "model", "connection", "scan")  # who may do one of these sets AstraForge up, so the first page welcomes them
 
 
@@ -86,6 +91,13 @@ def steps(app) -> list[dict]:
     for more in app.steps:  # from modules
         more(step, has)
     return found
+
+
+def small(app, teams: set[str]) -> set[str]:
+    """Teams whose numbers would say something about single people."""
+    with access.acting_as(access.SYSTEM):
+        sizes = {r["team"]: r["n"] for r in app.db.rows("SELECT m.team_id AS team,count(DISTINCT m.person_id) AS n FROM memberships m JOIN people p ON p.id=m.person_id WHERE p.status='active' AND (m.ends IS NULL OR m.ends>?) GROUP BY m.team_id", time.time())}
+    return {t for t in teams if sizes.get(t, 0) < SMALL}
 
 
 def totals(app, teams: set[str]) -> dict[str, dict]:

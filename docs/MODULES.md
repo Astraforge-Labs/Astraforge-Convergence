@@ -7,11 +7,13 @@ AstraForge is one program with a core and modules. The core holds what everythin
 | `assistants` | Lets AI assistants outside of AstraForge look things up and prepare changes |
 | `calendar` | Own events with those of Outlook and Google, sprints, deadlines, freezes, releases, who is away, and invitations |
 | `codework` | Watched repositories: work on GitHub, GitLab and Azure Repos finds its ticket |
+| `duties` | Duties that come back, steps for joiners and leavers, and audits with their questions and answers. It needs `requests` |
 | `evidence` | The record of each release for auditors, and reviews of access |
 | `goals` | Work that goes on for days, step by step, until it is proven |
 | `improve` | From feedback to a reviewed change with an AI model. Off unless `ASTRAFORGE_IMPROVE=on` |
 | `patching` | What is old in repositories and on machines, what attackers use now, and when an update fits |
 | `reports` | Dashboards with totals for teams and projects |
+| `requests` | Ask another team for something, such as IT support, and follow only the own request |
 | `rules` | Small steps that run when something happens to a ticket |
 | `servicenow` | Change requests that hold back a release, and incidents |
 | `sync` | Keeps projects and Jira or Azure Boards the same |

@@ -75,6 +75,7 @@ With your own account in GitHub or another tool, choose **Connections**, then th
 
 - **Deploy, Changes to review:** give AstraForge a Terraform or Bicep plan. It says in words what becomes public, weaker or deleted. An approval counts only for that plan and commit.
 - **Deploy, Releases:** set up environments, approvals, locks and freezes. A release starts with exactly the approved commit. An approval ends after 7 days, or when something important has changed. [How releases work with your pipeline](RELEASES.md).
+- Whoever approves a release sees the critical and high security issues that are open in its repository. With *No release while a critical security issue is open*, a new one stops it at once, and not only after its deadline.
 - In an emergency, a release goes past freezes and open problems. One other person still approves it, unless the environment allows it alone, and someone reviews it afterwards.
 - **Second person:** whoever weakens a protection, gives strong rights or calls a serious finding harmless needs someone else to agree.
 
@@ -82,9 +83,23 @@ With your own account in GitHub or another tool, choose **Connections**, then th
 
 **Evidence** collects who asked, who approved, the tests, the scans and the exceptions of a release into one signed file. Someone can check it without AstraForge. **Access reviews** keep who had which role, and who confirmed it.
 
+**Duties and audits, Audits** holds a whole audit: its time, a sample that the server takes by chance, questions to people with their answers, and your results. *Save the package* puts all of it into one signed file, with the duties and access reviews of that time. The menu of an auditor shows only what was decided. Every other page that you may see stays open by its link.
+
 ## Manager
 
 **Home** and **Reports** show totals of your teams. You can open their tickets and comment on them. There are no numbers about single people. Someone who should see only totals gets the role *Executive*.
+
+**Reports, Summary** says in a few lines what changed in the last week, month or quarter, and what needs a decision. Whoever leads without tickets of their own finds it on **Home** and gets it every Monday. Turn it off in **Settings, Notifications**. Numbers of a team with fewer than four people are hidden.
+
+You can ask the AI too. It gives you the totals that you may see, and no single ticket when you may not open one.
+
+## IT support, HR and everyone who gets requests
+
+**Requests** lets anyone ask your team for something. Whoever may plan the work of a team chooses *Who takes requests, Take requests*, a project, and the kinds of requests with their questions. Each request becomes a ticket there. The person sees the request, its state and your answers, and nothing else of your work. Comments in the ticket stay in your team.
+
+**Duties and audits, Joiners and leavers** holds the steps for a new or a leaving colleague: who does what, how many days before or after the day. A step for another team goes there as a request. The steps can start by themselves when the company directory adds or ends someone. No step gives a right.
+
+Use the role *Team owner without code* for such a team, *Support agent* for its people, *Partner from outside* for a service company, and *Intern* for someone who learns.
 
 ## Administrator
 

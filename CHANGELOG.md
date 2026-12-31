@@ -2,6 +2,17 @@
 
 ## 1.0.0rc1, not released
 
+- **Requests to another team**, such as IT support. Whoever asks sees only the own request and the answers. The chat can send one after a yes.
+- **An idea becomes work:** administrators hear of a new idea, one press makes a ticket, and the author and everyone who voted hear when its state changes.
+- **Security issues beside a release:** whoever approves sees what is open, and an environment can refuse a release while a critical issue is open.
+- **Duties that come back** with an owner, a reminder and a proof, such as access reviews, restore tests and new keys. People hear two weeks before a role ends.
+- **Joiners and leavers:** steps with owners, also in other teams, started by hand or by the company directory.
+- **Audits:** a time, a sample by chance, questions with answers, and one signed package. Auditors get a shorter menu.
+- **A summary for those who lead**, on Home, in Reports and every Monday.
+- Four more roles: intern, support agent, team owner without code, and partner from outside. Executives, auditors, compliance and administrators may ask the AI.
+- Home hides the numbers of a team with fewer than four people from those who do not see its work, as the reports did already.
+- Whoever has to decide something now hears of it also without a right to tickets.
+
 - Every request now runs as a person with named permissions. The personal edition has one built-in person, so nothing changes there yet.
 - The server edition can store data in PostgreSQL. Set `ASTRAFORGE_DATABASE` to turn it on.
 - The server edition has its own web server, health pages and a clean stop.

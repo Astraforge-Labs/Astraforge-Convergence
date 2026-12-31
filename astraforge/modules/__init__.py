@@ -36,6 +36,7 @@ class Page:
     group: str = "insights"  # its place in the wide menu: orchestrator, workbench, cops, deploy, insights or setup
     script: str = "page.js"
     style: str = ""
+    server: bool = False  # only where several people work
 
 
 @dataclass(frozen=True)
