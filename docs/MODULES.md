@@ -13,6 +13,7 @@ AstraForge is one program with a core and modules. The core holds what everythin
 | `feed` | Sends the history to Microsoft Sentinel, Splunk, a syslog server or an own address |
 | `goals` | Work that goes on for days, step by step, until it is proven |
 | `improve` | From feedback to a reviewed change with an AI model. Off unless `ASTRAFORGE_IMPROVE=on` |
+| `mailbox` | What in the own Outlook, Gmail, Teams and Slack needs an answer |
 | `patching` | What is old in repositories and on machines, what attackers use now, and when an update fits |
 | `purview` | Asks Microsoft Purview about questions and answers of the AI |
 | `reports` | Dashboards with totals for teams and projects |

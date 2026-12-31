@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, live updates and mail, on `feature/convergence-closure`
+
+- **Built:** T66 as `live.py` and the last part of `app.js`: a short question every three seconds, compared with the rights of that moment. T67 to T69 as the module `mailbox`: sorting by fixed rules (`sort.py`), four readers (`services.py`), and a list that lies only in memory.
+- **Tested:** Both databases and a browser with two people. 500 open pages were simulated on two cores. The four services were stand-ins with answers as their makers describe them. No real mailbox, Teams or Slack has been used, so T67 to T69 are marked `[L]`.
+- **Open:** Mentions in channels of Teams are missing, because Microsoft offers no small right for them. Slack does not say whether someone has answered, so such a message stays until *Done*.
+- **For the next run:** A module adds to `app.live_sources` for live updates of its own. `app.grants.begin` and `taken` sign a person in to another service and come back to the page that is named. A card on Home with `later` is filled after the page.
+
 ## 2026-12-31, data protection, on `feature/convergence-closure`
 
 - **Built:** T57 to T65. `careful.py` in front of every model and every share. Legal hold as triggers in PostgreSQL (`rowrules.py`, `HOLDS`), with modules `cases`, `purview`, `feed` and `shelves`. `keep.py` with rules for a team or a level and one question for the job and the preview. Sealed files in `store.py` and `keys.py`. Migrations 33 to 36. The right `case.manage` and the role *Legal and investigations*.

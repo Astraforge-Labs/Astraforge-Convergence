@@ -6498,6 +6498,348 @@
     }
    }
   },
+  "/api/v1/mailbox": {
+   "get": {
+    "operationId": "get_api_v1_mailbox",
+    "tags": [
+     "mailbox"
+    ],
+    "summary": "Page",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "mailbox",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/mailbox/card": {
+   "get": {
+    "operationId": "get_api_v1_mailbox_card",
+    "tags": [
+     "mailbox"
+    ],
+    "summary": "Card",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "mailbox",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/mailbox/connect": {
+   "post": {
+    "operationId": "post_api_v1_mailbox_connect",
+    "tags": [
+     "mailbox"
+    ],
+    "summary": "Connect",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "mailbox",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/mailbox/finish": {
+   "post": {
+    "operationId": "post_api_v1_mailbox_finish",
+    "tags": [
+     "mailbox"
+    ],
+    "summary": "Finish",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "mailbox",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/mailbox/links/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_mailbox_links_id",
+    "tags": [
+     "mailbox"
+    ],
+    "summary": "Disconnect",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "mailbox",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/mailbox/mails/{id}/choose": {
+   "post": {
+    "operationId": "post_api_v1_mailbox_mails_id_choose",
+    "tags": [
+     "mailbox"
+    ],
+    "summary": "Choose",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "mailbox",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/mailbox/mails/{id}/draft": {
+   "post": {
+    "operationId": "post_api_v1_mailbox_mails_id_draft",
+    "tags": [
+     "mailbox"
+    ],
+    "summary": "Draft",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "mailbox",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/mailbox/mails/{id}/read": {
+   "post": {
+    "operationId": "post_api_v1_mailbox_mails_id_read",
+    "tags": [
+     "mailbox"
+    ],
+    "summary": "Read",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "x-module": "mailbox",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/mcp": {
    "post": {
     "operationId": "post_api_v1_mcp",

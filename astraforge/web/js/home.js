@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The first page: the day of one person. The AI stands in the middle, what was made on the left, the own list on the right.
-import {$, area, bin, button, dialog, field, get, h, icon, iconButton, input, layout, level, offset, post, put, recall, remember, say, scroll, SEVERITY, toast, together} from "./ui.js";
+import {$, area, bin, button, dialog, field, get, h, icon, iconButton, input, layout, level, offset, post, put, quietly, recall, remember, say, scroll, SEVERITY, toast, together} from "./ui.js";
 import {planCard} from "./agree.js";
 
-const SYMBOL = {second: "users", exceptions: "shield-alert", changes: "git-compare", releases: "rocket", mine: "list-checks", failing: "circle-alert", sprints: "kanban", unowned: "clock", issues: "shield-alert", ready: "rocket", totals: "users", system: "settings"};
+const SYMBOL = {second: "users", exceptions: "shield-alert", changes: "git-compare", releases: "rocket", mine: "list-checks", failing: "circle-alert", sprints: "kanban", unowned: "clock", issues: "shield-alert", ready: "rocket", totals: "users", system: "settings", mailbox: "inbox"};
 const line = i => h("li", {}, h("a", {href: "#" + i.to, class: "home-line"}, i.severity ? h("span", {class: "level-label"}, level(i.severity), h("span", {class: "sr-only"}, SEVERITY[i.severity])) : null, h("span", {class: "grow"}, h("span", {class: "home-text"}, i.text), i.note ? h("span", {class: "muted small"}, i.note) : null), i.due ? h("span", {class: i.late ? "tag tag-danger" : "tag"}, i.late ? `Late, ${i.due}` : i.due) : i.late ? h("span", {class: "tag tag-danger"}, "Urgent") : null));
 /** The first steps with one's own work, until they are done or someone hides them. */
 function start(steps, again) {
@@ -13,9 +13,11 @@ function start(steps, again) {
 }
 /** Everything that waits, by what this person may do. */
 function waits({cards, steps}, again) {
-  const full = cards.filter(c => c.count), rest = cards.filter(c => !c.count);
+  const full = cards.filter(c => c.count), rest = cards.filter(c => !c.count && !c.later);
+  const slow = c => { const spot = h("div", {hidden: true}); quietly(() => get(c.later)).then(got => { if (got.count) { spot.hidden = false; spot.replaceChildren(card({...c, ...got})); } }).catch(() => {}); return spot; };  // it asks another service, so the page does not wait for it
+  const card = c => h("section", {class: "home-card", "aria-label": c.title}, h("header", {}, icon(SYMBOL[c.id] || "file-text", true), h("h3", {class: "grow"}, c.title), h("span", {class: "num"}, c.count)), h("ul", {}, c.items.map(line)), c.count > c.items.length ? c.to ? h("a", {class: "home-more", href: "#" + c.to}, `Show all ${c.count}`) : h("p", {class: "muted small home-more"}, `${c.count - c.items.length} more`) : null);
   return h("section", {class: "home", "aria-label": "What waits for you"}, h("h2", {class: "home-hello"}, full.length ? "What waits for you" : "Nothing waits for you right now"), start(steps, again),
-    full.map(c => h("section", {class: "home-card", "aria-label": c.title}, h("header", {}, icon(SYMBOL[c.id] || "file-text", true), h("h3", {class: "grow"}, c.title), h("span", {class: "num"}, c.count)), h("ul", {}, c.items.map(line)), c.count > c.items.length ? c.to ? h("a", {class: "home-more", href: "#" + c.to}, `Show all ${c.count}`) : h("p", {class: "muted small home-more"}, `${c.count - c.items.length} more`) : null)),
+    full.map(card), cards.filter(c => c.later).map(slow),
     rest.length ? h("section", {class: "home-quiet"}, h("h3", {}, "All clear"), h("ul", {}, rest.map(c => h("li", {}, icon("check", true), c.empty)))) : null);
 }
 

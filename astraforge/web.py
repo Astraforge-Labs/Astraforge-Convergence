@@ -6,6 +6,7 @@ A gate decides who is asking. `respond` does the rest: page files, the API, limi
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import sys
 import threading
@@ -83,7 +84,9 @@ def page(status: int, title: str, text: str) -> Response:
 
 def carry_on(query: dict) -> Response:
     """The way back from another service. Strict cookies do not travel with it, so a page of our own goes on from here."""
-    place = "/#connections/signed-in/" + quote(str(query.get("state") or "")[:200], safe="") + "/" + quote(str(query.get("code") or query.get("error") or "")[:4000], safe="") + ("" if query.get("code") else "/refused")
+    state = str(query.get("state") or "")[:200]
+    page = state.partition("~")[0] if re.fullmatch(r"[a-z]{1,20}~[\w-]+", state) else "connections"  # our own word, and never an address
+    place = f"/#{page}/signed-in/" + quote(state, safe="") + "/" + quote(str(query.get("code") or query.get("error") or "")[:4000], safe="") + ("" if query.get("code") else "/refused")
     return Response(200, f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><meta http-equiv="refresh" content="0;url={place}"><p>Going back to AstraForge.</p>'.encode())
 
 

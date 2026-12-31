@@ -14,8 +14,9 @@ For whoever runs AstraForge for a team. The details are in [SERVER.md](SERVER.md
 8. **Pipelines:** add the question to AstraForge, see [RELEASES.md](RELEASES.md). Without it, someone can start a deployment in GitHub or Azure DevOps and go past the approvals.
 
 9. **Administration, Security tools:** send the history to Microsoft Sentinel, Splunk or another tool, so that your security team sees attacks where it looks already.
-10. **Legal hold and investigations:** give the role *Legal and investigations* to two people who are not administrators, such as someone from legal and someone from HR. You need them before the first case, not during it.
-11. **Duties and audits, Duties:** press *Add the usual duties* and give each one to someone. It reminds two weeks before, on the day, and when it is late. What you write when it is done is the proof for an audit.
+10. **Administration, Mail and chats:** if people should see what in their mail needs them, enter the application that they sign in to. Choose *Only sender, subject and time* unless the text is really needed. You never see their mail.
+11. **Legal hold and investigations:** give the role *Legal and investigations* to two people who are not administrators, such as someone from legal and someone from HR. You need them before the first case, not during it.
+12. **Duties and audits, Duties:** press *Add the usual duties* and give each one to someone. It reminds two weeks before, on the day, and when it is late. What you write when it is done is the proof for an audit.
 
 ## Every week
 

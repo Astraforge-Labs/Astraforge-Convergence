@@ -49,33 +49,50 @@ class Grants:
         client, secret = str(data.get("client_id") or "").strip()[:300], str(data.get("client_secret") or "").strip()[:500]
         if not service or not client:
             raise AppError("Choose a service and enter the client ID.")
-        team, state, verifier = self.connectors.place(data), secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-        ref = self.vault.put({"client_id": client, "client_secret": secret, "verifier": verifier, "service": data["service"], "name": str(data.get("name") or service["name"])[:80], "team": team, "again": str(data.get("connection") or ""), "personal": bool(data.get("personal"))})
+        team = self.connectors.place(data)
         if data.get("connection") and self.connectors.owned(data["connection"])["team_id"] != team:
             raise NotFound("That connection no longer exists.")
+        return {"url": self.begin(service, {"client_id": client, "client_secret": secret, "service": data["service"], "name": str(data.get("name") or service["name"])[:80], "team": team,
+                                            "again": str(data.get("connection") or ""), "personal": bool(data.get("personal"))}, port)}
+
+    def begin(self, service: dict, kept: dict, port: int | None = None, page: str = "connections") -> str:
+        """The address where the person signs in. `page` is the page of ours that goes on afterwards. The state works once, for this person and this page."""
+        state, verifier = f"{page}~{secrets.token_urlsafe(32)}", secrets.token_urlsafe(48)
+        ref = self.vault.put({**kept, "verifier": verifier, "page": page})
         with self.db.write() as db:
             old = [r["secret_ref"] for r in db.execute("DELETE FROM grant_attempts WHERE person_id=? AND expires<? RETURNING secret_ref", (access.current().id, time.time())).fetchall()]
             db.execute("INSERT INTO grant_attempts VALUES(?,?,?,?)", (_digest(state), access.current().id, ref, time.time() + TRY))
         for r in old:
             self.vault.drop(r)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-        return {"url": service["authorize"] + "?" + urlencode({**service["ask"], "client_id": client, "redirect_uri": self.callback(port), "response_type": "code", "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})}
+        return service["authorize"] + "?" + urlencode({**service["ask"], "client_id": kept["client_id"], "redirect_uri": self.callback(port), "response_type": "code", "state": state, "code_challenge": challenge, "code_challenge_method": "S256"})
 
-    def finish(self, query: dict, port: int | None = None) -> str:
-        """The person has to be the one who started. The state works once."""
-        person = access.current()
+    def taken(self, query: dict, page: str = "connections") -> dict:
+        """What was kept when this person started. Everything else gets the same answer."""
         with self.db.write() as db:
-            row = db.execute("DELETE FROM grant_attempts WHERE state_hash=? AND person_id=? RETURNING secret_ref,expires", (_digest(str(query.get("state") or "")), person.id)).fetchone()
+            row = db.execute("DELETE FROM grant_attempts WHERE state_hash=? AND person_id=? RETURNING secret_ref,expires", (_digest(str(query.get("state") or "")), access.current().id)).fetchone()
         given = self.vault.get(row["secret_ref"]) if row else {}
         if row:
             self.vault.drop(row["secret_ref"])
-        if not given or row["expires"] < time.time():
+        if not given or row["expires"] < time.time() or given.get("page", "connections") != page:
             raise AppError("This sign-in has expired. Start it again in AstraForge.")
         if query.get("error") or not query.get("code"):
             raise AppError("The other service did not allow the connection.")
+        return given
+
+    def exchange(self, service: dict, given: dict, code: str, port: int | None = None) -> dict:
+        return self._ask(service, {"grant_type": "authorization_code", "client_id": given["client_id"], "client_secret": given["client_secret"], "code": code, "redirect_uri": self.callback(port), "code_verifier": given["verifier"]})
+
+    def refresh(self, service: dict, client: str, kept: dict) -> dict:
+        fresh = self._ask(service, {"grant_type": "refresh_token", "client_id": client, "client_secret": kept.get("client_secret", ""), "refresh_token": kept["refresh"]})
+        return {**kept, **fresh, "refresh": fresh["refresh"] or kept["refresh"]}
+
+    def finish(self, query: dict, port: int | None = None) -> str:
+        """The person has to be the one who started. The state works once."""
+        person, given = access.current(), self.taken(query)
         access.require("connection.own" if given.get("personal") else "connection.manage", given["team"])
         service = SERVICES[given["service"]]
-        tokens = self._ask(service, {"grant_type": "authorization_code", "client_id": given["client_id"], "client_secret": given["client_secret"], "code": query["code"], "redirect_uri": self.callback(port), "code_verifier": given["verifier"]})
+        tokens = self.exchange(service, given, query["code"], port)
         kept, config = {**tokens, "client_secret": given["client_secret"]}, {"service": given["service"], "client_id": given["client_id"], "signed_by": person.id, "signed_name": person.name}
         if given["service"] == "jira":
             sites = net.request_json("https://api.atlassian.com/oauth/token/accessible-resources", headers={"Authorization": "Bearer " + tokens["access"]})
@@ -104,6 +121,7 @@ class Grants:
     def _ask(service: dict, form: dict) -> dict:
         form = {k: v for k, v in form.items() if v}
         reply = net.request_json(service["token"], **({"data": form} if service["json"] else {"form": urlencode(form)}))
+        reply = reply.get("authed_user") or reply if service.get("person") else reply  # Slack gives the token of a person inside
         if reply.get("ok") is False or not reply.get("access_token"):
             raise ServiceError("The other service did not accept the sign-in. Connect again.", 400)
         return {"access": reply["access_token"], "refresh": reply.get("refresh_token") or "", "expires": time.time() + int(reply["expires_in"]) if reply.get("expires_in") else None}
@@ -134,8 +152,8 @@ class Grants:
             return kept["access"]  # someone else was faster
         if not kept.get("refresh"):
             raise AppError("The sign-in for this connection has ended. Sign in again.")
-        fresh = self._ask(SERVICES[row["config"]["service"]], {"grant_type": "refresh_token", "client_id": row["config"]["client_id"], "client_secret": kept.get("client_secret", ""), "refresh_token": kept["refresh"]})
-        self.vault.put({**kept, **fresh, "refresh": fresh["refresh"] or kept["refresh"]}, row["secret_ref"])
+        fresh = self.refresh(SERVICES[row["config"]["service"]], row["config"]["client_id"], kept)
+        self.vault.put(fresh, row["secret_ref"])
         return fresh["access"]
 
     # -- GitHub Apps ------------------------------------------------------------------------

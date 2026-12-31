@@ -114,9 +114,9 @@ An invented company with 18 roles was played through on the server edition, with
 ## 1.2 Live, and what needs you
 
 - [x] **T66 Live updates.** Boards, notices and pages change without a new load. *Accept:* rights are checked for each message that is sent; 500 open pages on the test server; works behind the TLS proxy; pages still work when it is off. *Needs a merged pilot.*
-- [ ] **T67 Mail that needs you.** A module with a page and a card on Home. Each person connects the own mailbox, Microsoft 365 first and then Gmail, only for reading and with the smallest right that works. It shows what waits for an answer, has a date, or names a ticket, a release or a customer. *Accept:* nobody else sees it, administrators neither; a mail is not stored, only its number and what the person decided; the first sorting works without AI; the AI reads a mail only with a model that may see it; orders hidden in a mail change nothing. *Needs T59, T66 and a test account.*
-- [ ] **T68 From mail to work.** Make a ticket, a to-do or a meeting from a mail, and write a draft of the answer. *Accept:* each change waits for a yes; AstraForge never sends a mail as the person without the yes. *Needs T67.*
-- [ ] **T69 Teams and Slack that need you.** Mentions and direct messages stand in the same list, with a link to the place. *Accept:* the same rules as for mail. *Needs T67.*
+- [L] **T67 Mail that needs you.** A module with a page and a card on Home. Each person connects the own mailbox, Microsoft 365 first and then Gmail, only for reading and with the smallest right that works. It shows what waits for an answer, has a date, or names a ticket, a release or a customer. *Accept:* nobody else sees it, administrators neither; a mail is not stored, only its number and what the person decided; the first sorting works without AI; the AI reads a mail only with a model that may see it; orders hidden in a mail change nothing. *Needs T59, T66 and a test account.*
+- [L] **T68 From mail to work.** Make a ticket, a to-do or a meeting from a mail, and write a draft of the answer. *Accept:* each change waits for a yes; AstraForge never sends a mail as the person without the yes. *Needs T67.*
+- [L] **T69 Teams and Slack that need you.** Mentions and direct messages stand in the same list, with a link to the place. *Accept:* the same rules as for mail. *Needs T67.*
 
 ## 1.3 Astra Talk, an optional module
 

@@ -40,6 +40,14 @@ What you delete stays in **Settings, Bin** for 30 days. To be asked before every
 
 - **Team files:** folders that belong to a team. Everyone who sees its projects can read them, and who may change tickets may change them. Earlier versions stay, and what is deleted can come back for 30 days. *Add from mine* puts a copy of a file or document of yours there, and the AI can look there when you ask.
 
+### Mail that needs you
+
+**Insights, Mail that needs you** shows what in your own mail and chats waits for an answer, and why: it is only to you, it asks for something, it has a date, or it names a ticket. *Your mailboxes* connects Outlook, Gmail, Teams or Slack, when your administrator has set that up.
+
+- *Done* and *Later* put a mail away. *Make* turns it into a ticket, a to-do or a meeting. You see everything first.
+- *Answer* lets a model write a draft. You copy it into your own mail program. AstraForge never sends a mail for you.
+- Only you see this list. AstraForge keeps no mail. It only remembers what you put away.
+
 **Passwords and card numbers.** AstraForge takes passwords and keys out before a question goes to a model, and asks you when it finds a card number or something like it. Do not put a password into the chat on purpose. If it is wrong, press *This is none*. Your administrator then sees only the form, such as `#### ####`.
 
 Only you see your chats, files and folders. An administrator does not see them in AstraForge. Whoever runs the server can read its database. In a company, two people with a special role can open an investigation, for a reason and a time, and you are normally told when it ends.

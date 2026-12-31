@@ -326,7 +326,7 @@ LOOKS = {
     "services": Look("Connected tools", "connection.use", "no filters. The tools of the company that are connected, and what each can be asked for", outside.services),
     "service": Look("A connected tool", "connection.use", "connection (its name), read (a request from the look services), params (its values), text (words that must be in a result)", outside.service, strange=True),
     "my_list": Look("Your list", "app.use", "done (true, for what was done today too). The own to-do list", _list_of_mine),
-    "my_calendar": Look("Your calendar", "app.use", "days (from today on, 7 without a number). The own calendar of this person", _calendar, strange=True),
+    "my_calendar": Look("Your calendar", "app.use", "days (from today on, 7 without a number). The own calendar", _calendar, strange=True),
     "documents": Look("Documents and tables", "app.use", "text (words of the title) or item. One brings its text", _documents, strange=True),
     "my_files": Look("Your files", "app.use", "text", _my_files, inside=True),
     "my_chats": Look("Earlier chats", "model.use", "text or item", _my_chats, strange=True, inside=True),

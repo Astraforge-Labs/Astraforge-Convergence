@@ -3,6 +3,7 @@
 ## 1.0.0rc1, not released
 
 - **Live updates:** boards, releases, issues and messages change within a few seconds when someone else works on them. What you are writing is never taken away. `ASTRAFORGE_LIVE=off` turns it off.
+- **Mail that needs you:** each person connects the own Outlook, Gmail, Teams or Slack, only for reading. Fixed rules show what waits for an answer and why. A mail becomes a ticket, a to-do or a meeting, and a model can write a draft. AstraForge keeps no mail and sends none.
 - An open page alone no longer keeps someone signed in who went away.
 - **Legal hold:** two people put a person, a team or a project on hold. The database itself then keeps a copy of everything that is deleted or changed, until two people end it.
 - **Investigations:** two people can read private chats and files of someone, for a reason, inside limits, for up to 90 days, and save them as a signed package. Nobody can do it alone, and administrators cannot do it at all. A new role, *Legal and investigations*.
