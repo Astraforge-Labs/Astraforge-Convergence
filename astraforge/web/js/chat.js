@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One conversation at a time, shown on its own page, on the first page, or beside any other page.
-import {$, api, area, button, del, dialog, facts, field, get, h, head, icon, iconButton, input, layout, may, offset, panel, post, put, recall, remember, say, select, showTalk, teamHeader, toast, when} from "./ui.js";
+import {lookFirst, $, api, area, button, del, dialog, facts, field, get, h, head, icon, iconButton, input, layout, may, offset, panel, post, put, recall, remember, say, select, showTalk, teamHeader, toast, when} from "./ui.js";
 import * as home from "./home.js";
 import {planCard, showLink} from "./agree.js";
 import {markdown} from "./markdown.js";
@@ -222,12 +222,12 @@ async function addData() {
   pickData("Add data to this message", "Add to message", (rows, source) => attach([new File([rows.map(r => [r.key, r.title, r.status, r.detail, r.url].filter(Boolean).join(" | ")).join("\n")], source.replace(/[\\/:*?"<>|]/g, " ").trim() + ".txt", {type: "text/plain"})]));
 }
 /** `instead`: an earlier question that this one replaces, with its files. */
-async function send(forced, instead) {
+async function send(forced, instead, sure) {
   const text = forced || $("#message")?.value.trim(), given = instead ? instead.files.filter(f => !f.gone).map(f => f.id) : forced ? [] : ids(), model = $("#model")?.value;
   if (!text && !given.length && !instead || !model || stopper) return;
   const typed = $("#message").value, sentFiles = files;
   const from = where === "side" ? location.hash.slice(1) : where === "home" && day?.sentence.about ? "event/" + day.sentence.about : "";
-  let started = false, going = "";
+  let started = false, going = "", again = false;
   stopper = new AbortController();
   try {
     if (!current) {
@@ -250,8 +250,8 @@ async function send(forced, instead) {
     const stop = h("button", {type: "button", class: "send", id: "stop", "aria-label": "Stop answer", onclick: () => stopper?.abort()}, icon("square"));
     $("#send").replaceWith(stop);
     scroller.scrollTop = scroller.scrollHeight;
-    const response = await fetch(`/api/conversations/${current.id}/send`, {method: "POST", headers: {"Content-Type": "application/json", ...teamHeader()}, body: JSON.stringify({model, text, files: given, instead: instead?.id, offset: offset(), page: from}), signal: stopper.signal});
-    if (!response.ok) throw new Error((await response.json()).error);
+    const response = await fetch(`/api/conversations/${current.id}/send`, {method: "POST", headers: {"Content-Type": "application/json", ...teamHeader()}, body: JSON.stringify({model, text, files: given, instead: instead?.id, offset: offset(), page: from, sure}), signal: stopper.signal});
+    if (!response.ok) { const data = await response.json(); throw Object.assign(new Error(data.error), {careful: data.careful && data}); }
     started = true;
     let reply = "", rest = "", painted = 0, warning = "";
     const parts = [];
@@ -266,6 +266,7 @@ async function send(forced, instead) {
       if (event.type === "plan") { parts.push(planCard(event.plan)); if (event.plan.status !== "waiting") document.dispatchEvent(new Event("work")); }
       if (event.type === "look") { seen.push([event.title, event.count]); live.replaceChildren(looks(seen), h("p", {class: "thinking"}, "Reading")); }
       if (event.type === "start" && (event.omitted || event.shortened)) warning = event.omitted ? `${event.omitted} older messages were left out to make room.` : "An earlier message was shortened to make room.";
+      if (event.type === "start" && event.hidden?.length) warning = "What looked like a password or a key was taken out before it went to the model. " + warning;
       if (event.type === "error") throw new Error(event.error);
     };
     for (;;) {
@@ -286,8 +287,9 @@ async function send(forced, instead) {
     if (!started && !forced) { draft = typed; files = sentFiles; }
     await new Promise(r => setTimeout(r, 150));  // let the server save the part that arrived
     await refresh();
-    if (error.name !== "AbortError") note(error.message, true);
+    if (error.careful) again = await lookFirst(error.careful); else if (error.name !== "AbortError") note(error.message, true);
   } finally { stopper = null; measure(); }
+  if (again) await send(forced, instead, true);
 }
 async function refresh() {
   stopper = null;

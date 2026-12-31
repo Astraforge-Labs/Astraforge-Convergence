@@ -1357,6 +1357,46 @@
     }
    }
   },
+  "/api/v1/careful/wrong": {
+   "post": {
+    "operationId": "post_api_v1_careful_wrong",
+    "tags": [
+     "careful"
+    ],
+    "summary": "Careful wrong",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/changes": {
    "get": {
     "operationId": "get_api_v1_changes",

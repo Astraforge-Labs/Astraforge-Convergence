@@ -26,6 +26,7 @@ from . import __version__, access, coding, connector, deploy, github, home, modu
 from .abilities import Plans
 from .approvals import Approvals
 from .bin import Bin
+from .careful import Careful
 from .catalog import Catalog
 from .closed import Closed
 from .chat import Chat, Models
@@ -89,6 +90,7 @@ class App:
         self.tickets.tell = self.projects._tell
         self.chatgpt = ChatGPTSignIn(self.db, self.vault)
         self.models = Models(self.db, self.vault, self.chatgpt)
+        self.careful = self.models.careful = Careful(self.db, self.second)  # the last check before text goes to a model or a team
         self.places, self.looks = Places(self.db), dict(LOOKS)  # what a link can open, and what the AI may look up. A module may add its own
         self.chat = Chat(self)
         self.connectors = connector.Connectors(self.db, self.vault, self.approvals)
@@ -655,6 +657,22 @@ def set_ai_policy(app, q):
     return {}
 
 
+@route("GET", "/api/careful", "app.ai")
+def careful_rules(app, q):
+    return app.careful.show()
+
+
+@route("PUT", "/api/careful", "app.ai")
+def set_careful_rules(app, q):
+    return app.careful.save(q)
+
+
+@route("POST", "/api/careful/wrong", "app.use")
+def careful_wrong(app, q):
+    app.careful.wrong(q.get("kind"), q.get("shape"))
+    return {}
+
+
 @route("GET", "/api/ai/usage", "report.read")
 def ai_usage(app, q):
     return app.models.control.usage()
@@ -699,7 +717,7 @@ def rename(app, q, id):
 
 @route("POST", "/api/conversations/<id>/share", "model.use", "work.edit")
 def share_conversation(app, q, id):
-    return app.chat.share(id, str(q.get("team") or ""))
+    return app.chat.share(id, str(q.get("team") or ""), q.get("sure") is True)
 
 
 @route("GET", "/api/folders", "model.use")
@@ -776,7 +794,7 @@ def room(app, q):
 
 @route("POST", "/api/conversations/<id>/send", "model.use")
 def send(app, q, id):
-    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""), q.get("files"), q.get("instead"))
+    return app.chat.send(id, q.get("model", ""), str(q.get("text", "")), clock(q).offset, str(q.get("page") or ""), q.get("files"), q.get("instead"), q.get("sure") is True)
 
 
 # Changes that the AI has prepared. Each belongs to the person who asked for it
@@ -1441,7 +1459,7 @@ def make_view(app, q, name):
 
 @route("POST", "/api/made/<id>/share", "app.use")
 def share_made(app, q, id):
-    app.day.share(id, str(q.get("team") or "") or None)
+    app.day.share(id, str(q.get("team") or "") or None, q.get("sure") is True)
     return {}
 
 

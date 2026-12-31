@@ -120,6 +120,7 @@ EXPECTED = {
     "GET /api/mail": "app.system", "PUT /api/mail": "app.system", "POST /api/mail/test": "app.system", "GET /api/projects/<id>/channel": "work.manage", "PUT /api/projects/<id>/channel": "work.manage", "GET /api/search": "app.use",
     "PUT /api/projects/<id>/design": "work.manage", "POST /api/projects/<id>/views": "work.read", "DELETE /api/views/<id>": "work.read",
     "GET /api/system": "app.system",
+    "GET /api/careful": "app.ai", "PUT /api/careful": "app.ai", "POST /api/careful/wrong": "app.use",
     "GET /api/ai/policy": "model.read", "PUT /api/ai/policy": "app.ai", "GET /api/ai/usage": "report.read", "PUT /api/ai/limits/<id>": "app.ai",
     "GET /api/tokens": "app.use", "POST /api/tokens": "app.use", "DELETE /api/tokens/<id>": "app.use", "POST /api/device": "app.use", "POST /api/device/look": "app.use", "GET /api/openapi.json": "app.use",
     "GET /api/clients": "org.signin", "POST /api/clients": "org.signin", "DELETE /api/clients/<id>": "org.signin",

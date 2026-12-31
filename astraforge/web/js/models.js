@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, logo, may, panel, place, post, put, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
+import {area, button, confirmDialog, del, dialog, empty, facts, field, get, h, head, icon, input, layout, logo, may, panel, place, post, put, scroll, select, setSide, table, tabs, toast, when} from "./ui.js";
 
 let models = [], providers = [], signedIn = false, selected = null;
 const provider = id => providers.find(p => p.id === id);
 const isLocal = m => /^https?:\/\/(127\.|localhost|\[::1\])/.test(m.base_url);
 
 const LEVELS = [["public", "Public"], ["internal", "Internal"], ["confidential", "Confidential"], ["restricted", "Restricted, everything"]];
-let tab = "models", policy = {}, usage = null, teams = [], everywhere = false;
+let tab = "models", policy = {}, careful = {}, usage = null, teams = [], everywhere = false;
 function rules(m = {}, local) {
   const f = {max_sensitivity: select(LEVELS, m.max_sensitivity || (local ? "restricted" : "internal")), price_in: input({type: "number", min: 0, step: "any", value: m.price_in ?? "", placeholder: "Not set"}), price_out: input({type: "number", min: 0, step: "any", value: m.price_out ?? "", placeholder: "Not set"})};
   return [f, [field("Most sensitive data it may see", f.max_sensitivity, "Code of an application with a higher sensitivity is not sent to it."), h("div", {class: "form-row"}, field("Price to read", f.price_in, "For one million tokens."), field("Price to write", f.price_out))]];
@@ -84,10 +84,31 @@ function usageView() {
     list.length ? table(["Team", "Tokens", "Token limit", "For each person", "Cost", "Cost limit", ...(may("app.ai") ? ["Action"] : [])], list.map(([id, t]) => { const l = usage.limits[id] || {}, near = l.tokens && t.tokens >= l.tokens * .8 || l.cost && t.cost >= l.cost * .8; return h("tr", {}, h("td", {}, h("strong", {}, t.name), near ? h("span", {class: "tag tag-warning"}, "Near the limit") : null), h("td", {class: "num"}, t.tokens.toLocaleString()), h("td", {class: "num"}, l.tokens?.toLocaleString() || "None"), h("td", {class: "num"}, l.person_tokens?.toLocaleString() || "None"), h("td", {class: "num"}, money(t.cost)), h("td", {class: "num"}, l.cost ? money(l.cost) : "None"), may("app.ai") ? h("td", {}, button("Set limit", () => edit(id, t))) : null); })) : empty("Nothing used this month", "Uses of AI models appear here with their size and cost."),
     usage.rows.length ? table(["Team", "Model", "Used for", "Times", "Tokens read", "Tokens written", "Cost"], usage.rows.map(r => h("tr", {}, h("td", {}, r.team_name), h("td", {}, r.model), h("td", {}, r.purpose), h("td", {class: "num"}, r.uses), h("td", {class: "num"}, r.tokens_in.toLocaleString()), h("td", {class: "num"}, r.tokens_out.toLocaleString()), h("td", {class: "num"}, money(r.cost))))) : null));
 }
+const DOES = {off: "Do nothing", warn: "Ask the person first", hide: "Take it out", block: "Stop the message"};
+/** Passwords, card numbers and the like, before text goes to a model or a team. */
+function sensitive() {
+  const kinds = careful.kinds, act_ = value => select(careful.actions.map(a => [a, DOES[a]]), value), rows = kinds.map(k => [k, act_(k.action), select(LEVELS, k.upto)]);
+  const send = async change => { careful = {...careful, ...await put("/careful", change)}; if (!careful.waits) toast("Rules saved"); await open("rules"); };
+  const own = () => {
+    const lines = area({rows: 5, value: careful.own.map(o => `${o.name}: ${o.mask}`).join("\n"), placeholder: "Employee number: EMP-######", spellcheck: "false"}), fine = area({rows: 3, value: careful.fine.join("\n"), placeholder: "ORD-################", spellcheck: "false"});
+    dialog("Patterns of your organization", [field("Find these too", lines, "One in each line: a name, a colon and the form. # is a digit, @ is a letter, and everything else stands for itself."), field("Never a finding", fine, "Forms that look like a card number or an account and are none, such as your order numbers. One in each line.")],
+      {submit: async () => { const parts = lines.value.split("\n").filter(l => l.trim()).map(l => { const at = l.lastIndexOf(": "); return {name: at < 0 ? "" : l.slice(0, at), mask: at < 0 ? l : l.slice(at + 2)}; }); await send({own: parts, fine: fine.value.split("\n").filter(l => l.trim())}); }});
+  };
+  const team = () => {
+    const which = select(teams.map(t => [t.id, t.name])), body = h("div", {class: "stack"}); let picks = [];
+    const fill = () => { const now = careful.teams[which.value] || {}; picks = kinds.map(k => [k.id, select([["", "As for everyone"], ...careful.actions.slice(1).map(a => [a, DOES[a]])], now[k.id] || "", {"aria-label": k.name})]); body.replaceChildren(...picks.map(([id, s]) => field(kinds.find(k => k.id === id).name, s))); };
+    which.addEventListener("change", fill); fill();
+    dialog("Stricter rules for one team", [field("Team", which), body, h("p", {class: "muted small"}, "The stricter rule counts, for every model.")], {submit: async () => { await send({teams: {...careful.teams, [which.value]: Object.fromEntries(picks.filter(([, s]) => s.value).map(([id, s]) => [id, s.value]))}}); }});
+  };
+  return h("div", {class: "stack"}, h("h2", {}, "Sensitive data"), h("p", {class: "muted"}, "AstraForge looks at every text before it goes to a model or to a team. It works on its own, without a request to anyone. It cannot read pictures, and it finds only what has a clear form."),
+    table(["What", "What happens", "For models that may see up to"], rows.map(([k, does, upto]) => { does.setAttribute("aria-label", `${k.name}: what happens`); upto.setAttribute("aria-label", `${k.name}: for models up to`); return h("tr", {}, h("td", {}, k.name), h("td", {}, does), h("td", {}, upto)); })),
+    Object.keys(careful.teams).length ? h("p", {class: "muted small"}, `Stricter rules exist for ${Object.keys(careful.teams).map(id => teams.find(t => t.id === id)?.name || "a team").join(", ")}.`) : null,
+    h("div", {class: "btn-row"}, button("Save", () => send({rules: Object.fromEntries(rows.map(([k, does, upto]) => [k.id, {action: does.value, upto: upto.value}]))}), {kind: "primary"}), button("Own patterns", own), teams.length ? button("Stricter for one team", team) : null));
+}
 function rulesView() {
   const own = h("input", {type: "checkbox", checked: policy.own_models}), unknown = select(LEVELS, policy.unknown_as), asks = h("input", {type: "checkbox", checked: policy.ask_all});
   const stop = () => policy.stopped ? post("/ai/stop", {on: false}).then(() => { toast("The AI works again"); return open("rules"); }) : confirmDialog("Stop all AI work?", "From the next moment nobody can ask a model, the chat changes nothing, and goals stand still. Everything else goes on as usual.", "Stop all AI work", async () => { await post("/ai/stop", {on: true}); await open("rules"); });
-  return scroll("Rules", h("div", {class: "page-narrow stack"}, h("h2", {}, "Stop switch"), policy.stopped ? h("p", {class: "note note-danger"}, icon("info", true), h("span", {}, "All AI work is stopped.")) : h("p", {class: "muted"}, "For an emergency. It counts for everyone and works at once."), h("div", {class: "btn-row"}, button(policy.stopped ? "Let the AI work again" : "Stop all AI work", stop, {kind: policy.stopped ? "primary" : "danger"})), h("h2", {}, "Rules for AI"), h("label", {class: "check-row"}, own, h("span", {}, "Teams may add their own models. When this is off, only models for every team work.")), h("label", {class: "check-row"}, asks, h("span", {}, "The AI asks before every change. When this is off, small changes that can be taken back happen at once.")), field("Data without a set sensitivity counts as", unknown, "Set the sensitivity of each application in Applications."), h("div", {class: "btn-row"}, button("Save rules", async () => { await put("/ai/policy", {own_models: own.checked, unknown_as: unknown.value, ask_all: asks.checked}); toast("Rules saved"); }, {kind: "primary"}))));
+  return scroll("Rules", h("div", {class: "page-narrow stack"}, h("h2", {}, "Stop switch"), policy.stopped ? h("p", {class: "note note-danger"}, icon("info", true), h("span", {}, "All AI work is stopped.")) : h("p", {class: "muted"}, "For an emergency. It counts for everyone and works at once."), h("div", {class: "btn-row"}, button(policy.stopped ? "Let the AI work again" : "Stop all AI work", stop, {kind: policy.stopped ? "primary" : "danger"})), h("h2", {}, "Rules for AI"), h("label", {class: "check-row"}, own, h("span", {}, "Teams may add their own models. When this is off, only models for every team work.")), h("label", {class: "check-row"}, asks, h("span", {}, "The AI asks before every change. When this is off, small changes that can be taken back happen at once.")), field("Data without a set sensitivity counts as", unknown, "Set the sensitivity of each application in Applications."), h("div", {class: "btn-row"}, button("Save rules", async () => { await put("/ai/policy", {own_models: own.checked, unknown_as: unknown.value, ask_all: asks.checked}); toast("Rules saved"); }, {kind: "primary"})), sensitive()));
 }
 function render() {
   const names = [["models", "Models"], ...(may("report.read") ? [["usage", "Usage"]] : []), ...(may("app.ai") ? [["rules", "Rules"]] : [])];
@@ -101,7 +122,7 @@ export async function open(view) {
   [models, providers, status] = await Promise.all([get("/models"), get("/providers"), get("/status")]);
   signedIn = status.chatgpt;
   if (status.edition === "server" && !teams.length) { const me = await get("/me"); everywhere = me.everywhere.includes("model.manage"); if (me.everywhere.length) teams = (await get("/organization")).teams; }
-  if (tab === "usage" && may("report.read")) usage = await get("/ai/usage"); else if (tab === "rules" && may("app.ai")) policy = await get("/ai/policy"); else tab = "models";
+  if (tab === "usage" && may("report.read")) usage = await get("/ai/usage"); else if (tab === "rules" && may("app.ai")) [policy, careful] = await Promise.all([get("/ai/policy"), get("/careful")]); else tab = "models";
   selected = models.find(m => m.id === selected?.id) || null;
   render();
 }

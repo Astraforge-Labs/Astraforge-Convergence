@@ -54,11 +54,21 @@ export async function api(method, path, body) {
   }
   const data = await response.json().catch(() => ({error: "The reply could not be read."}));
   if (response.status === 401) location.reload();  // the session ended, so the sign-in page takes over
+  if (response.status === 409 && data.careful && !body?.sure && await lookFirst(data)) return api(method, path, {...body, sure: true});
   if (!response.ok) throw new ApiError(data.error, response.status);
   if (method !== "GET" && /^\/(models|connections)(\/[^/]+)?$/.test(path)) document.dispatchEvent(new Event("changed"));
   if (method !== "GET" && !path.startsWith("/plans/")) document.dispatchEvent(new Event("touched"));  // a change by hand, so a card that offers to undo looks again
   if (data?.waits) setTimeout(() => toast(data.message), 300);  // after the page's own message, because nothing was changed yet
   return data;
+}
+/** Something that looks like a card number and so on is about to leave. The person decides, and can say that it is none. */
+export function lookFirst({error, careful}) {
+  return new Promise(done => {
+    let yes = false;
+    const box = dialog("Look at this first", [h("p", {}, error), h("ul", {class: "plain-list stack"}, careful.map(k => h("li", {class: "row wide"}, h("span", {class: "grow"}, h("strong", {}, k.name), " ", h("span", {class: "mono muted"}, k.shape)), button("This is none", async event => { await api("POST", "/careful/wrong", {kind: k.kind, shape: k.shape}); event.target.replaceWith(h("span", {class: "muted small"}, "Reported, without the value")); })))),
+      h("p", {class: "muted small"}, "The letters and digits are not shown here, only the form.")], {label: "Go on with it", busy: "Going on", submit: async () => { yes = true; }});
+    box.addEventListener("close", () => done(yes));
+  });
 }
 export const get = path => api("GET", path);
 export const post = (path, body) => api("POST", path, body);

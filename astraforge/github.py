@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 from . import access, net
 from .approvals import Approvals
+from .careful import HIDDEN
 from .connector import Connectors
 from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound, ServiceError
@@ -370,6 +371,8 @@ def apply_edits(content: str, reply: str) -> str:
     for edit in edits:
         if not isinstance(edit, dict) or not isinstance(edit.get("find"), str) or not isinstance(edit.get("replace"), str):
             raise ServiceError("The model did not return a usable change. Try again.")
+        if any(mark not in content for mark in HIDDEN.findall(edit["replace"])):
+            raise ServiceError("A value was hidden from the model, and its change would remove it. Change that line yourself.")
         if not edit["find"]:
             if content:
                 raise ServiceError("The model did not say where the change goes. Try again.")

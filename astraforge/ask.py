@@ -14,6 +14,7 @@ from typing import Callable, NamedTuple
 
 from . import access, coding, context, files, home, outside, sheets, speech
 from .abilities import Said
+from .careful import HIDDEN
 from .day import clock
 from .errors import AppError, Missing, NotFound
 from .history import EVENTS
@@ -499,6 +500,8 @@ These examples show exactly what you write. An instruction stands alone, with no
         if kind == "LOOK":
             result, shown = self.look(data, room)
             return result, {"type": "look", **shown}
+        if kind == "DO" and HIDDEN.search(json.dumps(data, ensure_ascii=False)):
+            return "This holds a value that was hidden from you. Do not write it. A person has to change it.", {"type": "look", "title": "A hidden value was kept as it is", "count": 0}
         try:
             with access.acting_as(self.person(), access.needed()):
                 if kind == "SHOW" and isinstance(data.get("view"), dict):

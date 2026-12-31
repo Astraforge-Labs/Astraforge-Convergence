@@ -3,7 +3,7 @@
 import {area, button, dialog, empty, field, get, h, head, layout, post, scroll, table, toast, when} from "./ui.js";
 import {secretLink} from "./teams.js";
 
-const KIND = {environment: "Release protection", "environment.remove": "Release protection", "environment.unlock": "Release protection", "freeze.end": "Release protection", "issue.wrong": "Security finding", "role.give": "Rights", "role.change": "Rights", "person.invite": "New person", "person.reset": "Sign-in", "signin.mappings": "Rights"};
+const KIND = {environment: "Release protection", "environment.remove": "Release protection", "environment.unlock": "Release protection", "freeze.end": "Release protection", "issue.wrong": "Security finding", "role.give": "Rights", "role.change": "Rights", "person.invite": "New person", "person.reset": "Sign-in", "signin.mappings": "Rights", careful: "Sensitive data"};
 
 function decide(w, yes, again) {
   const note = area({rows: 3});

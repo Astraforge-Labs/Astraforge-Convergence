@@ -79,6 +79,8 @@ class EveryChangeTests(AppCase):
         do("PUT /api/models/<id>", {"name": "Better", "key": SECRET + "2", "context": 9000, "max_output": 2000}, id=model)
         do("POST /api/models/<id>/test", id=model)
         do("PUT /api/ai/policy", {"own_models": True, "unknown_as": "internal"})
+        do("PUT /api/careful", {"rules": {"card": {"action": "hide"}}})
+        do("POST /api/careful/wrong", {"kind": "card", "shape": "####"})
         do("PUT /api/ai/limits/<id>", {"tokens": 1000000}, id="personal")
         for on in (True, False):
             do("POST /api/ai/stop", {"on": on})

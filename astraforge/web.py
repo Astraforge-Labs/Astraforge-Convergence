@@ -104,7 +104,7 @@ def respond(app, gate: Gate, request: Request) -> Response:
     try:
         return _respond(app, gate, request)
     except AppError as exc:
-        answer = json_response(exc.status, {"error": str(exc)})
+        answer = json_response(exc.status, {"error": str(exc), **getattr(exc, "more", {})})
         if isinstance(exc, TooFast):
             answer.headers["Retry-After"] = str(exc.wait)
         return answer

@@ -84,6 +84,11 @@ def clock(q: dict, now: float | None = None) -> Clock:
     return Clock(now or time.time(), max(-840, min(840, offset)))
 
 
+def _plain(title: str, kind: str, content: str) -> str:
+    """The words of something that was made, without the signs that JSON puts around them."""
+    return f"{title}\n{json.loads(content)['text'] if kind == 'document' else content}"
+
+
 class Day:
     def __init__(self, app):
         self.app, self.db = app, app.db
@@ -459,6 +464,11 @@ class Day:
             title = _text(data["title"], 160, "Enter a title.") if "title" in data else row["title"]
             content = self._content(row["kind"], data["content"]) if "content" in data else row["content"]
             changed = title != row["title"] or content != row["content"]
+        if changed and row["shared"] and row["kind"] != "view":
+            self.app.careful.share(_plain(title, row["kind"], content), row["team_id"], data.get("sure") is True)
+        with self.db.write() as db:
+            if self._made(db, item)["version"] != row["version"]:
+                raise Conflict("This changed on another device. Reload to see the latest version.")
             if row["kind"] == "view" and content != row["content"]:  # one step back
                 before = {k: v for k, v in json.loads(row["content"]).items() if k != "before"}
                 content = json.dumps({**json.loads(content), "before": before}, ensure_ascii=False)
@@ -489,12 +499,17 @@ class Day:
             now = self._made(db, item)["version"]
         return self.rewrite(item, {"title": old["title"], "content": {k: v for k, v in old["content"].items() if k != "before"}, "version": now})
 
-    def share(self, item: str, team: str | None) -> None:
+    def share(self, item: str, team: str | None, sure: bool = False) -> None:
         """Gives the people of one team the link. It never gives them a right: numbers and items stay limited to what each of them may see."""
+        if team:
+            access.require("work.edit", team)
+            with self.db.read() as db:
+                row = self._made(db, item)
+            if row["kind"] != "view":  # a view holds no values, only what it asks for
+                self.app.careful.share(_plain(row["title"], row["kind"], row["content"]), team, sure)
         with self.db.write() as db:
             row = self._made(db, item)
             if team:
-                access.require("work.edit", team)
                 if team not in (access.PERSONAL_TEAM,) and not db.execute("SELECT 1 AS ok FROM teams WHERE id=?", (team,)).fetchone():
                     raise NotFound("That team does not exist.")
             db.execute("UPDATE made SET shared=?,team_id=? WHERE id=?", (int(bool(team)), team or "", item))
