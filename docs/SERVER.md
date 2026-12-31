@@ -147,6 +147,14 @@ Instead of `keys.json`, the master key can stay in Azure Key Vault or HashiCorp 
 
 To move from the key file, add `ASTRAFORGE_KEY_SERVICE` to `astraforge.env`, keep `ASTRAFORGE_KEY_FILE`, and start once. AstraForge seals every saved key again. Then remove `ASTRAFORGE_KEY_FILE`, but keep the file for as long as you keep older backups. Turn on soft delete and purge protection in the vault, because a lost key means lost secrets.
 
+## A connection to the database that nobody can read
+
+When PostgreSQL runs on another machine, add `sslmode=verify-full` and `sslrootcert=/path/to/ca.pem` to `ASTRAFORGE_DATABASE` and `ASTRAFORGE_DATABASE_OWNER`. Without it, someone in the network between could read everything or answer in place of the database. `server check` and the page **System** warn you.
+
+## Leaked passwords
+
+A new password that stands in a published leak is refused. A short list comes with AstraForge. For the full one, download the SHA-1 list of Have I Been Pwned with its official downloader as one file, sorted by value, and name it in `ASTRAFORGE_LEAKED`. Nobody outside is asked.
+
 ## Files outside the database
 
 What people give to a chat, and files in tickets, lie in the database. This needs no setup, and each backup holds them. Move them out when they make the database large. Update every server first, then set `ASTRAFORGE_FILES` in `astraforge.env`:
@@ -160,9 +168,10 @@ What people give to a chat, and files in tickets, lie in the database. This need
 Then run `astraforge --config FOLDER server check`. It writes, reads and deletes a small file. `astraforge --config FOLDER server files` moves what is there already. To move from one outside place to another, name the old one in `ASTRAFORGE_FILES_BEFORE`.
 
 - **On your own servers:** for a test or a small team, stay with the database or use a folder, because neither needs another program. When several servers share the files, use a share or your own S3 storage. We tried it with Garage 2.6.0 on one machine, without TLS and only with invented files. For Garage, set `AWS_REGION` to the `s3_region` of its settings. The address needs `https://`, except on the same machine. MinIO speaks the same way, but its free edition is no longer maintained.
-- AstraForge does not encrypt the files or the chats itself. Turn on encryption for the disk, the database or the bucket.
+- **AstraForge encrypts each file before it leaves the server**, with an own key for each file, and the master key protects these keys. The bucket alone shows nothing, and without the master key nobody can open the files. So the backup of `keys.json` counts for them too. A new master key does not touch the files. If a tool of yours has to read the bucket, set `ASTRAFORGE_FILES_SEALED=no`. Files from before are read as they are, and `server files` encrypts them.
+- Files in the database and the text of chats are not encrypted by AstraForge. Turn on encryption for the disk or the database.
 - Keep the bucket or container private. AstraForge never gives out a link to it. People get each file through AstraForge, which checks their rights every time.
-- The place sees random names and the content, but not the name of a file or whose it is. A checksum in the database shows when content was changed there. Such a file is not given out.
+- The place sees random names, sealed content and sizes, but not the name of a file or whose it is. A checksum in the database shows when content was changed there. Such a file is not given out.
 - **A backup of the database does not hold these files then.** Turn on versions or soft delete in the bucket for at least as long as you keep backups.
 
 ## Scan files for malware
@@ -211,6 +220,10 @@ At 600 people the 2 processors were the limit. Real people click less often than
 
 The lower rows are estimates from the first. Run `tools/load.py` on your own machine before you rely on them. It makes its own database and removes it again.
 
+## Live updates
+
+An open page asks every three seconds whether something has changed. This needs no setting in the proxy. On our test machine with two cores, one server answered 380 such questions a second, and 500 open pages need 170. `ASTRAFORGE_LIVE=off` turns it off. Pages then change when someone opens them.
+
 ## Watch it
 
 - **Administration, System** shows servers, failed jobs, late schedules and other problems.
@@ -222,7 +235,7 @@ The lower rows are estimates from the first. Run `tools/load.py` on your own mac
 
 ## How long data stays
 
-**Administration, Kept data** deletes old chats, calendar entries, done to-dos and AI numbers after the days that you choose. The history of changes stays forever, because it is sealed. It holds names and titles, so say so in your privacy notice. A backup keeps what it had, so delete old backups too.
+**Administration, Kept data** deletes old chats, files, calendar entries, done to-dos, done tickets, shared documents and AI numbers after the days that you choose, for everyone, for a team or for sensitive data. A legal hold is stronger than every rule. The history of changes stays forever, because it is sealed. It holds names and titles, so say so in your privacy notice. A backup keeps what it had, so delete old backups too.
 
 ## When something is wrong
 

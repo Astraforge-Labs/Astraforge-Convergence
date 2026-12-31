@@ -11,7 +11,7 @@ from ... import access, press
 from ...ask import Item, Look
 from ...db import new_id
 from ...errors import AppError, Conflict, NotFound
-from ...files import answer, clean_name, look_of, passages, plain, read, search_words
+from ...files import answer, clean_name, decoded, look_of, passages, plain, read, search_words
 from ...history import log
 from ...routing import Routes
 from .. import Module, Page
@@ -113,7 +113,6 @@ class Shelves:
 
     def _given(self, q: dict) -> tuple[str, bytes]:
         """A new file, one of the own files, an own document as a file, or a text that was written here."""
-        from ...server import decoded
         if q.get("file"):
             return self.app.files.get(str(q["file"]))["name"], self.app.files.content(str(q["file"]))
         if q.get("document"):

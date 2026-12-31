@@ -8,12 +8,14 @@ For whoever runs AstraForge for a team. The details are in [SERVER.md](SERVER.md
 2. **Backup every day**, encrypted, to another machine. Keep `keys.json` somewhere else again. See [Back up and restore](SERVER.md#back-up-and-restore).
 3. **Try one restore** on another machine and write down the time.
 4. **Decide two numbers:** how much work you may lose, and how long you may be without AstraForge. With a daily backup you can lose a day. A good start for a trial is one day and four hours.
-5. **Models, Rules:** choose which model may see which data. Without a rule for sensitive data, think of everything as sensitive.
+5. **AI models, Rules:** choose which model may see which data. *Sensitive data* on the same page looks at every text before it goes to a model or a team. Passwords and keys are taken out, and for card, account and identity numbers the person is asked first. Add your own patterns, such as `EMP-######`. It finds what has a clear form. It cannot read pictures.
 6. **Connections:** give each one only the repositories or projects that it needs, and tick *For reading only* where that is enough.
-7. **Administration, Kept data:** choose how long chats, files and other personal data stay, and how much space each person has for files. To keep files outside the database or to scan them for malware, see [SERVER.md](SERVER.md).
+7. **Administration, Kept data:** choose how long chats, files, done tickets and shared documents stay, for everyone, for one team or for sensitive data. The longest time that fits counts. *What would go now* shows what the next night would delete. Also choose how much space each person has for files. To keep files outside the database or to scan them for malware, see [SERVER.md](SERVER.md).
 8. **Pipelines:** add the question to AstraForge, see [RELEASES.md](RELEASES.md). Without it, someone can start a deployment in GitHub or Azure DevOps and go past the approvals.
 
-9. **Duties and audits, Duties:** press *Add the usual duties* and give each one to someone. It reminds two weeks before, on the day, and when it is late. What you write when it is done is the proof for an audit.
+9. **Administration, Security tools:** send the history to Microsoft Sentinel, Splunk or another tool, so that your security team sees attacks where it looks already.
+10. **Legal hold and investigations:** give the role *Legal and investigations* to two people who are not administrators, such as someone from legal and someone from HR. You need them before the first case, not during it.
+11. **Duties and audits, Duties:** press *Add the usual duties* and give each one to someone. It reminds two weeks before, on the day, and when it is late. What you write when it is done is the proof for an audit.
 
 ## Every week
 
@@ -32,8 +34,28 @@ For whoever runs AstraForge for a team. The details are in [SERVER.md](SERVER.md
 | The AI does something strange | **AI models, Rules:** *Stop all AI work*. Everything else goes on |
 | Something urgent has to go live | An emergency release. One other person approves, and someone reviews it afterwards |
 | No administrator can sign in | On the server: `astraforge --config FOLDER server rescue EMAIL`. This makes that person an administrator and prints a link for a new password. The history keeps it |
+| A lawyer or an authority says that data must stay | Two people with the role *Legal and investigations*: **Legal hold**, *Start a legal hold* |
+| There is a serious reason to read what someone keeps private | The same two people: **Legal hold**, Investigations. See below |
 | A change needs to be proven | **Evidence**, or `astraforge --config FOLDER history check` |
 
 ## What you cannot see
 
-Confidential tickets, projects and issues are open only to the people on their list. You are not on it, on purpose. When someone with such items leaves, a second administrator agrees, and they go to someone in the team.
+Confidential tickets, projects and issues are open only to the people on their list. You are not on it, on purpose. You do not see chats, own files or calendars either. When someone with such items leaves, a second administrator agrees, and they go to someone in the team.
+
+## Legal hold and investigations
+
+- **A hold counts at once.** Someone names a person, a team or a project and says why. A second person agrees within 14 days, or it ends. While it counts, the database keeps a copy of everything of it that is deleted or changed. People notice nothing, unless you tell them. To end it, two people are needed again, and then the copies go.
+- **An investigation** names the people, the days, what is looked at and, if you like, some words. A second person has to agree, and nobody goes alone, not even when there is only one. Only these two can use it, for up to 90 days. Each look stands in the history, without a name or a title. At the end the people are told, unless you chose otherwise and the second person agreed.
+- **Nobody decides about themselves.** Someone whom it is about does not see the request, even with the same role.
+- **Ask your lawyer first.** In many countries you may read private messages of employees only under conditions, or only after you told the works council. AstraForge keeps the rules that you give it. It does not know the law.
+- A hold does not reach what is only in a backup, in another tool, or in a chat outside AstraForge.
+
+## Microsoft Purview
+
+If your company uses Entra ID and Purview, **Administration, Microsoft Purview** connects them. Purview then says whether a question may go to a model, and keeps questions and answers for its own search, holds and investigations.
+
+1. In Entra ID, register an application. Give it the application permissions `ProtectionScopes.Compute.User`, `Content.Process.User` and `User.ReadBasic.All` of Microsoft Graph, and consent as an administrator.
+2. In Purview, make rules for this application.
+3. Enter the directory ID, the application ID and the secret, and press *Try it*.
+
+When this is on, the text of questions and answers goes to Microsoft. What the AI looks up in AstraForge does not. This was tested only with recorded answers and not yet with a real directory.

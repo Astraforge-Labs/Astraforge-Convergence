@@ -1,4 +1,4 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .shelf-text{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere}
-.shelf-page{max-width:900px;padding:var(--s4) var(--s5)}
+.shelf-page{max-width:900px;margin-inline:auto;padding:var(--s4) var(--s5)}
 .shelf-page.dropping,.shelf-drop.dropping{outline:2px dashed var(--accent);outline-offset:-6px}

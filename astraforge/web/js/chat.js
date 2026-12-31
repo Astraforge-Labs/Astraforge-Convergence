@@ -156,7 +156,7 @@ function remove() {
   dialog("Delete this conversation?", [h("p", {}, "This cannot be undone."), own ? h("label", {class: "check-row"}, box, h("span", {}, "Keep the files that came with it under My files")) : null], {label: "Delete", kind: "danger", submit: async () => { await api("DELETE", "/conversations/" + current.id, box.checked ? {files: "keep"} : {}); current = null; location.hash = "home"; }});
 }
 const ids = () => files.filter(f => f.id).map(f => f.id);
-let measureTimer, measureCount = 0;
+let measureTimer, measureCount = 0, told = "";  // `told`: what was said about the last answer. It stays until someone types
 function measure() {
   const box = $("#message");
   if (!box) return;
@@ -175,7 +175,7 @@ function measure() {
       const share = Math.round(r.used / r.room * 100);
       $("#room").textContent = `About ${r.used.toLocaleString()} of ${r.room.toLocaleString()} tokens`;
       if ($("#meter")) { $("#percent").textContent = share + "%"; $("#meter").style.setProperty("--value", Math.min(share, 100) + "%"); $("#meter").dataset.state = share >= 100 ? "over" : share > 80 ? "near" : ""; }
-      if (!stopper) { $("#send").disabled = !text && !files.length || files.some(f => !f.id) || !r.fits; note(r.fits ? [...(r.notes || []), r.omitted ? `${r.omitted} older messages will be left out to make room.` : ""].filter(Boolean).join(" ") : r.reason, !r.fits); }
+      if (!stopper) { $("#send").disabled = !text && !files.length || files.some(f => !f.id) || !r.fits; note(r.fits ? [...(r.notes || []), r.omitted ? `${r.omitted} older messages will be left out to make room.` : ""].filter(Boolean).join(" ") || (text ? "" : told) : r.reason, !r.fits); }
     } catch { /* the send button still reports real problems */ }
   }, 250);
 }
@@ -228,6 +228,7 @@ async function send(forced, instead, sure) {
   const typed = $("#message").value, sentFiles = files;
   const from = where === "side" ? location.hash.slice(1) : where === "home" && day?.sentence.about ? "event/" + day.sentence.about : "";
   let started = false, going = "", again = false;
+  told = "";
   stopper = new AbortController();
   try {
     if (!current) {
@@ -281,7 +282,7 @@ async function send(forced, instead, sure) {
     paint();
     say("Answer ready");
     await refresh();
-    if (warning) note(warning);
+    if (told = warning) note(warning);
     if (going) await goThere(going);
   } catch (error) {
     if (!started && !forced) { draft = typed; files = sentFiles; }

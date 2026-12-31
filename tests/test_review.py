@@ -224,6 +224,13 @@ class ServerTests(PeopleCase):
         self.assertTrue(memory >= 19456 and rounds >= 2)
 
 
+class PageTests(unittest.TestCase):
+    def test_sign_out_is_on_every_page(self):
+        """The bar at the top stays while the page below it changes."""
+        text = (ROOT / "astraforge" / "web" / "js" / "app.js").read_text(encoding="utf-8")
+        self.assertRegex(text, r'if \(shared\) \{ \$\("#themeBtn"\)\.after\(h\("button", \{[^}]*id: "outBtn", "aria-label": "Sign out"')
+
+
 class DocumentTests(unittest.TestCase):
     def test_the_list_is_complete_and_its_tests_exist(self):
         text = (ROOT / "docs" / "security" / "ASVS.md").read_text(encoding="utf-8")

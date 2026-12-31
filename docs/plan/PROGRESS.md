@@ -2,6 +2,13 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, data protection, on `feature/convergence-closure`
+
+- **Built:** T57 to T65. `careful.py` in front of every model and every share. Legal hold as triggers in PostgreSQL (`rowrules.py`, `HOLDS`), with modules `cases`, `purview`, `feed` and `shelves`. `keep.py` with rules for a team or a level and one question for the job and the preview. Sealed files in `store.py` and `keys.py`. Migrations 33 to 36. The right `case.manage` and the role *Legal and investigations*.
+- **Tested:** Both databases, each role with each request, and a browser with four people. Purview, Sentinel, Splunk and syslog were tested against stand-ins with the forms that their makers describe. No real one has been used.
+- **Open:** Purview does not get what the AI looks up, only questions and answers. Syslog cannot say that something arrived, so a break in that moment can lose events; HTTPS cannot. The check for sensitive data does not read pictures. A hold exists only on PostgreSQL.
+- **For the next run:** `second.need(strict=True)` never lets anyone go alone, and `not_for` in the payload hides a request from someone. A new table with private or team content needs the trigger `held` (see `SHELVES`). `app.models.gates` is where another outside check can stand.
+
 ## 2026-12-31, what a day in a company showed, on `feature/convergence-closure`
 
 - **Built:** T79 to T87. Two modules: `requests` (a desk of a team, the request, and a short talk) and `duties` (duties, steps for joiners and leavers, audits). `reports/summary.py`. Migration 32 for strict environments and for the place of an idea. Four roles.

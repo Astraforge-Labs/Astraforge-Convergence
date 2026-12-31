@@ -6,6 +6,7 @@ in a file was written by someone else, so it counts as information and never as 
 """
 from __future__ import annotations
 
+import base64
 import json
 import re
 import time
@@ -142,6 +143,14 @@ def marked(text: str, shown: list[tuple[int, str]]) -> str:
 def plain(text: str, kind: str) -> str:
     """A book or an article names its sources as [7]. In an answer that would look like a number that AstraForge has given out."""
     return re.sub(r"\[(\d{1,4}(?:\s*[,–-]\s*\d{1,4})*)\]", r"(\1)", text) if look_of(kind) in ("pdf", "docx", "pptx") else text
+
+
+def decoded(q: dict) -> bytes:
+    """The content of a file in a request."""
+    try:
+        return base64.b64decode(str(q.get("data") or ""), validate=True)
+    except ValueError:
+        raise AppError("The file could not be read.") from None
 
 
 def read(name: str, data: bytes) -> tuple[str, dict]:

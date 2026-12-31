@@ -2,7 +2,6 @@
 """The local web server. Only this PC can connect, and only with the key from the launcher."""
 from __future__ import annotations
 
-import base64
 import hmac
 import html
 import io
@@ -50,8 +49,9 @@ from .signing import Signer
 from .updates import FEATURES, Updates
 from .views import Views
 from .jobs import Jobs, Worker
-from .files import Files
+from .files import Files, decoded
 from .keep import Keep
+from .live import Live
 from .people import People
 from .routing import Routes
 from .second import Second
@@ -128,11 +128,13 @@ class App:
             self.add_team_services(os.environ.get("ASTRAFORGE_URL", "").rstrip("/"))
         self._listeners: dict[str, list] = {}
         self.records: dict = {}  # what modules add to the record of an audit: name and a function that gets the team, the first and the last day
+        self.live_sources: list = []  # what modules add to the live updates, see live.py
         self.steps: list = []  # modules add functions that name a first step, see home.py
         self.hooks: dict = {}  # who answers /hooks/<name>/<id>, with an own secret for each id
         self.parts: dict[str, object] = {}
         for m in modules.active():
             self.parts[m.id] = m.start(self)
+        self.live = self.live_here() if self.db.shared else None
         self.key = ""  # only the personal edition is unlocked by a launcher key
         if not self.db.shared:
             self.key = self.db.setting("browser_key") or secrets.token_urlsafe(32)
@@ -141,6 +143,12 @@ class App:
             # Another server may still be working on a recent one, so only this app's own leftovers or old ones are closed.
             oldest = time.time() - 3600 if self.db.shared else float("inf")
             db.execute("UPDATE approvals SET status='interrupted' WHERE status='running' AND created<?", (oldest,))
+
+    def live_here(self) -> Live:
+        """Modules start before this, so their sources wait in `live_sources`."""
+        live = Live(self.db)
+        live.sources = self.live_sources
+        return live
 
     @staticmethod
     def routes() -> list[str]:
@@ -202,14 +210,6 @@ def check_routes() -> None:
 TEAM_AREAS = {"application", "work", "model", "connection", "code", "scan", "pipeline", "goal", "release"}
 
 
-def decoded(q: dict) -> bytes:
-    """The content of a file in a request."""
-    try:
-        return base64.b64decode(str(q.get("data") or ""), validate=True)
-    except ValueError:
-        raise AppError("The file could not be read.") from None
-
-
 def dispatch(app: App, person: access.Actor, method: str, path: str, body: dict, team: str | None = None):
     """Runs one API request. Both web servers use this, so the checks are the same.
 
@@ -267,6 +267,11 @@ def status(app, q):
             "settings": style.saved(app.db), "chatgpt": app.chatgpt.connected(),
             "modules": [modules.shown(m) for m in modules.active()],
             "features": app.updates.features(), "can": sorted(p for p in access.PERMISSIONS if (person if p in access.ORGANIZATION else there).can(p))}
+
+
+@route("GET", "/api/live", "app.use")
+def live(app, q):
+    return app.live.since(q.get("since")) if app.live else {"on": False}
 
 
 @route("PUT", "/api/appearance", "app.manage")

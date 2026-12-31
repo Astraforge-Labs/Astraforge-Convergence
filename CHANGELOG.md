@@ -2,6 +2,20 @@
 
 ## 1.0.0rc1, not released
 
+- **Live updates:** boards, releases, issues and messages change within a few seconds when someone else works on them. What you are writing is never taken away. `ASTRAFORGE_LIVE=off` turns it off.
+- An open page alone no longer keeps someone signed in who went away.
+- **Legal hold:** two people put a person, a team or a project on hold. The database itself then keeps a copy of everything that is deleted or changed, until two people end it.
+- **Investigations:** two people can read private chats and files of someone, for a reason, inside limits, for up to 90 days, and save them as a signed package. Nobody can do it alone, and administrators cannot do it at all. A new role, *Legal and investigations*.
+- **Sensitive data:** passwords, keys, card, account and identity numbers and own patterns are found before a text goes to a model or a team. They are taken out, stopped, or shown to the person first.
+- **Microsoft Purview** can decide about questions to a model and keep a record. Off until an administrator turns it on.
+- **A feed for security tools:** the history goes to Microsoft Sentinel, Splunk, syslog over TLS or an own address. Nothing is lost when the tool is away.
+- **How long data stays** can differ by team and by sensitivity, also for done tickets and shared documents, with a preview.
+- **Team files:** folders of a team with earlier versions and a way back for 30 days.
+- **Files are encrypted** before they go to a folder, S3 or Azure. `astraforge server files` encrypts those from before.
+- **Sign-ins:** see where you are signed in, end one of them, and sign out from every page. Leaked passwords are refused with a list on the server.
+- `server check` and the page System warn when the connection to the database can be read by others.
+- Fixed: a note about the last answer, such as older messages that were left out, disappeared after a quarter of a second.
+- Fixed: some kinds of messages had no name in the settings for notifications.
 - **Requests to another team**, such as IT support. Whoever asks sees only the own request and the answers. The chat can send one after a yes.
 - **An idea becomes work:** administrators hear of a new idea, one press makes a ticket, and the author and everyone who voted hear when its state changes.
 - **Security issues beside a release:** whoever approves sees what is open, and an environment can refuse a release while a critical issue is open.

@@ -119,6 +119,12 @@ class PostgresTests(unittest.TestCase):
         self.open()
         self.open(owner=False)
 
+    def test_an_open_link_to_the_database_is_said(self):
+        from astraforge.postgres import open_link
+        for host, mode, open_ in (("db.example.com", "", True), ("db.example.com", "require", True), ("db.example.com", "verify-full", False), ("", "", False), ("/run/postgresql", "", False), ("127.0.0.1", "disable", False)):
+            with self.subTest(host, mode=mode):
+                self.assertEqual(open_link(host, mode), open_)
+
     def test_a_strong_account_is_refused(self):
         self.pg.migrate(self.owner, "af_test_app")
         with self.assertRaisesRegex(SystemExit, "does not own"):

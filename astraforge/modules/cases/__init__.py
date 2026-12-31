@@ -67,4 +67,4 @@ module = Module(
     start=Service, routes=routes, changes=(TABLES,),
     events={"hold.started": "Started a legal hold", "hold.agreed": "Agreed to a legal hold", "hold.ended": "Ended a legal hold", "case.opened": "Opened an investigation", "case.searched": "Listed what an investigation covers",
             "case.read": "Read an item in an investigation", "case.exported": "Exported an investigation", "case.ended": "Ended an investigation"},
-    page=Page("Holds and investigations", "lock", "case.manage", after="evidence", group="setup", style="page.css", server=True))
+    page=Page("Legal hold", "lock", "case.manage", after="evidence", group="setup", style="page.css", server=True))

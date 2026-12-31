@@ -16,6 +16,8 @@ Write what you need on the first page, or press **Ask** on any page. Examples th
 - "Where do we check the password in the shop?"
 - "What do attackers use that we still have?"
 
+Pages change by themselves within a few seconds when a colleague changes something. When you are writing, *Show what is new* waits at the top until you want it.
+
 A page or a view opens with a bar that says what is shown, and one button shows everything again.
 
 **What the AI does by itself.** Small things that can be taken back happen at once: your list, your own calendar, and making, moving, changing or deleting tickets, sprints and goals. Each has an Undo beside it for ten minutes, and later you can write "undo what you did to the payment tickets". What someone has changed since is never overwritten without asking you.
@@ -36,7 +38,11 @@ What you delete stays in **Settings, Bin** for 30 days. To be asked before every
 - **Ask again:** the pencil at your question changes it, and the round arrow asks once more, also with another model.
 - **Share:** *Share a copy* gives your team what was said so far. Your files and what you say later stay private.
 
-Only you see your chats, files and folders. An administrator does not see them in AstraForge. Whoever runs the server can read its database.
+- **Team files:** folders that belong to a team. Everyone who sees its projects can read them, and who may change tickets may change them. Earlier versions stay, and what is deleted can come back for 30 days. *Add from mine* puts a copy of a file or document of yours there, and the AI can look there when you ask.
+
+**Passwords and card numbers.** AstraForge takes passwords and keys out before a question goes to a model, and asks you when it finds a card number or something like it. Do not put a password into the chat on purpose. If it is wrong, press *This is none*. Your administrator then sees only the form, such as `#### ####`.
+
+Only you see your chats, files and folders. An administrator does not see them in AstraForge. Whoever runs the server can read its database. In a company, two people with a special role can open an investigation, for a reason and a time, and you are normally told when it ends.
 
 ## Developer
 

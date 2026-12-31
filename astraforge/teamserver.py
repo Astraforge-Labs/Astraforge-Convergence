@@ -191,7 +191,7 @@ class TeamGate:
     def person(self, request: web.Request) -> access.Actor | None:
         if request.token:
             return self.app.tokens.who(request.headers["authorization"])
-        return self.app.accounts.who(self.session(request), request.headers.get("user-agent", ""))
+        return self.app.accounts.who(self.session(request), request.headers.get("user-agent", ""), touch="astraforge-background" not in request.headers)
 
     def closed(self, request: web.Request) -> web.Response:
         if request.method != "GET":
@@ -243,6 +243,8 @@ class Application:
     def note(state: dict, method: str, path: str, status: int) -> None:
         """One line for each request. Paths can hold identifiers, so other addresses are named by their first part."""
         route = state["route"] or next((p for p in ("/auth/", "/scim/", "/oauth/", "/api/") if path.startswith(p)), "/")
+        if route == "/api/live" and status == 200:
+            return  # every open page asks this every few seconds
         seconds = time.monotonic() - state["started"]
         monitor.measures.took("astraforge_request_seconds", "Time that requests took", seconds, route=route, method=method, status=status)
         monitor.event("request", "info" if status < 500 else "error", route=route, method=method, status=status, seconds=round(seconds, 4))
@@ -342,9 +344,11 @@ def serve() -> int:
     monitor.on = True
     worker = Worker(app.jobs, allowed=app.release.active, beat=lambda: (app.release.beat(), app.guard and app.guard.write()))
     worker.start()
+    app.live.start()
 
     def drain() -> None:
         end = time.monotonic() + DRAIN_SECONDS
+        app.live.stop()
         application.busy.stop(DRAIN_SECONDS)
         worker.stop(max(1, end - time.monotonic()))
         time.sleep(0.3)  # let the last bytes leave

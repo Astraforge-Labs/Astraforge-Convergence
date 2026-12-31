@@ -12,10 +12,10 @@ This is a review by the makers. It does not replace a review by someone else or 
 
 | Result | Points |
 | --- | --- |
-| Tested | 164 |
+| Tested | 167 |
 | Read | 33 |
-| Your setup | 13 |
-| Gap | 7 |
+| Your setup | 14 |
+| Gap | 3 |
 | Does not apply | 36 |
 
 | Point | Topic | Result | Proof or reason |
@@ -110,7 +110,7 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 6.2.9 | Passwords as typed, also long ones | Tested | `review.test_passwords_are_taken_as_they_are` |
 | 6.2.10 | No forced change | Read | There is no end date for a password |
 | 6.2.11 | Words of the place | Tested | `accounts.test_weak_passwords` |
-| 6.2.12 | Leaked passwords | Gap | No list of leaked passwords is used, because that means a request to a third party. The second factor is always needed |
+| 6.2.12 | Leaked passwords | Tested | `accounts.test_leaked_passwords_are_refused_without_asking_anyone`. A short list comes with AstraForge, and `ASTRAFORGE_LEAKED` names a full one |
 | 6.3.1 | Guessing | Tested | `accounts.test_attempts_are_limited_and_recover` |
 | 6.3.2 | Default accounts | Tested | `accounts.test_setup_makes_one_administrator_and_works_once` |
 | 6.3.3 | Second factor | Tested | `accounts.test_the_whole_way_in_and_out` |
@@ -143,10 +143,10 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 7.4.1 | Sign-out | Tested | `accounts.test_the_whole_way_in_and_out` |
 | 7.4.2 | Disabled people | Tested | `accounts.test_an_invited_person_joins_and_a_disabled_one_is_out_at_once` |
 | 7.4.3 | Sessions after a change | Tested | `accounts.test_changing_the_password_needs_both_factors_and_ends_all_sessions` |
-| 7.4.4 | Sign-out in sight | Gap | It is in Settings, Account, not on every page |
+| 7.4.4 | Sign-out in sight | Tested | At the top of every page and in Settings, Account. `review.test_sign_out_is_on_every_page` |
 | 7.4.5 | An administrator ends sessions | Tested | `accounts.test_an_invited_person_joins_and_a_disabled_one_is_out_at_once` |
 | 7.5.1 | Sign in again for a change | Tested | `accounts.test_changing_the_password_needs_both_factors_and_ends_all_sessions` |
-| 7.5.2 | List of sessions | Gap | A person sees how many there are and can end all, but not one of them |
+| 7.5.2 | List of sessions | Tested | `accounts.test_a_person_sees_where_they_are_signed_in_and_ends_one` |
 | 7.6.1 | Sessions and the company sign-in | Tested | `sso.test_group_changes_apply_at_the_next_sign_in_and_hand_given_roles_stay` |
 | 7.6.2 | A session needs a click | Tested | `sso.test_state_belongs_to_one_browser_and_one_try` |
 | 8.1.1 | Rules of access, written down | Read | docs/plan/ARCHITECTURE.md and docs/openapi.json |
@@ -211,7 +211,7 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 12.1.3 | Client certificates | Does not apply | Not used |
 | 12.2.1 | TLS outside | Tested | `connectors.test_unsafe_addresses`, `web.test_settings` |
 | 12.2.2 | Public certificates | Your setup | deploy/container/Caddyfile gets one |
-| 12.3.1 | TLS inside | Gap | The database connection uses TLS when its address says sslmode=verify-full. AstraForge does not force it |
+| 12.3.1 | TLS inside | Your setup | Say sslmode=verify-full in the address of the database. The check of the server and the page System warn when it is missing and the database is on another machine |
 | 12.3.2 | Checking certificates | Read | net.py uses ssl.create_default_context, and nothing turns it off |
 | 12.3.3 | TLS between proxy and app | Your setup | Both run on one computer by default. Use TLS when they do not |
 | 12.3.4 | TLS between proxy and app | Your setup | Both run on one computer by default. Use TLS when they do not |

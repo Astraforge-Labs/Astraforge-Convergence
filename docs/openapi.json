@@ -5906,6 +5906,37 @@
     }
    }
   },
+  "/api/v1/live": {
+   "get": {
+    "operationId": "get_api_v1_live",
+    "tags": [
+     "live"
+    ],
+    "summary": "Live",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/made": {
    "get": {
     "operationId": "get_api_v1_made",

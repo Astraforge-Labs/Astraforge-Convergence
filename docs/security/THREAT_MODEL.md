@@ -46,7 +46,7 @@ What AstraForge protects, from whom, and how. Read it with [the point-by-point r
 | Files from scanners | 30 MB and 50,000 results. XML with its own definitions is refused |
 | Answer of a service | 20 MB, with a time limit |
 | Repository for a scan | Checked for its size before and while it is unpacked |
-| Password | 12 to 256 characters. Not the name, "password", "astraforge" or a well-known series |
+| Password | 12 to 256 characters. Not the name, "password", "astraforge", a well-known series or a password from a published leak |
 | Wrong sign-ins | See `accounts.py`: a growing wait for the account and for the address |
 | Session | Ends after 30 minutes without use, and after 8 hours. Several at once are allowed. A disabled person is out with the next request |
 | Invitation, reset link | Work once. A reset link ends after 24 hours |
@@ -77,11 +77,20 @@ There is no other way in.
 | --- | --- | --- | --- |
 | Master key | `astraforge keys create`, or your key vault | A file outside the database, or the vault | `keys rotate`, then `keys prune` |
 | Data keys, AES-256-GCM | AstraForge, one for each secret | In the database, encrypted with the master key | With each new value |
+| File keys, AES-256-GCM | AstraForge, one for each file outside the database | In the database, encrypted with the master key | `keys rotate` wraps them again. The files stay as they are |
 | Signing key for evidence, Ed25519 | AstraForge at first use | In the database, encrypted | Not offered yet |
 | Release key, Ed25519 | `astraforge release key` | Offline, with whoever makes the releases | Make a new one and trust both for a while |
 | Session, token and link secrets | The random source of the system, 256 bits | Only their SHA-256 hash is stored | They end by themselves |
 
+## Who can read what is private
+
+Chats, own files, documents that are not shared, to-dos and calendars belong to one person. In AstraForge only two people together can read them, with the right *case.manage*, inside the limits of an investigation. The right counts only for the whole organization, a second administrator has to agree when someone gets it, and no token can have it. An administrator who gives it to themselves needs a second administrator for that, a second person for the investigation, and leaves four events in the history. Whoever runs the server or the database can read it without AstraForge.
+
 ## Known gaps
+
+- The check for sensitive data finds what has a clear form. A password in a sentence without the word password, a number in a picture or text in another writing gets through.
+- A legal hold covers chats, files, documents, tickets, comments, to-dos and calendars. It does not cover goals, plans of the AI and what lies in other tools.
+- Syslog has no answer, so an event that is on its way when the line breaks can be lost. HTTPS has one.
 
 - The checks were written by the same hands as the code. A second person and a penetration test are still missing.
 - Files are scanned for malware only when ClamAV is set up.

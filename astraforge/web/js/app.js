@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, path, post, recall, remember, scroll, SECTION, section, select, setModules, setPlace, shortSection, toast, turnOn, when} from "./ui.js";
+import {$, allow, button, chooseTeam, chosenTeam, dialog, empty, failed, get, h, head, icon, layout, loadModule, may, on, path, post, quietly, recall, remember, scroll, SECTION, section, select, setModules, setPlace, shortSection, toast, turnOn, when} from "./ui.js";
 import * as home from "./home.js";
 import * as chat from "./chat.js";
 import * as files from "./files.js";
@@ -82,6 +82,7 @@ async function route() {
   const [name, ...rest] = parts, section = open.find(s => s[0] === (name === "chat" ? "home" : name)) || open[0];
   if (!section) return layout({main: [head("No access yet", ""), scroll("No access yet", empty("You have no role yet", "Ask an administrator to give you a role in your team."))]});
   mark();
+  fresh.hidden = true;
   $("#app").classList.remove("side-first");
   $("#askBtn").hidden = !may("model.use") || section[0] === "home";
   if (section[0] === "home") chat.closeSide(true);
@@ -156,7 +157,40 @@ bell.before(h("button", {type: "button", class: "ask-btn", id: "askBtn", hidden:
 }}, icon("message-square", true), h("span", {}, "Ask")));
 document.addEventListener("moved", () => mark());
 document.addEventListener("work", () => { if (!document.querySelector("dialog[open]") && path().split("/")[0] !== "chat" && !/^(home)?$/.test(path())) route(); });  // something was changed by a plan, so the page beside the chat is read again
-setInterval(() => { if (!document.hidden) notices().catch(() => {}); }, 60000);
+/** What each page shows, in the words of live.py. */
+const SHOWS = {orchestrator: ["work"], cops: ["issues"], deploy: ["releases", "changes"], connections: ["connections"], models: ["models"], applications: ["applications"], goals: ["goals"], shelves: ["files"], requests: ["requests", "work"], evidence: ["releases"]};
+const fresh = h("button", {type: "button", class: "btn fresh", id: "freshBtn", hidden: true, onclick: () => again(true)}, icon("refresh-cw", true), "Show what is new");
+bell.before(fresh);
+/** Nobody loses what they are writing or choosing. Then a button says that there is something new. */
+const occupied = () => { const at = document.activeElement; return document.querySelector("dialog[open]") || document.querySelector(".dragging") || at?.matches?.("select") || [...document.querySelectorAll("#main textarea, #main input:not([type=checkbox]):not([type=file]), #side textarea, #side input:not([type=checkbox])")].some(x => x === at || x.value !== x.defaultValue && x.type !== "date") || String(getSelection() || "").length > 0; };
+async function again(asked) {
+  if (!asked && occupied()) { fresh.hidden = false; return; }
+  fresh.hidden = true;
+  const boxes = () => [...document.querySelectorAll("#list .scroll, #main .scroll, #side .scroll, #main .board, #main .column")], at = boxes().map(b => [b.scrollTop, b.scrollLeft]), all = () => [...document.querySelectorAll("#list a, #list button, #main a, #main button, #side a, #side button")], held = all().indexOf(document.activeElement);
+  await quietly(route);
+  boxes().forEach((b, i) => { if (at[i]) [b.scrollTop, b.scrollLeft] = at[i]; });
+  if (held >= 0) all()[held]?.focus({preventScroll: true});
+}
+let since = 0, misses = 0, ticking;
+/** Asks for news every three seconds, and less often when nobody looks or the server is away. */
+async function news() {
+  clearTimeout(ticking);
+  let on = true;
+  try {
+    const got = await quietly(() => get("/live?since=" + since));
+    [on, since, misses] = [got.on, got.at, 0];
+    const has = kind => got.changed?.includes(kind) || got.changed?.includes("all");
+    if (has("notices")) quietly(notices).catch(() => {});
+    if (got.changed?.length) {
+      const name = path().split("/")[0];
+      document.dispatchEvent(new CustomEvent("live", {detail: has}));  // a module may do something of its own with it
+      if (SHOWS[name]?.some(has)) await again();
+    }
+  } catch { misses++; }
+  if (on) ticking = setTimeout(news, Math.max(document.hidden ? 30000 : 3000, Math.min(60000, 3000 * 2 ** misses * (misses ? 1 : 0))));
+  else setInterval(() => { if (!document.hidden) quietly(notices).catch(() => {}); }, 60000);  // as before, for the personal edition or when it is off
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && since) news(); });
 $("#jump").addEventListener("click", jump);
 document.addEventListener("keydown", event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); jump(); } });
 document.addEventListener("sections", () => { rail(); mark(); });
@@ -185,4 +219,4 @@ async function teamSwitch() {
   $(".bar-end").prepend(pick);
 }
 document.addEventListener("teams", () => teamSwitch().catch(() => {}));
-get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); setModules(info.modules); addPages(info.modules); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); rail(); pins().catch(() => {}); if (shared) { $("#themeBtn").after(h("button", {type: "button", class: "icon-btn", id: "outBtn", "aria-label": "Sign out", title: "Sign out", onclick: () => settings.signOut().catch(error => toast(error.message))}, icon("log-out"))); await teamSwitch(); } }).catch(() => {}).then(route);
+get("/status").then(async info => { shared = info.edition === "server"; settings.setEdition(info.edition); setPlace(info.edition); allow(info.can); turnOn(info.features); setModules(info.modules); addPages(info.modules); Object.assign(settings.look, info.settings); settings.ownLook(); settings.applyLook(); rail(); pins().catch(() => {}); news(); if (shared) { $("#themeBtn").after(h("button", {type: "button", class: "icon-btn", id: "outBtn", "aria-label": "Sign out", title: "Sign out", onclick: () => settings.signOut().catch(error => toast(error.message))}, icon("log-out"))); await teamSwitch(); } }).catch(() => {}).then(route);

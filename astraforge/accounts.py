@@ -344,7 +344,8 @@ class Accounts:
             db.execute("INSERT INTO sessions(token_hash,person_id,created,seen,expires,provider_id,id) VALUES(?,?,?,?,?,?,?)", (digest(token), person, now, now, now + SESSION, provider, new_id()))
         return token
 
-    def who(self, token: str | None, agent: str = "") -> access.Actor | None:
+    def who(self, token: str | None, agent: str = "", touch: bool = True) -> access.Actor | None:
+        """Without `touch` a request does not count as use. A page asks for news by itself, and someone who went away has to be signed out all the same."""
         _this.set("")
         if not token:
             return None
@@ -354,7 +355,7 @@ class Accounts:
             if not row:
                 return None
             _this.set(row["id"])
-            if row["seen"] < now - 60 or not row["device"]:
+            if touch and (row["seen"] < now - 60 or not row["device"]):
                 with self.db.write() as db:
                     db.execute("UPDATE sessions SET seen=?,device=?,id=? WHERE token_hash=?", (now, row["device"] or device_of(agent), row["id"] or new_id(), digest(token)))
         return self.people.actor(row["person_id"])
