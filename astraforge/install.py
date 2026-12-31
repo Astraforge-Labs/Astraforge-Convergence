@@ -149,7 +149,7 @@ def check() -> int:
     else:
         print("NOTE     No outside copy of the history. Set ASTRAFORGE_HISTORY_COPY to a folder on another disk or share.")
     if os.environ.get("ASTRAFORGE_FILES") and db:
-        step("Place for files", lambda: _try_files(Store(db)))
+        step("Place for files", lambda: _try_files(Store(db, seals=keys)))
     if os.environ.get("ASTRAFORGE_SCANNER"):
         step("Scanner for malware", lambda: Scanner(os.environ["ASTRAFORGE_SCANNER"]).check(b"This is a test of AstraForge."))
     else:
@@ -179,7 +179,8 @@ def move_files() -> int:
     """Brings the content of all files to the place that is set now. People can work meanwhile, and it can be stopped and started again."""
     db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=1)
     try:
-        store = Store(db)
+        from .teamserver import protector
+        store = Store(db, seals=protector())
         print(f"{store.move()} files moved. New files go to: {store.place.name}.")
     except AppError as exc:
         print(exc)
@@ -419,7 +420,7 @@ def _copy(old: Database, db: Database, keys: Vault, seal: Envelope, team: str, e
                     target.execute("INSERT INTO secrets VALUES(?,?)", (row["secret_ref"], seal.seal(row["secret_ref"], plain)))
                 target.execute(f"INSERT INTO {table}({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))  # astraforge-ignore: python-sql-text column names come from our own tables
             counts[table] = len(rows)
-        here, there = Store(old, env={"ASTRAFORGE_FILES": os.environ.get("ASTRAFORGE_FILES_BEFORE", "")}), Store(db)
+        here, there = Store(old, env={"ASTRAFORGE_FILES": os.environ.get("ASTRAFORGE_FILES_BEFORE", "")}), Store(db, seals=seal)
         with db.everything(target):
             for row in old.rows("SELECT id,created FROM stored ORDER BY created"):
                 there.bring(target, row["id"], here.get(row["id"]), row["created"])

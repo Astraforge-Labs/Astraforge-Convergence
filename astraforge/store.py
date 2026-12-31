@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Where the content of files lies: in the database, in a folder, in a bucket that speaks S3, or in Azure Blob Storage.
 
-The place gets a random name and bytes, and never learns whose file it is. What a file is called, who may open it and its checksum
+The place gets a random name and sealed bytes, and never learns whose file it is or what is in it. What a file is called, who may open it and its checksum
 stay in the database. So a link to the place itself is never given out, and content that was changed there is not given out either.
 
 ASTRAFORGE_FILES names the place:
@@ -10,6 +10,9 @@ ASTRAFORGE_FILES names the place:
     folder:/var/lib/astraforge/files
     s3:https://BUCKET.s3.eu-central-1.amazonaws.com        with AWS_REGION, and a role or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY
     azure:https://ACCOUNT.blob.core.windows.net/CONTAINER  with the managed identity of this server
+
+In the server edition the content is encrypted before it goes to a folder, S3 or Azure, each file with an own key, and the master
+key protects these keys. ASTRAFORGE_FILES_SEALED=no turns this off, for a company whose bucket scans what lies in it.
 """
 from __future__ import annotations
 
@@ -256,7 +259,9 @@ class Scanner:
 class Store:
     """Puts content away and brings it back. Whoever asks has checked before that this person may have the file."""
 
-    def __init__(self, db: Database, jobs=None, env=os.environ):
+    def __init__(self, db: Database, jobs=None, env=os.environ, seals=None):
+        self.seals = seals if hasattr(seals, "seal_file") and env.get("ASTRAFORGE_FILES_SEALED", "").lower() not in ("no", "0", "false", "off") else None
+        self.opens = seals if hasattr(seals, "open_file") else None
         self.db, self.place = db, open_place(env.get("ASTRAFORGE_FILES", ""), env)
         before = open_place(env.get("ASTRAFORGE_FILES_BEFORE", ""), env)
         if before.name == self.place.name != "database":
@@ -283,11 +288,18 @@ class Store:
         """The row comes first. When something fails after it, the daily job finds what belongs to nothing and removes it."""
         key = new_id()
         with access.acting_as(access.SYSTEM):
+            header = self._key(key)
             with self.db.write() as db:
-                db.execute("INSERT INTO stored(id,place,size,sha256,data,created) VALUES(?,?,?,?,?,?)", (key, self.place.name, len(data), hashlib.sha256(data).hexdigest(), None if self.outside else data, time.time()))
+                db.execute("INSERT INTO stored(id,place,size,sha256,data,created,sealed) VALUES(?,?,?,?,?,?,?)", (key, self.place.name, len(data), hashlib.sha256(data).hexdigest(), None if self.outside else data, time.time(), header))
             if self.outside:
-                self._reach(lambda: self.place.put(key, data))
+                self._reach(lambda: self.place.put(key, self._shut(key, header, data)))
         return key
+
+    def _key(self, key: str) -> str:
+        return self.seals.file_key("file:" + key) if self.seals and self.outside else ""
+
+    def _shut(self, key: str, header: str, data: bytes) -> bytes:
+        return self.opens.seal_file("file:" + key, header.lstrip("?"), data) if header else data
 
     @staticmethod
     def _reach(work):
@@ -309,9 +321,10 @@ class Store:
 
     def bring(self, db, key: str, data: bytes, created: float) -> None:
         """Content that keeps its name, when a personal edition moves in. The caller holds the write and works as the system."""
-        db.execute("INSERT INTO stored(id,place,size,sha256,data,created) VALUES(?,?,?,?,?,?)", (key, self.place.name, len(data), hashlib.sha256(data).hexdigest(), None if self.outside else data, created))
+        header = self._key(key)
+        db.execute("INSERT INTO stored(id,place,size,sha256,data,created,sealed) VALUES(?,?,?,?,?,?,?)", (key, self.place.name, len(data), hashlib.sha256(data).hexdigest(), None if self.outside else data, created, header))
         if self.outside:
-            self._reach(lambda: self.place.put(key, data))
+            self._reach(lambda: self.place.put(key, self._shut(key, header, data)))
 
     def get(self, key: str) -> bytes:
         row = self._row(key)
@@ -321,7 +334,16 @@ class Store:
             raise ServiceError("This file lies in a place that is not set up any more. Ask your administrator.")
         else:
             data = self._reach(lambda: self.places[row["place"]].get(key))
-        if len(data) != row["size"] or not hmac.compare_digest(hashlib.sha256(data).hexdigest(), row["sha256"]):
+        whole = lambda found: len(found) == row["size"] and hmac.compare_digest(hashlib.sha256(found).hexdigest(), row["sha256"])  # noqa: E731
+        if row["sealed"] and not (row["sealed"].startswith("?") and whole(data)):  # with the mark, the open content may still lie there
+            if not self.opens:
+                raise ServiceError("This file is encrypted, and this server has no master key for it. Ask your administrator.")
+            try:
+                data = self.opens.open_file("file:" + key, row["sealed"].lstrip("?"), data)
+            except Exception as exc:
+                print(f"Files: {key}: {type(exc).__name__}: {exc}", flush=True)  # our own words, see keys.py
+                raise AppError("This file was changed outside of AstraForge, or its key is missing, so it is not given out.") from None
+        if not whole(data):
             raise AppError("This file was changed outside of AstraForge, so it is not given out.")
         return data
 
@@ -353,14 +375,25 @@ class Store:
         """Brings everything that lies elsewhere to the place that is set now. It can be stopped and started again."""
         moved = 0
         with access.acting_as(access.SYSTEM):
-            for row in self.db.rows("SELECT id,place FROM stored WHERE place<>? ORDER BY created", self.place.name):
-                data = self.get(row["id"])
-                if self.outside:
-                    self._reach(lambda key=row["id"], data=data: self.place.put(key, data))
-                with self.db.write() as db:
-                    db.execute("UPDATE stored SET place=?,data=? WHERE id=?", (self.place.name, None if self.outside else data, row["id"]))
-                if row["place"] != "database":
-                    self.places[row["place"]].drop(row["id"])
+            again = self.seals is not None and self.outside  # what lies here without a seal gets one
+            for row in self.db.rows("SELECT id,place,sealed FROM stored WHERE place<>? OR ?=1 AND (sealed='' OR substr(sealed,1,1)='?') ORDER BY created", self.place.name, int(again)):
+                key, header = row["id"], row["sealed"]
+                data = self.get(key)
+                if row["place"] != self.place.name:
+                    header = self._key(key)
+                    if self.outside:
+                        self._reach(lambda key=key, header=header, data=data: self.place.put(key, self._shut(key, header, data)))
+                    with self.db.write() as db:
+                        db.execute("UPDATE stored SET place=?,data=?,sealed=? WHERE id=?", (self.place.name, None if self.outside else data, header, key))
+                    if row["place"] != "database":
+                        self.places[row["place"]].drop(key)
+                else:  # the mark comes first, so that a stop in the middle leaves a file that can be read
+                    header = header or "?" + self._key(key)
+                    with self.db.write() as db:
+                        db.execute("UPDATE stored SET sealed=? WHERE id=?", (header, key))
+                    self._reach(lambda key=key, header=header, data=data: self.place.put(key, self._shut(key, header, data)))
+                    with self.db.write() as db:
+                        db.execute("UPDATE stored SET sealed=? WHERE id=?", (header.lstrip("?"), key))
                 moved += 1
                 if not moved % 100:
                     say(f"{moved} files moved.")

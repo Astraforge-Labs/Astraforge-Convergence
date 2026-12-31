@@ -160,6 +160,34 @@ class Envelope:
     def master_of(self, blob: bytes) -> str | None:
         return json.loads(blob[1:])["master"] if blob[:1] == b"E" else None
 
+    # -- files. Their content can lie elsewhere, so it is kept apart from its key. A new master key changes only the small part --------
+    def file_key(self, ref: str) -> str:
+        """A new data key for one file, wrapped with the master key."""
+        name = self.master.active()
+        return json.dumps({"v": FORMAT, "master": name, "key": base64.b64encode(self.master.wrap(name, secrets.token_bytes(32), self._bound(ref, name))).decode()})
+
+    def _file_key(self, ref: str, header: str) -> bytes:
+        try:
+            box = json.loads(header)
+            if box["v"] != FORMAT:
+                raise ValueError
+            return self.master.unwrap(box["master"], base64.b64decode(box["key"]), self._bound(ref, box["master"]))
+        except (ValueError, KeyError, TypeError):
+            raise KeyProblem("The key of a file is damaged.") from None
+
+    def seal_file(self, ref: str, header: str, data: bytes) -> bytes:
+        return encrypt(self._file_key(ref, header), data, self._bound(ref, "file"))
+
+    def open_file(self, ref: str, header: str, data: bytes) -> bytes:
+        return decrypt(self._file_key(ref, header), data, self._bound(ref, "file"))
+
+    def rewrap_file(self, ref: str, header: str) -> str | None:
+        """The same data key under the active master key, or None when it is there already."""
+        name = self.master.active()
+        if json.loads(header)["master"] == name:
+            return None
+        return json.dumps({"v": FORMAT, "master": name, "key": base64.b64encode(self.master.wrap(name, self._file_key(ref, header), self._bound(ref, name))).decode()})
+
     @staticmethod
     def _bound(ref: str, master: str) -> bytes:
         return json.dumps(["astraforge", FORMAT, ref, master]).encode()

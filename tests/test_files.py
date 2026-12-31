@@ -203,7 +203,7 @@ class Place(unittest.TestCase):
 
 class StoreTests(AppCase):
     def use(self, address, **env):
-        self.app.store = self.app.tickets.store = self.app.files.store = store.Store(self.app.db, env={"ASTRAFORGE_FILES": address, **env})
+        self.app.store = self.app.tickets.store = self.app.files.store = store.Store(self.app.db, env={"ASTRAFORGE_FILES": address, **env}, seals=self.app.vault.protector)
         return self.app.store
 
     def cloud(self, kind):
@@ -249,6 +249,54 @@ class StoreTests(AppCase):
         with self.assertRaisesRegex(AppError, "changed outside"):
             self.app.files.download(file["id"])
         self.assertTrue(place.outside)
+
+    def sealed(self):
+        """Only the server has a master key."""
+        if not hasattr(self.app.vault.protector, "seal_file"):
+            self.skipTest("the personal edition keeps files in its own database")
+        return self.app.vault.protector
+
+    def test_the_place_alone_shows_nothing_and_no_file_opens_as_another(self):
+        self.sealed()
+        place = self.cloud("s3")
+        one, two = place.put(b"the salary list"), place.put(b"another thing..")
+        self.assertNotIn(b"salary", b"".join(self.kept.values()))
+        self.assertEqual(place.get(one), b"the salary list")
+        a, b = (next(p for p in self.kept if key in p) for key in (one, two))
+        self.kept[a], self.kept[b] = self.kept[b], self.kept[a]
+        with self.assertRaisesRegex(AppError, "changed outside"):
+            place.get(one)
+
+    def test_a_new_master_key_leaves_the_content_where_it_is(self):
+        master = self.sealed().master
+        place = self.cloud("s3")
+        key, first = place.put(b"content"), master.active()
+        before = dict(self.kept)
+        master.add()
+        self.assertIn(first, self.app.vault.masters_in_use())  # so that nobody removes a key that a file still needs
+        self.app.vault.rewrap()
+        self.assertEqual((place.get(key), self.kept, first in self.app.vault.masters_in_use()), (b"content", before, False))
+        master.forget(self.app.vault.masters_in_use())
+        self.assertEqual(place.get(key), b"content")
+
+    def test_open_files_are_sealed_later_and_a_stop_in_the_middle_loses_nothing(self):
+        self.sealed()
+        self.cloud("s3")
+        open_ = self.use("s3:https://files.s3.eu-central-1.amazonaws.com", AWS_ACCESS_KEY_ID="AK", AWS_SECRET_ACCESS_KEY="s", ASTRAFORGE_FILES_SEALED="no")
+        keys = [open_.put(b"open %d" % n) for n in range(3)]
+        self.assertIn(b"open 1", self.kept.values())
+        place = self.use("s3:https://files.s3.eu-central-1.amazonaws.com", AWS_ACCESS_KEY_ID="AK", AWS_SECRET_ACCESS_KEY="s")
+        self.assertEqual(place.get(keys[0]), b"open 0")
+        with patch.object(place.place, "put", side_effect=ServiceError("away")), self.assertRaises(ServiceError):
+            place.move()
+        self.assertEqual([place.get(k) for k in keys], [b"open 0", b"open 1", b"open 2"])
+        self.app.vault.protector.master.add()
+        self.app.vault.rewrap()
+        self.assertEqual((place.move(), place.move()), (3, 0))
+        self.assertEqual([place.get(k) for k in keys], [b"open 0", b"open 1", b"open 2"])
+        self.assertNotIn(b"open", b"".join(self.kept.values()))
+        inside = store.Store(self.app.db, env={"ASTRAFORGE_FILES_BEFORE": "s3:https://files.s3.eu-central-1.amazonaws.com", "AWS_ACCESS_KEY_ID": "AK", "AWS_SECRET_ACCESS_KEY": "s"}, seals=self.app.vault.protector)
+        self.assertEqual((inside.move(), inside.get(keys[2]), self.kept), (3, b"open 2", {}))
 
     def test_a_place_that_does_not_answer(self):
         self.cloud("azure")

@@ -436,6 +436,9 @@ CREATE TABLE held_copies(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, record TEXT NOT NULL, why TEXT NOT NULL, person_id TEXT NOT NULL, team_id TEXT NOT NULL, project_id TEXT NOT NULL, stored_id TEXT NOT NULL DEFAULT '', data TEXT NOT NULL, time REAL NOT NULL);
 CREATE INDEX held_copies_by_person ON held_copies(person_id, kind);
 CREATE INDEX held_copies_by_content ON held_copies(stored_id);
+""", """
+-- The key of a file that lies outside the database, wrapped with the master key. A ? in front means that its content is being replaced.
+ALTER TABLE stored ADD COLUMN sealed TEXT NOT NULL DEFAULT '';
 """]
 
 

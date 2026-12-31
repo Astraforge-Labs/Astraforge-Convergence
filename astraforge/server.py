@@ -83,7 +83,7 @@ class App:
         self.closed.join(self.second)
         self.projects = projects.Projects(self.db, self.people, self.notices)
         self.tickets = tickets.Tickets(self.db, self.people, self.notices)
-        self.store = self.tickets.store = Store(self.db, self.jobs)
+        self.store = self.tickets.store = Store(self.db, self.jobs, seals=self.vault.protector)
         self.files = Files(self.db, self.store)  # what each person gave to a chat
         self.projects.closed = self.closed
         self.planning = self.projects.planning = self.tickets.planning = Planning(self.db, self.projects)

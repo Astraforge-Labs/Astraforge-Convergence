@@ -10,6 +10,7 @@ import base64
 import json
 import sys
 
+from . import access
 from .db import Database, new_id
 from .errors import AppError
 
@@ -96,7 +97,14 @@ class Vault:
             sealed = self.protector.seal(row["ref"], plain)
             with self.db.write() as db:  # skipped if someone saved a newer value in between
                 changed += db.execute("UPDATE secrets SET blob=? WHERE ref=? AND blob=?", (sealed, row["ref"], old)).rowcount
+        with access.acting_as(access.SYSTEM):  # the keys of files that lie outside the database. Their content stays as it is
+            for row in self.db.rows("SELECT id,sealed FROM stored WHERE sealed<>''"):
+                if new := self.protector.rewrap_file("file:" + row["id"], row["sealed"].lstrip("?")):
+                    with self.db.write() as db:
+                        changed += db.execute("UPDATE stored SET sealed=? WHERE id=? AND sealed=?", ("?" * row["sealed"].startswith("?") + new, row["id"], row["sealed"])).rowcount
         return changed
 
     def masters_in_use(self) -> set[str]:
-        return {self.protector.master_of(bytes(r["blob"])) for r in self.db.rows("SELECT blob FROM secrets")} - {None}
+        with access.acting_as(access.SYSTEM):
+            files = {json.loads(r["sealed"].lstrip("?"))["master"] for r in self.db.rows("SELECT sealed FROM stored WHERE sealed<>''")}
+        return files | {self.protector.master_of(bytes(r["blob"])) for r in self.db.rows("SELECT blob FROM secrets")} - {None}
