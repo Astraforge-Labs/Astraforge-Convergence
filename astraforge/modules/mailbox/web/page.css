@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.mail-list{list-style:none;margin:0;padding:0}
+.mail-list>li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s2) var(--s4);align-items:start;padding:var(--s4) 0;border-bottom:1px solid var(--line)}
+.mail-list h3{margin:0;font-size:inherit;overflow-wrap:anywhere}
+.mail-why{display:flex;flex-wrap:wrap;gap:var(--s1);margin-top:var(--s1)}
+.mail-text{max-height:46vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-control);font:inherit;margin:0}
+.mail-boxes{display:grid;gap:var(--s2)}
+@media (max-width:640px){.mail-list>li{grid-template-columns:minmax(0,1fr)}}

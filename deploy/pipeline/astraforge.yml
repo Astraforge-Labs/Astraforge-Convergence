@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# A pipeline for your own copy of AstraForge: development, then test, then production.
+#
+# 1. Copy this file to .github/workflows/deploy.yml in your repository.
+# 2. Replace every <<NAME>>. deploy/pipeline/README.md says what each one means. The first job stops as long as one is left.
+# 3. In GitHub, open Settings, Environments, and make "development", "test" and "production". Give production required reviewers.
+# 4. Put the secrets of each environment into that environment, and never into this file.
+name: Deploy AstraForge
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The commit or tag to deploy
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: deploy-astraforge
+  cancel-in-progress: false
+
+jobs:
+  ready:
+    name: Is everything filled in?
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: "${{ inputs.version }}", persist-credentials: false}
+      - run: sh deploy/pipeline/check.sh .github/workflows/deploy.yml
+
+  test-first:
+    name: All tests
+    needs: ready
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: "${{ inputs.version }}", persist-credentials: false}
+      - run: python3 -m unittest discover -s tests -t .
+      - run: python3 -m astraforge scan astraforge --fail-on high --offline
+
+  development:
+    needs: test-first
+    environment: {name: development, url: "https://<<DEVELOPMENT_HOST>>"}
+    runs-on: <<RUNNER_DEVELOPMENT>>
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: "${{ inputs.version }}", persist-credentials: false}
+      - name: Install or update
+        env:
+          ASTRAFORGE_POSTGRES_ADMIN: ${{ secrets.ASTRAFORGE_POSTGRES_ADMIN }}
+          HOST: ${{ vars.ASTRAFORGE_HOST }}
+        run: sudo --preserve-env=ASTRAFORGE_POSTGRES_ADMIN sh deploy/linux/install.sh "https://$HOST"
+      - name: Is it ready?
+        run: curl --silent --show-error --fail --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/health/ready
+
+  test:
+    needs: development
+    environment: {name: test, url: "https://<<TEST_HOST>>"}
+    runs-on: <<RUNNER_TEST>>
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: "${{ inputs.version }}", persist-credentials: false}
+      - name: Install or update
+        env:
+          ASTRAFORGE_POSTGRES_ADMIN: ${{ secrets.ASTRAFORGE_POSTGRES_ADMIN }}
+          HOST: ${{ vars.ASTRAFORGE_HOST }}
+        run: sudo --preserve-env=ASTRAFORGE_POSTGRES_ADMIN sh deploy/linux/install.sh "https://$HOST"
+      - name: Is it ready?
+        run: curl --silent --show-error --fail --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/health/ready
+
+  production:
+    needs: test
+    environment: {name: production, url: "https://<<PRODUCTION_HOST>>"}  # waits here for the people who may approve
+    runs-on: <<RUNNER_PRODUCTION>>
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: "${{ inputs.version }}", persist-credentials: false}
+      - name: Install or update
+        env:
+          ASTRAFORGE_POSTGRES_ADMIN: ${{ secrets.ASTRAFORGE_POSTGRES_ADMIN }}
+          HOST: ${{ vars.ASTRAFORGE_HOST }}
+        run: sudo --preserve-env=ASTRAFORGE_POSTGRES_ADMIN sh deploy/linux/install.sh "https://$HOST"
+      - name: Is it ready?
+        run: curl --silent --show-error --fail --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:8080/health/ready

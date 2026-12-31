@@ -62,6 +62,26 @@
           "type": "text"
         }
       ]
+    },
+    {
+      "id": "tests",
+      "label": "List tests of a run",
+      "path": "/get_tests/{run}",
+      "items": "tests",
+      "map": {
+        "title": "title",
+        "key": "id",
+        "status": "status_id",
+        "detail": "refs",
+        "url": "{$url}/index.php?/tests/view/{id}"
+      },
+      "params": [
+        {
+          "id": "run",
+          "label": "Run ID",
+          "type": "text"
+        }
+      ]
     }
   ],
   "evidence": {

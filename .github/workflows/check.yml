@@ -1,18 +1,20 @@
 name: Check
 on:
   push:
-    branches: [main]
+    branches: [main, feature/team-edition, feature/modular, "feature/ai-first**", "feature/convergence-**"]
   pull_request:
+  schedule:
+    - cron: '17 4 * * 1'  # new vulnerabilities appear without a change here
 permissions:
   contents: read
 jobs:
-  test:
+  personal:
     strategy:
       fail-fast: false
       matrix:
         python: ['3.11', '3.13']
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,3 +25,145 @@ jobs:
       - run: python -m pip install PyYAML
       - run: python -m unittest discover -s tests -t .
       - run: python -m astraforge scan astraforge --fail-on high --offline
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60  # each role tries each request, twice
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ASTRAFORGE_TEST_PG: postgresql://postgres:test-only@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --require-hashes -r requirements-server.txt
+      - run: python -m pip install PyYAML
+      - run: python -m unittest discover -s tests -t .
+  # Someone who deletes every module still has a working app, and tests that pass.
+  without-modules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: rm -rf astraforge/modules/*/ tests/modules/*/
+      - run: python -m unittest discover -s tests -t .
+  # A clean installation, a backup and a restore on each supported kind of server.
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh deploy/container/test.sh
+  linux-server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo sh deploy/linux/test.sh
+  windows-server:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - shell: powershell
+        run: .\deploy\windows\Test-Install.ps1
+  saml:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --require-hashes -r requirements-server.txt
+      - run: sh deploy/saml/test.sh
+  previous-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ASTRAFORGE_TEST_PG: postgresql://postgres:test-only@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --require-hashes -r requirements-server.txt
+      - run: sh deploy/compatibility.sh
+  azure-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh deploy/azure/test.sh
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python -m pip install --require-hashes -r requirements-server.txt
+      - name: Look for secrets, unsafe code and packages with known vulnerabilities
+        run: |
+          mkdir packages && cp requirements-server.txt packages/
+          for folder in packages astraforge lab tools editors; do python -m astraforge scan "$folder" --fail-on high || exit 1; done
+      - name: Allow the lab to cut itself off from the network
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Attack an isolated copy
+        run: python -m lab found.sarif
+      - name: Prove that the lab reaches nothing outside
+        run: python -m unittest -v tests.test_lab tests.modules.improve.test_improve
+      - name: Build a release folder with a parts list
+        run: python tools/build_release.py release
+  editor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm test
+        working-directory: editors/vscode
+      - run: npm run package
+        working-directory: editors/vscode

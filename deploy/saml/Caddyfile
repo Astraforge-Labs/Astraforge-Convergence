@@ -1,0 +1,14 @@
+{$ASTRAFORGE_HOST} {
+	import /etc/caddy/upstream/active.caddy
+}
+{$KEYCLOAK_HOST} {
+	@admin path /admin/* /realms/master/*
+	handle @admin {
+		@outside not remote_ip private_ranges
+		respond @outside 404
+		reverse_proxy keycloak:8080
+	}
+	handle {
+		reverse_proxy keycloak:8080
+	}
+}

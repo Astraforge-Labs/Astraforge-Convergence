@@ -4,7 +4,7 @@ AstraForge Convergence includes these works. It has no other dependencies apart 
 
 | Work | Used for | Licence |
 | --- | --- | --- |
-| Hanken Grotesk | Interface font | SIL Open Font License 1.1, `astraforge/web/fonts/hanken-grotesk-LICENSE.txt` |
+| Mona Sans | Interface font | SIL Open Font License 1.1, `astraforge/web/fonts/mona-sans-LICENSE.txt` |
 | JetBrains Mono | Code font | SIL Open Font License 1.1, `astraforge/web/fonts/jetbrains-mono-LICENSE.txt` |
 | Lucide icons | Interface icons | ISC, below |
 | Simple Icons 16.42.0 | Service logos | CC0 1.0. The logos remain trademarks of their owners. |
@@ -36,6 +36,32 @@ airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circl
 The MIT License (MIT) (for the icons listed above)
 
 Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Leaked passwords
+
+`astraforge/leaked.txt` holds the 229 passwords with 12 letters or more from the frequency lists of [zxcvbn](https://github.com/dropbox/zxcvbn), in the form of its [Python port](https://github.com/dwolfhub/zxcvbn-python) 4.5.0.
+
+MIT License
+
+Copyright (c) 2016 Daniel Wolf
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -97,6 +97,45 @@
           "type": "text"
         }
       ]
+    },
+    {
+      "id": "comment_issue",
+      "label": "Comment on an issue",
+      "path": "/rest/api/3/issue/{key}/comment",
+      "items": "",
+      "map": {},
+      "method": "POST",
+      "writes": true,
+      "body": {
+        "body": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "{text}"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "params": [
+        {
+          "id": "key",
+          "label": "Issue key",
+          "type": "text"
+        },
+        {
+          "id": "text",
+          "label": "Comment",
+          "multiline": true,
+          "type": "text"
+        }
+      ]
     }
   ],
   "evidence": {

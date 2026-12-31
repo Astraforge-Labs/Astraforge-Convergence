@@ -8,7 +8,7 @@ Only the latest version receives fixes.
 
 ## What AstraForge protects against
 
-- Other websites and other people on your network using the app: it listens on this PC only, checks where each request came from, and needs the key from its own launch.
+- Other websites and other people on your network using the personal edition: it listens on this PC only, checks where each request came from, and needs the key from its own launch.
 - Changes you did not approve: each one is shown first, works once and expires after 10 minutes.
 - Keys leaking into lists, logs, errors or backups in readable form (Windows).
 - Connections being sent to private or cloud-internal addresses.
@@ -19,4 +19,10 @@ Only the latest version receives fixes.
 - Other programs running under your own Windows account.
 - Mistakes in AI answers. Review each change before you publish it.
 - Vulnerabilities its rules do not know. An empty scan is not proof of safety.
-- Use by several people or over a network. Version 0.1 is not built for that.
+- A second person has not reviewed the server edition yet, and there was no penetration test. Do both before you use it for important work.
+
+[The threat model](docs/security/THREAT_MODEL.md) says who could attack and what stops them. [The review](docs/security/ASVS.md) lists 253 points of OWASP ASVS 5.0 with the proof or the gap.
+
+## Vulnerabilities in packages we use
+
+The checks look for them with every change and once a week. A fix for a critical or high one is released within 14 days, for others within 90 days. Until then, `SECURITY.md` names a way around it.

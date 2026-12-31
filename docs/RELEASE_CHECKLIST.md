@@ -2,7 +2,7 @@
 
 This list catches anything that would stop a person from using AstraForge for their own needs, or make it unsafe or unlawful to publish. A release needs every box ticked. An open box is a known gap, not a failure to hide.
 
-Results below are for **0.1.0**, checked on 28 December 2026 on Linux with Python 3.11 and 3.13 and Google Chrome.
+Results below are for **1.0.0rc1**, checked on 29 December 2026 on Linux with Python 3.11 and 3.13, SQLite, PostgreSQL and Google Chrome. GitHub runs the tests on Windows and Linux.
 
 ## Anyone can start it
 
@@ -10,9 +10,12 @@ Results below are for **0.1.0**, checked on 28 December 2026 on Linux with Pytho
 - [x] Installs as a package, with every connection and screen included
 - [x] A second start does not damage the first
 - [x] Works on Python 3.11, the oldest version supported
+- [x] Data from 0.1 opens and keeps every record, tried with the real 0.1 program
+- [x] The first result, following the README, takes less than ten minutes (a script does it in seconds)
+- [ ] **A person who has never seen it follows the README**
 - [ ] **Started and used on a real Windows PC**, including `Start-Astraforge.cmd`
 - [ ] **Keys saved, read again after a restart, and refused for another Windows account**
-- [ ] The Check workflow is green on GitHub (it runs on Windows)
+- [ ] The Check workflow is green on GitHub for the commit that is released
 
 ## Anyone can use their own AI
 
@@ -28,6 +31,8 @@ Results below are for **0.1.0**, checked on 28 December 2026 on Linux with Pytho
 - [x] Automated tests pass
 - [x] The main task in every section completed in a real browser, against simulated services
 - [x] Cards move by mouse and keyboard, Escape cancels, and a failed save puts the card back
+- [x] Every role tries every request with records of another team, and gets the answer of a missing record
+- [x] Totals are compared with a second calculation
 - [ ] Cards move by touch on a real touch screen
 - [x] Nothing is sent to an outside service before approval, and an approval works once
 - [x] Branch comparison never says "fixed" after an incomplete scan
@@ -39,7 +44,7 @@ Results below are for **0.1.0**, checked on 28 December 2026 on Linux with Pytho
 
 ## Everyone can use the interface
 
-- [x] No accessibility problems found by axe-core on 17 screens, light and dark
+- [x] No accessibility problems found by axe-core on every screen and dialog in the browser checks, light and dark
 - [x] No sideways page scrolling at 1440, 1024 and 390 pixels wide
 - [x] Any brand colour keeps text readable
 - [ ] Used once with a screen reader
@@ -50,6 +55,11 @@ Results below are for **0.1.0**, checked on 28 December 2026 on Linux with Pytho
 - [x] AstraForge's own scan of its code finds nothing
 - [x] Other websites, other addresses and requests without the launch key are refused
 - [x] The page allows no outside scripts and never builds HTML from text
+- [x] The security lab finds ten planted weaknesses, and none in the app
+- [x] 253 points of OWASP ASVS 5.0 reviewed. The 10 gaps are listed
+- [x] Two builds from the same source are equal, with a parts list, and a changed package is refused
+- [ ] The release is signed with a key that is kept offline
+- [ ] **A penetration test**
 - [ ] Private vulnerability reporting switched on in the repository's Security settings
 - [ ] Reviewed by a second person
 
@@ -68,4 +78,5 @@ Results below are for **0.1.0**, checked on 28 December 2026 on Linux with Pytho
 - [x] README steps were followed as written, except those that need Windows or a real account
 - [x] Links between files work, and the connection example is a valid file
 - [x] Limits and untested parts are stated where people decide to use them
-- [ ] The version is the same in `astraforge/__init__.py`, `pyproject.toml` and `CHANGELOG.md`, and the release is tagged
+- [x] The version is the same in `astraforge/__init__.py`, `pyproject.toml` and `CHANGELOG.md`
+- [ ] The owner merges the branch, tags the release and publishes it

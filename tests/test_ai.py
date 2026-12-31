@@ -99,7 +99,7 @@ class ProviderTests(AppCase):
     def test_cut_off_answer_is_never_used_for_changes(self):
         self.online(lambda r: (200, openai_reply("half a file", "length")))
         with self.assertRaisesRegex(ServiceError, "cut off"):
-            self.app.models.ask(self.add_model(), "system", "prompt")
+            self.app.models.ask(self.add_model(), "system", "prompt", "test")
 
     def test_find_models(self):
         self.online(lambda r: (200, {"data": [{"id": "a", "context_length": 32000}, {"id": "b"}]}))

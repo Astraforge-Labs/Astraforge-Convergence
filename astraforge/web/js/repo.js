@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The repository chosen in Workbench, Cops and Deploy is shared.
-import {get, h, input, post, recall, remember, select} from "./ui.js";
+import {get, h, input, may, post, recall, remember, select} from "./ui.js";
 
+const LIST = {github: "repos", gitlab: "projects", "azure-devops": "all_repos"};  // how each service lists its repositories
 export let chosen = recall("repo", {connection: "", repo: "", branch: ""});
 export function choose(next) { chosen = {...chosen, ...next}; remember("repo", chosen); }
 export const ready = () => !!(chosen.connection && chosen.repo && chosen.branch);
 export const where = () => ({connection: chosen.connection, repo: chosen.repo, branch: chosen.branch});
 
 let known = {};
-/** Returns the form for the left column, or null when there is no GitHub connection. */
+/** Returns the form for the left column, or null when there is no connection with code. */
 export async function repoForm(changed) {
-  const connections = (await get("/connections")).filter(c => c.connector === "github");
+  const connections = !may("connection.read") ? [] : (await get("/connections")).filter(c => LIST[c.connector]);
   if (!connections.length) return null;
   if (!connections.some(c => c.id === chosen.connection)) choose({connection: connections[0].id, repo: "", branch: ""});
-  if (!known[chosen.connection]) known[chosen.connection] = await post(`/connections/${chosen.connection}/read`, {operation: "repos"}).then(rows => rows.map(r => r.title)).catch(() => []);
-  const account = select(connections.map(c => [c.id, c.name]), chosen.connection, {"aria-label": "GitHub connection", onchange: e => { choose({connection: e.target.value, repo: "", branch: ""}); changed(); }});
+  if (!known[chosen.connection]) known[chosen.connection] = !may("connection.use") ? [] : await post(`/connections/${chosen.connection}/read`, {operation: LIST[connections.find(c => c.id === chosen.connection).connector]}).then(rows => rows.map(r => r.title)).catch(() => []);
+  const account = select(connections.map(c => [c.id, c.name]), chosen.connection, {"aria-label": "Code connection", onchange: e => { choose({connection: e.target.value, repo: "", branch: ""}); changed(); }});
   const repo = input({value: chosen.repo, placeholder: "owner/repository", list: "repos", "aria-label": "Repository", onchange: async e => {
     const name = e.target.value.trim();
     if (!name) return;

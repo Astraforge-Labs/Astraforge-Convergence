@@ -31,7 +31,7 @@ def _resolve(host: str, port: int, allow_private: bool) -> tuple[str, bool]:
     for text in addresses:
         ip = ipaddress.ip_address(text.split("%")[0])
         ip = getattr(ip, "ipv4_mapped", None) or ip
-        if ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+        if ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved and not ip.is_loopback:  # Python calls ::1 reserved
             raise AppError("That address is not allowed.")
         if not ip.is_global:
             private = True
@@ -57,6 +57,11 @@ def _connection(url, allow_private: bool, timeout: float) -> http.client.HTTPCon
     proxies = urllib.request.getproxies()
     proxy = proxies.get(url.scheme)
     if proxy and not urllib.request.proxy_bypass(host) and host not in ("localhost", "127.0.0.1", "::1"):
+        try:  # a proxy could reach an inner address for us, so a plain number is checked here too
+            ipaddress.ip_address(host)
+            _resolve(host, port, allow_private)
+        except ValueError:
+            pass  # a name, which only the proxy can look up
         target = urlsplit(proxy if "://" in proxy else "http://" + proxy)
         if url.scheme != "https":
             raise AppError("Plain HTTP through a proxy is not supported. Use HTTPS.")

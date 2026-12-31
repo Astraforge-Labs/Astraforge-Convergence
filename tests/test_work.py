@@ -160,6 +160,8 @@ class CompareTests(unittest.TestCase):
         result, kinds = self.check(files(a_dot_py=SQL), files(a_dot_py=ignored))
         self.assertEqual((kinds, result["totals"]["fixed"]), (["suppressed"], 0))
         self.assertEqual(self.check(files(a_dot_py=ignored), files(a_dot_py=SQL))[1], ["new"])
+        same_line = SQL.rstrip("\n") + "  # astraforge-ignore: python-sql-text because reasons\n"
+        self.assertEqual(self.check(files(a_dot_py=SQL), files(a_dot_py=same_line))[1], ["suppressed"])
 
     def test_deleted_file_is_not_called_fixed(self):
         self.assertEqual(self.check(files(a_dot_py=SQL, c_dot_py="x = 1"), files(c_dot_py="x = 1"))[1], ["removed"])
@@ -174,6 +176,8 @@ class CompareTests(unittest.TestCase):
 
     def test_different_checks_are_not_compared(self):
         result, kinds = self.check(files(a_dot_py=SQL), files(a_dot_py="x = 1"), change_after={"checks": "other"})
+        self.assertEqual((result["complete"], kinds), (False, ["unknown"]))  # another version of the same checks proves nothing
+        result, kinds = self.check(files(a_dot_py=SQL), files(a_dot_py="x = 1"), change_after={"checks": "sarif:Tool 1"})
         self.assertEqual((result["complete"], kinds), (False, []))
 
     def test_fix_that_adds_a_problem(self):

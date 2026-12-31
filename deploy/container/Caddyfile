@@ -1,0 +1,3 @@
+{$ASTRAFORGE_HOST} {
+	import /etc/caddy/upstream/active.caddy
+}

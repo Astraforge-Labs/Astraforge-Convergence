@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "astraforge"
-version = "0.1.0"
+version = "1.0.0rc1"
 description = "Open-source workspace for planning, building, checking and releasing software with your own AI model"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,11 +13,15 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 authors = [{ name = "Astraforge Labs" }]
 dependencies = []
 
+[project.optional-dependencies]
+server = ["waitress>=3", "psycopg[binary,pool]>=3.2", "cryptography>=44", "PyJWT>=2.10", "argon2-cffi>=23.1"]
+
 [project.scripts]
 astraforge = "astraforge.__main__:main"
 
-[tool.setuptools]
-packages = ["astraforge"]
+[tool.setuptools.packages.find]
+include = ["astraforge", "astraforge.modules*"]
 
 [tool.setuptools.package-data]
-astraforge = ["connectors/*.json", "starters/**/*", "web/**/*"]
+astraforge = ["leaked.txt", "connectors/*.json", "starters/**/*", "web/**/*"]
+"astraforge.modules" = ["*/web/*", "*/kits/*", "*/*.json"]

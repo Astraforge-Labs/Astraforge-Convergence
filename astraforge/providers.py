@@ -35,6 +35,8 @@ PRESETS = [
          help="Any service that offers an OpenAI-compatible chat API, such as vLLM or llama.cpp."),
 ]
 BY_ID = {p["id"]: p for p in PRESETS}
+SEES = dict.fromkeys(("openai", "chatgpt", "anthropic", "gemini", "azure-openai"), True)  # their current models can look at pictures. For others the person says it
+LARGEST_PICTURE = 3_700_000  # bytes. As text it is a third larger, and some providers stop at 5 MB
 
 
 def preset(provider: str) -> dict:
@@ -75,13 +77,14 @@ def list_models(provider: str, base: str, key: str) -> list[dict]:
         found = net.request_json(base + "/api/tags", **options).get("models", [])
         result = []
         for item in found[:60]:
-            context = 0
+            context, sees = 0, False
             try:
-                details = net.request_json(base + "/api/show", data={"model": item["name"]}, **options).get("model_info", {})
+                about = net.request_json(base + "/api/show", data={"model": item["name"]}, **options)
+                details, sees = about.get("model_info", {}), "vision" in (about.get("capabilities") or [])
                 context = next((int(v) for k, v in details.items() if k.endswith(".context_length")), 0)
             except (AppError, ValueError, TypeError):
                 pass
-            result.append({"id": item["name"], "name": item["name"], "context": min(context or 8192, 8192)})
+            result.append({"id": item["name"], "name": item["name"], "context": min(context or 8192, 8192), "sees": sees})
         return result
     if kind == "anthropic":
         items = net.request_json(base + "/v1/models?limit=100", **options).get("data", [])
@@ -98,14 +101,40 @@ def list_models(provider: str, base: str, key: str) -> list[dict]:
     return [{"id": m["id"], "name": m.get("name") or m["id"], "context": m.get("context_length") or 0} for m in items if m.get("id")]
 
 
+def takes_pdf(model: dict) -> bool:
+    """Whether it can look at the pages of a PDF itself."""
+    return model["provider"] in SEES
+
+
+def _with_pictures(kind: str, message: dict) -> dict:
+    """A message in the words of this provider."""
+    role, text, media = message["role"], message["content"], message.get("media")
+    if kind == "gemini":
+        return {"role": "model" if role == "assistant" else "user", "parts": [*({"inlineData": {"mimeType": m["type"], "data": m["data"]}} for m in media or ()), {"text": text}]}
+    if not media:
+        return {"role": role, "content": text}
+    if kind == "ollama":
+        return {"role": role, "content": text, "images": [m["data"] for m in media if m["type"].startswith("image/")]}
+    parts = []
+    for m in media:
+        picture, address = m["type"].startswith("image/"), f"data:{m['type']};base64,{m['data']}"
+        if kind == "anthropic":
+            parts.append({"type": "image" if picture else "document", "source": {"type": "base64", "media_type": m["type"], "data": m["data"]}})
+        elif kind == "chatgpt":
+            parts.append({"type": "input_image", "image_url": address} if picture else {"type": "input_file", "filename": m["name"], "file_data": address})
+        else:
+            parts.append({"type": "image_url", "image_url": {"url": address}} if picture else {"type": "file", "file": {"filename": m["name"], "file_data": address}})
+    return {"role": role, "content": [*parts, {"type": "input_text" if kind == "chatgpt" else "text", "text": text}]}
+
+
 def _build(model: dict, key: str, system: str, messages: list[dict]) -> tuple[str, dict, dict]:
     kind, base, name = preset(model["provider"])["kind"], model["base_url"], model["model"]
     limit, temperature = model["max_output"], model.get("temperature")
     headers = _headers(kind, model["provider"], key)
+    messages = [_with_pictures(kind, m) for m in messages]
     if kind == "ollama":
         options = {"num_ctx": model["context"], "num_predict": limit}
-        if temperature is not None:
-            options["temperature"] = temperature
+        options["temperature"] = 0.2 if temperature is None else temperature  # small models keep to the form much better when they are calm
         return base + "/api/chat", headers, {"model": name, "stream": True, "options": options,
                                              "messages": [{"role": "system", "content": system}, *messages]}
     if kind == "anthropic":
@@ -117,7 +146,7 @@ def _build(model: dict, key: str, system: str, messages: list[dict]) -> tuple[st
             config["temperature"] = temperature
         return (f"{base}/v1beta/models/{quote(name, safe='')}:streamGenerateContent?alt=sse", headers,
                 {"systemInstruction": {"parts": [{"text": system}]}, "generationConfig": config,
-                 "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]} for m in messages]})
+                 "contents": messages})
     elif kind == "chatgpt":
         return base + "/responses", headers, {"model": name, "instructions": system, "input": messages, "store": False, "stream": True}
     else:
@@ -162,6 +191,8 @@ def _failure(status: int, raw: bytes, host: str) -> ServiceError:
         return ServiceError(f"{host} says the account has no credit left. Check billing with the provider.", status)
     if b"context" in text and (b"length" in text or b"window" in text) or b"too long" in text:
         return ServiceError("The model says this is too long. Lower the context size in Models or shorten the message.", status)
+    if status in (400, 404, 415, 422) and any(w in text for w in (b"image", b"vision", b"multimodal")):
+        return ServiceError("This model cannot look at pictures. Choose another one, or switch off “Can look at pictures” for it in Models.", status)
     if b"temperature" in text and status == 400:
         return ServiceError("This model does not accept a temperature. Clear that field in Models.", status)
     if b"out of memory" in text or b"requires more system memory" in text:
@@ -237,10 +268,10 @@ def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator
     yield {"done": STOPS.get(finish, "complete"), "input": tokens}
 
 
-def complete(model: dict, key: str, system: str, prompt: str) -> str:
+def full_answer(events: Iterator[dict]) -> str:
     """One full answer. A cut-off answer is an error, never a result."""
     text, reason = [], ""
-    for event in stream(model, key, system, [{"role": "user", "content": prompt}]):
+    for event in events:
         if "text" in event:
             text.append(event["text"])
         else:

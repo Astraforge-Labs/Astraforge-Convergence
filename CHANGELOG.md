@@ -1,5 +1,175 @@
 # Changelog
 
+## 1.0.0rc1, not released
+
+- **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.
+- **Guests:** someone from outside, or from another team, works in one project and sees nothing else of the team. Four levels, with an end date if you like.
+- **Totals only:** a team can keep single tickets from its managers. They still see the reports.
+- **A second person for connections that can change something.** A new connection of a team only reads. Whoever decides about security exceptions agrees before it may write, or write in more places. A saved key can no longer be sent to another address by changing the connection.
+- **Local tests** in the personal edition: the tests of a project run on a copy of its folder, without a network and without your keys, on Linux by itself and elsewhere with Docker. Also `astraforge test FOLDER`.
+- **The search in chats is fast** with many messages: hundredths of a second instead of half a second for 60,000 messages.
+- **Live updates:** boards, releases, issues and messages change within a few seconds when someone else works on them. What you are writing is never taken away. `ASTRAFORGE_LIVE=off` turns it off.
+- **Mail that needs you:** each person connects the own Outlook, Gmail, Teams or Slack, only for reading. Fixed rules show what waits for an answer and why. A mail becomes a ticket, a to-do or a meeting, and a model can write a draft. AstraForge keeps no mail and sends none.
+- An open page alone no longer keeps someone signed in who went away.
+- **Legal hold:** two people put a person, a team or a project on hold. The database itself then keeps a copy of everything that is deleted or changed, until two people end it.
+- **Investigations:** two people can read private chats and files of someone, for a reason, inside limits, for up to 90 days, and save them as a signed package. Nobody can do it alone, and administrators cannot do it at all. A new role, *Legal and investigations*.
+- **Sensitive data:** passwords, keys, card, account and identity numbers and own patterns are found before a text goes to a model or a team. They are taken out, stopped, or shown to the person first.
+- **Microsoft Purview** can decide about questions to a model and keep a record. Off until an administrator turns it on.
+- **A feed for security tools:** the history goes to Microsoft Sentinel, Splunk, syslog over TLS or an own address. Nothing is lost when the tool is away.
+- **How long data stays** can differ by team and by sensitivity, also for done tickets and shared documents, with a preview.
+- **Team files:** folders of a team with earlier versions and a way back for 30 days.
+- **Files are encrypted** before they go to a folder, S3 or Azure. `astraforge server files` encrypts those from before.
+- **Sign-ins:** see where you are signed in, end one of them, and sign out from every page. Leaked passwords are refused with a list on the server.
+- `server check` and the page System warn when the connection to the database can be read by others.
+- Fixed: a note about the last answer, such as older messages that were left out, disappeared after a quarter of a second.
+- Fixed: some kinds of messages had no name in the settings for notifications.
+- **Requests to another team**, such as IT support. Whoever asks sees only the own request and the answers. The chat can send one after a yes.
+- **An idea becomes work:** administrators hear of a new idea, one press makes a ticket, and the author and everyone who voted hear when its state changes.
+- **Security issues beside a release:** whoever approves sees what is open, and an environment can refuse a release while a critical issue is open.
+- **Duties that come back** with an owner, a reminder and a proof, such as access reviews, restore tests and new keys. People hear two weeks before a role ends.
+- **Joiners and leavers:** steps with owners, also in other teams, started by hand or by the company directory.
+- **Audits:** a time, a sample by chance, questions with answers, and one signed package. Auditors get a shorter menu.
+- **A summary for those who lead**, on Home, in Reports and every Monday.
+- Four more roles: intern, support agent, team owner without code, and partner from outside. Executives, auditors, compliance and administrators may ask the AI.
+- Home hides the numbers of a team with fewer than four people from those who do not see its work, as the reports did already.
+- Whoever has to decide something now hears of it also without a right to tickets.
+
+- Every request now runs as a person with named permissions. The personal edition has one built-in person, so nothing changes there yet.
+- The server edition can store data in PostgreSQL. Set `ASTRAFORGE_DATABASE` to turn it on.
+- The server edition has its own web server, health pages and a clean stop.
+- The server edition runs scans in the background. A job continues on another worker if one stops, and failed jobs are listed.
+- The server edition encrypts every saved key with AES-256-GCM and a master key file kept outside the database. `astraforge keys create`, `rotate` and `prune` manage it.
+- ChatGPT plan sign-in is offered only in the personal edition.
+- Divisions, teams, people, 13 built-in roles, own roles, roles with an end date, and invitations.
+- Every record belongs to a team or a person. The app checks this, and PostgreSQL row rules check it again.
+- Sign-in for the server edition with a password and an authenticator code, recovery codes, one-time setup, invitations and reset links. The app shows only the sections a person may use.
+- The history names every change, with the person and the values before and after. It can be searched and exported. Events are sealed with a keyed hash, and `astraforge history check` finds changed or removed ones. `ASTRAFORGE_HISTORY_COPY` names a folder for a copy outside the database.
+- Applications: a catalogue with owner, reviewers, repositories, environments, importance and data sensitivity. Scans, projects and pull requests lead to their application, and gaps are listed. Backstage `catalog-info.yaml` files can be imported.
+- Team screens: divisions, teams, members, invitations, people, roles and a check that explains why someone has a right. A switcher limits the view to one team, and new work goes to that team. Buttons appear only for people who may use them.
+- Installation on one server with containers, Linux and systemd, or Windows Server, with commands for setup, checks, updates, backup and restore. `astraforge move` copies the work of a personal edition into a team. See `docs/SERVER.md`.
+- Rights over the whole organization no longer come from an administrator role in a single team.
+- Company sign-in with OpenID Connect for Entra ID, Okta, Ping, Keycloak and others. Groups or app roles give roles in teams, and people without a match get no access.
+- Provisioning with SCIM 2.0. Entra ID and Okta can add and disable people and push groups. A governance tool such as SailPoint sees every account, and one group for each role in each team. A tool that takes access from unusually many people is paused.
+- A guide for Entra ID, Okta and SailPoint in `docs/PROVISIONING.md`.
+- SAML through Keycloak, with a ready realm in `deploy/saml`.
+- Tokens for scripts, service accounts, and sign-in from the command line with `astraforge login`. The API has a versioned address, `/api/v1`, and a description in `docs/openapi.json`.
+- Fixed: a local AI model at `localhost` could be refused when the PC used IPv6.
+- The master key can stay in Azure Key Vault or HashiCorp Vault, with a managed identity where there is one.
+- Rules for AI: models for the whole organization or for named teams, the most sensitive data each may see, monthly limits by tokens or cost, and a record of size and cost without the text. Workbench says where a file goes before it leaves.
+- Updates without a pause: two versions side by side, a check, a switch and a way back. Only the active version runs background jobs.
+- Monitoring: JSON log lines that follow a request into its jobs, measures for Prometheus and OpenTelemetry, and a System page for administrators.
+- Azure files for Container Apps, PostgreSQL, Key Vault and Front Door, with settings for dev, test and production. See `docs/AZURE.md`.
+- Measured sizes, a load test tool and a support policy. More than 500 open connections no longer wait.
+- Unexpected errors are printed with their kind and place only, because a message can contain private text.
+- Boards have item types with parents, own states, work limits, allowed moves, own fields, swimlanes and saved views.
+- Each ticket has a page with comments, mentions, watchers, files, linked work and history.
+- Projects have a short name. A ticket number such as PAY-12 in a branch, commit or pull request links runs, scans and releases to that ticket.
+- Notifications in the app, by email and to a Slack or Microsoft Teams channel, with personal choices and quiet hours.
+- The search box also looks through tickets, comments, applications and findings that you may open.
+- Rules do small steps when something happens to a ticket. They act with the rights of their owner, and a loop stops by itself.
+- The plan has a backlog in order, sprints with capacity by person, and a report for each closed sprint. A sprint from an older version is kept as a running sprint with all its tickets.
+- A ticket can wait for a ticket of another team. The other team decides what is shown.
+- A home page with what waits for you, by what you may do.
+- Imports results from SARIF, CycloneDX, Trivy, Checkov, Gitleaks and DefectDojo. The same problem stays one issue with a deadline and an owner, and problems that several scanners found are joined with the reason.
+- An issue counts as fixed only when a complete scan with the same version of the scanner no longer finds it. The result of a comparison can be kept with a signature.
+- Exceptions for issues, with a reason, a decision by someone else and an end date.
+- Reviews for infrastructure, pipeline and access changes. Policies look at Terraform plans and Bicep what-if results. A decision counts for one commit.
+- Releases with environments, approvals, locks, freezes and an emergency path that needs a review.
+- Test results from JUnit files, TestRail and Azure DevOps, and which tickets they cover.
+- Evidence for each release that can be checked without AstraForge, and access reviews.
+- Two-way sync with Jira and Azure Boards, with a list of conflicts that a person decides.
+- Sign-in to Jira and Slack, and GitHub Apps, instead of keys.
+- Workbench, Cops and Deploy also work with GitLab and Azure Repos.
+- Releases can wait for a change request in ServiceNow.
+- An extension for Visual Studio Code in `editors/vscode`.
+- Reports with a written definition for each number. Teams with fewer than four members are hidden.
+- Feedback inside the app. Nothing is sent to the project by itself.
+- A list of unexpected errors without any text or names.
+- An example workspace and first steps on the home page.
+- Fixed: a finding that was silenced with a comment on the same line was called fixed.
+- Fixed: behind a proxy, an inner address could be entered as a number.
+- A threat model, and a review of 253 points of OWASP ASVS 5.0 with the proof or the gap for each.
+- An optional security lab that attacks an isolated copy of the server.
+- An optional pipeline from feedback to a change that two people review.
+- Release folders with a parts list. Two builds from the same source are equal.
+- Features for some teams first, and signed releases that are checked before installation.
+- Watch a repository on GitHub, GitLab or Azure Repos: branches, pull requests with their state, commits and runs find their ticket by themselves, every five minutes or at once with a webhook.
+- The sync with Jira and Azure Boards also moves parents, the sprint of an item, and own fields. Azure Boards brings files.
+- Fixed: a ticket that was synced before its parent stayed without it.
+- Reports count all days in one pass. The first year of 500,000 tickets took 39 seconds on the test machine, before that about 4 to 9 seconds for each day.
+- The main branch of each repository can be chosen on the Issues page.
+- Tabs of features that are turned off are hidden.
+- An emergency or a failed release can open an incident in ServiceNow.
+- The improvement pipeline can sort, draft and collect ideas for the security lab on a schedule. The lab tries these ideas.
+- The example data is not part of the app any more. A new workspace is empty, and `docs/demo/shop.py` opens a separate demonstration. The two requests `/api/example` are gone. An example that was added with an early copy is a normal project now and can be deleted like one.
+- An administrator can rename the four sections in Settings.
+- On a wide window the menu has groups that open and close: Astra Orchestrator, Astra Workbench, Astra Cops, Astra Deploy, Insights and Set up. It can shrink to icons.
+- Fixed: opening a ticket after the Tests tab said that test results do not exist.
+- The chat is the first page now, with what waits for you under it. It can look up tickets, epics, security issues, changes, releases, tests, applications and the history, and answers with links to the exact items. It sees only what you may see, sends a team's work only to models that this team may use, and cannot change anything. Links are built by AstraForge, never by the model, and are checked again when they are opened.
+- Modules: reports, evidence, ticket rules, watched repositories, ServiceNow, the sync with Jira and Azure Boards, and the improvement pipeline are folders that you can delete, switch off with `ASTRAFORGE_WITHOUT`, or replace. Your own module can add a page, a tab, a part of a connection's page, a reaction to a change of a ticket, requests, tables, regular work, webhooks, commands, and a check that holds back releases. An environment that requires a check from a missing module lets no release through. See `docs/MODULES.md`.
+- Home knows your day: a line with meetings, releases and deadlines, a sentence that fits the moment, an own to-do list with suggestions, recent chats, and documents that you made. All of it is private to each person. No AI model is asked for it.
+- What the AI may remember about you is a page where you read, change and delete each line. It never remembers something by itself.
+- The AI opens the right page with the right filter, and a bar says what is shown. Each page keeps its filter in the address, so Back, a reload and a shared link keep it.
+- The chat can stand beside every page and knows the page, the filter and the open item.
+- The AI can prepare changes: projects, epics, tickets, sprints, comments, tickets for security issues, exceptions, scans and release requests. It shows the exact old and new values, and nothing happens before you say yes. Large changes run in the background, and most can be undone.
+- `POST /api/tasks/<id>/move` and `/plan` accept a `version`, and `POST /api/issues/<id>/task` accepts an owner and a date.
+- The AI can read from the 45 connected services, with links to the items there, and prepare changes in GitHub, GitLab, Jira, ServiceNow and Slack. Each change is shown with every value and sent once, after your yes.
+- Other AI assistants, such as Claude, ChatGPT or the one in your editor, can look things up in AstraForge and prepare changes through the Model Context Protocol. They can never say yes, and an administrator chooses how sensitive the data may be that they see.
+- Goals go on for days. The first one finds your security issues, gives them to their owners, waits for the fixes, proves them with a new scan, asks for the release and tells you when you can release. It needs no AI model, and it asks before each change.
+- Fixed: importing scan results in which a warning was only switched off was ignored as the same file.
+- Views: describe what you want to see, and the AI puts a page together from numbers, lists, charts, boards, timelines, and a burndown with a forecast beside the deadline. You can also build one by hand, or start with a ready-made one: a deadline, a sprint, the security risk, releases, or how fast you are. Pin it to the menu, share it with a team, print it, or turn it into a report. Everyone sees only their own numbers in it, and opening it again asks no AI model.
+- Ask about your code: the AI looks for files and lines in the repositories that you have connected, and answers from them. Lines that look like a stored secret are left out. It can prepare a change and shows each line of it. After your yes it is a draft of yours in Workbench, and after another yes a draft pull request.
+- Patching: which libraries in your repositories are old, which updates your Linux and Windows machines are missing, and whose support has ended. It marks what attackers use now, from the list of CISA. For each one it says where, how and when, with a recommended compatible version, its source and its date. Library updates can become a draft and a pull request, and everything else a ticket. It never installs anything.
+- AstraForge finds its own new release at an address that you choose, checks the signature, and loads it after a yes.
+- Calendar: your events with those of Outlook, Google or any calendar with an address, sprints, deadlines, freezes, releases and who is away. A reminder comes ten minutes before an event. Invite people after a yes, and plan a time for a release. Forecasts name who is away before the deadline.
+- Settings has a first setup that shows what helps next, and a way to users.
+- [Start here](docs/START_HERE.md): each way to install has its own folder and guide, and there is a template for your own pipeline with development, test and production. It stops as long as a placeholder is left.
+- Fixed: an update without a pause with containers checked the new version before it answered.
+- `docs/demo/teams.py` starts the server edition with two invented teams and six people.
+- Smaller AI models, such as Qwen on your own PC, are understood when they add words to an instruction, put it into a code block, use their own form for tools or think aloud. Instructions are never shown, also not in older chats. When something is missing, the AI asks for it, and when a model goes round in circles, AstraForge answers with what it found.
+- A new calendar and clock for every date and time field, new dropdown lists, and a calendar page where work of several days is one bar. The end of an event moves with its start.
+- Fixed: buttons without a sign were empty on a phone.
+- A new look: tinted glass on a night sky, with the light and the type of the website. The day on the home page is an arc from morning to evening, and it shows the longest time without a meeting. The light theme has the same glass before sunrise. Your own brand colour also changes the glow. Whoever chose a colour or a theme before keeps it.
+- Adding a model now starts with the advice to connect a strong one, and names models on your own machine as the choice for data that may not leave.
+- The AI makes small changes at once, with an Undo beside them, and asks only before important ones: messages to people, changes in other tools, what cannot be taken back, and more than 20 changes. Fixed rules decide this, not the model. A switch in Settings, and one for the whole organization, brings back the question before every change.
+- The AI can move, change and delete events, change, tick off and delete to-dos, delete tickets, documents and projects, change and remove sprints, pause and stop goals, and correct or forget what it remembers.
+- A bin for 30 days: tickets come back with their comments, files and links, and to-dos, events, documents and views as they were.
+- Undo in the chat, also for older changes. What someone changed since is left alone, and you decide whether to overwrite it.
+- Events can be changed on the first page and in the calendar. People who were invited from AstraForge get the new time or a cancellation, when you want that.
+- Fixed: the menu could be seen through Settings while scrolling, light pop-ups were plain white, and underlines were too thick.
+
 ## 0.1.0
 
 First version of AstraForge Convergence: Chat, Astra Orchestrator, Astra Workbench, Astra Cops, Astra Deploy, 45 connections and 11 ways to add an AI model.
+- **A second person** has to agree when someone weakens the protection of a release, gives strong rights, takes a right for themselves, resets the sign-in of someone with strong rights, or calls a serious security finding harmless. It waits under Second person.
+- Release approvals end after 7 days, and earlier when the environment, the right of the approver or the critical findings have changed. An emergency still needs one other person, unless the environment allows it alone.
+- A pipeline can ask AstraForge whether a commit may go live, so a run that was started in the other tool needs an approved release too. See `docs/RELEASES.md`.
+- **Changed for existing servers:** tokens and service accounts cannot approve anything any more, also when they were made with that right. A team lead who invites someone needs an administrator to agree. A scrum master cannot delete a project with tickets.
+- Connections have an owner, can be limited to some repositories or projects or to reading only, and get a new key without being set up again. Service accounts have an owner and an end date.
+- Reports show security and release numbers only to people with the right for them.
+- **Finer rights:** 49 instead of 30, shown by area when you make a role. Commenting, deleting, sprints, asking for a release, exporting, evidence, access reviews, goals and changes through the chat have rights of their own. Your own roles, tokens and service accounts keep everything that they could do.
+- **New ready-made roles:** Executive (totals only), Product owner, Access administrator and Integration owner. The other roles were changed so that each sees what the job needs. The history names what each role lost and got. Among other things, managers now see and comment on tickets, scrum masters and QA engineers no longer see security issues, and auditors no longer see connections.
+- **Administration** is a place of its own in the menu, only for people with a right for it. Settings hold what belongs to you.
+- AI: a stop switch for everyone, a monthly limit for each person, and a right for changes through the chat. Without it, someone can still ask.
+- **Confidential tickets, projects and security issues** in the server edition. Only the people on the list see them, in lists, search, history, messages, reports of a sprint and the chat. Administrators do not. PostgreSQL keeps the rule itself. A confidential issue still counts in totals and still holds back a release.
+- The row rules of PostgreSQL now also know the areas: someone without a right to security data gets no row of it, even if a check in the app were missing.
+- **A role for a whole division** counts in each of its teams, also in a team that is made later. SCIM and company sign-in can give it.
+- **Own connections:** a developer can connect their own account for themselves. What they do then carries their name in the other tool. Syncs, releases, watched repositories and patching need a connection of the team.
+- **Hand over work** of someone who has left: connections, service accounts, syncs, rules, watched repositories and confidential items go to someone else. Confidential ones need a second administrator and never go to an administrator.
+- Refused attempts are in the history, once an hour for each person and request. Administrators get a message when someone tries many. Requests are limited to 600 a minute for each person or token, see `ASTRAFORGE_REQUESTS_PER_MINUTE`.
+- **Administration, Kept data** says how long chats, calendars, done to-dos and AI numbers stay. At first everything stays.
+- `astraforge backup --through` and `restore --through` pass the backup through your own encryption program, such as age. A backup that was cut off is noticed. The System page shows the last backup and warns after a week without one.
+- Long lists: issues come in parts of 1,000 with the right totals, a column of a board shows 100 cards at once, and the history of a ticket opens quickly in a large database.
+- Fixed: pages of Cops and Deploy stayed empty for auditors, and Administration and Settings lay on top of each other in the menu.
+- `astraforge server rescue EMAIL` on the server is the way back in when no administrator can sign in. A refusal now names the right that is missing. A short guide for administrators is in `docs/ADMIN.md`.
+- The chat takes PDF, Word, Excel and PowerPoint files, pictures, and every kind of text or code, up to 20 MB each. Add them with the paper clip, drop them on the box, paste them, or choose from what is there already. Of a long file the model gets the parts that fit to the question, and it can look up more. Pictures go to models that can see them.
+- My files: everything that you gave to a chat, with a search in names and text, a preview, and the space that is left. Only you see it. A file leaves with its conversation, unless you keep it.
+- Office and PDF files are read in a process of its own, without settings or keys, with limits for time and memory. Files with own XML definitions, and files that grow without end inside, are refused.
+- The content of files can lie in a folder, in Amazon S3 and what speaks like it, or in Azure Blob Storage, instead of the database. ClamAV can check each file first. See `docs/SERVER.md`.
+- The AI writes documents and makes tables with formulas, and changes them later. Each can be saved as Word, Excel, PDF, Markdown or CSV, and so can every answer and a whole conversation. Undo takes a change back.
+- Documents, tables and views keep their last 50 versions. Look at an earlier one and go back to it, without losing the present one.
+- A formula can only calculate. Anything that could reach a file, a program or the network is kept as text, also in the Excel file. Links that a model wrote stand as text in Word and PDF files.
+- The search looks into your chats and files, and so does the AI when you ask about something from before. The chat list shows the place where your words were said.
+- Folders for conversations, each with instructions and files that count in every conversation there. Pin a conversation to keep it on top.
+- Change an earlier question, or ask once more, also with another model. The conversation goes on from there.
+- Give your team a copy of a conversation as a document. What you say later and your files stay private.

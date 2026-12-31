@@ -2,12 +2,15 @@
 import http.client
 import io
 import json
+import os
 import re
 import threading
+import unittest
 import zipfile
 from pathlib import Path
 
-from astraforge.server import WEB, make_server
+from astraforge.server import make_server
+from astraforge.web import WEB
 from tests.support import AppCase, openai_reply
 
 
@@ -16,7 +19,7 @@ class ServerTests(AppCase):
         super().setUp()
         self.server = make_server(self.app, 0)
         self.port = self.server.server_port
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.cookie = {"Cookie": f"astraforge_{self.port}={self.app.key}"}
@@ -88,11 +91,11 @@ class ServerTests(AppCase):
 
     def test_activity_cannot_be_edited(self):
         self.app.projects.create({"name": "x"})
-        import sqlite3
         for sql in ("DELETE FROM activity", "UPDATE activity SET result='x'"):
-            with self.assertRaises(sqlite3.IntegrityError), self.app.db.write() as db:
+            with self.assertRaises(self.app.db.changed_history), self.app.db.write() as db:
                 db.execute(sql)
 
+    @unittest.skipIf(os.environ.get("ASTRAFORGE_TEST_PG"), "the personal edition's command; the server edition uses pg_dump")
     def test_backup_opens_and_refuses_to_overwrite(self):
         self.app.projects.create({"name": "Kept"})
         target = Path(self.folder.name) / "copy.sqlite3"

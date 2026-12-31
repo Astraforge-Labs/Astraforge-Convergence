@@ -81,6 +81,69 @@
         "state": "opened",
         "per_page": "100"
       }
+    },
+    {
+      "id": "create_issue",
+      "label": "Create an issue",
+      "path": "/projects/{project}/issues",
+      "items": "",
+      "map": {},
+      "method": "POST",
+      "writes": true,
+      "body": {
+        "title": "{title}",
+        "description": "{body}"
+      },
+      "result_url": "web_url",
+      "params": [
+        {
+          "id": "project",
+          "label": "Project path or number",
+          "type": "text"
+        },
+        {
+          "id": "title",
+          "label": "Title",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "label": "Description",
+          "optional": true,
+          "multiline": true,
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "comment_issue",
+      "label": "Comment on an issue",
+      "path": "/projects/{project}/issues/{number}/notes",
+      "items": "",
+      "map": {},
+      "method": "POST",
+      "writes": true,
+      "body": {
+        "body": "{body}"
+      },
+      "params": [
+        {
+          "id": "project",
+          "label": "Project path or number",
+          "type": "text"
+        },
+        {
+          "id": "number",
+          "label": "Issue number",
+          "type": "text"
+        },
+        {
+          "id": "body",
+          "label": "Comment",
+          "multiline": true,
+          "type": "text"
+        }
+      ]
     }
   ],
   "evidence": {

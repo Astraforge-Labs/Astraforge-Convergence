@@ -8,6 +8,7 @@ Thank you for helping.
 
 ## Rules for the code
 
+- A service that loads a record calls `access.reach` with the team of the record. A list uses `access.only`. A new record gets its team from `access.team_for_new`.
 - Use Python's standard library only. A new dependency needs a very good reason.
 - All outside requests go through `net.py`. Never open a connection another way.
 - Anything that changes an outside service goes through `approvals.py`.
@@ -19,11 +20,40 @@ Thank you for helping.
 
 | File | Purpose |
 | --- | --- |
-| `server.py` | Local web server, routes and request checks |
+| `sso.py` | Company sign-in with OpenID Connect, and roles from groups |
+| `scim.py` | Provisioning with SCIM 2.0 |
+| `keys.py`, `keyservice.py` | Sealing of saved keys, with a key file, Azure Key Vault or HashiCorp Vault |
+| `tokens.py`, `client.py`, `openapi.py` | Tokens, service accounts, device sign-in, the command line client and the API description |
+| `ai.py` | Rules, limits and usage of AI models |
+| `monitor.py`, `release.py` | Log lines, measures, the System page and switching between versions |
+| `accounts.py` | Sign-in, authenticator codes, sessions, setup and resets for the server edition |
+| `catalog.py`, `yamlish.py` | Applications, their owners and repositories, and the Backstage import |
+| `install.py`, `deploy/` | Server setup, checks, updates, backup, restore and moving in |
+| `history.py` | Named events, before and after, sealing, search and export |
+| `people.py` | Divisions, teams, people, roles and invitations |
+| `access.py` | People, permissions and the check that every route needs |
+| `web.py` | The one path for every request: limits, headers, errors, streams |
+| `server.py` | Routes and the personal web server |
+| `jobs.py` | Background work. Every handler must be safe to repeat |
+| `teamserver.py`, `postgres.py`, `keys.py` | Web server, database and key encryption of the server edition |
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |
+| `home.py` | The first page and the first steps |
+| `sandbox.py` | Running code without a network |
+| `lab/` | Attacks against an isolated copy. Not part of the installed app |
+| `modules/` | Parts that can be left out, one folder each. See [docs/MODULES.md](docs/MODULES.md) |
+| `routing.py`, `rowrules.py` | What the core and the modules share: requests with their permissions, and row rules |
+| `feedback.py`, `updates.py` | Feedback, unexpected errors, features for some teams, signed releases |
+| `hosts.py`, `grants.py` | GitLab and Azure Repos, sign-in to other services |
+| `issues.py`, `readers.py`, `signing.py` | One record for each security problem, formats of other scanners, signed results |
+| `reviews.py`, `releases.py`, `quality.py`, `proofs.py` | Change review, release control, tests and kept proof of a fix |
+| `board.py`, `tickets.py`, `planning.py`, `notices.py` | Board design, the ticket page, sprints, messages and search |
 | `db.py`, `vault.py`, `approvals.py`, `net.py` | Storage, keys, approvals and network safety |
 | `web/` | Interface, one file for each section |
 
 Before a release, complete [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
+
+## Changing the tables
+
+Two versions run on the same tables during an update. Only add tables and columns with a default. Remove something one version after its last use. `deploy/compatibility.sh` runs the tests of the version before on the new tables.

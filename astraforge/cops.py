@@ -10,19 +10,24 @@ import time
 import zipfile
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import quote
 
-from . import net
-from .db import Database, log, new_id
-from .errors import AppError, NotFound
+from . import access, net
+from .db import Database, new_id
+from .errors import AppError
+from .history import log
 from .rules import CRITICAL, HIGH, IGNORE, LOW, MEDIUM, RULES, RULES_VERSION
 
-MAX_FILES, MAX_FILE, MAX_TOTAL = 20000, 1_000_000, 300_000_000
+MAX_FILES, MAX_FILE, MAX_LOCK, MAX_TOTAL = 20000, 1_000_000, 20_000_000, 300_000_000
 SKIP_FOLDERS = {"node_modules", ".git", "dist", "build", "vendor", ".venv", "venv", "__pycache__", "bin", "obj"}
 LEVELS = {"low": LOW, "medium": MEDIUM, "moderate": MEDIUM, "high": HIGH, "critical": CRITICAL}
 OSV = "https://api.osv.dev/v1"
 
 
 # -- finding problems ---------------------------------------------------------
+COMMENT = re.compile(r"\s*(?:#|//|/\*|--|<!--|;)\s*astraforge-ignore:.*$")
+
+
 def scan_text(path: str, text: str) -> list[dict]:
     found, counts = [], {}
     lines = text.splitlines()
@@ -36,10 +41,11 @@ def scan_text(path: str, text: str) -> list[dict]:
             context = " ".join(line.split())
             if rule.type == "Secret":  # nothing derived from the secret is stored
                 context = " ".join(rule.pattern.sub("(hidden)", line).split())
-            count = counts[(rule.id, context)] = counts.get((rule.id, context), 0) + 1
+            same = COMMENT.sub("", context)  # a line with an ignore comment is still the same finding, and not a fixed one
+            count = counts[(rule.id, same)] = counts.get((rule.id, same), 0) + 1
             notes = [IGNORE.search(line), IGNORE.search(lines[index - 1]) if index else None]
             found.append(_finding(rule.id, rule.type, rule.severity, rule.title, rule.advice, path, index + 1,
-                                  context[:300], f"{context}#{count}",
+                                  context[:300], f"{same}#{count}",
                                   any(n and n[1] == rule.id for n in notes)))
     return found
 
@@ -103,6 +109,9 @@ def scan_files(files: Iterable[tuple[str, bytes]], online: bool) -> dict:
     for path, data in files:
         if any(part in SKIP_FOLDERS for part in path.split("/")[:-1]):
             continue
+        if data is None:
+            problems.append(f"{path} is too large to check.")
+            continue
         total += len(data)
         if len(paths) >= MAX_FILES or total > MAX_TOTAL:
             problems.append("The repository is larger than the scan limit.")
@@ -111,7 +120,7 @@ def scan_files(files: Iterable[tuple[str, bytes]], online: bool) -> dict:
             continue
         paths.append(path)
         is_lock = path.endswith("package-lock.json")
-        if len(data) > (20_000_000 if is_lock else MAX_FILE):
+        if len(data) > (MAX_LOCK if is_lock else MAX_FILE):
             problems.append(f"{path} is too large to check.")
             continue
         text = data.decode("utf-8", errors="replace")
@@ -130,7 +139,7 @@ def scan_files(files: Iterable[tuple[str, bytes]], online: bool) -> dict:
     return {"findings": findings, "problems": problems, "paths": paths, "checks": checks}
 
 
-def zip_files(data: bytes) -> Iterable[tuple[str, bytes]]:
+def zip_files(data: bytes) -> Iterable[tuple[str, bytes | None]]:
     """Reads a GitHub archive in memory. Nothing is unpacked to disk or run."""
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
@@ -144,7 +153,8 @@ def zip_files(data: bytes) -> Iterable[tuple[str, bytes]]:
         total += info.file_size
         if total > MAX_TOTAL * 2:
             raise AppError("The repository is larger than the scan limit.")
-        yield info.filename.split("/", 1)[-1], archive.read(info)
+        # A packed file can be thousands of times larger than the download, so its size is checked before it is read.
+        yield info.filename.split("/", 1)[-1], None if info.file_size > MAX_LOCK else archive.read(info)
 
 
 def folder_files(folder: Path) -> Iterable[tuple[str, bytes]]:
@@ -192,11 +202,25 @@ def read_sarif(text: str) -> dict:
 
 
 # -- comparing ------------------------------------------------------------------
+def tools_of(checks: str) -> dict[str, str]:
+    """{scanner: version} of a scan."""
+    if not checks.startswith("sarif:"):
+        return {"AstraForge": checks}
+    found = {}
+    for part in filter(None, checks.removeprefix("sarif:").split(", ")):
+        name, _, version = part.rpartition(" ")
+        versioned = bool(name) and version[:1].isdigit()
+        found[name if versioned else part] = version if versioned else ""
+    return found
+
+
 def compare(before: dict, after: dict) -> dict:
     """Classifies every finding. Anything uncertain is never called fixed."""
-    if before["checks"] != after["checks"]:
+    old_tools, new_tools = tools_of(before["checks"]), tools_of(after["checks"])
+    if set(old_tools) != set(new_tools):
         return {"complete": False, "reasons": ["The two scans used different checks. Scan both branches again."], "items": [], "totals": {}}
     reasons = [f"Before: {p}" for p in before["problems"]] + [f"After: {p}" for p in after["problems"]]
+    reasons += [f"{n} changed from version {v or 'unknown'} to {new_tools[n] or 'unknown'}, so a missing finding may only be a changed check." for n, v in old_tools.items() if new_tools[n] != v]
     imported = before["checks"].startswith("sarif:")
     after_paths = set(after["paths"])
     left = list(after["findings"])
@@ -244,43 +268,62 @@ def _pair(old: dict, new: dict) -> dict | None:
 
 # -- stored scans -------------------------------------------------------------------
 class Cops:
-    def __init__(self, db: Database, github):
-        self.db, self.github = db, github
+    def __init__(self, db: Database, github, applications, issues):
+        self.db, self.github, self.applications, self.issues = db, github, applications, issues
 
-    def _store(self, repo: str, branch: str, commit: str, result: dict) -> str:
-        scan = new_id()
+    def _store(self, repo: str, branch: str, commit: str, result: dict, team: str, scan: str | None = None) -> str:
+        scan, owner = scan or new_id(), self.applications.resolve(team, repo)
         with self.db.write() as db:
-            db.execute("INSERT INTO scans VALUES(?,?,?,?,?,?,?,?,?)", (
+            if db.execute("SELECT 1 FROM scans WHERE id=?", (scan,)).fetchone():
+                return scan  # a repeated job
+            before: dict[str, str] = {}
+            for row in db.execute("SELECT checks FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 10", (team, repo, branch)).fetchall():
+                before = {**tools_of(row["checks"]), **before}  # the newest version of each scanner wins
+            db.execute("INSERT INTO scans(id,repo,branch,commit_id,checks,status,problems,paths,created,team_id,application_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
                 scan, repo, branch, commit, result["checks"], "incomplete" if result["problems"] else "complete",
-                json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time()))
+                json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time(), team, owner and owner["id"]))
             db.executemany("""INSERT INTO findings(scan_id,fingerprint,rule,type,severity,title,advice,path,line,context,suppressed)
                               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                            [(scan, f["fingerprint"], f["rule"], f["type"], f["severity"], f["title"], f["advice"], f["path"], f["line"],
                              f["context"], int(f["suppressed"])) for f in result["findings"]])
-            old = db.execute("SELECT id FROM scans WHERE repo=? AND branch=? ORDER BY created DESC LIMIT -1 OFFSET 10", (repo, branch)).fetchall()
+            old = db.execute("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (team, repo, branch)).fetchall()
             db.executemany("DELETE FROM scans WHERE id=?", [(r["id"],) for r in old])
-            log(db, "Scanned", f"{repo} {branch}", f"{len(result['findings'])} findings")
+            self.issues.update(db, team, repo, branch, scan, result, owner, before)
+            with self.db.everything(db):
+                self.issues.notices.closed.cover(db, team, repo, scan)
+            log(db, "scan.saved", f"{repo} {branch}", f"{len(result['findings'])} findings", team)
+        self.github.tickets.record(team, branch, "scan", f"cops/findings/{quote(repo, safe='')}/{quote(branch, safe='')}", f"Scan of {branch}", f"{len(result['findings'])} findings")
         return scan
 
-    def scan(self, connection: str, repo: str, branch: str) -> str:
+    def scan(self, connection: str, repo: str, branch: str, scan: str | None = None) -> str:
+        """With `scan` the result gets that id, so that a repeated job stores it once."""
+        team = self.github.connectors.get(connection)["team_id"]
         commit = self.github.commit(connection, repo, branch)["sha"]
-        return self._store(repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True))
+        return self._store(repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True), team, scan)
 
-    def import_sarif(self, repo: str, branch: str, text: str) -> str:
+    def import_sarif(self, repo: str, branch: str, text: str, team: str | None = None, commit: str = "") -> str:
+        from .readers import read
         repo, branch = repo.strip()[:200], branch.strip()[:200]
         if not repo or not branch:
             raise AppError("Enter a repository and a branch name for these results.")
-        return self._store(repo, branch, "", read_sarif(text))
+        result, team = read(text), access.team_for_new("scan.run", team)
+        last = self.db.one("SELECT id,commit_id FROM scans WHERE team_id=? AND repo=? AND branch=? AND checks=? ORDER BY created DESC LIMIT 1", team, repo, branch, result["checks"])
+        if last and commit in ("", last["commit_id"]):  # the same file again changes nothing. A warning that was only switched off, or another commit, is something new
+            kept = sorted((r["fingerprint"], r["path"], bool(r["suppressed"])) for r in self.db.rows("SELECT fingerprint,path,suppressed FROM findings WHERE scan_id=?", last["id"]))
+            if kept == sorted((f["fingerprint"], f["path"], bool(f["suppressed"])) for f in result["findings"]) and not result["problems"]:
+                return last["id"]
+        return self._store(repo, branch, commit, result, team)
 
     def scans(self) -> list[dict]:
-        rows = self.db.rows("""SELECT s.id,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,
-            (SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND NOT f.suppressed) AS findings FROM scans s ORDER BY s.created DESC""")
+        where, teams = access.only("scan.read", "s.team_id")
+        rows = self.db.rows(f"""SELECT s.id,s.team_id AS team,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,s.application_id AS application,
+            (SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND f.suppressed=0) AS findings
+            FROM scans s WHERE {where} ORDER BY s.created DESC""", *teams)
         return rows
 
     def load(self, scan_id: str) -> dict:
         row = self.db.one("SELECT * FROM scans WHERE id=?", scan_id)
-        if not row:
-            raise NotFound("That scan no longer exists. Scan again.")
+        access.reach(row and row["team_id"], "scan.read", ("scan",), "That scan no longer exists. Scan again.")
         findings = self.db.rows("SELECT * FROM findings WHERE scan_id=? ORDER BY severity DESC, path, line", scan_id)
         for f in findings:
             f["suppressed"] = bool(f["suppressed"])
@@ -288,11 +331,11 @@ class Cops:
 
     def compare(self, before: str, after: str) -> dict:
         old, new = self.load(before), self.load(after)
-        if old["repo"] != new["repo"]:
+        if (old["team_id"], old["repo"]) != (new["team_id"], new["repo"]):
             raise AppError("Choose two scans of the same repository.")
         result = compare(old, new)
         head = lambda s: {"id": s["id"], "branch": s["branch"], "commit": s["commit_id"], "files": len(s["paths"]), "created": s["created"]}
-        return {**result, "before": head(old), "after": head(new), "repo": old["repo"], "checks": old["checks"]}
+        return {**result, "before": head(old), "after": head(new), "repo": old["repo"], "checks": old["checks"], "checks_after": new["checks"], "team": old["team_id"]}
 
 
 def scan_folder_command(folder: Path, fail_on: str, online: bool) -> int:

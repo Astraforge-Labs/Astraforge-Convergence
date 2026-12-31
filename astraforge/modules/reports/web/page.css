@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.report-bar{flex-wrap:wrap}
+.measures{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:var(--s4);padding:var(--s4) var(--s6)}
+.measure{display:grid;gap:var(--s2);align-content:start;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-panel);background:var(--glass);box-shadow:var(--sheen);min-width:0}
+.measure h2{margin:0;font-size:var(--text-md);font-weight:550}
+.measure-total{display:flex;align-items:baseline;gap:var(--s2);margin:0;font-size:var(--text-xl)}
+.measure footer{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4);align-items:baseline}
+.measure details{flex-basis:100%}
+.measure summary{cursor:pointer;color:var(--muted);font-size:var(--text-sm);min-height:24px}
+.team-bar{display:flex;align-items:center;gap:var(--s2)}
+.team-fill{flex:none;width:calc(var(--part)*200px);height:12px;border-radius:0 4px 4px 0;background:var(--accent)}
+.report-bar .select,.report-bar select{width:auto;max-width:100%;flex:none}
+@media(max-width:600px){.measures{grid-template-columns:minmax(0,1fr);padding-inline:var(--s4)} .team-fill{width:calc(var(--part)*90px)}}
+.summary{list-style:none;margin:0;padding:0}
+.summary li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s2);padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.summary .good{color:var(--success)}
+.summary .bad{color:var(--danger)}

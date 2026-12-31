@@ -49,7 +49,7 @@ Only add an action that you found in the service's own documentation, and link i
 | Microsoft Entra ID | List users; List app registrations; List conditional access policies; List service principals | API specification |
 | Okta | List users; List applications; List recent events | API specification |
 | SailPoint Identity Security Cloud | List identities; List access profiles; List roles; List sources; List certification campaigns | API specification |
-| Azure DevOps | List projects; List recent builds; List repositories | Documentation page |
+| Azure DevOps | List projects; List recent builds; List repositories; List repositories of all projects; List results of a test run | Documentation page |
 | Confluence Cloud | List spaces; List recent pages | API specification |
 | GitHub | List repositories; List open issues; Create an issue (changes data, needs approval) | API specification |
 | GitLab | List your projects; List issues assigned to you; List open merge requests | API specification |
@@ -62,7 +62,7 @@ Only add an action that you found in the service's own documentation, and link i
 | Cloudflare | List zones | API specification |
 | DigitalOcean | List droplets | API specification |
 | BrowserStack | List builds | Documentation page |
-| TestRail | List projects; List test runs | Documentation page |
+| TestRail | List projects; List test runs; List tests of a run | Documentation page |
 | Databricks | List clusters; List jobs | API specification |
 | Power BI | List workspaces | Documentation page |
 | Datadog | List monitors | API specification |

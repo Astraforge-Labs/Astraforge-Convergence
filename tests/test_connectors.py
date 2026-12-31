@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 import json
+import os
 import re
 import unittest
 from unittest.mock import patch
@@ -153,6 +154,11 @@ class NetworkTests(unittest.TestCase):
         with patch.object(net.urllib.request, "getproxies", return_value={}), patch.object(net.socket, "getaddrinfo", return_value=found) if address else patch("builtins.id"), self.assertRaisesRegex(AppError, words):
             net.request_json(url, **options)
 
+    def test_this_pc_can_be_reached_by_both_of_its_addresses(self):
+        for address in ("127.0.0.1", "::1"):  # localhost often means ::1 on Windows
+            with patch.object(net.socket, "getaddrinfo", return_value=[(2, 1, 6, "", (address, 443))]):
+                self.assertEqual(net._resolve("localhost", 443, True), (address, True))
+
     def test_unsafe_addresses(self):
         self.blocked("https://internal.example", "private network", "10.0.0.5")
         self.blocked("https://meta.example", "not allowed", "169.254.169.254", allow_private=True)
@@ -161,6 +167,9 @@ class NetworkTests(unittest.TestCase):
         self.blocked("ftp://x.example", "not valid")
         self.blocked("https://user:pw@x.example", "not valid")
         self.blocked("https://x.example", "line break", headers={"Authorization": "a\r\nb"})
+        with patch.dict(os.environ, {"https_proxy": "http://proxy.example:8080", "no_proxy": ""}):
+            self.blocked("https://169.254.169.254/latest", "not allowed", "169.254.169.254")
+            self.blocked("https://10.0.0.5/", "private network", "10.0.0.5")
 
 
 class RedirectTests(AppCase):

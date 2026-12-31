@@ -1,0 +1,33 @@
+# Adds Keycloak, which speaks SAML to your company and OpenID Connect to AstraForge.
+#   docker compose -f compose.yaml -f ../saml/compose.yaml up -d --wait     (in deploy/container)
+# docs/PROVISIONING.md explains the setup.
+services:
+  keycloak-database:
+    image: postgres:17-trixie
+    restart: unless-stopped
+    environment: { POSTGRES_USER: keycloak, POSTGRES_DB: keycloak, POSTGRES_PASSWORD: "${KEYCLOAK_DATABASE_PASSWORD:?Set KEYCLOAK_DATABASE_PASSWORD in .env}" }
+    volumes: ["keycloak-database:/var/lib/postgresql/data"]
+    networks: [keycloak]
+    healthcheck: { test: [CMD, pg_isready, -U, keycloak], interval: 5s, timeout: 4s, retries: 12 }
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    restart: unless-stopped
+    command: [start, --import-realm]
+    depends_on: { keycloak-database: { condition: service_healthy } }
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-database/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: "${KEYCLOAK_DATABASE_PASSWORD}"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}"
+      KC_HOSTNAME: "https://${KEYCLOAK_HOST:?Set KEYCLOAK_HOST in .env, for example login.example.com}"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+    volumes: ["../saml/realm.json:/opt/keycloak/data/import/realm.json:ro"]
+    networks: [keycloak, inside]
+  proxy:
+    environment: { KEYCLOAK_HOST: "${KEYCLOAK_HOST}" }
+    volumes: ["../saml/Caddyfile:/etc/caddy/Caddyfile:ro"]
+networks: { keycloak: {} }
+volumes: { keycloak-database: {} }

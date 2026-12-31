@@ -1,0 +1,6 @@
+waitress
+psycopg[binary,pool]
+cryptography
+PyJWT
+argon2-cffi
+tzdata; sys_platform == 'win32'

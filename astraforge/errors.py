@@ -6,6 +6,18 @@ class AppError(Exception):
     status = 400
 
 
+class Missing(AppError):
+    """Something is not known yet. `ask` is the question for the person."""
+
+    def __init__(self, message: str, ask: str):
+        super().__init__(message)
+        self.ask = ask
+
+
+class Forbidden(AppError):
+    status = 403
+
+
 class NotFound(AppError):
     status = 404
 

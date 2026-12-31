@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -11,7 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from astraforge import net
+from astraforge import access, net
+from astraforge.db import Database
 from astraforge.server import App
 
 
@@ -42,11 +44,11 @@ class FakeInternet:
                 self.end_headers()
                 self.wfile.write(data)
 
-            do_GET = do_POST = do_PUT = do_DELETE = respond
+            do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = respond
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.patch = patch.object(net, "_connection", lambda url, private, timeout: http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10))
 
     def __enter__(self):
@@ -59,10 +61,39 @@ class FakeInternet:
         self.server.server_close()
 
 
+def open_database(folder: Path) -> Database:
+    """SQLite, or a new PostgreSQL database when ASTRAFORGE_TEST_PG holds an administrator's address."""
+    if not os.environ.get("ASTRAFORGE_TEST_PG"):
+        return Database(folder)
+    from tests.pg import new_database
+    from astraforge.postgres import PostgresDatabase
+    owner, app = new_database()
+    return PostgresDatabase(app, owner, folder, size=4)
+
+
+def open_protector(folder: Path):
+    if not os.environ.get("ASTRAFORGE_TEST_PG"):
+        return None
+    from astraforge.keys import Envelope, FileKeys
+    FileKeys.create(folder / "master.json")
+    return Envelope(FileKeys(folder / "master.json"))
+
+
 class AppCase(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
-        self.app = App(Path(self.folder.name))
+        folder = Path(self.folder.name)
+        if os.environ.get("ASTRAFORGE_TEST_PG"):
+            from tests import pg
+            self.addCleanup(pg.drop, pg.made())  # runs last, after the connection is closed
+        self.app = App(db=open_database(folder), protector=open_protector(folder))
+        self.addCleanup(self.app.db.close)
+        if self.app.guard:
+            self.app.guard.limit = 10**9  # a test sends thousands of requests in a minute, and each has to reach its own check. test_limits sets the real one
+        self.app.jobs.person = lambda person: access.LOCAL_PERSON if person == "local" else self.app.people.actor(person)
+        person = access.acting_as(access.LOCAL_PERSON)  # tests that call a service directly act as the built-in person
+        person.__enter__()
+        self.addCleanup(person.__exit__, None, None, None)
 
     def tearDown(self):
         self.folder.cleanup()

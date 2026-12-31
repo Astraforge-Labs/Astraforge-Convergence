@@ -1,0 +1,14 @@
+{
+  "about": "What AstraForge can show for common control themes, in our own words. The numbers only point to where a standard deals with the theme. Read the standard itself, and let your auditor decide whether the evidence is enough.",
+  "controls": [
+    {"id": "AF-01", "title": "Changes are asked for and tracked", "shows": "Each change has a ticket with its owner, history and linked work.", "needs": ["ticket"], "see": ["SOC 2 CC8.1", "ISO 27001:2022 A.8.32"]},
+    {"id": "AF-02", "title": "Someone else approves a change", "shows": "The review names the person who asked, the person who decided, the time and the exact commit.", "needs": ["review"], "see": ["SOC 2 CC8.1", "ISO 27001:2022 A.5.3"]},
+    {"id": "AF-03", "title": "Changes are tested before release", "shows": "Test results that belong to the released commit.", "needs": ["tests"], "see": ["SOC 2 CC8.1", "ISO 27001:2022 A.8.29"]},
+    {"id": "AF-04", "title": "Releases are approved", "shows": "The release, its approvals, and what stood in the way at that moment.", "needs": ["release"], "see": ["SOC 2 CC8.1", "ISO 27001:2022 A.8.32"]},
+    {"id": "AF-05", "title": "Emergency changes are reviewed afterwards", "shows": "Every emergency release with its reason and its later review.", "needs": ["emergency"], "see": ["SOC 2 CC8.1", "ISO 27001:2022 A.8.32"]},
+    {"id": "AF-06", "title": "Weaknesses in code are found and handled", "shows": "Scans of the released repository, open issues with deadlines, and fixes that a later scan confirmed.", "needs": ["scan"], "see": ["SOC 2 CC7.1", "ISO 27001:2022 A.8.8"]},
+    {"id": "AF-07", "title": "Accepted risks have an owner and an end", "shows": "Exceptions with their reason, the person who approved them and the date on which they end.", "needs": ["exceptions"], "see": ["SOC 2 CC3.2", "ISO 27001:2022 A.8.8"]},
+    {"id": "AF-08", "title": "Access is reviewed regularly", "shows": "The last access reviews of the team with a decision for each person.", "needs": ["access"], "see": ["SOC 2 CC6.2", "ISO 27001:2022 A.5.18"]},
+    {"id": "AF-09", "title": "Activity is recorded and protected", "shows": "The events that belong to this change, each with its seal.", "needs": ["history"], "see": ["SOC 2 CC7.2", "ISO 27001:2022 A.8.15"]}
+  ]
+}
