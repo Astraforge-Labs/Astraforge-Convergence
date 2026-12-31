@@ -356,7 +356,7 @@ class Chat:
 
     def _work_context(self, desk: Desk, history: list[dict], text: str, added: list[dict], pasted=()) -> str:
         """Hints from the person's own messages and still-owned spreadsheet files, never their content."""
-        for f in added:
+        for f in [*added, *(f for m in history for f in m.get("files", []))]:
             if f.get("gone") or not f.get("name", "").lower().endswith((".xlsx", ".csv")):
                 continue
             try:
@@ -365,7 +365,8 @@ class Chat:
                 continue
             if not meta["note"]:
                 desk.checklist_attached = True
-                break
+                if any(a["id"] == f["id"] for a in added):
+                    desk.current_checklist_attached = True
         request, typed, foreign = request_parts(text, pasted)
         if not foreign and re.match(r"\s*(?:you (?:decide|choose)|go ahead|continue|proceed|yes[, .!]*$)", request, re.I):
             previous = next((request_parts(m["content"], m.get("pasted", []))[1] for m in reversed(history)
@@ -437,11 +438,19 @@ class Chat:
             desk.conversation = conversation
             asked_now = {"role": "user", "content": text, "files": added, "pasted": pasted}
             request = self._work_context(desk, history, text, added, pasted)
+            desk.look_at(page)
+            opened = desk.said.opened
             (system, own), factor = self._with_folder(desk, conversation, request=request), model["token_factor"]
             desk.said = self._said([*history, {**asked_now, "files": [*added, *own]}])
+            desk.said.opened = opened
+            prior = self._said(history)
+            if not prior.strange and re.search(r"\b(?:undo|revert|take (?:it|that) back)\b", prior.typed or "", re.I):
+                last_answer = next((m for m in reversed(rows) if m["role"] == "assistant"), {})
+                previous_plans = set(last_answer.get("work", {}).get("plans", []))
+                desk.said.undo_previous = any(p["id"] in previous_plans and p["status"] == "undone" and p["conversation_id"] == conversation
+                                             for p in self.app.plans.recent())
             desk.said.conversation = conversation
             desk.said.offset = offset
-            desk.look_at(page)
             if conversation and self.get(conversation)["folder_id"]:
                 desk.said.attached = desk.said.strange = desk.said.looked = True
             *before, new = Reading(self.app, model, desk, system).messages([*history, asked_now], own)
@@ -494,8 +503,8 @@ class Chat:
                 raise AppError("The recorded operations for that objective are complete. Ask for new work explicitly.")
             elif desk.write_requested and not previous:
                 cleaned = careful.clean(desk.said.typed if pasted else request, team, model["max_sensitivity"])[0]
-                requirements = objectives.kinds(cleaned, desk.checklist_attached)
-                if (desk.checklist_attached or len(requirements) > 1 or any(i["exact"] for i in requirements)
+                requirements = objectives.kinds(cleaned, desk.current_checklist_attached)
+                if (desk.current_checklist_attached or len(requirements) > 1 or any(i["exact"] for i in requirements)
                         or objectives.named_todo(cleaned) or re.search(r"\b(?:set everything up|go do it)\b", cleaned, re.I)):
                     objective = self.objectives.start(conversation, cleaned, requirements)
             desk.objective = objective
@@ -574,7 +583,7 @@ class Chat:
                             safe_proposal.append({**entry, "names": [careful.clean(n, team, model["max_sensitivity"])[0] for n in entry["names"]]})
                         if safe_proposal:
                             if not objective:
-                                objective = self.objectives.start(conversation, cleaned, objectives.kinds(cleaned, desk.checklist_attached))
+                                objective = self.objectives.start(conversation, cleaned, objectives.kinds(cleaned, desk.current_checklist_attached))
                                 desk.objective = objective
                                 desk.write_requested = True
                                 maximum = ROUNDS if model["context"] < SMALL else 25
