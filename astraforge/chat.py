@@ -555,7 +555,7 @@ class Chat:
                 if not looks:
                     if objective:
                         progress = self.objectives.get(objective)
-                        blocked = progress["running"] or any(i["state"] == "waiting for yes" for i in progress["items"]) or desk.lacks or desk.trouble or desk.shows
+                        blocked = progress["running"] or any(i["state"] in ("waiting for yes", "needs answer", "failed") for i in progress["items"]) or desk.lacks or desk.trouble or desk.shows
                         remaining = [i for i in progress["items"] if i["state"] == "open" and i["title"] != "Other requested work"]
                         extra = self.objectives.instruction(progress)
                         if remaining and not blocked and finish == "complete" and idle < 2 and rounds < maximum and used + context.estimate(reply + extra, factor) + 300 < found.room:
@@ -568,7 +568,7 @@ class Chat:
                             continue
                         if desk.lacks:
                             self.objectives.mark(objective, "The model needs an answer before continuing.", "needs answer")
-                        elif desk.trouble:
+                        elif desk.trouble and not progress["complete"]:
                             self.objectives.mark(objective, "One or more requested actions could not be prepared. Review the chat and existing plans.", "failed")
                         elif not progress["complete"] and not blocked:
                             self.objectives.mark(objective, "The model stopped without verified completion of all requested areas. Continue or choose another model.")
@@ -635,7 +635,11 @@ class Chat:
                 used = context.estimate(system, factor) + sum(context.cost(m, factor) for m in messages)
             if objective and not desk.lacks and not desk.shows:
                 progress = self.objectives.get(objective)
-                if not progress["complete"] and not progress["plans"]:
+                if progress["complete"] and desk.trouble:
+                    answer[:] = ["The requested operations are complete. No additional changes were prepared: " + desk.trouble]
+                    yield {"type": "again"}
+                    yield {"type": "text", "text": answer[0]}
+                elif not progress["complete"] and not progress["plans"]:
                     answer[:] = ["No changes were made. " + (progress["note"] or "The requested work is not verified. Try Continue or choose another model.")]
                     yield {"type": "again"}
                     yield {"type": "text", "text": answer[0]}

@@ -101,7 +101,7 @@ function objectiveCard(o, live = false) {
     button("Use another model", () => { $("#model")?.focus(); note("Choose another model, then press Continue. Your recorded work stays here."); })) : null;
   box.append(...[h("header", {}, h("h3", {class: "grow"}, "Objective progress"), h("span", {class: "tag"}, `${complete} of ${o.items.length} areas`)),
     h("p", {class: "small muted"}, "Recorded operations, not a guarantee that every detail of the request is complete."),
-    h("ul", {class: "agree-list"}, o.items.map(i => h("li", {}, h("div", {class: "grow"}, h("strong", {}, i.title),
+    h("ul", {class: "agree-list"}, o.items.map(i => h("li", {}, h("div", {class: "grow"}, h("strong", {}, i.action ? i.action[0].toUpperCase() + i.action.slice(1) + " " + i.title : i.title),
       i.total ? h("p", {class: "small muted"}, `${i.done} of ${i.total} recorded changes done`) : null, i.missing?.length ? h("p", {class: "small muted"}, "Missing: " + i.missing.join(", ")) : null, i.remaining ? h("p", {class: "small muted"}, i.remaining + " remaining") : null, i.reason ? h("p", {class: "small muted"}, i.reason) : null), h("span", {class: "tag " + (i.state === "done" ? "tag-success" : i.state === "failed" ? "tag-danger" : "tag-warning")}, i.state)))),
     o.note ? h("p", {class: "small"}, o.note) : null, clock, actions].filter(Boolean));
   if (clock) setTimeout(tick, 0);
@@ -335,7 +335,8 @@ document.addEventListener("objective-plan", async event => {
     if (current?.id !== id || stopper || !updated.objective?.plans.includes(event.detail.id)) return;
     current.objective = updated.objective;
     if (event.detail.done && !updated.objective.complete && !updated.objective.running &&
-        !updated.objective.items.some(i => ["waiting for yes", "failed"].includes(i.state))) {
+        updated.objective.items.some(i => i.state === "open") &&
+        !updated.objective.items.some(i => ["waiting for yes", "failed", "needs answer"].includes(i.state))) {
       await send("Continue the saved objective. Do not repeat verified work.");
     } else render();
   } catch (error) { note(error.message, true); }

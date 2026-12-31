@@ -12,6 +12,7 @@ import time
 
 from . import access
 from .db import new_id
+from .errors import Conflict
 
 KINDS = {
     "Project": r"\bprojects?\b",
@@ -34,29 +35,76 @@ def _name(value: str) -> str:
     return " ".join(value.casefold().split())
 
 
+ACTIONS = ("create", "change", "move", "delete")
+VERBS = re.compile(r"\b(create|add|make|build|register|schedule|connect|delete|remove|erase|trash|clear|move|reschedule|close|finish|complete|resolve|assign|unassign|change|update|edit|rename|set|tick|mark)\b", re.I)
+NUMBER_WORDS = dict(zip("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(), range(20)))
+TENS = dict(zip("twenty thirty forty fifty sixty seventy eighty ninety".split(), range(20, 100, 10)))
+NUMBER = r"(?:\d{1,6}|(?:" + "|".join(TENS) + r")(?:[- ](?:" + "|".join(list(NUMBER_WORDS)[1:10]) + r"))?|(?:" + "|".join(NUMBER_WORDS) + r"))"
+
+
+def _action(verb: str, area: str) -> str:
+    verb = verb.lower()
+    if verb in ("delete", "remove", "erase", "trash", "clear"):
+        return "delete"
+    if verb in ("move", "close", "finish", "complete", "resolve", "mark") and area == "Board tickets":
+        return "move"
+    if verb in ("move", "reschedule", "close", "finish", "complete", "resolve", "assign", "unassign", "change", "update", "edit", "rename", "tick", "mark"):
+        return "change"
+    return "create"
+
+
+def _quantity(text: str):
+    # Only a number immediately before the noun or its bounded modifiers, not
+    # a number belonging to an earlier requirement or a ticket key/date.
+    part = re.search(r"(?<![\w-])(" + NUMBER + r")\s+(?:out\s+)?of\s+(?:(?:the|my|these)\s+)?(?:" + NUMBER + r")\s+(?:[a-z][a-z-]*\s+){0,4}$", text, re.I)
+    match = part or re.search(r"(?<![\w-])(" + NUMBER + r")\s+(?:[a-z][a-z-]*\s+){0,4}$", text, re.I)
+    if not match or not part and re.search(r"\b(and|or|with|to|from|of|for)\b", text[match.end(1):], re.I):
+        return None
+    value = match[1].lower()
+    if value.isdigit():
+        return int(value)
+    words = value.replace("-", " ").split()
+    return TENS.get(words[0], NUMBER_WORDS.get(words[0], 0)) + (NUMBER_WORDS.get(words[1], 0) if len(words) > 1 else 0)
+
+
 def kinds(request: str, spreadsheet=False) -> list[dict]:
-    """Extract explicit quantities and simple colon-delimited names from human intent."""
-    items = []
-    for area, pattern in KINDS.items():
-        match = re.search(pattern, request, re.I)
-        if not match:
+    """Extract human action, quantities and simple colon-delimited target names."""
+    items, last, verb = [], 0, "create"
+    matches = sorted((m.start(), m.end(), area) for area, pattern in KINDS.items() for m in re.finditer(pattern, request, re.I))
+    for start, end, area in matches:
+        segment = request[last:start]
+        found = list(VERBS.finditer(segment))
+        if found:
+            verb = found[-1][1]
+            segment = segment[found[-1].end():]
+        action = _action(verb, area)
+        quantity = _quantity(segment)
+        if items and not found and quantity is None and re.search(r"\b(?:in|from|of|under|within|for|on)\b", segment, re.I):
+            last = end
             continue
-        before = request[:match.start()]
-        quantity = re.search(r"(\d{1,6})\s+$", before)
-        count = int(quantity[1]) if quantity else 1
-        count = max(1, count)
+        if quantity is None and action != "create" and re.search(r"\b(?:a|an)\s+(?:[a-z][a-z-]*\s+){0,3}$", segment, re.I):
+            quantity = 1
+        count = max(0, quantity if quantity is not None else 1)
         names = []
-        if quantity:
-            tail = request[match.end():]
+        if quantity is not None:
+            tail = request[end:]
             if re.match(r"\s*:", tail):
                 tail = tail.split(":", 1)[1].split("\n", 1)[0].split(";", 1)[0]
                 candidates = [v.strip(" .\"'") for v in re.split(r",|\s+and\s+", tail) if v.strip()]
                 if len(candidates) == count and all(0 < len(n) <= 240 for n in candidates):
                     names = candidates[:MAX_ITEMS]
-        items.append({"area": area, "count": count, "names": names, "exact": bool(quantity)})
-    if spreadsheet and (not items or any(i["area"] == "Board tickets" for i in items) or re.search(r"\bproject plan\b", request, re.I)) and not any(i["area"] == "Project" for i in items):
-        items.insert(0, {"area": "Project", "count": 1, "names": [], "exact": False})
-    return items or [{"area": "Other requested work", "count": 1, "names": [], "exact": False}]
+        destination = ""
+        if action == "move" and area == "Board tickets":
+            state = re.match(r"\s+to\s+(done|closed|in progress|in review|review|resolved|to do)(?=\b)", request[end:], re.I)
+            destination = "done" if verb.lower() in ("close", "finish", "complete") else state[1].lower() if state else ""
+        # A repeated mention is not permission to increase the count.
+        if not any(i["area"] == area and i["action"] == action for i in items):
+            items.append({"area": area, "action": action, "count": count, "names": names, "exact": quantity is not None,
+                          "limited": quantity is not None, "reserved": 0, "destination": destination})
+        last = end
+    if spreadsheet and (not items or any(i["area"] == "Board tickets" and i["action"] == "create" for i in items) or re.search(r"\bproject plan\b", request, re.I)) and not any(i["area"] == "Project" for i in items):
+        items.insert(0, {"area": "Project", "action": "create", "count": 1, "names": [], "exact": False})
+    return items or [{"area": "Other requested work", "action": "create", "count": 1, "names": [], "exact": False}]
 
 
 def _spec(items: list) -> list[dict]:
@@ -67,28 +115,52 @@ def _spec(items: list) -> list[dict]:
             item = {"area": item, "count": 1, "names": [], "exact": False}
         if not isinstance(item, dict) or item.get("area") not in (*KINDS, "Other requested work"):
             continue
-        count, names = item.get("count", 1), item.get("names", [])
-        if type(count) is not int or not 1 <= count <= 999999 or not isinstance(names, list) or len(names) > MAX_ITEMS or any(not isinstance(n, str) or not n.strip() or len(n) > 240 for n in names):
+        count, names, action = item.get("count", 1), item.get("names", []), item.get("action", "create")
+        if action not in ACTIONS or type(count) is not int or not 0 <= count <= 999999 or not isinstance(names, list) or len(names) > MAX_ITEMS or any(not isinstance(n, str) or not n.strip() or len(n) > 240 for n in names):
             continue
-        out.append({"area": item["area"], "count": max(count, len(names)), "names": names, "exact": bool(item.get("exact", True))})
+        out.append({"area": item["area"], "action": action, "count": max(count, len(names)), "names": names, "exact": bool(item.get("exact", True)),
+                    "limited": item.get("limited") is True, "reserved": item.get("reserved", 0) if type(item.get("reserved")) is int and item["reserved"] >= 0 else 0,
+                    "destination": item.get("destination", "") if item.get("destination") in ("done", "closed", "in progress", "in review", "review", "resolved", "to do") else ""})
     return out
 
 
+def requirements(raw: list, request: str) -> list[dict]:
+    """Older saved objectives lacked actions; infer them from the human request."""
+    human = {i["area"]: i for i in kinds(request)}
+    fixed = []
+    for item in raw:
+        area = item if isinstance(item, str) else item.get("area") if isinstance(item, dict) else None
+        if area in human and (isinstance(item, str) or "action" not in item):
+            original = {"area": item} if isinstance(item, str) else item
+            item = {**original, **human[area]} if human[area].get("limited") else {**original, "action": human[area]["action"]}
+        fixed.append(item)
+    return _spec(fixed)
+
+
+def key(item: dict) -> tuple:
+    return item["area"], item["action"]
+
+
 def _merge(base: list, proposed: list) -> list[dict]:
-    # Explicit user quantities and names are fixed; model proposals fill gaps.
-    combined = {i["area"]: i for i in _spec(base)}
+    combined = {key(i): i for i in _spec(base)}
     for item in _spec(proposed):
         area = item["area"]
-        old = combined.get(area)
+        # A model cannot change the action, count or reservation supplied by the person.
+        old = combined.get(key(item))
+        if not old and any(i["limited"] and i["action"] != "create" for i in combined.values()):
+            continue
+        if any(a == area for a, _ in combined) and not old:
+            continue
         if old and old["exact"]:
             if not old["names"] and len(item["names"]) <= old["count"]:
                 old["names"] = item["names"]
             continue
         names = (old or {}).get("names", [])
         names = names + [n for n in item["names"] if _name(n) not in {_name(v) for v in names}]
-        combined[area] = {"area": area, "count": max((old or {}).get("count", 1), item["count"], len(names)), "names": names[:MAX_ITEMS], "exact": item["exact"]}
+        combined[key(item)] = {**item, "count": max((old or {}).get("count", 1), item["count"], len(names)), "names": names[:MAX_ITEMS],
+                               "limited": False, "reserved": 0, "destination": (old or {}).get("destination", "")}
     if len(combined) > 1:
-        combined.pop("Other requested work", None)
+        combined.pop(("Other requested work", "create"), None)
     return list(combined.values())
 
 
@@ -103,10 +175,22 @@ def creates(step: dict) -> bool:
     return method == "POST" and bool(re.fullmatch(r"/api/(?:projects|todos|events|goals|applications|environments|connections|projects/[^/]+/(?:tasks|sprints))", path))
 
 
+def step_action(step: dict) -> str:
+    method, path, *_ = step["request"]
+    path = path.get("path", "") if isinstance(path, dict) else path
+    if creates(step):
+        return "create"
+    if method == "DELETE":
+        return "delete"
+    if re.fullmatch(r"/api/tasks/[^/]+/(move|plan)", path):
+        return "move"
+    return "change"
+
+
 def category(step: dict) -> str:
     method, path, *_ = step["request"]
     path = path.get("path", "") if isinstance(path, dict) else path
-    if path == "/api/projects":
+    if re.fullmatch(r"/api/projects(?:/[^/]+)?", path):
         return "Project"
     if re.search(r"/api/(?:projects/[^/]+/)?tasks(?:/|$)", path):
         return "Board tickets"
@@ -120,19 +204,119 @@ def category(step: dict) -> str:
     return "Other requested work"
 
 
-# Fixed queries only. A creation is verified by its returned database identity, not
-# a prose claim or the mere existence of a similarly named unrelated record.
-CREATED = {
-    "Project": "SELECT name AS name FROM projects WHERE id=?",
-    "Board tickets": "SELECT title AS name FROM tasks WHERE id=?",
-    "Sprints": "SELECT name AS name FROM sprints WHERE id=?",
-    "Personal to-dos": "SELECT text AS name FROM todos WHERE id=? AND person_id=?",
-    "Calendar reminders": "SELECT title AS name FROM events WHERE id=? AND person_id=?",
-    "Goals": "SELECT title AS name FROM goals WHERE id=? AND person_id=?",
-    "Applications": "SELECT name AS name FROM applications WHERE id=?",
-    "Environments": "SELECT name AS name FROM environments WHERE id=?",
-    "Connections": "SELECT name AS name FROM connections WHERE id=?",
+# Fixed queries only; never build a query from model-provided names.
+CURRENT = {
+    "Project": "SELECT * FROM projects WHERE id=?",
+    "Board tickets": "SELECT * FROM tasks WHERE id=?",
+    "Sprints": "SELECT * FROM sprints WHERE id=?",
+    "Personal to-dos": "SELECT * FROM todos WHERE id=? AND person_id=?",
+    "Calendar reminders": "SELECT * FROM events WHERE id=? AND person_id=?",
+    "Goals": "SELECT * FROM goals WHERE id=? AND person_id=?",
+    "Applications": "SELECT * FROM applications WHERE id=?",
+    "Environments": "SELECT * FROM environments WHERE id=?",
+    "Connections": "SELECT * FROM connections WHERE id=?",
 }
+OWN = {"Personal to-dos", "Calendar reminders", "Goals"}
+BIN_KINDS = {"Personal to-dos": "todo", "Calendar reminders": "event", "Board tickets": "ticket"}
+
+
+def _target(step: dict) -> str | None:
+    path = step["request"][1]
+    if not isinstance(path, str):
+        return None
+    match = re.fullmatch(r"/api/(?:tasks|todos|events|projects|sprints|goals|applications|environments|connections)/([0-9a-f]{32})(?:/(?:move|plan|start|close))?", path)
+    return match[1] if match else None
+
+
+def _confirmed(db, step: dict, title: str, action: str) -> tuple | None:
+    """Check the precise postcondition of a successful step, never the model's claim."""
+    if step["state"] != "done":
+        return None
+    record = step.get("result", {}).get("id") if action == "create" else _target(step)
+    if title not in CURRENT or not record:
+        return None
+    params = (record, access.current().id) if title in OWN else (record,)
+    row = db.execute(CURRENT[title], params).fetchone()
+    if action == "create":
+        if row:
+            return record, _name(row["text"] if title == "Personal to-dos" else row["title"] if title in ("Board tickets", "Calendar reminders", "Goals") else row["name"])
+        return None
+    if action == "delete":
+        if row:
+            return None
+        if title in BIN_KINDS:
+            # A missing or newly inaccessible row alone is not evidence of deletion.
+            binned = db.execute("SELECT record,kind,title FROM bin WHERE id=? AND by_id=?", (step.get("result", {}).get("id"), access.current().id)).fetchone()
+            if not binned or binned["record"] != record or binned["kind"] != BIN_KINDS[title]:
+                return None
+        return record, _name(step.get("text", ""))
+    if not row:
+        return None
+    row = dict(row)
+    body, path = step["request"][2], step["request"][1]
+    expected = {k: v for k, v in body.items() if k != "version"}
+    if path.endswith("/plan"):
+        expected = {"sprint_id": body.get("sprint")}
+    if path.endswith(("/start", "/close")) and title == "Sprints":
+        expected = {"state": "active" if path.endswith("/start") else "closed"}
+    if not expected or not set(expected) <= set(row):
+        return None
+    for k, wanted in expected.items():
+        actual = row[k]
+        if k == "done" and title == "Personal to-dos":
+            actual = actual is not None
+        elif isinstance(wanted, (list, dict)) and isinstance(actual, str):
+            try:
+                actual = json.loads(actual)
+            except ValueError:
+                return None
+        if actual != wanted:
+            return None
+    return record, _name(step.get("text", ""))
+
+
+def reserve(db, row: dict, prior: list[dict], steps: list[dict], reviewing: list[dict] | None = None) -> None:
+    """Reserve the human's explicit quantity before the plan is written, under its row lock.
+
+    All prepared steps consume the limit, even if refused, interrupted or later undone.
+    No uncertain effect is automatically replaced by another mutation.
+    """
+    specs = requirements(json.loads(row["items"]), row["request"])
+    limits = {key(i): i for i in specs if i["limited"]}
+    if not limits:
+        return
+    if row.get("created", time.time()) < time.time() - 30 * 86400 and any(action != "create" and not spec["reserved"] for (_, action), spec in limits.items()):
+        raise Conflict("The earlier mutation evidence may have expired. Ask the person for a fresh explicit instruction.")
+    allowed = {key(i) for i in specs}
+    capped_mutation = any(action != "create" for _, action in limits)
+    for s in steps if reviewing is None else reviewing:
+        area, action = category(s), step_action(s)
+        if s.get("quiet") and area == "Other requested work":
+            continue
+        if (area, action) not in allowed and (any(a == area for a, _ in limits) or capped_mutation):
+            raise Conflict("This action differs from the requested objective. Ask the person for a new explicit instruction before changing anything else.")
+        spec = limits.get((area, action))
+        if spec and action != "create" and not _target(s):
+            raise Conflict("This is not a supported, verifiable mutation of a requested record.")
+        if spec and action != "create" and spec["names"]:
+            labels = {_name(s.get("text", "")), _name((s.get("item") or {}).get("label", ""))}
+            if not labels.intersection(map(_name, spec["names"])):
+                raise Conflict("This record is not one of the named targets. No additional changes were prepared.")
+        if spec and spec["destination"]:
+            from . import board
+            ticket = db.execute("SELECT p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (_target(s),)).fetchone()
+            target = s["request"][2].get("state")
+            desired = {"to do": 0, "in progress": 1, "in review": 2, "review": 2, "resolved": 2, "done": 3, "closed": 3}[spec["destination"]]
+            if not ticket or not any(x["id"] == target and x["category"] == desired for x in board.read(ticket["design"])["states"]):
+                raise Conflict("This move does not lead to the requested board state. No changes were prepared.")
+    for k, spec in limits.items():
+        count = lambda ss: sum((category(s), step_action(s)) == k for s in ss)
+        taken = max(spec["reserved"], count(prior))
+        new = count(steps)
+        if taken + new > spec["count"]:
+            raise Conflict(f"This would exceed the requested {spec['count']} {spec['action']} operations for {spec['area']}. {taken} already reserved. No extra changes were prepared. Ask the person for a new explicit request.")
+        spec["reserved"] = taken + new
+    db.execute("UPDATE objectives SET items=? WHERE id=? AND person_id=?", (json.dumps(specs), row["id"], access.current().id))
 
 
 class Objectives:
@@ -152,10 +336,10 @@ class Objectives:
             return False
         with self.db.write() as db:
             self.db.lock(db, "objectives", record)
-            row = db.execute("SELECT items FROM objectives WHERE id=? AND person_id=?", (record, access.current().id)).fetchone()
+            row = db.execute("SELECT items,request FROM objectives WHERE id=? AND person_id=?", (record, access.current().id)).fetchone()
             if not row or db.execute("SELECT 1 FROM plans WHERE objective_id=? AND person_id=?", (record, access.current().id)).fetchone():
                 return False
-            merged = _merge(json.loads(row["items"]), proposed)
+            merged = _merge(requirements(json.loads(row["items"]), row["request"]), proposed)
             db.execute("UPDATE objectives SET items=? WHERE id=? AND person_id=?", (json.dumps(merged), record, access.current().id))
         return True
 
@@ -175,35 +359,30 @@ class Objectives:
     def shape(self, row: dict) -> dict:
         evidence = self.db.rows("SELECT id,status,expires,steps FROM plans WHERE objective_id=? AND person_id=? ORDER BY created",
                                 row["id"], access.current().id)
-        requirements = {i["area"]: i for i in _spec(json.loads(row["items"]))}
-        grouped = {area: [] for area in requirements}
+        requested = {key(i): i for i in requirements(json.loads(row["items"]), row["request"])}
+        grouped = {k: [] for k in requested}
         for plan in evidence:
             state = "expired" if plan["status"] == "waiting" and plan["expires"] < time.time() else plan["status"]
             for step in json.loads(plan["steps"]):
                 if step.get("quiet") and step["state"] not in ("failed", "conflict"):
                     continue
-                grouped.setdefault(category(step), []).append((step, state))
+                grouped.setdefault((category(step), step_action(step)), []).append((step, state))
         items = []
-        for title, records in grouped.items():
-            spec = requirements.get(title, {"count": 1, "names": [], "exact": False})
-            eligible = [(s, p) for s, p in records if not spec["exact"] or creates(s)]
+        for (title, action), records in grouped.items():
+            spec = requested.get((title, action), {"count": 1, "names": [], "exact": False, "limited": False, "reserved": 0})
             available = []
             with self.db.read() as db:
                 verified = set()
-                for step, _ in eligible:
+                for step, _ in records:
                     if step["state"] != "done":
                         continue
-                    if creates(step) and title in CREATED:
-                        record = step.get("result", {}).get("id")
-                        if not record or record in verified:
-                            continue
-                        params = (record, access.current().id) if title in ("Personal to-dos", "Calendar reminders", "Goals") else (record,)
-                        row_found = db.execute(CREATED[title], params).fetchone()
-                        if not row_found:
-                            continue
-                        verified.add(record)
-                        available.append(_name(row_found["name"]))
-                    else:
+                    found = _confirmed(db, step, title, action)
+                    if found:
+                        identity, name = found
+                        if identity not in verified:
+                            verified.add(identity)
+                            available.append(name)
+                    elif title == "Other requested work" and not spec["exact"]:
                         available.append(_name(step_name(step)))
             done_count = len(available)
             missing = []
@@ -213,7 +392,6 @@ class Objectives:
                     available.remove(normalized)
                 else:
                     missing.append(name)
-            # Wrong names do not offset missing names; one record satisfies only one named requirement.
             matched = len(spec["names"]) - len(missing)
             if spec["names"]:
                 done_count = matched + min(max(0, spec["count"] - len(spec["names"])), len(available))
@@ -224,10 +402,14 @@ class Objectives:
             state = ("waiting for yes" if waiting else "open" if running else "done" if enough and all(s["state"] == "done" for s, p in records)
                      else "failed" if failed else row["state"] if not records else "open")
             reason = ""
+            reserved = max(spec["reserved"], len(records)) if spec["limited"] else 0
+            # Exhausted reservations need a person, not replacement mutations.
+            if action != "create" and spec["limited"] and reserved >= spec["count"] and state == "open":
+                state, reason = "needs answer", "The requested quantity was already prepared; verify uncertain or changed results before requesting more."
             if title == "Deployment plan" and not records:
                 state, reason = "not possible", "A structured deployment-plan record is not implemented yet."
             total = max(spec["count"], len(records))
-            items.append({"title": title, "state": state, "done": done_count, "total": total, "expected": spec["count"],
+            items.append({"title": title, "action": action, "state": state, "done": done_count, "total": total, "expected": spec["count"],
                           "missing": missing, "remaining": max(0, spec["count"] - done_count, len(missing)), **({"reason": reason} if reason else {})})
         complete = all(i["state"] == "done" for i in items)
         return {"id": row["id"], "items": items, "complete": complete, "note": row["note"], "retry_at": row["retry_at"],
@@ -236,4 +418,4 @@ class Objectives:
     @staticmethod
     def instruction(progress: dict) -> str:
         return "Verified operation checklist (not a claim of total request completion): " + "; ".join(
-            f"{i['title']}: {i['state']} ({i['done']}/{i['total']} recorded changes, {i['remaining']} remaining)" + (", missing names: " + ", ".join(i["missing"]) if i["missing"] else "") for i in progress["items"]) + ". Continue only outstanding work. Never repeat a completed or waiting operation. State what cannot be verified."
+            f"{i['action']} {i['title']}: {i['state']} ({i['done']}/{i['total']} recorded changes, {i['remaining']} remaining)" + (", missing names: " + ", ".join(i["missing"]) if i["missing"] else "") for i in progress["items"]) + (". All recorded requirements are complete. Report the results and do not issue further changes." if progress["complete"] else ". Continue only outstanding, unreserved work. Never repeat a completed or waiting operation. State what cannot be verified.")

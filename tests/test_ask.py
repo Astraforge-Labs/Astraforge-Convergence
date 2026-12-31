@@ -424,6 +424,106 @@ class AnswerTests(AskCase):
             entry = self.app.chat.get(self.chat)["objective"]["items"][0]
             self.assertEqual((entry["done"], entry["remaining"], entry["missing"]), (0, 2, ["login", "signup"]))
 
+    def test_objective_delete_two_of_six_refuses_more_in_same_turn(self):
+        with access.acting_as(self.lea):
+            for n in range(6):
+                self.app.day.add({"text": f"Cleanup {n}"})
+        events, _ = self.ask('DO {"do":"list.remove","items":["Cleanup 0","Cleanup 1"]}',
+                             'DO {"do":"list.remove","items":["Cleanup 2","Cleanup 3"]}', "Done.",
+                             text="Delete 2 to-dos from my list")
+        entry = [e["objective"] for e in events if e["type"] == "objective"][-1]["items"][0]
+        self.assertEqual((entry["action"], entry["state"], entry["done"], entry["remaining"]), ("delete", "done", 2, 0))
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM todos WHERE person_id=? AND text LIKE 'Cleanup %'", self.lea.id)["n"], 4)
+            self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM bin WHERE person_id=? AND title LIKE 'Cleanup %'", self.lea.id)["n"], 2)
+        self.assertEqual(len([e for e in events if e["type"] == "plan"]), 1)
+
+    def test_objective_move_three_of_ten_refuses_fourth(self):
+        with access.acting_as(self.lea):
+            tasks = [self.app.projects.add_task(self.project, {"title": f"Move {n}"})["id"] for n in range(10)]
+        command = lambda ids: 'DO ' + json.dumps({"do":"ticket.move","items":["ticket:"+i for i in ids],"to":"Done"})
+        events, _ = self.ask(command(tasks[:3]), command(tasks[3:6]), "Done.", text="Move 3 of 10 tickets to done")
+        entry = [e["objective"] for e in events if e["type"] == "objective"][-1]["items"][0]
+        self.assertEqual((entry["action"], entry["state"], entry["done"], entry["remaining"]), ("move", "done", 3, 0))
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM tasks WHERE project_id=? AND title LIKE 'Move %' AND stage=3", self.project)["n"], 3)
+        self.assertEqual(len([e for e in events if e["type"] == "plan"]), 1)
+
+    def test_objective_reserves_waiting_deletions_and_refuses_overlarge_plan(self):
+        from astraforge.errors import Conflict
+        from astraforge.objectives import kinds
+        with access.acting_as(self.lea):
+            for n in range(6):
+                self.app.day.add({"text": f"Reserved {n}"})
+            objective = self.app.chat.objectives.start(self.chat, "Delete 2 to-dos", kinds("Delete 2 to-dos"))
+            with self.assertRaisesRegex(Conflict, "exceed"):
+                self.app.plans.prepare({"do":"list.remove","all":True}, objective=objective)
+            plan = self.app.plans.prepare({"do":"list.remove","items":["Reserved 0","Reserved 1"]}, objective=objective)
+            self.assertEqual(plan["status"], "waiting")
+            with self.assertRaisesRegex(Conflict, "exceed"):
+                self.app.plans.prepare({"do":"list.remove","items":["Reserved 2"]}, objective=objective)
+            self.app.plans.yes(plan["id"])
+            self.assertTrue(self.app.chat.objectives.get(objective)["complete"])
+            with self.assertRaisesRegex(Conflict, "exceed"):
+                self.app.plans.prepare({"do":"list.remove","items":["Reserved 3"]}, objective=objective)
+            self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM todos WHERE person_id=? AND text LIKE 'Reserved %'", self.lea.id)["n"], 4)
+
+    def test_older_oversized_plan_is_refused_at_approval_and_restart(self):
+        from astraforge.errors import Conflict
+        from astraforge.objectives import kinds
+        with access.acting_as(self.lea):
+            for n in range(6):
+                self.app.day.add({"text": f"Legacy {n}"})
+            objective = self.app.chat.objectives.start(self.chat, "Delete 2 to-dos", kinds("Delete 2 to-dos"))
+            # Simulate a plan persisted before quantity reservations existed.
+            plan = self.app.plans.prepare({"do":"list.remove","items":["Legacy 0","Legacy 1","Legacy 2"]})
+            with self.app.db.write() as db:
+                db.execute("UPDATE plans SET objective_id=? WHERE id=?", (objective, plan["id"]))
+            with self.assertRaisesRegex(Conflict, "exceed"):
+                self.app.plans.yes(plan["id"])
+            with self.app.db.write() as db:
+                db.execute("UPDATE plans SET status='running' WHERE id=?", (plan["id"],))
+            self.app.plans._run(plan["id"])
+            self.assertEqual(self.app.plans.get(plan["id"])["status"], "stopped")
+            self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM todos WHERE person_id=? AND text LIKE 'Legacy %'", self.lea.id)["n"], 6)
+
+    def test_objective_assignment_and_close_verify_current_values(self):
+        from astraforge.objectives import kinds
+        from astraforge.errors import Conflict
+        with access.acting_as(self.lea):
+            tasks = [self.app.projects.add_task(self.project, {"title": f"Assign {n}"})["id"] for n in range(4)]
+            objective = self.app.chat.objectives.start(self.chat, "Assign 2 tickets to Lea", kinds("Assign 2 tickets to Lea"))
+            cmd = {"do":"ticket.change","items":["ticket:"+i for i in tasks[:2]],"set":{"owner":"Lea"}}
+            plan = self.app.plans.prepare(cmd, objective=objective)
+            self.app.plans.yes(plan["id"])
+            self.assertTrue(self.app.chat.objectives.get(objective)["complete"])
+            with self.assertRaisesRegex(Conflict, "exceed"):
+                self.app.plans.prepare({**cmd, "items":["ticket:"+tasks[2]]}, objective=objective)
+            with self.assertRaisesRegex(Conflict, "differs"):
+                self.app.plans.prepare({"do":"ticket.delete","items":["ticket:"+tasks[2]]}, objective=objective)
+            close = self.app.chat.objectives.start(self.chat, "Close 2 tickets", kinds("Close 2 tickets"))
+            with self.assertRaisesRegex(Conflict, "requested board state"):
+                self.app.plans.prepare({"do":"ticket.move","items":["ticket:"+i for i in tasks[:2]],"to":"In progress"}, objective=close)
+            plan = self.app.plans.prepare({"do":"ticket.close","items":["ticket:"+i for i in tasks[:2]]}, objective=close)
+            self.app.plans.yes(plan["id"])
+            self.assertTrue(self.app.chat.objectives.get(close)["complete"])
+            self.app.plans.yes(self.app.plans.prepare({"do":"ticket.move","items":["ticket:"+tasks[0]],"to":"In progress"})["id"])
+            entry = self.app.chat.objectives.get(close)["items"][0]
+            self.assertEqual((entry["done"], entry["remaining"], entry["state"]), (1, 1, "needs answer"))
+
+    def test_objective_quantity_words_and_modifiers(self):
+        from astraforge.objectives import kinds
+        for request, area, count, action in (("create five todos", "Personal to-dos", 5, "create"),
+            ("create 3 high priority tickets", "Board tickets", 3, "create"),
+            ("create 5 new urgent tasks", "Board tickets", 5, "create"),
+            ("delete two completed to-dos", "Personal to-dos", 2, "delete"),
+            ("delete 2 of 6 to-dos", "Personal to-dos", 2, "delete"),
+            ("move three of ten tickets to done", "Board tickets", 3, "move"),
+            ("delete zero to-dos", "Personal to-dos", 0, "delete"),
+            ("assign three high priority tickets to Lea", "Board tickets", 3, "change")):
+            entry = next(i for i in kinds(request) if i["area"] == area)
+            self.assertEqual((entry["count"], entry["action"], entry["exact"]), (count, action, True), request)
+
     def test_objective_wording_and_model_classification(self):
         cases = ["this is my project plan, set everything up for the team",
                  "I need a project with 5 tickets and 2 sprints",

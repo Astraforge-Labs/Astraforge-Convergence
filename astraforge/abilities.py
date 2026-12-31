@@ -1181,14 +1181,27 @@ class Plans:
         if not objective:
             return
         self.db.lock(db, "objectives", objective)
-        record = db.execute("SELECT id FROM objectives WHERE id=? AND person_id=?", (objective, access.current().id)).fetchone()
+        record = db.execute("SELECT id,items,request,created FROM objectives WHERE id=? AND person_id=?", (objective, access.current().id)).fetchone()
         if not record:
             raise NotFound("That objective is not available.")
         requested = {json.dumps(s["request"], sort_keys=True) for s in steps}
-        for row in db.execute("SELECT steps FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)):
-            prior = {json.dumps(s["request"], sort_keys=True) for s in json.loads(row["steps"])}
-            if requested & prior:
-                raise Conflict("Some of this work was already prepared for this objective. Review the existing plan; do not repeat it.")
+        past = [s for row in db.execute("SELECT steps FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)) for s in json.loads(row["steps"])]
+        prior = {json.dumps(s["request"], sort_keys=True) for s in past}
+        if requested & prior:
+            raise Conflict("Some of this work was already prepared for this objective. Review the existing plan; do not repeat it.")
+        from .objectives import reserve
+        reserve(db, dict(record), past, steps)
+
+    def _objective_guard(self, db, row: dict) -> None:
+        """Recheck persisted reservations before an approval or a restarted worker."""
+        objective = row["objective_id"]
+        self.db.lock(db, "objectives", objective)
+        from .objectives import reserve
+        record = db.execute("SELECT id,items,request,created FROM objectives WHERE id=? AND person_id=?", (objective, access.current().id)).fetchone()
+        if not record:
+            raise Conflict("The objective is no longer available. Ask again before running this plan.")
+        prior = [s for r in db.execute("SELECT steps FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)) for s in json.loads(r["steps"])]
+        reserve(db, dict(record), prior, [], reviewing=json.loads(row["steps"]))
 
     def _why(self, name: str, ability: Ability, draft: Draft, said: Said | None) -> str | None:
         """Why this waits for a yes. None lets it start at once. The model has no part in this."""
@@ -1268,6 +1281,8 @@ class Plans:
                 raise Conflict("This was answered already." if row["status"] != "waiting" else "This has not started.")
             if row["status"] == "waiting" and row["expires"] < time.time():
                 raise Conflict("This waited too long. Ask again, so that you see what is true now.")
+            if next_ == "running" and row.get("objective_id"):
+                self._objective_guard(db, row)
             db.execute("UPDATE plans SET status=? WHERE id=?", (next_, plan))
             if next_ == "running":
                 steps = json.loads(row["steps"])
@@ -1393,6 +1408,16 @@ class Plans:
         if row["status"] != ("undoing" if back else "running"):
             return {}
         steps, own, stopped, mark = json.loads(row["steps"]), {}, False, {"via": f"Prepared by the AI, plan {plan[:8]}"}
+        if not back and row.get("objective_id"):
+            try:
+                with self.db.write() as db:
+                    self._objective_guard(db, row)
+            except Conflict as exc:
+                stopped = True
+                for step in steps:
+                    if step["state"] in ("", "started"):
+                        step["state"], step["note"] = "failed", str(exc)[:300]
+                self._save(plan, steps)
         with access.through(mark["via"]):
             for step in reversed(steps) if back else steps:
                 if back:
