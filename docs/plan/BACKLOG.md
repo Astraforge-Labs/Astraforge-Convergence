@@ -85,6 +85,40 @@ Built from top to bottom by a scheduled task, under the rules in [AGENTS.md](../
 - [x] **T55 First experience.** Demo data, guided first steps, full documentation, screenshots, README for both editions. *Accept:* a new person reaches a first result in ten minutes by following the README. *Needs T52.*
 - [x] **T56 Release candidate.** Every check, upgrade from 0.1, full release checklist, list of `[L]` items and known gaps, draft release notes and draft launch post in `docs/launch/`. *Accept:* nothing is published. *Needs T55.*
 
+## 1.1 Protection of data in a company
+
+- [ ] **T57 Legal hold.** Someone with a right of its own puts a person, a team or a project on hold, with a reason and a second person. *Accept:* no retention rule, no bin, no person and no leaving colleague can delete what is on hold; the end of the hold needs two people again; the history shows both. *Needs a merged pilot.*
+- [ ] **T58 Investigation and export.** Two people open a case with a reason, people, a time and words. It reads chats and files only inside these limits and exports them with a check file. *Accept:* no role can read a private chat without a case; each reading is in the history; the case ends by itself; a company can choose that the person is told. *Needs T57.*
+- [ ] **T59 Check for sensitive data.** Finds passwords, keys, card numbers, national numbers and own patterns in messages, files, answers of the AI and shared documents. Warn, hide or block, by model, team and sensitivity. Works on the own server, without a request to anyone. *Accept:* planted values never reach a model that may not see them; the history names the kind, never the value; a wrong hit can be reported. *Needs a merged pilot.*
+- [ ] **T60 Microsoft Purview.** A module for companies that sign in with Entra ID. It asks Purview whether a message may go to the AI, and reports the message and the answer, so that audit, retention and investigation of Purview cover them. *Accept:* the company chooses what happens when Purview does not answer; off by default; tested with recorded messages, then live. *Needs T59 and a test tenant.*
+- [ ] **T61 Feed for security tools.** The history goes to a SIEM by syslog over TLS or HTTPS, such as Microsoft Sentinel or Splunk. *Accept:* nothing is lost when the tool is away for a day; no text of a chat, no key. *Needs a merged pilot.*
+- [ ] **T62 Finer retention.** Rules by team and sensitivity, also for tickets and shared documents, with a preview of what would go. *Accept:* a hold wins over every rule; the longer of two rules wins; the preview equals the result. *Needs T57.*
+- [ ] **T63 Team folders.** Files, documents and chats that a team shares, with reading and changing as two rights. *Accept:* someone who leaves the team loses access at the next request; the isolation tests cover it. *Needs a merged pilot.*
+- [ ] **T64 Sealed files.** The content of files is encrypted with the master key before it goes to a folder, S3 or Azure Blob. *Accept:* the bucket alone shows nothing; keys can be replaced while people work; only the listed library is used. *Needs a merged pilot.*
+- [ ] **T65 Open points of the security review.** End one sign-in from a list, sign out from every page, a local list of leaked passwords, and a warning when the database is reached without TLS. *Accept:* the points in ASVS.md change from Gap to Tested.
+
+## 1.2 Live, and what needs you
+
+- [ ] **T66 Live updates.** Boards, notices and pages change without a new load. *Accept:* rights are checked for each message that is sent; 500 open pages on the test server; works behind the TLS proxy; pages still work when it is off. *Needs a merged pilot.*
+- [ ] **T67 Mail that needs you.** A module with a page and a card on Home. Each person connects the own mailbox, Microsoft 365 first and then Gmail, only for reading and with the smallest right that works. It shows what waits for an answer, has a date, or names a ticket, a release or a customer. *Accept:* nobody else sees it, administrators neither; a mail is not stored, only its number and what the person decided; the first sorting works without AI; the AI reads a mail only with a model that may see it; orders hidden in a mail change nothing. *Needs T59, T66 and a test account.*
+- [ ] **T68 From mail to work.** Make a ticket, a to-do or a meeting from a mail, and write a draft of the answer. *Accept:* each change waits for a yes; AstraForge never sends a mail as the person without the yes. *Needs T67.*
+- [ ] **T69 Teams and Slack that need you.** Mentions and direct messages stand in the same list, with a link to the place. *Accept:* the same rules as for mail. *Needs T67.*
+
+## 1.3 Astra Talk, an optional module
+
+- [ ] **T70 Messages between people.** One to one and in groups, with files, mentions and quiet hours. Off until a company turns it on. A team or a person can stay out. *Accept:* AstraForge works fully without it; no administrator opens a message in the app; text is shown as text; the isolation tests cover it. Called private, never end-to-end encrypted. *Needs T66.*
+- [ ] **T71 Talk beside the work.** A conversation on a ticket, a release or an incident. *Accept:* it has the rights of that item, also when the item becomes confidential. *Needs T70.*
+- [ ] **T72 The AI in a conversation.** It writes a summary or prepares tickets, only when a member asks. *Accept:* everyone in the conversation sees that it reads; words of others change nothing without a yes. *Needs T70.*
+- [ ] **T73 Rules for messages.** Retention, legal hold, investigation and the check for sensitive data cover them too. *Accept:* the tests of T57 to T62 pass with messages. *Needs T57, T58, T59, T62 and T70.*
+- [?] **T74 End-to-end encryption.** Not an own one. A connection to Element (Matrix) for companies that need it. The owner decides after the first use of Talk.
+
+## Later
+
+- [ ] **T75 Roles for one project, and guests.** Also a setting for each team whether a manager sees single tickets. *Needs a merged pilot.*
+- [ ] **T76 Faster search.** Under half a second with 60,000 chat messages on PostgreSQL. It takes about 1.5 seconds under load today.
+- [ ] **T77 Local tests.** Run the tests of a project in an isolated folder and show the results.
+- [ ] **T78 A second yes for connections that can write.** The AppSec lead agrees. Until then a new connection starts as read-only.
+
 ## Owner tasks
 
 The scheduled task cannot do these. Items that depend on them stay marked `[L]`.
@@ -93,4 +127,6 @@ The scheduled task cannot do these. Items that depend on them stay marked `[L]`.
 - [ ] A second person for security review
 - [ ] An outside pentest before calling it 1.0
 - [ ] Employment contract, name and licence check, with a lawyer where needed
-- [ ] Reading and merging `feature/team-edition` into `main`
+- [ ] Reading and merging `feature/convergence-pilot-v2` into `main`, after the checklist on a PC
+- [ ] A Microsoft 365 test tenant with Purview and a mailbox, and a Google test account, for T60 and T67
+- [ ] A decision about the order of 1.1, 1.2 and 1.3
