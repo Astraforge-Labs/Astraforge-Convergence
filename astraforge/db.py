@@ -426,6 +426,16 @@ ALTER TABLE environments ADD COLUMN strict INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE feedback ADD COLUMN place TEXT NOT NULL DEFAULT '';
 ALTER TABLE feedback ADD COLUMN task_id TEXT NOT NULL DEFAULT '';
 CREATE INDEX feedback_by_task ON feedback(task_id);
+""", """
+-- Legal hold. While one counts, the database itself keeps a copy of everything of it that is deleted or changed, see postgres.py.
+CREATE TABLE holds(
+  id TEXT PRIMARY KEY, number INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, name TEXT NOT NULL, reason TEXT NOT NULL, state TEXT NOT NULL, tell INTEGER NOT NULL DEFAULT 0,
+  by_id TEXT NOT NULL, by_name TEXT NOT NULL, second TEXT NOT NULL DEFAULT '', created REAL NOT NULL, ended REAL, ended_by TEXT NOT NULL DEFAULT '');
+CREATE TABLE hold_people(hold_id TEXT NOT NULL REFERENCES holds(id) ON DELETE CASCADE, person_id TEXT NOT NULL, PRIMARY KEY(hold_id, person_id));
+CREATE TABLE held_copies(
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, record TEXT NOT NULL, why TEXT NOT NULL, person_id TEXT NOT NULL, team_id TEXT NOT NULL, project_id TEXT NOT NULL, stored_id TEXT NOT NULL DEFAULT '', data TEXT NOT NULL, time REAL NOT NULL);
+CREATE INDEX held_copies_by_person ON held_copies(person_id, kind);
+CREATE INDEX held_copies_by_content ON held_copies(stored_id);
 """]
 
 

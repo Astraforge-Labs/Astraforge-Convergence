@@ -38,6 +38,7 @@ BUILT_IN = {role: (name, frozenset(text.split())) for role, name, text in (
     ("appsec_lead", "AppSec lead", f"{_BASE} {_AI} {_WORK} {_LINKS} {_TOTALS} scan.read application.manage code.read scan.run pipeline.read history.read evidence.read risk.approve change.review"),
     ("cloud_reviewer", "Cloud security reviewer", f"{_BASE} {_AI} {_LINKS} scan.read code.read pipeline.read change.review"),
     ("auditor", "Auditor", _READ),
+    ("investigator", "Legal and investigations", "app.use team.read application.read case.manage"),
     ("compliance", "Compliance", f"{_READ} work.comment access.review"),
     ("intern", "Intern", f"{_BASE} model.use ai.change work.comment work.edit code.read code.edit"),
     ("support", "Support agent", f"{_BASE} {_AI} {_WORK}"),

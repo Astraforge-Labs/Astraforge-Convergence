@@ -35,6 +35,8 @@ def _named(message: dict) -> str:
 class Models:
     def __init__(self, db: Database, vault: Vault, chatgpt: ChatGPTSignIn):
         self.db, self.vault, self.chatgpt, self.control = db, vault, chatgpt, AiControl(db)
+        self.careful = None  # set by the app
+        self.gates: list = []  # a module may add an outside check, with ask(text, talk) and answer(text, talk). It raises to stop
 
     def list(self) -> list[dict]:
         where, teams = access.only("model.read")
@@ -171,7 +173,12 @@ class Models:
         needed = context.estimate(system + prompt, model["token_factor"])
         if needed > model["context"] - model["max_output"]:
             raise AppError(f"This needs about {needed:,} tokens, which does not fit with {model['name']}. Choose a model with a larger context.")
-        return providers.full_answer(self.talk(model, system, [{"role": "user", "content": prompt}], purpose, needed, sensitivity, team))
+        for gate in self.gates:
+            gate.ask(prompt)
+        said = providers.full_answer(self.talk(model, system, [{"role": "user", "content": prompt}], purpose, needed, sensitivity, team))
+        for gate in self.gates:
+            gate.answer(said)
+        return said
 
     def talk(self, model: dict, system: str, messages: list[dict], purpose: str, needed: int, sensitivity: str = "unknown", team: str | None = None) -> Iterator[dict]:
         """The only way to a model. The rules come first, and each use is recorded with its size and never with its text."""
@@ -399,6 +406,8 @@ class Chat:
             held = careful.look(new["content"], team, model["max_sensitivity"], sure, "A question to a model", model["name"]) if isinstance(new["content"], str) else []
             text, hidden = careful.clean(text, team, model["max_sensitivity"])  # what no model may see is not kept in the chat either
             found = context.plan(before, new["content"], model["context"], model["max_output"], factor, system, new.get("media"))
+            for gate in self.models.gates:
+                gate.ask(careful.clean(new["content"], team, model["max_sensitivity"])[0] if isinstance(new["content"], str) else text, conversation)
             messages, used, rounds, asked, did = list(found.messages), found.used, 0, set(), set()
             while True:
                 events = self.models.talk(model, system, messages, "chat", used, "public")  # the person chooses what to type here, and the desk checks what it adds
@@ -475,12 +484,19 @@ class Chat:
                 answer[:] = [safe]
                 yield {"type": "again"}
                 yield {"type": "text", "text": safe}
+            try:
+                for gate in self.models.gates if safe.strip() else ():
+                    gate.answer(safe, conversation)
+            except AppError as exc:  # it was shown for a moment, and stays nowhere
+                answer[:] = [str(exc)]
+                yield {"type": "again"}
+                yield {"type": "text", "text": str(exc)}
             yield {"type": "done", "finish": finish}
         except StopIteration:
             raise AppError("The model did not answer. Try again.") from None
         finally:
             if saved and desk and (answer or desk.plans):  # what was changed stays visible, also when the model stops halfway
-                said = "".join(answer) or desk.plain()
+                said = careful.clean("".join(answer) or desk.plain(), team, model["max_sensitivity"], ("password",))[0]  # also when someone stopped it halfway
                 with self.db.write() as db:
                     db.execute("INSERT INTO messages(conversation_id,role,content,finish,model,created,work) VALUES(?,?,?,?,?,?,?)",
                                (conversation, "assistant", said, finish, model["name"], time.time(), json.dumps(desk.work(said))))

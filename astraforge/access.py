@@ -14,6 +14,7 @@ PERMISSIONS = {
     "app.manage": "Change the name, the colour and what everyone sees",
     "app.system": "See the system page, updates, failed jobs and the mail server",
     "app.ai": "Set the rules, limits and the stop switch for AI",
+    "case.manage": "Put data on legal hold, and read private data in an investigation, always with a second person",
     "org.manage": "Manage divisions, teams and people, and give any role",
     "org.roles": "Make and change roles",
     "org.signin": "Set up company sign-in, provisioning and service accounts",
@@ -74,7 +75,7 @@ PERSONAL_TEAM = "personal"
 REFUSED = "You do not have access to do this."
 
 DECIDES = {"risk.approve", "change.review", "release.approve"}  # the word of a person. A token never has these
-ORGANIZATION = {"org.manage", "org.roles", "org.signin", "app.manage", "app.system", "app.ai"}  # these change something for every team
+ORGANIZATION = {"org.manage", "org.roles", "org.signin", "app.manage", "app.system", "app.ai", "case.manage"}  # these change something for every team
 STRONG = DECIDES | ORGANIZATION | {"release.emergency"}  # an administrator gives these only with a second one
 
 

@@ -21,7 +21,7 @@ from psycopg_pool import ConnectionPool, PoolTimeout
 from . import access
 from .db import MIGRATIONS, Database, checked, default_folder
 from .errors import AppError, ServiceError
-from .rowrules import AREAS, FUNCTIONS, PERSON, PROJECT, TEAM, area, places, renew, rule, shown
+from .rowrules import AREAS, FUNCTIONS, HOLDS, PERSON, PROJECT, TEAM, area, places, renew, rule, shown
 
 MIGRATION_LOCK = 0x4173747261  # any fixed number, so that two starts wait for each other
 TYPES = (("INTEGER PRIMARY KEY", "BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY"), ("REAL", "DOUBLE PRECISION"), ("BLOB", "BYTEA"))
@@ -33,7 +33,7 @@ CREATE TRIGGER {name}_no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON {name} FO
 """
 
 # Row rules, added after the migration with that number. Each transaction names its person and teams (see `_session`).
-ROW_RULES = {31: rule("folders", PERSON), 30: rule("made_versions", "EXISTS(SELECT 1 FROM made m WHERE m.id=made_id AND (m.person_id=current_setting('app.person', true) OR current_setting('app.person', true)='system'))"),
+ROW_RULES = {33: "".join(rule(t, "current_setting('app.person', true)='system'") for t in ("holds", "hold_people", "held_copies")) + HOLDS, 31: rule("folders", PERSON), 30: rule("made_versions", "EXISTS(SELECT 1 FROM made m WHERE m.id=made_id AND (m.person_id=current_setting('app.person', true) OR current_setting('app.person', true)='system'))"),
     29: rule("stored", "current_setting('app.person', true)='system'") + rule("files", PERSON),
     28: FUNCTIONS + rule("named", "may_open(kind, item_id)")
         + renew("projects", f"{area('work')} AND (closed=0 OR may_open('project', id))", area("work"))

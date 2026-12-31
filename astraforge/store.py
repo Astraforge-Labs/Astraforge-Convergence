@@ -330,7 +330,7 @@ class Store:
         gone = 0
         with access.acting_as(access.SYSTEM):
             for key in keys:
-                row = self.db.one("SELECT place FROM stored WHERE id=?", key)
+                row = self.db.one("SELECT place FROM stored s WHERE id=? AND NOT EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=s.id)", key)  # a legal hold keeps it
                 if not row:
                     continue
                 try:
@@ -346,7 +346,7 @@ class Store:
     def clean(self, now: float | None = None) -> dict:
         """Removes content that belongs to no file, no ticket and nothing in the bin."""
         with access.acting_as(access.SYSTEM):
-            rows = self.db.rows("SELECT s.id FROM stored s WHERE s.created<? AND NOT EXISTS(SELECT 1 FROM files f WHERE f.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM attachments a WHERE a.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM bin b WHERE b.data LIKE '%' || s.id || '%')", (now or time.time()) - LEFT)
+            rows = self.db.rows("SELECT s.id FROM stored s WHERE s.created<? AND NOT EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM files f WHERE f.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM attachments a WHERE a.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM bin b WHERE b.data LIKE '%' || s.id || '%')", (now or time.time()) - LEFT)
         return {"removed": self.drop([r["id"] for r in rows])}
 
     def move(self, say=print) -> int:

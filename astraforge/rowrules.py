@@ -50,3 +50,56 @@ $$ SELECT n.item_id FROM named n WHERE current_setting('app.person', true)<>'sys
 
 def shown(column: str) -> str:
     return f"{column} NOT IN (SELECT hidden_items())"
+
+
+# Legal hold. The database keeps the copies itself, so no request, no job and no forgotten place in the app can delete something for good.
+# A copy is made before the row goes, because what belongs to it goes right after it, when nobody can say any more whose it was.
+WATCHED = {  # table: the columns that hold content. A change of another one, such as when it was opened, keeps nothing
+    "conversations": "title", "messages": "content", "files": "name,text", "made": "title,content", "made_versions": "", "folders": "name,instructions", "todos": "text,note", "events": "title,starts,ends,place,people", "memories": "text",
+    "projects": "name", "tasks": "title,description,fields", "comments": "text", "attachments": "name", "bin": ""}
+HOLDS = """
+CREATE FUNCTION on_hold(who TEXT, team TEXT, project TEXT) RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public, pg_temp AS
+$$ SELECT EXISTS(SELECT 1 FROM holds h WHERE h.ended IS NULL AND (h.kind='person' AND h.target=$1 AND $1<>'' OR h.kind='team' AND h.target=$2 AND $2<>'' OR h.kind='project' AND h.target=$3 AND $3<>''
+   OR h.kind='team' AND $1<>'' AND (EXISTS(SELECT 1 FROM memberships m WHERE m.person_id=$1 AND m.team_id=h.target) OR EXISTS(SELECT 1 FROM hold_people p WHERE p.hold_id=h.id AND p.person_id=$1)))) $$;
+CREATE FUNCTION copy_held(tab TEXT, why TEXT, who TEXT, team TEXT, project TEXT, o JSONB) RETURNS VOID LANGUAGE sql SECURITY DEFINER SET search_path=public, pg_temp AS
+$$ INSERT INTO held_copies(kind,record,why,person_id,team_id,project_id,stored_id,data,time)
+   VALUES($1, coalesce(o->>'id', (o->>'made_id') || ':' || (o->>'version')), $2, $3, $4, $5, coalesce(o->>'stored_id', ''), o::text, extract(epoch FROM clock_timestamp())) $$;
+CREATE FUNCTION keep_held() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public, pg_temp AS $$
+DECLARE o JSONB; n JSONB; r RECORD; who TEXT := ''; team TEXT := ''; project TEXT := '';
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM holds WHERE ended IS NULL) THEN RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END; END IF;
+  o := to_jsonb(OLD);
+  IF TG_OP='UPDATE' THEN
+    n := to_jsonb(NEW);
+    IF NOT EXISTS(SELECT 1 FROM unnest(string_to_array(TG_ARGV[0], ',')) c WHERE o->c IS DISTINCT FROM n->c) THEN RETURN NEW; END IF;
+  END IF;
+  IF TG_TABLE_NAME='messages' THEN SELECT person_id INTO who FROM conversations WHERE id=o->>'conversation_id';
+  ELSIF TG_TABLE_NAME='made_versions' THEN SELECT person_id, team_id INTO who, team FROM made WHERE id=o->>'made_id';
+  ELSE who := coalesce(o->>'person_id', ''); team := coalesce(o->>'team_id', ''); project := coalesce(o->>'project_id', '');
+  END IF;
+  IF who IS NULL THEN RETURN OLD; END IF;  -- what it belonged to is gone, and that copied it already
+  IF TG_TABLE_NAME='projects' THEN project := o->>'id';
+  ELSIF project<>'' THEN
+    SELECT p.team_id INTO team FROM projects p WHERE p.id=project;
+    IF team IS NULL THEN RETURN OLD; END IF;
+  END IF;
+  IF on_hold(who, coalesce(team, ''), project) THEN
+    PERFORM copy_held(TG_TABLE_NAME, lower(TG_OP), who, coalesce(team, ''), project, o);
+    IF TG_OP='DELETE' AND TG_TABLE_NAME='conversations' THEN
+      FOR r IN SELECT to_jsonb(m) AS x FROM messages m WHERE m.conversation_id=o->>'id' LOOP PERFORM copy_held('messages', 'delete', who, '', '', r.x); END LOOP;
+    ELSIF TG_OP='DELETE' AND TG_TABLE_NAME='made' THEN
+      FOR r IN SELECT to_jsonb(v) AS x FROM made_versions v WHERE v.made_id=o->>'id' LOOP PERFORM copy_held('made_versions', 'delete', who, coalesce(team, ''), '', r.x); END LOOP;
+    END IF;
+  END IF;
+  IF TG_OP='DELETE' AND TG_TABLE_NAME='projects' THEN  -- also what one person wrote in it, when only that person is on hold
+    FOR r IN SELECT 'tasks' AS tab, '' AS person, to_jsonb(t) AS x FROM tasks t WHERE t.project_id=project UNION ALL SELECT 'comments', c.person_id, to_jsonb(c) FROM comments c WHERE c.project_id=project
+        UNION ALL SELECT 'attachments', '', to_jsonb(a) FROM attachments a WHERE a.project_id=project UNION ALL SELECT 'bin', b.person_id, to_jsonb(b) FROM bin b WHERE b.project_id=project LOOP
+      IF on_hold(r.person, coalesce(team, ''), project) THEN PERFORM copy_held(r.tab, 'delete', r.person, coalesce(team, ''), project, r.x); END IF;
+    END LOOP;
+  END IF;
+  RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE FUNCTION keep_content() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public, pg_temp AS
+$$ BEGIN IF EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=OLD.id) THEN RETURN NULL; END IF; RETURN OLD; END $$;
+CREATE TRIGGER held_content BEFORE DELETE ON stored FOR EACH ROW EXECUTE FUNCTION keep_content();
+""" + "".join(f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n" for table, columns in WATCHED.items())

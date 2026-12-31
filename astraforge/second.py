@@ -35,6 +35,7 @@ class Second:
     def __init__(self, db: Database, people, notices):
         self.db, self.people, self.notices = db, people, notices
         self.kinds: dict[str, tuple[tuple[str, ...], Callable[[str, dict], dict | None], str]] = {}
+        self.refused: dict[str, Callable[[str, dict], None]] = {}  # what happens when nobody agrees, for a change that counts from the first moment
 
     def handle(self, kind: str, rights: tuple[str, ...], function: Callable[[str, dict], dict | None], asks: str = "") -> None:
         """`rights`: whoever holds one of them may agree. `function` gets the item and the payload, and makes the change.
@@ -53,14 +54,17 @@ class Second:
                     found[p["id"]] = p
         return list(found.values())
 
-    def need(self, kind: str, team: str, item: str, title: str, lines: list[str], payload: dict, only: set[str] | None = None) -> dict | None:
+    def need(self, kind: str, team: str, item: str, title: str, lines: list[str], payload: dict, only: set[str] | None = None, strict: bool = False) -> dict | None:
         """None: make the change now. Otherwise it waits, and this is the answer for the person.
 
         `only` holds the people who may know of a confidential item. One of them has to agree.
+        With `strict` nobody goes on alone, and the history does not say what it is about. People named in payload["not_for"] never see it.
         """
         if _agreed.get() or access.current() in (access.SETUP, access.SYSTEM) or access.current().id == access.LOCAL_PERSON.id:
             return None
-        others, me, now = self.others(kind, team, only), access.current(), time.time()
+        others, me, now = [p for p in self.others(kind, team, only) if p["id"] not in payload.get("not_for", ())], access.current(), time.time()
+        if strict and not others:
+            raise Conflict("This always needs two people, and nobody else has the right for it. Give it to a second person first.")
         if not others and only is not None and self.others(kind, team):
             raise Conflict("This is confidential, and nobody who could agree may see it. Add a second person to it first.")
         if not others:
@@ -77,13 +81,14 @@ class Second:
             made = new_id()
             db.execute("INSERT INTO seconds(id,kind,team_id,item,title,lines,payload,state,asked_by,asked_name,created,expires) VALUES(?,?,?,?,?,?,?,'asked',?,?,?,?)",
                        (made, kind, team, item, title[:300], json.dumps([str(x)[:300] for x in lines][:20]), text, me.id, me.name, now, now + LIFE))
-            log(db, "second.asked", title, "waits for a second person", "" if team == access.EVERYWHERE else team, item, after={"changes": "; ".join(lines)[:300]})
+            log(db, "second.asked", title, "waits for a second person", "" if team == access.EVERYWHERE else team, item, after=None if strict else {"changes": "; ".join(lines)[:300]})
             self.notices.say(db, team, {p["id"] for p in others}, "waiting", title, "waiting", right="app.use")
         return {"waits": made, "message": "This needs a second person. " + (f"{others[0]['name']} was asked." if len(others) == 1 else f"{len(others)} people were asked.")}
 
     # -- reading and deciding -------------------------------------------------------------
     def _mine(self, row) -> bool:
-        return any(access.current().can(right, row["team_id"]) for right in self.kinds.get(row["kind"], ((),))[0])
+        me = access.current()
+        return any(me.can(right, row["team_id"]) for right in self.kinds.get(row["kind"], ((),))[0]) and me.id not in json.loads(row["payload"]).get("not_for", ())
 
     def list(self) -> list[dict]:
         """What waits for this person, and what they asked for themselves."""
@@ -121,6 +126,9 @@ class Second:
                 with self.db.write() as db:  # nothing was changed, so it can be decided again
                     db.execute("UPDATE seconds SET state='asked',decided_by=NULL,decided_name='' WHERE id=?", (wish,))
                 raise
+        elif stop := self.refused.get(row["kind"]):
+            with agreed():
+                stop(row["item"], json.loads(row["payload"]))
         if not own:
             with self.db.write() as db:
                 self.notices.say(db, row["team_id"], {row["asked_by"]}, "decided", f"{'Agreed' if yes else 'Refused'}: {row['title']}", "waiting", right="app.use")
@@ -129,4 +137,4 @@ class Second:
     def _could(self, row) -> list[dict]:
         """Whoever may agree, seen from the person who asked: neither they nor the owner of their service account."""
         with access.acting_as(access.Actor(row["asked_by"], row["asked_name"], {})):
-            return self.others(row["kind"], row["team_id"])
+            return [p for p in self.others(row["kind"], row["team_id"]) if p["id"] not in json.loads(row["payload"]).get("not_for", ())]
