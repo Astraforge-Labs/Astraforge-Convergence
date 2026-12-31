@@ -96,7 +96,10 @@ function objectiveCard(o, live = false) {
     clock.textContent = "Provider reset: " + reset.toLocaleString() + (ms ? ` (about ${Math.ceil(ms / 60000)} min remaining)` : " (time reached; provider must confirm access)");
     if (ms) setTimeout(tick, Math.min(60000, ms));
   };
-  const actions = !live && !o.complete && !waiting && !stopper ? h("div", {class: "btn-row"},
+  const actions = !live && !o.complete && !waiting && !stopper && !["accepted", "stopped"].includes(o.resolution) ? o.halted ? h("div", {class: "btn-row"},
+    button("Mark as done", () => send("Mark the saved objective as done.")),
+    button("Change the request", () => { $("#message")?.focus(); note("Describe the revised work in a new message."); }),
+    button("Stop", () => send("Stop the saved objective."))) : h("div", {class: "btn-row"},
     button("Continue", () => send("Continue the saved objective. Do not repeat verified work."), {kind: "primary"}),
     button("Use another model", () => { $("#model")?.focus(); note("Choose another model, then press Continue. Your recorded work stays here."); })) : null;
   box.append(...[h("header", {}, h("h3", {class: "grow"}, "Objective progress"), h("span", {class: "tag"}, `${complete} of ${o.items.length} areas`)),
@@ -334,7 +337,7 @@ document.addEventListener("objective-plan", async event => {
     const updated = await get("/conversations/" + id);
     if (current?.id !== id || stopper || !updated.objective?.plans.includes(event.detail.id)) return;
     current.objective = updated.objective;
-    if (event.detail.done && !updated.objective.complete && !updated.objective.running &&
+    if (event.detail.done && !updated.objective.complete && !updated.objective.halted && !updated.objective.running &&
         updated.objective.items.some(i => i.state === "open") &&
         !updated.objective.items.some(i => ["waiting for yes", "failed", "needs answer"].includes(i.state))) {
       await send("Continue the saved objective. Do not repeat verified work.");

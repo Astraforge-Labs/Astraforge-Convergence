@@ -12,14 +12,14 @@ import time
 
 from . import access
 from .db import new_id
-from .errors import Conflict
+from .errors import Conflict, Missing
 
 KINDS = {
     "Project": r"\bprojects?\b",
     "Board tickets": r"\b(tickets?|boards?|tasks?|stories|epics?|checklists?)\b",
     "Sprints": r"\bsprints?\b",
     "Personal to-dos": r"\bto[ -]?dos?\b",
-    "Calendar reminders": r"\b(reminders?|calendar|events?|meetings?|appointments?)\b",
+    "Calendar reminders": r"\b(reminders?|calendar|events?|meetings?|appointments?|calls?)\b",
     "Goals": r"\bgoals?\b",
     "Deployment plan": r"\bdeployment plans?\b",
     "Applications": r"\bapplications?\b",
@@ -67,8 +67,24 @@ def _quantity(text: str):
     return TENS.get(words[0], NUMBER_WORDS.get(words[0], 0)) + (NUMBER_WORDS.get(words[1], 0) if len(words) > 1 else 0)
 
 
+def mixed_states(request: str) -> bool:
+    """A delegated split, not an explicit quantity or a general permission to move tickets."""
+    return not re.search(r"\b(?:do not|don[’' ]t|never)\s+move\b", request, re.I) and bool(re.search(r"\bmove\s+some\s+(?:tasks?|tickets?)\s+to\s+in\s*progress\s+and\s+(?:(?:put|add|att|set|leave)\s+)?some\s+(?:(?:in|to)\s+)?to\s*do\b", request, re.I))
+
+
+def named_todo(request: str) -> str:
+    match = re.fullmatch(r"\s*(?:please\s+)?(?:delete|remove|trash|erase)\s+(?:the\s+)?to[ -]?do\s+(?:named\s+|called\s+)?(.+?)\s*[.!]?\s*", request, re.I)
+    if not match:
+        return ""
+    name = match[1].strip("\"'")
+    return name if name.casefold() not in ("all", "everything", "this", "that", "it") else ""
+
+
 def kinds(request: str, spreadsheet=False) -> list[dict]:
     """Extract human action, quantities and simple colon-delimited target names."""
+    named = named_todo(request)
+    if named:
+        return [{"area": "Personal to-dos", "action": "delete", "count": 1, "names": [named], "exact": True, "limited": True, "reserved": 0}]
     items, last, verb = [], 0, "create"
     matches = sorted((m.start(), m.end(), area) for area, pattern in KINDS.items() for m in re.finditer(pattern, request, re.I))
     for start, end, area in matches:
@@ -130,9 +146,9 @@ def requirements(raw: list, request: str) -> list[dict]:
     fixed = []
     for item in raw:
         area = item if isinstance(item, str) else item.get("area") if isinstance(item, dict) else None
-        if area in human and (isinstance(item, str) or "action" not in item):
+        if area in human and (isinstance(item, str) or "action" not in item or named_todo(request)):
             original = {"area": item} if isinstance(item, str) else item
-            item = {**original, **human[area]} if human[area].get("limited") else {**original, "action": human[area]["action"]}
+            item = {**original, **human[area], "reserved": original.get("reserved", 0)} if human[area].get("limited") else {**original, "action": human[area]["action"]}
         fixed.append(item)
     return _spec(fixed)
 
@@ -275,6 +291,11 @@ def _confirmed(db, step: dict, title: str, action: str) -> tuple | None:
     return record, _name(step.get("text", ""))
 
 
+def created_tickets(steps):
+    return {s.get("result", {}).get("id") for s in steps
+            if category(s) == "Board tickets" and creates(s) and s["state"] == "done" and s.get("result", {}).get("id")}
+
+
 def reserve(db, row: dict, prior: list[dict], steps: list[dict], reviewing: list[dict] | None = None) -> None:
     """Reserve the human's explicit quantity before the plan is written, under its row lock.
 
@@ -283,6 +304,30 @@ def reserve(db, row: dict, prior: list[dict], steps: list[dict], reviewing: list
     """
     specs = requirements(json.loads(row["items"]), row["request"])
     limits = {key(i): i for i in specs if i["limited"]}
+    named = named_todo(row["request"])
+    if named and (reviewing is None or any(s["state"] != "done" for s in reviewing)):
+        matches = [r["id"] for r in db.execute("SELECT id,text FROM todos WHERE person_id=?", (access.current().id,)) if _name(r["text"]) == _name(named)]
+        if len(matches) != 1:
+            if reviewing is not None:
+                raise Conflict("The named to-do is missing or ambiguous; ask for a fresh instruction.")
+            raise Missing("The named to-do is missing or ambiguous.", f"Which exact to-do named “{named}” do you mean? {len(matches)} matches.")
+        if any(category(s) != "Personal to-dos" or step_action(s) != "delete" or _target(s) != matches[0] for s in (steps if reviewing is None else [s for s in reviewing if s["state"] != "done"])):
+            raise Conflict("Only the exact named to-do may be deleted. No changes were prepared.")
+    if mixed_states(row["request"]):
+        ids = created_tickets(prior)
+        from . import board
+        for s in steps if reviewing is None else reviewing:
+            if category(s) == "Board tickets" and step_action(s) == "move":
+                ticket = db.execute("SELECT p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (_target(s),)).fetchone()
+                if _target(s) not in ids or not ticket or not any(x["id"] == s["request"][2].get("state") and x["category"] in (0, 1) for x in board.read(ticket["design"])["states"]):
+                    raise Conflict("Only tickets created for this objective may be moved to Backlog or In progress.")
+        if reviewing is None and any(category(s) == "Board tickets" and step_action(s) == "move" and not s.get("already") for s in steps):
+            states = []
+            for identity in ids:
+                ticket = db.execute("SELECT t.state,t.stage,p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (identity,)).fetchone()
+                states.append(board.state_of(board.read(ticket["design"]), ticket["state"], ticket["stage"])["category"] if ticket else -1)
+            if set(states) == {0, 1}:
+                raise Conflict("The requested split is already verified. Ask for a new explicit request before moving more tickets.")
     if not limits:
         return
     if row.get("created", time.time()) < time.time() - 30 * 86400 and any(action != "create" and not spec["reserved"] for (_, action), spec in limits.items()):
@@ -368,6 +413,8 @@ class Objectives:
                     continue
                 grouped.setdefault((category(step), step_action(step)), []).append((step, state))
         items = []
+        split = mixed_states(row["request"])
+        created = created_tickets([s for records in grouped.values() for s, _ in records]) if split else set()
         for (title, action), records in grouped.items():
             spec = requested.get((title, action), {"count": 1, "names": [], "exact": False, "limited": False, "reserved": 0})
             available = []
@@ -409,11 +456,31 @@ class Objectives:
             if title == "Deployment plan" and not records:
                 state, reason = "not possible", "A structured deployment-plan record is not implemented yet."
             total = max(spec["count"], len(records))
+            if split and (title, action) == ("Board tickets", "move") and not spec["limited"] and created:
+                # Only the freshly created objective tickets, never a scan of unrelated work.
+                from . import board
+                counts = {}
+                categories = set()
+                with self.db.read() as db:
+                    for identity in created:
+                        ticket = db.execute("SELECT t.state,t.stage,p.design,p.team_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", (identity,)).fetchone()
+                        if ticket and access.current().can("work.read", ticket["team_id"]):
+                            actual = board.state_of(board.read(ticket["design"]), ticket["state"], ticket["stage"])
+                            if actual["category"] in (0, 1):
+                                categories.add(actual["category"])
+                                counts[actual["name"]] = counts.get(actual["name"], 0) + 1
+                done_count = sum(counts.values()) if categories == {0, 1} else max(0, sum(counts.values()) - 1)
+                total = len(created)
+                spec = {**spec, "count": total}
+                missing = []
+                reason = (", ".join(f"{n} in {name}" for name, n in sorted(counts.items())) or "No tickets verified in either requested state") + ". Both Backlog/To do and In progress must contain tickets."
+                if not waiting and not running and not failed and done_count == total:
+                    state = "done"
             items.append({"title": title, "action": action, "state": state, "done": done_count, "total": total, "expected": spec["count"],
                           "missing": missing, "remaining": max(0, spec["count"] - done_count, len(missing)), **({"reason": reason} if reason else {})})
         complete = all(i["state"] == "done" for i in items)
         return {"id": row["id"], "items": items, "complete": complete, "note": row["note"], "retry_at": row["retry_at"],
-                "request": row["request"], "plans": [p["id"] for p in evidence], "running": any(p["status"] in ("running", "undoing") for p in evidence)}
+                "halted": row["state"] in ("blocked", "accepted", "stopped"), "resolution": row["state"], "request": row["request"], "plans": [p["id"] for p in evidence], "running": any(p["status"] in ("running", "undoing") for p in evidence)}
 
     @staticmethod
     def instruction(progress: dict) -> str:

@@ -30,6 +30,8 @@ LIFE, MOST, AT_ONCE = 900, 500, 20  # how long a yes is possible, changes in one
 # abilities. It cannot dispatch arbitrary routes or approve another action.
 BATCH_CREATIONS = frozenset(("project.create", "ticket.create", "sprint.create", "list.add", "calendar.add"))
 BATCH_ACTIONS = 20
+BATCH_DIRECT_MAX = 100
+BATCH_SAFE = BATCH_CREATIONS | {"ticket.move", "ticket.plan", "ticket.change"}
 
 SHORT = 600  # how long the page offers to take a change back. The chat can do it later too
 GONE = "That plan does not exist any more."
@@ -57,7 +59,10 @@ class Said:
 
     def __init__(self, words: str = "", own: str = "", strange: bool = False):
         self.words, self.own, self.strange = words.lower(), own.lower(), strange  # all words of the chat, those of the person, and whether the model has read long text of others
-        self.looked = strange  # whether it has read anything that others wrote, also only titles
+        self.looked = strange
+        self.attached = strange
+        self.request = ""  # the current or resumed human request, never model text
+        self.resuming = False
         self.opened = ""  # the item that is open beside the chat
         self.count, self.done = 0, set()  # changes without a yes in this answer, and what they were
 
@@ -84,6 +89,7 @@ class Draft:
         self.app, self.known, self.steps, self.title, self.label, self.slow, self.undo = app, known, [], "", "", False, ""
         self.conversation: str | None = None
         self.import_file: str | None = None
+        self.objective: str | None = None
         self.why, self.new = "", []  # why this one waits for a yes, and texts that the person should have said
 
     def add(self, text: str, method: str, path: str, body: dict, item: list | None = None, fields: list | None = None, check: dict | None = None, back: list | None = None, team: str = "", quiet: bool = False) -> int:
@@ -329,6 +335,10 @@ def _change(d: Draft, q: dict) -> None:
         shown = [[FIELDS[k], _show(d, k, old[k]), _show(d, k, new[k])] for k in new if new[k] != old[k]]
         if shown:
             d.add(t["title"], "PUT", f"/api/tasks/{t['id']}", {**new, "version": t["version"]}, ["ticket", t["id"]], shown, {"kind": "ticket", "id": t["id"], "version": t["version"]}, ["PUT", f"/api/tasks/{t['id']}", old])
+        elif d.objective:
+            at = d.add(t["title"], "PUT", f"/api/tasks/{t['id']}", {**new, "version": t["version"]}, ["ticket", t["id"]], [], {"kind": "ticket", "id": t["id"], "version": t["version"]})
+            d.steps[at]["already"] = True
+            d.steps[at]["note"] = "Already has the requested values; no change needed."
     if not d.steps:
         raise AppError("These tickets have these values already.")
     d.title = d.label = f"Change {plural(len(d.steps), 'ticket')}"
@@ -352,6 +362,10 @@ def _move(d: Draft, q: dict, to=None) -> None:
             raise AppError("Name a state of this board: " + ", ".join(s["name"] for s in design["states"]) + ".")
         if target["id"] == now["id"]:
             skipped += 1
+            if d.objective:
+                at = d.add(t["title"], "POST", f"/api/tasks/{t['id']}/move", {"state": target["id"], "version": t["version"]}, ["ticket", t["id"]], [["State", now["name"], target["name"]]], {"kind": "ticket", "id": t["id"], "version": t["version"]})
+                d.steps[at]["already"] = True
+                d.steps[at]["note"] = f"Already in {target['name']}; no change needed."
             continue
         names.add(target["name"])
         blocked = [n for n in d.app.planning.around(t["id"])["needs"] if n["stage"] is not None and n["stage"] < 3] if target["category"] == 3 else []
@@ -360,7 +374,7 @@ def _move(d: Draft, q: dict, to=None) -> None:
             d.steps[at]["note"] = f"It still waits for {plural(len(blocked), 'other ticket')}."
     if not d.steps:
         raise AppError("These tickets are there already.")
-    where = names.pop() if len(names) == 1 else "their new state"
+    where = names.pop() if len(names) == 1 else wanted if not names else "their new state"
     d.title = f"Move {plural(len(d.steps), 'ticket')} to {where}" + (f" ({skipped} {'is' if skipped == 1 else 'are'} there already)" if skipped else "")
     d.label = f"Move {plural(len(d.steps), 'ticket')}"
 
@@ -1014,7 +1028,7 @@ class Plans:
         """With `said`, what the person asked for in the chat, small changes start at once. Everything else waits for the yes."""
         name = str(data.get("do")).strip()
         if name == "plan.batch":
-            return self._batch(data, known, offset, conversation, life, source, objective=objective)
+            return self._batch(data, known, offset, conversation, life, source, objective=objective, said=said)
         if name == "plan.import_checklist":
             return self._import_checklist(data, known, offset, conversation, life, source, objective=objective)
 
@@ -1028,12 +1042,33 @@ class Plans:
             raise NotFound("That is not possible here, or this person may not do it. AstraForge has these: " + ", ".join(self.able()) + ".")
         draft = Draft(self.app, known or {})
         draft.offset, draft.undo, draft.conversation = offset, ability.undo, conversation
-        draft.import_file = import_file
+        draft.import_file, draft.objective = import_file, objective
+        if objective:
+            from .objectives import named_todo, _name
+            original = self.db.one("SELECT request FROM objectives WHERE id=? AND person_id=?", objective, access.current().id)
+            named = named_todo(original["request"]) if original else ""
+            if named:
+                matches = [r for r in self.db.rows("SELECT id,text FROM todos WHERE person_id=?", access.current().id) if _name(r["text"]) == _name(named)]
+                if len(matches) != 1:
+                    raise Missing("The named to-do is missing or ambiguous.", f"Which exact to-do named “{named}” do you mean? {len(matches)} matches.")
         ability.prepare(draft, data)
+        if name == "list.remove" and data.get("all"):
+            draft.why = f"Review the {len(draft.steps)} items to be deleted."
         same = {json.dumps(s["request"], sort_keys=True) for s in draft.steps}
         if said and said.done >= same:  # a model that repeats itself does not do it twice
             raise AppError("This was done already in this answer. Do not write it again, and say that it is done.")
         why = self._why(name, ability, draft, said)
+        if why is None and said and said.resuming:
+            from .objectives import kinds, category, step_action
+            permitted = {(i["area"], i["action"]) for i in kinds(said.request)}
+            if not all((category(s), step_action(s)) in permitted and (s["back"] or s.get("already")) for s in draft.steps):
+                why = "This is outside the reversible work specified by the original request."
+        if why and said and objective and name == "ticket.move" and not said.attached and not access.through_token():
+            from .objectives import mixed_states, created_tickets, _target
+            if mixed_states(said.request) and not self.app.models.control.policy()["ask_all"] and not self.app.day.settings()["ask"] and not draft.why and said.count + len(draft.steps) <= BATCH_DIRECT_MAX:
+                prior = [s for r in self.db.rows("SELECT steps FROM plans WHERE objective_id=? AND person_id=?", objective, access.current().id) for s in json.loads(r["steps"])]
+                if all(_target(s) in created_tickets(prior) and (s["back"] or s.get("already")) for s in draft.steps):
+                    why = None
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)
@@ -1112,8 +1147,8 @@ class Plans:
             track = {"title": f"Complete {name} checklist", "ends": day(data.get("end"))}
         return self._batch({"actions": actions}, known, offset, conversation, life, source, depend_on_first=True, import_file=record, track_goal=track, objective=objective) if len(actions) > 1 or track else self.prepare(plan_data, known, offset, conversation, life, source, said=None, import_file=record, objective=objective)
 
-    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False, *, import_file: str | None = None, track_goal: dict | None = None, objective: str | None = None) -> dict:
-        """Compile independent creations to one existing, persistent human-approved plan.
+    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False, *, import_file: str | None = None, track_goal: dict | None = None, objective: str | None = None, said: Said | None = None) -> dict:
+        """Compile compatible reversible actions to one persistent plan.
 
         Children go through the same authorized ability preparers as single
         changes. No child is saved or executed until the entire preview is ready.
@@ -1126,18 +1161,20 @@ class Plans:
             raise Forbidden("Your role cannot change work through the AI.")
         actions = data.get("actions")
         if not isinstance(actions, list) or not (1 if track_goal else 2) <= len(actions) <= BATCH_ACTIONS:
-            raise AppError(f"A batch needs 2 to {BATCH_ACTIONS} creation actions.")
+            raise AppError(f"A batch needs 2 to {BATCH_ACTIONS} actions.")
         draft = Draft(self.app, known or {})
         draft.offset, draft.conversation, draft.undo = offset, conversation, CAN
-        draft.import_file = import_file
+        draft.import_file, draft.objective = import_file, objective
         seen = set()
         for action in actions:
             if not isinstance(action, dict):
                 raise AppError("Each action in a batch must be an object.")
             name = str(action.get("do"))
             ability = self.abilities.get(name)
-            if name not in BATCH_CREATIONS or not ability or not access.current().can(ability.right):
-                raise AppError("That action is not available in this creation batch. No changes were made.")
+            if name not in BATCH_SAFE or not ability or not access.current().can(ability.right):
+                raise AppError("That action is not available in this batch. No changes were made.")
+            if name == "ticket.change" and set(action.get("set") or {}) != {"owner"}:
+                raise AppError("Only assignment is supported as a ticket change in a batch.")
             canonical = json.dumps(action, sort_keys=True)
             if canonical in seen or '"$step"' in canonical:
                 raise AppError("A batch cannot repeat an action or supply internal step references.")
@@ -1153,6 +1190,20 @@ class Plans:
                 team = draft.steps[first]["team"]
                 if not access.current().can("work.edit", team):
                     raise Forbidden("This person may not create tickets in that team.")
+        # For a delegated two-column split, put the new tickets in their requested
+        # final states in the same preview/transactional plan, including file plans.
+        from .objectives import mixed_states, category, creates, kinds, step_action
+        request = said.request if said else ""
+        if objective:
+            original = self.db.one("SELECT request FROM objectives WHERE id=? AND person_id=?", objective, access.current().id)
+            request = original["request"] if original else request
+        if mixed_states(request):
+            tickets = [s for s in draft.steps if creates(s) and category(s) == "Board tickets" and isinstance(s["request"][1], dict)]
+            if len(tickets) >= 2:
+                for i, step in enumerate(tickets):
+                    state = "s1" if i < len(tickets) // 2 else "s0"
+                    step["request"][2]["state"] = state
+                    step["fields"].append(["State", None, "In progress" if state == "s1" else "Backlog"])
         requests = [json.dumps(s["request"], sort_keys=True) for s in draft.steps]
         if len(requests) != len(set(requests)):
             raise AppError("A batch cannot contain identical changes.")
@@ -1169,12 +1220,23 @@ class Plans:
             draft.steps[at]["needs"] = needs
             draft.undo = "You can undo eligible project, ticket and calendar changes. The goal is a separate monitor; stop it in Goals if no longer needed."
             draft.title = draft.label = "Create work and track goal"
+        permitted = {(i["area"], i["action"]) for i in kinds(request)}
+        from .ask import work_requested
+        direct = bool(said and work_requested(said.request) and said.request and not said.attached and not said.strange and not said.looked and not import_file and not track_goal and not draft.why and draft.undo == CAN
+                      and not access.through_token() and not self.app.models.control.policy()["ask_all"] and not self.app.day.settings()["ask"]
+                      and said.count + len(draft.steps) <= BATCH_DIRECT_MAX
+                      and all((s["back"] or s.get("already")) and (category(s), step_action(s)) in permitted for s in draft.steps))
+        why = "" if direct else "Review all of these changes together. Nothing starts without your yes."
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)
             db.execute("INSERT INTO plans(id,person_id,conversation_id,title,label,undo,steps,status,slow,source,created,expires,why,direct,objective_id) VALUES(?,?,?,?,?,?,?,'waiting',?,?,?,?,?,?,?)",
                        (plan, access.current().id, conversation, draft.title, draft.label, draft.undo, json.dumps(draft.steps), int(draft.slow), source[:100], now, now + life,
-                        "Review all of these creations together. Nothing starts without your yes.", 0, objective))
+                        why, int(direct), objective))
+        if direct:
+            said.count += len(draft.steps)
+            said.done |= set(requests)
+            self._start(plan, "plan.asked")
         return self.get(plan)
 
     def _once(self, db, objective: str | None, steps: list[dict]) -> None:
@@ -1212,8 +1274,12 @@ class Plans:
             return "Your organization wants a yes before each change."
         if self.app.day.settings()["ask"]:
             return "You want to be asked before each change."
+        if name.endswith((".delete", ".remove")) and (len(shown) > 1 or re.search(r"\b(?:delete|remove|clear|trash|erase)\s+all\b", said.request, re.I)):
+            return f"Review the {len(shown)} items to be deleted."
         if draft.why or ability.asks:
             return draft.why or ability.asks
+        if said.attached and draft.objective:
+            return "This request has attached or folder material. Review the proposed changes first."
         if said.count + len(shown) > AT_ONCE:
             return "These are many changes, so look at them first."
         if said.looked and (not said.wants(ability.says) or said.strange and not ability.own and not all(said.names(s["item"]) for s in shown)):
@@ -1460,6 +1526,12 @@ class Plans:
                     return
                 if "version" in body and "version" in expected:
                     body = {**body, "version": expected["version"]}
+            if step.get("already"):
+                item = self.app.places.open(step["item"]["kind"], step["item"]["id"])
+                if not access.current().can("work.edit", item["team"]):
+                    raise Forbidden("You no longer have permission to edit this ticket.")
+                step["state"] = "done"
+                return
             result = self.app.request(method, self._fill(path, steps), self._fill(body, steps))
             if isinstance(result, dict) and result.get("job"):
                 result = self._job(result["job"])

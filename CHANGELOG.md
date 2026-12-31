@@ -2,6 +2,8 @@
 
 ## 1.0.0rc1, not released
 
+- **Phoenix real-test corrections:** delegated Backlog/In progress splits verify the final states of newly created tickets; reversible direct batches up to 100 changes can start without a yes, while file-derived plans and multiple deletions still wait. Named to-do deletion requires an exact unique target. A no-progress continuation stops with human resolution controls.
+
 - **Phoenix objective safety:** action-specific creation, change, move and deletion evidence; explicit quantity reservations enforced before plan creation and rechecked before approval. Numeric words, modifiers and partitive quantities are understood; excess or mismatched steps require a fresh explicit human request.
 
 - **Phoenix objective loop preview:** persisted operation progress in chat, bounded continuation, provider-supplied reset times, missing-connection secure setup offers, attachment-aware small-model hints and tolerant checklist date normalization. Exact named creation requirements and counts are checked against persisted plan results and database records; two no-progress retries and native tool adapters for OpenAI, ChatGPT plan, Anthropic and Gemini share the existing action gate. General semantic verification, durable unattended continuation and live-provider acceptance remain pending.

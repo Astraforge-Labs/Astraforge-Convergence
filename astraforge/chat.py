@@ -432,6 +432,9 @@ class Chat:
             request = self._work_context(desk, history, text, added)
             (system, own), factor = self._with_folder(desk, conversation, request=request), model["token_factor"]
             desk.said = self._said([*history, {**asked_now, "files": [*added, *own]}])
+            desk.said.request = text.split(ATTACHED)[0]
+            if conversation and self.get(conversation)["folder_id"]:
+                desk.said.attached = desk.said.strange = desk.said.looked = True
             *before, new = Reading(self.app, model, desk, system).messages([*history, asked_now], own)
             team, careful = self.models.control.team_for(model), self.app.careful
             held = careful.look(new["content"], team, model["max_sensitivity"], sure, "A question to a model", model["name"]) if isinstance(new["content"], str) else []
@@ -442,7 +445,22 @@ class Chat:
             # Store only cleaned user intent; file contents and model assertions never define work.
             resume = instead in (None, "") and bool(re.match(r"\s*(?:continue|proceed|go ahead|you (?:decide|choose))\b", text, re.I))
             latest = self.objectives.latest(conversation) if instead in (None, "") else None
-            previous = latest if resume or (latest and not latest["complete"] and not desk.write_requested and
+            resolution = {"Mark the saved objective as done.": "accepted", "Stop the saved objective.": "stopped"}.get(text.strip())
+            if resolution and latest and not added and instead in (None, ""):
+                if latest["running"] or any(i["state"] == "waiting for yes" for i in latest["items"]):
+                    raise AppError("Finish or cancel the pending plan first.")
+                note = "Closed by you; outstanding work was not verified." if resolution == "accepted" else "Stopped by you. Recorded work remains saved."
+                self.objectives.mark(latest["id"], note, resolution)
+                yield {"type": "objective", "objective": self.objectives.get(latest["id"])}
+                yield {"type": "text", "text": note}
+                yield {"type": "done", "finish": "complete"}
+                return
+            if resume and latest and latest["halted"]:
+                yield {"type": "objective", "objective": latest}
+                yield {"type": "text", "text": latest["note"] or "Change the request or stop this objective."}
+                yield {"type": "done", "finish": "complete"}
+                return
+            previous = latest if resume or (latest and not latest["complete"] and not latest["halted"] and not desk.write_requested and
                           any(i["state"] == "needs answer" for i in latest["items"])) else None
             if previous and not previous["complete"]:
                 objective = previous["id"]
@@ -450,9 +468,15 @@ class Chat:
                     raise AppError("Review the waiting or running plan first. Continue the objective after it finishes.")
                 self.objectives.mark(objective)
                 # Resumption must not silently repeat or directly mutate based on prior conversation.
-                desk.said.looked = desk.said.strange = True
-                desk.said.own = text
+                desk.said.looked = True
+                # The original human request is authority, not the model's reply or
+                # the Continue control. Keep the file/foreign-text restrictions.
+                desk.said.own = previous["request"].lower()
+                desk.said.words = previous["request"].lower()
+                desk.said.request = previous["request"]
+                desk.said.strange = desk.said.strange or any(m.get("work", {}).get("looks") for m in rows)
                 desk.resume = True
+                desk.said.resuming = True
             elif previous and previous["complete"]:
                 raise AppError("The recorded operations for that objective are complete. Ask for new work explicitly.")
             elif desk.write_requested and not previous:
@@ -558,7 +582,7 @@ class Chat:
                         blocked = progress["running"] or any(i["state"] in ("waiting for yes", "needs answer", "failed") for i in progress["items"]) or desk.lacks or desk.trouble or desk.shows
                         remaining = [i for i in progress["items"] if i["state"] == "open" and i["title"] != "Other requested work"]
                         extra = self.objectives.instruction(progress)
-                        if remaining and not blocked and finish == "complete" and idle < 2 and rounds < maximum and used + context.estimate(reply + extra, factor) + 300 < found.room:
+                        if remaining and not blocked and finish == "complete" and not previous and idle < 2 and rounds < maximum and used + context.estimate(reply + extra, factor) + 300 < found.room:
                             idle += 1
                             rounds += 1
                             answer.clear()
@@ -571,7 +595,7 @@ class Chat:
                         elif desk.trouble and not progress["complete"]:
                             self.objectives.mark(objective, "One or more requested actions could not be prepared. Review the chat and existing plans.", "failed")
                         elif not progress["complete"] and not blocked:
-                            self.objectives.mark(objective, "The model stopped without verified completion of all requested areas. Continue or choose another model.")
+                            self.objectives.mark(objective, "No further work was verified. Review the remaining items, change the request, mark it done yourself, or stop.", "blocked" if previous else "open")
                         elif desk.shows and not progress["complete"]:
                             self.objectives.mark(objective, "Review the offered page or secure form, then continue.", "needs answer")
                     said = speech.split(reply)[0]
@@ -618,15 +642,16 @@ class Chat:
                     yield shown
                 if objective:
                     changed = self.objectives.get(objective)
-                    if useful or sum(i["done"] for i in changed["items"]) > sum(i["done"] for i in progress["items"]):
+                    advanced = sum(i["done"] for i in changed["items"]) > sum(i["done"] for i in progress["items"])
+                    if advanced or (useful and not previous):
                         idle = 0
                     else:
                         idle += 1
                     progress = changed
                     results.append(self.objectives.instruction(progress))
                     yield {"type": "objective", "objective": progress}
-                    if idle >= 2 and not desk.lacks:
-                        self.objectives.mark(objective, "Two model replies did not advance the objective. Recorded work remains saved.")
+                    if idle >= (1 if previous else 2) and not desk.lacks and not desk.shows and not changed["running"] and not any(i["state"] == "waiting for yes" for i in changed["items"]):
+                        self.objectives.mark(objective, "No further work was verified. Review the remaining items and change the request, mark it done yourself, or stop.", "blocked" if previous else "open")
                         answer[:] = [desk.plain() or "No further progress was verified."]
                         finish = "complete"
                         yield {"type": "text", "text": answer[0]}
@@ -646,7 +671,7 @@ class Chat:
                 elif not progress["complete"] and any(i["remaining"] and i["state"] == "open" for i in progress["items"]):
                     # Do not retain an assertion that all requested work is done when the ledger disagrees.
                     pending = [i for i in progress["items"] if i["state"] == "open" and i["remaining"]]
-                    answer[:] = ["Some requested work remains open. " + "; ".join(f"{i['title']}: {i['remaining']} remaining" + (" (" + ", ".join(i["missing"]) + ")" if i["missing"] else "") for i in pending) + ". Review recorded changes and continue."]
+                    answer[:] = ["Some requested work remains open. " + "; ".join(f"{i['title']}: {i['remaining']} remaining" + (" (" + ", ".join(i["missing"]) + ")" if i["missing"] else "") for i in pending) + (". Change the request, mark as done, or stop." if progress["halted"] else ". Review recorded changes and continue.")]
                     yield {"type": "again"}
                     yield {"type": "text", "text": answer[0]}
             safe, kinds = careful.clean("".join(answer), team, model["max_sensitivity"], ("password",))  # an answer may hold an invented password, such as an example

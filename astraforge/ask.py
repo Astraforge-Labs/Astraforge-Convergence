@@ -13,7 +13,7 @@ import time
 from typing import Callable, NamedTuple
 
 from . import access, coding, context, files, home, outside, sheets, speech
-from .abilities import BATCH_CREATIONS, Said
+from .abilities import BATCH_CREATIONS, BATCH_SAFE, Said
 from .careful import HIDDEN
 from .day import clock
 from .errors import AppError, Missing, NotFound
@@ -386,7 +386,7 @@ CREATION_HINTS = (
 
 def work_requested(text: str) -> bool:
     """Conservative fallback wording; never used to authorize a write."""
-    action = r"(?:create|add|make|set up|schedule|assign|unassign|move|import|update|delete|remove|erase|trash|clear|change|close|finish|complete|resolve|tick|mark|edit|rename|reschedule|plan|build|register|connect)"
+    action = r"(?:start a project|create|add|make|set up|schedule|assign|unassign|move|import|update|delete|remove|erase|trash|clear|change|close|finish|complete|resolve|tick|mark|edit|rename|reschedule|plan|build|register|connect)"
     lead = r"\s*(?:(?:please|can you|could you|i want you to|i need you to|i want to|i need to|would you)\s+)*"
     if re.match(r"\s*(?:how|why|what|when|where|which|can I)\b", text, re.I):
         return False
@@ -478,8 +478,8 @@ class Desk:
                 able.extend(relevant_forms(request, names, self.app.plans.abilities, 1500))
             pages = [", ".join(name for name, p in self.app.focus.pages.items() if person.can(p.right)) + '. Their filters: LOOK {"what": "help", "about": "board"}']
         batch = ('For several independent creations, use one DO {"do":"plan.batch","actions":[{"do":"list.add","tasks":[{"text":"Review"}]},{"do":"calendar.add","title":"Review","starts":"YYYY-MM-DDTHH:MM"}]}. '
-                 'Only these creation actions are available in a batch: ' + ", ".join(sorted(BATCH_CREATIONS & set(names))) +
-                 '. It always waits for one human yes. A new project can include planned sprints and tickets assigned by sprint name; other actions refer to existing records.'
+                 'Batch actions (ticket.change only assignment): ' + ", ".join(sorted(BATCH_SAFE & set(names))) +
+                 '. Direct reversible requests can run at once; file-derived or risky changes wait for one human yes. A new project can include planned sprints and tickets assigned by sprint name; other actions refer to existing records.'
                  if len(BATCH_CREATIONS & set(names)) >= 2 and (not small or self.model["context"] >= 6000 and work_requested(request)) else "")
         importing = ('To turn an attached Excel/CSV checklist into a new project, use DO {"do":"plan.import_checklist","file":7,"name":"Checklist","code":"CHECK"} with the real file number. Optional start and end (ISO dates), sprint_days, reminders (count), personal_todo (true), track_goal (true, when Goals is available). AstraForge extracts open rows itself and waits for one yes; do not enumerate rows. Unresolved assignees stay empty.'
                      if {"project.create", "ticket.create"} <= set(names) and (not small or self.model["context"] >= 6000 and (self.checklist_attached or re.search(r"\b(checklist|excel|csv|spreadsheet|file|upload)\b", request, re.I))) else "")
@@ -608,7 +608,7 @@ Examples. Each instruction stands alone on its line:
                     return f"The page {found['title']} ({found['note']}) {'opens' if data.get('open') is True else 'is offered as a link'}. Say in one short sentence what it shows.", {"type": "show", **found, "open": data.get("open") is True}
                 if str(data.get("do")).strip().lower().replace(" ", "_") in UNDO:
                     return self._undo(data)
-                plan = self.app.plans.prepare(data, self.refs, self.offset, self.conversation, said=None if self.resume else self.said, objective=self.objective)
+                plan = self.app.plans.prepare(data, self.refs, self.offset, self.conversation, said=self.said, objective=self.objective)
                 self.plans.append(plan["id"])
                 made = "".join(f" It is [{self._keeps(c)}]." for c in plan["changes"] if c.get("made"))
                 return self._told(plan) + (f"{made} The person sees a link to it, and buttons to save it as a file. Do not write its text again." if made else ""), {"type": "plan", "plan": plan}

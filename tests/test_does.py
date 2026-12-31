@@ -253,11 +253,13 @@ class ListTests(DoCase):
             self.todo(self.lea, f"Thing {n}")
         mine = self.todo(self.ben, "Of Ben")
         plan = self.go(self.lea, {"do": "list.remove", "all": True})
+        self.assertEqual(plan["status"], "waiting")
+        plan = self.yes(self.lea, plan)
         self.assertEqual((plan["status"], plan["total"], self.text(self.lea), list(self.text(self.ben))), ("done", 5, {}, ["Of Ben"]))
         self.undo(self.lea, plan)
         self.assertEqual(len(self.text(self.lea)), 5)
         self.go(self.lea, {"do": "list.done", "items": ["Thing 1", "Thing 2"]})
-        self.go(self.lea, {"do": "list.remove", "all": "done"})
+        self.yes(self.lea, self.go(self.lea, {"do": "list.remove", "all": "done"}))
         self.assertEqual(sorted(self.text(self.lea)), ["Thing 0", "Thing 3", "Thing 4"])
         for value in (mine, "todo:" + mine, "Of Ben"):
             with self.subTest(value), self.assertRaises(AppError):
