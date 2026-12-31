@@ -46,9 +46,9 @@ const TEXT = {waiting: "Nothing has changed yet.", running: "Working on it. You 
 export function planCard(given) {
   const box = h("section", {class: "agree", "aria-label": "Changes"});
   const id = given.id || given;
-  let all = false, timer, last = given.changes ? given : null;
+  let all = false, timer, approvedHere = false, last = given.changes ? given : null;
   const load = async () => { try { draw(await get("/plans/" + id)); } catch (error) { if (error instanceof ApiError && error.status === 404) box.replaceChildren(h("p", {class: "muted small"}, "This plan does not exist any more.")); else box.replaceChildren(h("p", {class: "error-text"}, error.message)); } };
-  const go = (what, body) => async () => { draw(await post(`/plans/${id}/${what}`, body)); document.dispatchEvent(new Event("work")); };
+  const go = (what, body) => async () => { const result = await post(`/plans/${id}/${what}`, body); if (what === "yes") approvedHere = true; draw(result); document.dispatchEvent(new Event("work")); };
   const look = () => { if (!box.isConnected) return ["work", "touched"].forEach(e => document.removeEventListener(e, look)); if (last?.undo_until) load(); };  // something may have changed since, and then the link goes
   function draw(p) {
     clearTimeout(timer);
@@ -64,6 +64,10 @@ export function planCard(given) {
       waiting ? h("p", {class: lost ? "small agree-warn" : "small muted"}, lost ? icon("circle-alert", true) : null, h("span", {}, p.undo)) : null,
       p.can_force ? h("p", {class: "small muted"}, "Bringing it back overwrites what was changed since.") : null,
       waiting || p.status === "running" || p.can_force || undo && !quick ? h("div", {class: "btn-row"}, waiting ? [button(p.label, go("yes"), {kind: lost ? "danger" : "primary"}), button("No", go("no"))] : null, p.status === "running" ? button("Stop", go("stop")) : null, p.can_force ? button("Bring it back anyway", go("undo", {all: true})) : null, quick ? null : undo) : null].filter(Boolean));
+    if (approvedHere && p.status !== "waiting" && !busy) {
+      approvedHere = false;
+      document.dispatchEvent(new CustomEvent("objective-plan", {detail: {id, done: p.status === "done" && !p.failed}}));
+    }
     if (busy) timer = setTimeout(() => { if (box.isConnected) load(); }, 1200);
     else if (left > 0) timer = setTimeout(() => { if (box.isConnected) draw({...p, undo_until: 0}); }, left);
   }

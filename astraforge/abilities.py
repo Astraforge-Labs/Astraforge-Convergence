@@ -1010,13 +1010,13 @@ class Plans:
         return [n for n, a in self.abilities.items() if me.can(a.right)] if me.can("ai.change") and not self.app.models.control.stopped() else []
 
     # -- making ---------------------------------------------------------------------------
-    def prepare(self, data: dict, known: dict | None = None, offset: int = 0, conversation: str | None = None, life: int = LIFE, source: str = "", said: Said | None = None, *, import_file: str | None = None) -> dict:
+    def prepare(self, data: dict, known: dict | None = None, offset: int = 0, conversation: str | None = None, life: int = LIFE, source: str = "", said: Said | None = None, *, import_file: str | None = None, objective: str | None = None) -> dict:
         """With `said`, what the person asked for in the chat, small changes start at once. Everything else waits for the yes."""
         name = str(data.get("do")).strip()
         if name == "plan.batch":
-            return self._batch(data, known, offset, conversation, life, source)
+            return self._batch(data, known, offset, conversation, life, source, objective=objective)
         if name == "plan.import_checklist":
-            return self._import_checklist(data, known, offset, conversation, life, source)
+            return self._import_checklist(data, known, offset, conversation, life, source, objective=objective)
 
         name = name if name in self.abilities else ALSO.get(name.lower().replace(" ", "_"), "")
         ability = self.abilities.get(name)
@@ -1036,14 +1036,15 @@ class Plans:
         why = self._why(name, ability, draft, said)
         plan, now = new_id(), time.time()
         with self.db.write() as db:
-            db.execute("INSERT INTO plans(id,person_id,conversation_id,title,label,undo,steps,status,slow,source,created,expires,why,direct) VALUES(?,?,?,?,?,?,?,'waiting',?,?,?,?,?,?)",
-                       (plan, access.current().id, conversation, draft.title[:300], draft.label[:80], draft.undo, json.dumps(draft.steps), int(draft.slow), source[:100], now, now + life, why or "", int(why is None)))
+            self._once(db, objective, draft.steps)
+            db.execute("INSERT INTO plans(id,person_id,conversation_id,title,label,undo,steps,status,slow,source,created,expires,why,direct,objective_id) VALUES(?,?,?,?,?,?,?,'waiting',?,?,?,?,?,?,?)",
+                       (plan, access.current().id, conversation, draft.title[:300], draft.label[:80], draft.undo, json.dumps(draft.steps), int(draft.slow), source[:100], now, now + life, why or "", int(why is None), objective))
         if why is None:
             said.count, said.done = said.count + len(draft.steps), said.done | same
             self._start(plan, "plan.asked")
         return self.get(plan)
 
-    def _import_checklist(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str) -> dict:
+    def _import_checklist(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, objective: str | None = None) -> dict:
         """Turn an owned, visible spreadsheet into a reviewable project plan."""
         from . import work_import
         if self.app.models.control.stopped():
@@ -1109,9 +1110,9 @@ class Plans:
             if "goals" not in self.app.parts or not actor.can("goal.run", team):
                 raise Forbidden("Project goals are unavailable to this person. Remove track_goal or ask an administrator.")
             track = {"title": f"Complete {name} checklist", "ends": day(data.get("end"))}
-        return self._batch({"actions": actions}, known, offset, conversation, life, source, depend_on_first=True, import_file=record, track_goal=track) if len(actions) > 1 or track else self.prepare(plan_data, known, offset, conversation, life, source, said=None, import_file=record)
+        return self._batch({"actions": actions}, known, offset, conversation, life, source, depend_on_first=True, import_file=record, track_goal=track, objective=objective) if len(actions) > 1 or track else self.prepare(plan_data, known, offset, conversation, life, source, said=None, import_file=record, objective=objective)
 
-    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False, *, import_file: str | None = None, track_goal: dict | None = None) -> dict:
+    def _batch(self, data: dict, known: dict | None, offset: int, conversation: str | None, life: int, source: str, depend_on_first: bool = False, *, import_file: str | None = None, track_goal: dict | None = None, objective: str | None = None) -> dict:
         """Compile independent creations to one existing, persistent human-approved plan.
 
         Children go through the same authorized ability preparers as single
@@ -1170,10 +1171,24 @@ class Plans:
             draft.title = draft.label = "Create work and track goal"
         plan, now = new_id(), time.time()
         with self.db.write() as db:
-            db.execute("INSERT INTO plans(id,person_id,conversation_id,title,label,undo,steps,status,slow,source,created,expires,why,direct) VALUES(?,?,?,?,?,?,?,'waiting',?,?,?,?,?,?)",
+            self._once(db, objective, draft.steps)
+            db.execute("INSERT INTO plans(id,person_id,conversation_id,title,label,undo,steps,status,slow,source,created,expires,why,direct,objective_id) VALUES(?,?,?,?,?,?,?,'waiting',?,?,?,?,?,?,?)",
                        (plan, access.current().id, conversation, draft.title, draft.label, draft.undo, json.dumps(draft.steps), int(draft.slow), source[:100], now, now + life,
-                        "Review all of these creations together. Nothing starts without your yes.", 0))
+                        "Review all of these creations together. Nothing starts without your yes.", 0, objective))
         return self.get(plan)
+
+    def _once(self, db, objective: str | None, steps: list[dict]) -> None:
+        if not objective:
+            return
+        self.db.lock(db, "objectives", objective)
+        record = db.execute("SELECT id FROM objectives WHERE id=? AND person_id=?", (objective, access.current().id)).fetchone()
+        if not record:
+            raise NotFound("That objective is not available.")
+        requested = {json.dumps(s["request"], sort_keys=True) for s in steps}
+        for row in db.execute("SELECT steps FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)):
+            prior = {json.dumps(s["request"], sort_keys=True) for s in json.loads(row["steps"])}
+            if requested & prior:
+                raise Conflict("Some of this work was already prepared for this objective. Review the existing plan; do not repeat it.")
 
     def _why(self, name: str, ability: Ability, draft: Draft, said: Said | None) -> str | None:
         """Why this waits for a yes. None lets it start at once. The model has no part in this."""

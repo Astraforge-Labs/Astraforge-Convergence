@@ -2,6 +2,12 @@
 
 Newest first. Each run adds: date, item, what was built, how it was tested (simulated or live), what is open, and what the next run should know.
 
+## 2026-12-31, Phoenix objective-loop priority
+
+- **Built:** migration 40, private objective ledger tied to persisted plan steps; bounded follow-up, usage-limit preservation/reset, active-page continuation after human approval, secure known-service setup fallback. Three exact owner requests get small-model hints with current/previous spreadsheet; tolerant date parser with ambiguity notices.
+- **Tested:** simulated model stops after one area, false completion, bounded idle, usage limit after real plan mutation, persisted progress after Chat restart, exact request replay rejection, approval status from database, cross-person objective denial, three 8K prompts and date formats. No real provider/secret used.
+- **Open:** native function tools, semantic per-item checklist and objective decomposition, unattended restart continuation, changed-request deduplication, full UI/browser/PostgreSQL and live model verification. Prioritize these ahead of broad feature work.
+
 ## 2026-12-31, Phoenix project monitoring and protected setup
 
 - **Built:** Read-only project-completion goal and optional inclusion in checklist import; confirmed application and protected environment setup; opt-in context hint and secure connection picker after detected secret removal.

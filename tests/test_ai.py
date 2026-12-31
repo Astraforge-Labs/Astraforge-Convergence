@@ -96,6 +96,17 @@ class ProviderTests(AppCase):
             self.assertNotIn("test-key", str(caught.exception))
             fake.__exit__()
 
+    def test_provider_usage_limit_reset_is_real_or_unknown(self):
+        from astraforge.errors import UsageLimit
+        from astraforge import net
+        self.assertEqual(net.retry_at("120", 1000), 1120)
+        self.assertIsNone(net.retry_at("not a date", 1000))
+        error = providers._failure(429, b'{"error":{"code":"usage_limit"}}', "example.test", plan=True)
+        self.assertIsInstance(error, UsageLimit)
+        self.assertIsNone(error.reset_at)
+        error = providers._failure(429, b'{"error":{"code":"usage_limit","resets_in_seconds":60}}', "example.test", plan=True)
+        self.assertGreater(error.reset_at, 0)
+
     def test_cut_off_answer_is_never_used_for_changes(self):
         self.online(lambda r: (200, openai_reply("half a file", "length")))
         with self.assertRaisesRegex(ServiceError, "cut off"):

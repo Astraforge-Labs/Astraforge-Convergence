@@ -9,6 +9,8 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
+import time
+from email.utils import parsedate_to_datetime
 import socket
 import ssl
 import urllib.request
@@ -17,7 +19,7 @@ from typing import Iterator
 from urllib.parse import urlsplit
 
 from . import __version__
-from .errors import AppError, ServiceError
+from .errors import AppError, ServiceError, UsageLimit
 
 MAX_BYTES = 20 * 1024 * 1024
 
@@ -135,6 +137,25 @@ def explain(status: int, host: str) -> str:
     }.get(status, f"{host} returned an error ({status}). Try again later.")
 
 
+def retry_at(value, now: float | None = None) -> float | None:
+    """Retry-After is seconds or an HTTP date; do not invent a time."""
+    now = time.time() if now is None else now
+    if not value:
+        return None
+    try:
+        raw = str(value).strip()
+        if raw.isascii() and raw.isdigit():
+            result = now + int(raw)
+        else:
+            date = parsedate_to_datetime(raw)
+            if date.tzinfo is None:
+                return None
+            result = date.timestamp()
+        return result if now <= result <= now + 366 * 86400 else None
+    except (AttributeError, ValueError, TypeError, OverflowError, OSError):
+        return None
+
+
 def request_json(url: str, *, data=None, form: str | None = None, **options):
     headers = dict(options.pop("headers", None) or {})
     body = None
@@ -148,6 +169,8 @@ def request_json(url: str, *, data=None, form: str | None = None, **options):
     with open_url(url, headers=headers, body=body, **options) as response:
         raw = read_limited(response)
         if not 200 <= response.status < 300:
+            if response.status == 429:
+                raise UsageLimit(explain(429, urlsplit(url).hostname), retry_at(response.getheader("Retry-After")))
             raise ServiceError(explain(response.status, urlsplit(url).hostname), response.status)
     if not raw.strip():
         return {}

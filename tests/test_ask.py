@@ -349,6 +349,86 @@ class AnswerTests(AskCase):
             self.assertRegex(prompt, r"(?m)^- " + re.escape(ability) + ": ")
         self.assertNotRegex(prompt, r"(?m)^- project\.delete: ")
 
+    def test_phoenix_checklist_hint_on_current_and_earlier_attachment(self):
+        with access.acting_as(self.lea):
+            small = self.add_model(name="Checklist small", context=8192, max_output=1024)
+            file = self.app.files.add("checks.csv", b"Title\nReview\n")["id"]
+        requests = [
+            "group and create goals, tasks in board, to dos reminders in the calendar etc",
+            "can you create tasks in board scheule reminders, create sprints ad todo and goals can create deployment plan etc",
+            "you decide and defin ethe project details, calender taitle etc",
+        ]
+        for n, request in enumerate(requests):
+            self.say[:] = ["End."]
+            list(self.call(self.lea, "POST", f"/api/conversations/{self.chat}/send",
+                           {"model": small, "text": request, "files": [file] if n == 0 else []}))
+            prompt = self.sent()[0]["content"]
+            self.assertIn("plan.import_checklist", prompt)
+            self.assertRegex(prompt, r"(?m)^- ticket.create: ")
+            self.assertRegex(prompt, r"(?m)^- calendar.add: ")
+
+    def test_missing_known_connection_offers_secure_form_instead_of_just_no_results(self):
+        events, _ = self.ask('LOOK {"what":"service","connection":"GitHub","read":"repos"}', "Connect GitHub first.",
+                             text="Connect GitHub and create a project")
+        shows = [e for e in events if e["type"] == "show"]
+        self.assertEqual(len(shows), 1)
+        self.assertEqual((shows[0]["setup"], shows[0]["open"]), ("github", False))
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.connectors.list(), [])
+
+    def test_objective_claim_without_database_work_stays_open_and_loop_is_bounded(self):
+        start = len(self.net.requests)
+        events, _ = self.ask("All done.", "Everything is done.", text="Create a project and a reminder")
+        objective = [x["objective"] for x in events if x["type"] == "objective"][-1]
+        self.assertFalse(objective["complete"])
+        self.assertTrue(all(i["state"] == "open" for i in objective["items"]))
+        self.assertEqual(len(self.net.requests) - start, 2)
+
+    def test_objective_model_stops_after_one_item_and_continues_the_other(self):
+        events, _ = self.ask('DO {"do":"list.add","text":"Review"}', "All done.",
+                             'DO {"do":"calendar.add","title":"Review","starts":"2027-01-05T10:00"}', "Done.",
+                             text="Create a to-do and calendar reminder named Review")
+        rows = [x["objective"] for x in events if x["type"] == "objective"]
+        self.assertTrue(any(i["title"] == "Personal to-dos" and i["done"] == 1 for r in rows for i in r["items"]))
+        self.assertTrue(rows[-1]["complete"])
+        self.assertEqual(len([x for x in events if x["type"] == "plan"]), 2)
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.chat.get(self.chat)["objective"]["id"], rows[-1]["id"])
+
+    def test_objective_limit_after_one_action_is_saved_with_reset(self):
+        replies = [(200, openai_reply('DO {"do":"list.add","text":"Review"}')), (429, {"error": {"code": "rate_limit"}}, {"Retry-After": "120"})]
+        self.online(lambda r: replies.pop(0))
+        events = list(self.call(self.lea, "POST", f"/api/conversations/{self.chat}/send",
+                                {"model": self.model, "text": "Create a to-do and calendar reminder named Review"}))
+        limit = next(e for e in events if e["type"] == "limit")
+        self.assertGreater(limit["reset_at"], time.time())
+        with access.acting_as(self.lea):
+            progress = self.app.chat.get(self.chat)["objective"]
+            self.assertEqual(progress["retry_at"], limit["reset_at"])
+            self.assertEqual(next(i for i in progress["items"] if i["title"] == "Personal to-dos")["done"], 1)
+            self.assertFalse(progress["complete"])
+        with access.acting_as(self.eve):
+            self.assertIsNone(self.app.chat.objectives.get(progress["id"]))
+        # The persisted ledger survives a new Chat instance; no repeat on resumption.
+        from astraforge.chat import Chat
+        self.app.chat = Chat(self.app)
+        self.online(lambda r: (200, openai_reply('DO {"do":"list.add","text":"Review"}')))
+        resumed = list(self.call(self.lea, "POST", f"/api/conversations/{self.chat}/send",
+                                 {"model": self.model, "text": "Continue the saved objective."}))
+        self.assertFalse(any(e["type"] == "plan" for e in resumed))
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM todos WHERE text='Review'")["n"], 1)
+
+    def test_objective_waiting_for_yes_updates_from_plan_database(self):
+        events, _ = self.ask('DO {"do":"plan.batch","actions":[{"do":"list.add","text":"Review"},{"do":"calendar.add","title":"Review","starts":"2027-01-05T10:00"}]}', "Waiting.",
+                             text="Create a to-do and calendar reminder named Review")
+        plan = next(e["plan"] for e in events if e["type"] == "plan")
+        with access.acting_as(self.lea):
+            self.assertFalse(self.app.chat.get(self.chat)["objective"]["complete"])
+        self.call(self.lea, "POST", f"/api/plans/{plan['id']}/yes")
+        with access.acting_as(self.lea):
+            self.assertTrue(self.app.chat.get(self.chat)["objective"]["complete"])
+
     def test_phoenix_help_does_not_spend_work_rounds(self):
         help_replies = ['LOOK {"what": "help", "about": "%s"}' % name for name in
                         ("project.create", "ticket.create", "sprint.create", "list.add", "calendar.add")]

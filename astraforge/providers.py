@@ -7,7 +7,7 @@ from typing import Iterator
 from urllib.parse import quote, urlsplit
 
 from . import net
-from .errors import AppError, ServiceError
+from .errors import UsageLimit, AppError, ServiceError
 
 # kind: which request format the provider uses. local: may run on your own network over plain HTTP.
 PRESETS = [
@@ -185,10 +185,25 @@ def _lines(response) -> Iterator[dict]:
             raise ServiceError("The model sent a reply that could not be read.") from None
 
 
-def _failure(status: int, raw: bytes, host: str) -> ServiceError:
+def _failure(status: int, raw: bytes, host: str, retry_after=None, plan=False) -> ServiceError:
     text = raw.lower()
     if b"insufficient_quota" in text or b"credit balance" in text or b"billing" in text and status in (400, 402, 429):
         return ServiceError(f"{host} says the account has no credit left. Check billing with the provider.", status)
+    if status == 429 or b"usage_limit" in text:
+        import time
+        reset = net.retry_at(retry_after)
+        try:
+            error = json.loads(raw)
+            error = error.get("error", error)
+            now = time.time()
+            absolute, seconds = error.get("resets_at"), error.get("resets_in_seconds")
+            if type(absolute) in (int, float) and now <= absolute <= now + 366 * 86400:
+                reset = float(absolute)
+            elif type(seconds) in (int, float) and 0 <= seconds <= 366 * 86400:
+                reset = now + seconds
+        except (AttributeError, ValueError, TypeError):
+            pass
+        return UsageLimit("Your ChatGPT plan limit for this app has been reached." if plan else f"{host} is limiting requests.", reset)
     if b"context" in text and (b"length" in text or b"window" in text) or b"too long" in text:
         return ServiceError("The model says this is too long. Lower the context size in Models or shorten the message.", status)
     if status in (400, 404, 415, 422) and any(w in text for w in (b"image", b"vision", b"multimodal")):
@@ -215,10 +230,10 @@ def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator
     with net.open_url(url, method="POST", headers={"Content-Type": "application/json", "Accept": "*/*", **headers},
                       body=json.dumps(body).encode(), timeout=300, allow_private=bool(info.get("local"))) as response:
         if response.status != 200:
-            raise _failure(response.status, response.read(8192), urlsplit(url).hostname)
+            raise _failure(response.status, response.read(8192), urlsplit(url).hostname, response.getheader("Retry-After"), kind == "chatgpt")
         for event in _lines(response):
             if event.get("error"):
-                raise _failure(500, json.dumps(event["error"]).encode(), urlsplit(url).hostname)
+                raise _failure(500, json.dumps(event["error"]).encode(), urlsplit(url).hostname, response.getheader("Retry-After"), kind == "chatgpt")
             text = ""
             if kind == "ollama":
                 text = event.get("message", {}).get("content", "")
@@ -253,7 +268,7 @@ def stream(model: dict, key: str, system: str, messages: list[dict]) -> Iterator
                 elif step == "response.failed":
                     code = str(((event.get("response") or {}).get("error") or event.get("error") or {}).get("code", ""))
                     if "usage_limit" in code:
-                        raise ServiceError("Your ChatGPT plan limit for this app has been reached. Check it in ChatGPT settings.")
+                        raise _failure(429, json.dumps((event.get("response") or {}).get("error") or event.get("error") or {}).encode(), urlsplit(url).hostname, response.getheader("Retry-After"), True)
                     raise ServiceError("ChatGPT could not complete the request. Try again later.")
             else:
                 tokens = (event.get("usage") or {}).get("prompt_tokens", tokens)

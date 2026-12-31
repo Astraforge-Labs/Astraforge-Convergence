@@ -84,9 +84,32 @@ function composer(placeholder) {
   box.addEventListener("keydown", event => { if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); if (!$("#send").disabled) form.requestSubmit(); } });
   return h("div", {class: "composer-wrap", hidden: !models.length}, h("div", {id: "chatNote"}), form, h("div", {class: "composer-foot"}, h("span", {}, "It sees only what you may see. Check important answers."), h("span", {class: "num", id: "room"})));
 }
+function objectiveCard(o, live = false) {
+  const box = h("section", {class: "agree", "aria-label": "Objective progress", role: "status"});
+  const complete = o.items.filter(i => i.state === "done").length;
+  const waiting = o.items.some(i => i.state === "waiting for yes") || o.running;
+  const reset = o.retry_at ? new Date(o.retry_at * 1000) : null;
+  const clock = reset ? h("p", {class: "small muted"}) : null;
+  const tick = () => {
+    if (!clock || !box.isConnected) return;
+    const ms = Math.max(0, reset.getTime() - Date.now());
+    clock.textContent = "Provider reset: " + reset.toLocaleString() + (ms ? ` (about ${Math.ceil(ms / 60000)} min remaining)` : " (time reached; provider must confirm access)");
+    if (ms) setTimeout(tick, Math.min(60000, ms));
+  };
+  const actions = !live && !o.complete && !waiting && !stopper ? h("div", {class: "btn-row"},
+    button("Continue", () => send("Continue the saved objective. Do not repeat verified work."), {kind: "primary"}),
+    button("Use another model", () => { $("#model")?.focus(); note("Choose another model, then press Continue. Your recorded work stays here."); })) : null;
+  box.append(...[h("header", {}, h("h3", {class: "grow"}, "Objective progress"), h("span", {class: "tag"}, `${complete} of ${o.items.length} areas`)),
+    h("p", {class: "small muted"}, "Recorded operations, not a guarantee that every detail of the request is complete."),
+    h("ul", {class: "agree-list"}, o.items.map(i => h("li", {}, h("div", {class: "grow"}, h("strong", {}, i.title),
+      i.total ? h("p", {class: "small muted"}, `${i.done} of ${i.total} recorded changes done`) : null, i.reason ? h("p", {class: "small muted"}, i.reason) : null), h("span", {class: "tag " + (i.state === "done" ? "tag-success" : i.state === "failed" ? "tag-danger" : "tag-warning")}, i.state)))),
+    o.note ? h("p", {class: "small"}, o.note) : null, clock, actions].filter(Boolean));
+  if (clock) setTimeout(tick, 0);
+  return box;
+}
 function thread() {
   const items = current?.messages || [], links = !items.some(m => m.work?.looks?.length);
-  return h("div", {class: "scroll", id: "chatScroll", tabindex: "0", role: "region", "aria-label": "Conversation"}, items.length ? h("div", {class: "thread", id: "thread"}, items.map((m, i) => m.role === "user" ? question(m) : answer(m, i === items.length - 1, links)))
+  return h("div", {class: "scroll", id: "chatScroll", tabindex: "0", role: "region", "aria-label": "Conversation"}, items.length || current?.objective ? h("div", {class: "thread", id: "thread"}, items.map((m, i) => m.role === "user" ? question(m) : answer(m, i === items.length - 1, links)), current?.objective && !stopper ? objectiveCard(current.objective) : null)
     : h("div", {class: "thread talk-start"}, h("p", {class: "muted"}, "Ask about what you see here, or for something else."), STARTERS.filter(x => may(x[2])).map(([symbol, text]) => h("button", {type: "button", class: "btn", onclick: () => send(text)}, icon(symbol, true), text))));
 }
 const noModel = () => models.length ? null : !may("model.manage") ? h("div", {class: "home-try ask-model"}, h("p", {}, h("strong", {}, "You can ask an AI here as soon as there is a model for you."), " Ask your administrator or team lead to add one for your team.")) : h("div", {class: "home-try ask-model"}, h("p", {}, h("strong", {}, "Add an AI model, then ask for what you need here."), " A strong online model works best, with an API key or your ChatGPT plan. Choose one on your own machine when your data may not leave it."), button("Add a model", () => { location.hash = "models"; }, {kind: "primary"}));
@@ -259,15 +282,17 @@ async function send(forced, instead, sure) {
     const response = await fetch(`/api/conversations/${current.id}/send`, {method: "POST", headers: {"Content-Type": "application/json", ...teamHeader()}, body: JSON.stringify({model, text, files: given, instead: instead?.id, offset: offset(), page: from, sure}), signal: stopper.signal});
     if (!response.ok) { const data = await response.json(); throw Object.assign(new Error(data.error), {careful: data.careful && data}); }
     started = true;
-    let reply = "", rest = "", painted = 0, warning = "";
+    let reply = "", rest = "", painted = 0, warning = "", progress = null;
     const parts = [];
     const reader = response.body.getReader(), decoder = new TextDecoder();
-    const paint = () => { const follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; live.replaceChildren(...(seen.length ? [looks(seen)] : []), ...markdown(reply, {links: false}), ...parts); if (follow) scroller.scrollTop = scroller.scrollHeight; painted = performance.now(); };
+    const paint = () => { const follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80; live.replaceChildren(...(seen.length ? [looks(seen)] : []), ...markdown(reply, {links: false}), ...parts, ...(progress ? [objectiveCard(progress, true)] : [])); if (follow) scroller.scrollTop = scroller.scrollHeight; painted = performance.now(); };
     const take = line => {
       if (!line.trim()) return;
       const event = JSON.parse(line);
       if (event.type === "text") { reply += event.text; if (performance.now() - painted > 60) paint(); }
       if (event.type === "again") { reply = ""; live.replaceChildren(h("p", {class: "thinking"}, "Looking it up")); }
+      if (event.type === "objective") { progress = event.objective; paint(); }
+      if (event.type === "limit") { warning = event.message + (event.reset_at ? " Reset: " + new Date(event.reset_at * 1000).toLocaleString() : " No reset time was supplied. Choose another model or try later."); }
       if (event.type === "show") { parts.push(showLink(event)); if (event.open) going = event.place; }
       if (event.type === "plan") { parts.push(planCard(event.plan)); if (event.plan.status !== "waiting") document.dispatchEvent(new Event("work")); }
       if (event.type === "look") { seen.push([event.title, event.count]); live.replaceChildren(looks(seen), h("p", {class: "thinking"}, "Reading")); }
@@ -300,6 +325,21 @@ async function send(forced, instead, sure) {
   } finally { stopper = null; measure(); }
   if (again) await send(forced, instead, true);
 }
+// A human confirmation only authorizes the recorded plan. Continue remaining
+// work as a fresh turn with current rights; the backend makes new plans wait.
+document.addEventListener("objective-plan", async event => {
+  const id = current?.id;
+  if (!id || stopper) return;
+  try {
+    const updated = await get("/conversations/" + id);
+    if (current?.id !== id || stopper || !updated.objective?.plans.includes(event.detail.id)) return;
+    current.objective = updated.objective;
+    if (event.detail.done && !updated.objective.complete && !updated.objective.running &&
+        !updated.objective.items.some(i => ["waiting for yes", "failed"].includes(i.state))) {
+      await send("Continue the saved objective. Do not repeat verified work.");
+    } else render();
+  } catch (error) { note(error.message, true); }
+});
 async function refresh() {
   stopper = null;
   [conversations, folders] = await Promise.all([get("/conversations"), get("/folders")]);

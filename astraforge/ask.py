@@ -376,6 +376,9 @@ CREATION_HINTS = (
     ("sprint.create", r"\bsprints?\b"),
     ("list.add", r"\b(to[ -]?dos?|personal list|my list)\b"),
     ("calendar.add", r"\b(reminders?|events?|calendar|meetings?|appointments?)\b"),
+    ("goal.start", r"\bgoals?\b"),
+    ("application.create", r"\bapplications?\b"),
+    ("environment.create", r"\benvironments?\b"),
     ("document.make", r"\b(documents?|letters?|reports?)\b"),
     ("sheet.make", r"\b(spreadsheets?|tables?|excel)\b"),
 )
@@ -383,7 +386,10 @@ CREATION_HINTS = (
 
 def work_requested(text: str) -> bool:
     """Conservative fallback wording; never used to authorize a write."""
-    return bool(re.match(r"\s*(?:(?:please|can you|could you|i want you to)\s+)?(?:create|add|make|set up|schedule|assign|move|import|update|delete|change|close|plan|build)\b", text, re.I))
+    action = r"(?:create|add|make|set up|schedule|assign|move|import|update|delete|change|close|plan|build|register|connect)"
+    lead = r"\s*(?:(?:please|can you|could you|i want you to|would you)\s+)*"
+    return bool(re.match(lead + action + r"\b", text, re.I) or
+                re.match(lead + r"(?:group|organize|organise|sort|take|use|read)\b[^.!?]{0,300}\band\s+" + action + r"\b", text, re.I))
 
 
 def relevant_forms(text: str, names: list[str], abilities: dict, budget: int) -> list[str]:
@@ -428,6 +434,10 @@ class Desk:
         self.said = Said()  # what this question allows without a yes
         self.waits = False  # something waits for a yes
         self.write_requested = False  # for honest fallback wording, not authority
+        self.checklist_attached = False
+        self.objective = None
+        self.resume = False
+        self.request = ""
 
     def number(self, ref: list) -> int:
         """The number that stands for a record in this answer: the one that it has, or the next one."""
@@ -446,6 +456,7 @@ class Desk:
         return access.Actor(me.id, me.name, {t: me.within(t).rights[t] for t in teams}) if teams else me
 
     def system(self, request: str = "") -> str:
+        self.request = request
         person = self.person()
         looks, known = [f"- {name}: {look.filters}" for name, look in self.app.looks.items() if look.filters and person.can(look.right)], self.app.day.known()
         with access.acting_as(person):
@@ -466,11 +477,13 @@ class Desk:
                  '. It always waits for one human yes. A new project can include planned sprints and tickets assigned by sprint name; other actions refer to existing records.'
                  if len(BATCH_CREATIONS & set(names)) >= 2 and (not small or self.model["context"] >= 6000 and work_requested(request)) else "")
         importing = ('To turn an attached Excel/CSV checklist into a new project, use DO {"do":"plan.import_checklist","file":7,"name":"Checklist","code":"CHECK"} with the real file number. Optional start and end (ISO dates), sprint_days, reminders (count), personal_todo (true), track_goal (true, when Goals is available). AstraForge extracts open rows itself and waits for one yes; do not enumerate rows. Unresolved assignees stay empty.'
-                     if {"project.create", "ticket.create"} <= set(names) and (not small or self.model["context"] >= 6000 and re.search(r"\b(checklist|excel|csv|spreadsheet|file|upload)\b", request, re.I)) else "")
-        setup_request = not small or bool(re.search(r"\b(connect|connection|integration|provider|model|ollama|key|token|password)\b", request, re.I))
+                     if {"project.create", "ticket.create"} <= set(names) and (not small or self.model["context"] >= 6000 and (self.checklist_attached or re.search(r"\b(checklist|excel|csv|spreadsheet|file|upload)\b", request, re.I))) else "")
+        setup_request = not small or bool(re.search(r"\b(connect|connection|integration|provider|model|ollama|key|token|password|github|gitlab|jira|servicenow|azure|slack)\b", request, re.I))
         setup = ('For human connection setup offer SHOW {"tab":"connections","setup":"github"} (service ID). '
-                 'The person enters credentials and presses Connect; no keys or fields here. Do not claim success.'
+                 'If a requested service has no usable connection, offer its secure setup form instead of only saying no connection. The person enters credentials and presses Connect; no keys or fields here. Do not claim success.'
                  if setup_request and person.can("connection.read") and (person.can("connection.manage") or person.can("connection.own")) else "")
+        if "application.create" in names and re.search(r"\bapplications?\b", request, re.I):
+            setup += " If a requested application is missing and the person wants to register it, prepare application.create; otherwise offer the Applications page or ask for the necessary details."
         if setup_request and person.can("model.read") and person.can("model.manage"):
             setup += ' For model setup offer SHOW {"tab":"models","setup":"ollama"} (provider ID). Human enters configuration and saves.'
         return f"""{context.SYSTEM}
@@ -560,6 +573,17 @@ These examples show exactly what you write. An instruction stands alone, with no
         data.pop("most", None)
         if kind == "LOOK":
             result, shown = self.look(data, room)
+            if shown["count"] == 0 and data.get("what") in ("service", "services"):
+                from .connector import catalog
+                person = self.person()
+                with access.acting_as(person, access.needed()):
+                    if person.can("connection.read") and (person.can("connection.manage") or person.can("connection.own")):
+                        # A known provider named by the human, not by an uploaded file or a model alone.
+                        matching = [info for info in catalog().values() if any(re.search(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])", self.request, re.I) for word in (info["id"], info["name"]))]
+                        if len(matching) == 1 and not any(c["connector"] == matching[0]["id"] for c in outside.connected(self.app)):
+                            found = self.app.focus.place({"tab": "connections", "setup": matching[0]["id"]}, self.refs)
+                            self.shows.append(found)
+                            return result + " No usable connection for this service. A secure setup form is offered; the person must complete it.", {"type": "show", **found, "open": False}
             return result, {"type": "look", **shown}
         if kind == "DO" and HIDDEN.search(json.dumps(data, ensure_ascii=False)):
             return "This holds a value that was hidden from you. Do not write it. A person has to change it.", {"type": "look", "title": "A hidden value was kept as it is", "count": 0}
@@ -575,7 +599,7 @@ These examples show exactly what you write. An instruction stands alone, with no
                     return f"The page {found['title']} ({found['note']}) {'opens' if data.get('open') is True else 'is offered as a link'}. Say in one short sentence what it shows.", {"type": "show", **found, "open": data.get("open") is True}
                 if str(data.get("do")).strip().lower().replace(" ", "_") in UNDO:
                     return self._undo(data)
-                plan = self.app.plans.prepare(data, self.refs, self.offset, self.conversation, said=self.said)
+                plan = self.app.plans.prepare(data, self.refs, self.offset, self.conversation, said=None if self.resume else self.said, objective=self.objective)
                 self.plans.append(plan["id"])
                 made = "".join(f" It is [{self._keeps(c)}]." for c in plan["changes"] if c.get("made"))
                 return self._told(plan) + (f"{made} The person sees a link to it, and buttons to save it as a file. Do not write its text again." if made else ""), {"type": "plan", "plan": plan}
@@ -606,7 +630,7 @@ These examples show exactly what you write. An instruction stands alone, with no
             self.trouble = notes
             return f"That did not work, and nothing has changed: {plan['title']}. {notes} Say so."
         part = f" {good} of {plan['total']}." if good < plan["total"] else ""
-        return f"Done: {plan['title']}.{part} {notes} Say in one short sentence that it is done{', and what was left out and why' if part else ''}."
+        return f"Done: {plan['title']}.{part} {notes} Report these verified results, then continue any remaining requested work. Say what is not done and why."
 
     def _undo(self, data: dict) -> tuple[str, dict]:
         """Takes an earlier change back: the one with this number, or the last one of this conversation."""

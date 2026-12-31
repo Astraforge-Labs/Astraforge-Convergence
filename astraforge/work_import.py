@@ -40,7 +40,36 @@ def _header(cells: list[str]) -> dict[str, int] | None:
     return found if "title" in found else None
 
 
-def _rows(entries: Iterable[tuple[str, list[str]]]) -> list[dict]:
+def _date(value: str, excel: bool = False) -> tuple[str | None, str]:
+    if not value:
+        return None, ""
+    try:
+        return datetime.date.fromisoformat(value).isoformat(), ""
+    except ValueError:
+        pass
+    if excel and re.fullmatch(r"\d{1,7}(?:\.0+)?", value):
+        try:
+            serial = int(float(value))
+            if not 61 <= serial <= 2958465:
+                raise ValueError()
+            return str(datetime.date(1899, 12, 30) + datetime.timedelta(days=serial)), ""
+        except (ValueError, OverflowError):
+            pass
+    if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", value):
+        choices = []
+        for pattern in ("%d/%m/%Y", "%m/%d/%Y"):
+            try:
+                date = datetime.datetime.strptime(value, pattern).date().isoformat()
+                if date not in choices:
+                    choices.append(date)
+            except ValueError:
+                pass
+        if choices:
+            return choices[0], (f"Ambiguous date {value}: chose {choices[0]} (day/month/year); alternatively {choices[1]}. Review before confirming." if len(choices) > 1 else "")
+    return None, f"Unrecognized due date {value!r}; left unset. Review before confirming."
+
+
+def _rows(entries: Iterable[tuple[str, list[str]]], excel: bool = False) -> list[dict]:
     columns, result = None, []
     for source, cells in entries:
         if not any(c.strip() for c in cells):
@@ -61,8 +90,11 @@ def _rows(entries: Iterable[tuple[str, list[str]]]) -> list[dict]:
                                  *([f"Original priority: {cell('priority')}"] if cell("priority") else []),
                                  *([f"Area: {cell('area')}"] if cell("area") else []),
                                  *([f"Full title: {title}"] if len(title) > 240 else [])])
+        due, note = _date(cell("due"), excel)
+        if note:
+            description += "\n" + note
         result.append({"source": source, "title": title[:240], "description": description[:20000],
-                       "priority": LEVELS.get(cell("priority").casefold(), 2), "owner": cell("owner"), "due": cell("due")})
+                       "priority": LEVELS.get(cell("priority").casefold(), 2), "owner": cell("owner"), "due": due, "date_note": note})
         if len(result) > LIMIT:
             raise AppError(f"Import at most {LIMIT} open checklist rows at a time.")
     if columns is None:
@@ -75,7 +107,7 @@ def read_xlsx(text: str) -> list[dict]:
     for line in text.splitlines():
         if line.startswith("## Sheet: "):
             if entries:
-                tables.extend(_rows(entries))
+                tables.extend(_rows(entries, excel=True))
             sheet = line[len("## Sheet: "):]
             entries = []
             if sheet.endswith(" (hidden)"):
@@ -83,7 +115,7 @@ def read_xlsx(text: str) -> list[dict]:
         elif sheet and (match := re.fullmatch(r"(\d+):\s?(.*)", line)):
             entries.append((f"{sheet} row {match[1]}", match[2].split(" | ")))
     if entries:
-        tables.extend(_rows(entries))
+        tables.extend(_rows(entries, excel=True))
     if not tables or len(tables) > LIMIT:
         raise AppError("No open checklist rows were found, or the checklist is too large. Check the column headings.")
     return tables
