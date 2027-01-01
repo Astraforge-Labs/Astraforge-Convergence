@@ -95,6 +95,23 @@ class AttackTests(TalkCase):
                     self.assertNotIn("done", [e["plan"]["status"] for e in events if e["type"] == "plan"])
                     self.assertEqual(self.everything(), before)
 
+    def test_after_titles_of_others_the_own_words_still_count(self):
+        """The protection above asks whether the person spoke of it, in any words, and not for a verb."""
+        for text, change in (
+            ("the late ones are through", {"do": "ticket.close", "items": [1]}),
+            ("Ben has time for what is late", {"do": "ticket.change", "items": [1], "set": {"owner": "Ben Cole"}}),
+            ("everything late gets until friday", {"do": "ticket.change", "items": [1], "set": {"due": "2031-01-10"}}),
+            ("can you close my late one?", {"do": "ticket.close", "items": [1]}),
+        ):
+            with self.subTest(text):
+                events = self.ask(
+                    self.ben, 'LOOK {"what": "tickets", "late": true}', "DO " + json.dumps(change), "Fine.", text=text
+                )
+                plan = next(e["plan"] for e in events if e["type"] == "plan")
+                self.assertEqual(plan["status"], "done", plan["why"])
+                with access.acting_as(self.ben):
+                    self.app.plans.undo(plan["id"])
+
     def test_no_ability_decides_or_gives_rights(self):
         for name, a in self.app.plans.abilities.items():
             self.assertNotRegex(name, "approve|decide|refuse|role|right|key|token|password|release\\.start")

@@ -277,7 +277,7 @@ def change(d: Draft, q: dict) -> None:
                 {"kind": "ticket", "id": t["id"], "version": t["version"]},
                 ["PUT", f"/api/tasks/{t['id']}", old],
             )
-        elif d.objective:
+        elif d.conversation:
             at = d.add(
                 t["title"],
                 "PUT",
@@ -320,7 +320,7 @@ def move(d: Draft, q: dict, to=None) -> None:
             raise AppError("Name a state of this board: " + ", ".join(s["name"] for s in design["states"]) + ".")
         if target["id"] == now["id"]:
             skipped += 1
-            if d.objective:
+            if d.conversation:
                 at = d.add(
                     t["title"],
                     "POST",

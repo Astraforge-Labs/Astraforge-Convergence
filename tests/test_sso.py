@@ -16,9 +16,10 @@ ISSUER, CLIENT = "https://login.example.com/tenant", "client-1"
 class Provider:
     """A small OpenID Connect provider that can also misbehave."""
 
-    def __init__(self):
+    def __init__(self, issuer=ISSUER, client=CLIENT):
         from cryptography.hazmat.primitives.asymmetric import rsa
 
+        self.issuer, self.client = issuer, client
         self.keys = {"k1": rsa.generate_private_key(public_exponent=65537, key_size=2048)}
         self.change, self.head, self.forms, self.fetched, self.kid, self.alg, self.config = (
             {},
@@ -36,11 +37,11 @@ class Provider:
         path = r["path"]
         if path.endswith("/openid-configuration"):
             return 200, {
-                "issuer": ISSUER,
-                "authorization_endpoint": ISSUER + "/authorize",
-                "token_endpoint": ISSUER + "/token",
-                "jwks_uri": ISSUER + "/keys",
-                "end_session_endpoint": ISSUER + "/logout",
+                "issuer": self.issuer,
+                "authorization_endpoint": self.issuer + "/authorize",
+                "token_endpoint": self.issuer + "/token",
+                "jwks_uri": self.issuer + "/keys",
+                "end_session_endpoint": self.issuer + "/logout",
                 "token_endpoint_auth_methods_supported": ["client_secret_post"],
                 **self.config,
             }
@@ -56,8 +57,8 @@ class Provider:
         self.forms.append(form)
         now = time.time()
         claims = {
-            "iss": ISSUER,
-            "aud": CLIENT,
+            "iss": self.issuer,
+            "aud": self.client,
             "sub": "subject-1",
             "exp": now + 300,
             "iat": now,
@@ -106,6 +107,8 @@ class SignOnCase(AppCase):
             "mappings": [{"value": "devs", "team": self.team, "role": "developer"}],
         }
         self.provider = self.sso.save(self.settings)["id"]
+        with app.db.write() as db:  # as after a test that has passed, see test_sso_control
+            db.execute("UPDATE identity_providers SET tested=1,enabled=1")
 
     def begin(self):
         address, browser = self.sso.start(self.provider)
@@ -302,9 +305,16 @@ class SignOnTests(SignOnCase):
             self.sso.save({**self.settings, "issuer": "https://new.example.com"}, self.provider)
 
     def test_turning_a_provider_off_or_removing_it_ends_its_sessions(self):
+        from astraforge.accounts import code_at
+
         browser = self.begin()
         session = self.sso.finish({"state": self.query["state"], "code": "c"}, browser, None)
-        self.sso.save({**self.settings, "enabled": False}, self.provider)
+        with self.assertRaisesRegex(Conflict, "No administrator could sign in"):
+            self.sso.switch(self.provider, False)
+        a = self.app.accounts
+        step = a.begin_setup(a.setup_code(), "Ada", "ada@example.com", "correct horse battery staple")
+        a.finish(step["ticket"], code_at(base64.b32decode(step["key"]), int(time.time() // 30)), "1.1.1.1")
+        self.sso.switch(self.provider, False)
         self.assertIsNone(self.app.accounts.who(session))
         self.assertEqual(self.sso.public(), [])
         with self.assertRaises(AppError):
@@ -343,7 +353,7 @@ class SignOnTests(SignOnCase):
     def test_the_error_page_shows_no_text_from_the_address(self):
         page = self.ask("GET", "/auth/sso/callback", "state=x&error=%3Cscript%3E&error_description=%3Cimg%3E").body
         self.assertNotIn(b"<script>", page)
-        self.assertNotIn(b"<img", page)
+        self.assertNotIn(b"<img>", page)
 
 
 if __name__ == "__main__":

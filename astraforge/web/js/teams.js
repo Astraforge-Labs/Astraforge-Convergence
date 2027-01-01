@@ -29,7 +29,8 @@ import {
 } from "./ui.js";
 import {permissionBoxes, showOnce} from "./settings.js";
 
-const EVERYWHERE = "*";
+const EVERYWHERE = "*",
+  OWN = "own"; // no team, only their own things
 let tab = "team",
   org = {divisions: [], teams: []},
   team = null,
@@ -42,7 +43,7 @@ let tab = "team",
   people = [],
   areas = [],
   role = null,
-  signOn = {providers: [], redirect: ""},
+  signOn = {providers: []},
   provisioning = {clients: []},
   clients = [];
 
@@ -52,10 +53,12 @@ const roleName = id => roles.find(r => r.id === id)?.name || id,
   teamName = id =>
     id === EVERYWHERE
       ? "Everywhere"
-      : org.teams.find(t => t.id === id)?.name ||
-        (org.divisions.some(d => d.id === id)
-          ? `every team of ${org.divisions.find(d => d.id === id).name}`
-          : "Another team");
+      : id === OWN
+        ? "only their own things"
+        : org.teams.find(t => t.id === id)?.name ||
+          (org.divisions.some(d => d.id === id)
+            ? `every team of ${org.divisions.find(d => d.id === id).name}`
+            : "Another team");
 const places = () => [
   [EVERYWHERE, "Everywhere"],
   ...org.divisions.map(d => [d.id, `Every team of ${d.name}`]),
@@ -143,29 +146,58 @@ function newTeam() {
     },
   });
 }
-function invite() {
+/** Into a team with a role, or without a team: then the person starts with only their own things. */
+function invite(into) {
   const name = input({maxlength: 80}),
     email = input({type: "email"}),
     pick = roleBox();
-  dialog(`Invite to ${team.name}`, [field("Name", name), field("Email address", email), field("Role", pick)], {
-    label: "Make invitation",
-    submit: async () => {
-      const made = await post(`/teams/${team.id}/invitations`, {
-        name: name.value,
-        email: email.value,
-        role: pick.value,
-      });
-      await load();
-      if (made.secret)
-        secretLink(
-          "Invitation ready",
-          `Send this link to ${name.value}. It works once, for 7 days, and is not shown again.`,
-          "join",
-          made.secret,
-        );
+  const alone = into === OWN;
+  dialog(
+    alone ? "Invite a new person" : `Invite to ${team.name}`,
+    [
+      alone &&
+        h(
+          "p",
+          {class: "muted"},
+          "They start with their own chat, to-dos, calendar and files, and see nothing of any team. Give them roles in teams afterwards.",
+        ),
+      field("Name", name),
+      field("Email address", email),
+      alone ? null : field("Role", pick),
+    ],
+    {
+      label: "Make invitation",
+      submit: async () => {
+        const made = await post(`/teams/${alone ? OWN : team.id}/invitations`, {
+          name: name.value,
+          email: email.value,
+          role: alone ? "member" : pick.value,
+        });
+        await load();
+        if (made.secret)
+          secretLink(
+            "Invitation ready",
+            `Send this link to ${name.value}. It works once, for 7 days, and is not shown again.`,
+            "join",
+            made.secret,
+          );
+      },
     },
-  });
+  );
 }
+/** Two rights that should be apart. Nobody decides about their own request in any case, so this only tells. */
+const warn = made =>
+  made.conflicts &&
+  setTimeout(() =>
+    dialog("One person, two sides", [
+      made.conflicts.map(c => h("p", {}, c + ".")),
+      h(
+        "p",
+        {class: "muted"},
+        "AstraForge still refuses every decision about their own request. If your rules ask for separate people, take one of the roles away.",
+      ),
+    ]),
+  );
 async function addMember() {
   const all = (await get("/people")).filter(p => p.status === "active"),
     who = select(
@@ -180,7 +212,7 @@ async function addMember() {
     {
       label: "Add",
       submit: async () => {
-        await post(`/teams/${team.id}/members`, {person: who.value, role: pick.value, ends: until(ends)});
+        warn(await post(`/teams/${team.id}/members`, {person: who.value, role: pick.value, ends: until(ends)}));
         await load();
       },
     },
@@ -268,7 +300,7 @@ function teamView() {
         : empty(
             "Nobody is in this team yet",
             "Invite someone, or add a person who already has an account.",
-            manage && button("Invite someone", invite, {kind: "primary"}),
+            manage && button("Invite someone", () => invite(), {kind: "primary"}),
           ),
       waiting.length
         ? h(
@@ -388,11 +420,13 @@ function personPanel() {
       {
         label: "Give role",
         submit: async () => {
-          await post(`/teams/${encodeURIComponent(where.value)}/members`, {
-            person: p.id,
-            role: pick.value,
-            ends: until(ends),
-          });
+          warn(
+            await post(`/teams/${encodeURIComponent(where.value)}/members`, {
+              person: p.id,
+              role: pick.value,
+              ends: until(ends),
+            }),
+          );
           await load();
         },
       },
@@ -459,6 +493,14 @@ function personPanel() {
       ["Email", p.email],
       ["Status", active ? "Active" : "Disabled"],
     ]),
+    p.conflicts.length
+      ? h(
+          "div",
+          {class: "side-list"},
+          h("h3", {}, "Separation of duties"),
+          p.conflicts.map(c => h("p", {class: "small"}, `${p.name} ${c}.`)),
+        )
+      : null,
     h(
       "div",
       {class: "side-list"},
@@ -693,125 +735,6 @@ async function whyView() {
       h("div", {class: "btn-row"}, button("Check", ask, {kind: "primary"})),
       answer,
     ),
-  );
-}
-const KINDS = {
-  entra: ["Entra ID", "https://login.microsoftonline.com/YOUR-TENANT-ID/v2.0", "roles", "oid"],
-  okta: ["Okta", "https://YOUR-COMPANY.okta.com", "groups", "sub"],
-  other: ["Another provider", "", "groups", "sub"],
-};
-function editProvider(p) {
-  const kind = select(
-      Object.entries(KINDS).map(([id, k]) => [id, k[0]]),
-      "entra",
-    ),
-    v = p || {
-      name: KINDS.entra[0],
-      issuer: "",
-      client_id: "",
-      claim: KINDS.entra[2],
-      match_claim: KINDS.entra[3],
-      add_people: true,
-      enabled: true,
-      mappings: [],
-    };
-  const f = {
-    name: input({value: v.name, maxlength: 80}),
-    issuer: input({value: v.issuer, placeholder: KINDS.entra[1]}),
-    client_id: input({value: v.client_id}),
-    secret: input({
-      type: "password",
-      autocomplete: "new-password",
-      placeholder: p ? "Leave empty to keep the saved secret" : "",
-    }),
-    claim: input({value: v.claim}),
-    match_claim: input({value: v.match_claim}),
-  };
-  const add = h("input", {type: "checkbox", checked: v.add_people}),
-    on = h("input", {type: "checkbox", checked: v.enabled}),
-    rows = h("div", {class: "stack stack-tight"});
-  const mapping = m => {
-    const value = input({value: m?.value || "", placeholder: "Group or app role", "aria-label": "Group or app role"}),
-      pickTeam = select(places(), m?.team || org.teams[0]?.id || EVERYWHERE, {"aria-label": "Team"}),
-      pick = roleBox(m?.role);
-    pick.setAttribute("aria-label", "Role");
-    const row = h(
-      "div",
-      {class: "map-row"},
-      value,
-      pickTeam,
-      pick,
-      iconButton("x", "Remove this mapping", () => row.remove()),
-    );
-    row.read = () => ({value: value.value, team: pickTeam.value, role: pick.value});
-    return row;
-  };
-  rows.append(...v.mappings.map(mapping));
-  kind.addEventListener("change", () => {
-    const k = KINDS[kind.value];
-    f.name.value = k[0] === "Another provider" ? "" : k[0];
-    f.issuer.placeholder = k[1];
-    f.claim.value = k[2];
-    f.match_claim.value = k[3];
-  });
-  dialog(
-    p ? "Edit company sign-in" : "Add company sign-in",
-    [
-      p ? null : field("Provider", kind),
-      field("Name on the button", f.name),
-      field("Issuer", f.issuer, "The address of your tenant at the provider."),
-      h("div", {class: "form-row"}, field("Client ID", f.client_id), field("Client secret", f.secret)),
-      field("Redirect address to enter at the provider", input({value: signOn.redirect, readonly: true})),
-      h(
-        "details",
-        {},
-        h("summary", {}, icon("chevron-right", true), "Claims"),
-        h(
-          "div",
-          {class: "form-row"},
-          field("Claim with groups or roles", f.claim),
-          field("Claim that matches provisioned people", f.match_claim),
-        ),
-      ),
-      h(
-        "div",
-        {class: "stack stack-tight"},
-        h("h3", {}, "Who gets which role"),
-        h(
-          "p",
-          {class: "muted small"},
-          "People without a match get no access. Entra ID sends app roles by value and groups by object ID.",
-        ),
-        rows,
-        h(
-          "div",
-          {},
-          button("Add mapping", () => rows.append(mapping()), {symbol: "plus"}),
-        ),
-      ),
-      h(
-        "label",
-        {class: "check-row"},
-        add,
-        h("span", {}, "Add people at their first sign-in. Turn this off when SCIM adds them."),
-      ),
-      h("label", {class: "check-row"}, on, h("span", {}, "People can sign in this way")),
-    ],
-    {
-      wide: true,
-      label: "Save",
-      busy: "Checking the provider",
-      submit: async () => {
-        const body = {
-          ...Object.fromEntries(Object.entries(f).map(([k, box]) => [k, box.value])),
-          add_people: add.checked,
-          enabled: on.checked,
-          mappings: [...rows.children].map(r => r.read()).filter(m => m.value.trim()),
-        };
-        p ? await put("/identity/providers/" + p.id, body) : await post("/identity/providers", body);
-        await load();
-      },
-    },
   );
 }
 function secretsDialog(made) {
@@ -1059,50 +982,19 @@ function clientTable() {
         ),
   );
 }
-function signOnView() {
-  if (!signOn.providers.length)
-    return scroll(
-      "Company sign-in",
-      empty(
-        "Let people use their company account",
-        "Connect Entra ID, Okta, Ping, Keycloak or another OpenID Connect provider. Groups or app roles decide who gets which role.",
-        button("Add company sign-in", () => editProvider(), {kind: "primary"}),
-      ),
-      provisioningTable(),
-      clientTable(),
-    );
+/** What works without a person: tools that add people, and accounts for scripts. */
+function machinesView() {
   return scroll(
-    "Company sign-in",
+    "Provisioning",
     h(
       "div",
       {class: "stack"},
-      table(
-        ["Name", "Issuer", "Mappings", "Status", "Action"],
-        signOn.providers.map(p =>
-          h(
-            "tr",
-            {},
-            h("td", {}, h("button", {type: "button", class: "link", onclick: () => editProvider(p)}, p.name)),
-            h("td", {class: "muted"}, h("span", {class: "truncate"}, p.issuer)),
-            h("td", {class: "num"}, p.mappings.length),
-            h("td", {}, p.enabled ? "On" : h("span", {class: "tag"}, "Off")),
-            h(
-              "td",
-              {},
-              button("Remove", () =>
-                confirmDialog(
-                  `Remove ${p.name}?`,
-                  "People lose the roles they got through it and are signed out. Their work stays. Whoever turned off their password needs a reset link from you.",
-                  "Remove",
-                  async () => {
-                    await del("/identity/providers/" + p.id);
-                    await load();
-                  },
-                ),
-              ),
-            ),
-          ),
-        ),
+      h(
+        "p",
+        {class: "pad muted"},
+        "How people sign in stands under ",
+        h("a", {href: "#admin/sso"}, "Administration, Single sign-on"),
+        ".",
       ),
       provisioningTable(),
       clientTable(),
@@ -1115,7 +1007,7 @@ async function render() {
     ...(may("org.manage") ? [["people", "People"]] : []),
     ["roles", "Roles"],
     ...(can("team.manage") || may("org.manage") ? [["access", "Check access"]] : []),
-    ...(may("org.signin") ? [["signin", "Company sign-in"]] : []),
+    ...(may("org.signin") ? [["signin", "Provisioning"]] : []),
   ];
   if (!shown.some(t => t[0] === tab)) tab = "team";
   const body =
@@ -1126,19 +1018,19 @@ async function render() {
           : tab === "access"
             ? await whyView()
             : tab === "signin"
-              ? signOnView()
+              ? machinesView()
               : teamView(),
     side = tab === "people" && person ? personPanel() : tab === "roles" && role ? rolePanel() : null;
   const actions =
     tab === "team" && team && can("team.manage")
       ? [
           may("org.manage") ? button("Add person", addMember, {symbol: "plus"}) : null,
-          button("Invite", invite, {kind: "primary"}),
+          button("Invite", () => invite(), {kind: "primary"}),
         ]
-      : tab === "roles" && may("org.roles")
-        ? [button("New role", () => editRole(null), {kind: "primary", symbol: "plus"})]
-        : tab === "signin" && signOn.providers.length
-          ? [button("Add company sign-in", () => editProvider(), {kind: "primary", symbol: "plus"})]
+      : tab === "people"
+        ? [button("Invite a new person", () => invite(OWN), {kind: "primary"})]
+        : tab === "roles" && may("org.roles")
+          ? [button("New role", () => editRole(null), {kind: "primary", symbol: "plus"})]
           : [];
   layout({
     list: listView(),

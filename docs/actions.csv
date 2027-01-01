@@ -175,6 +175,7 @@ Connections and models,Remove sync,DELETE /api/syncs/<id>,work.manage,not yet
 Connections and models,Run sync,POST /api/syncs/<id>/run,work.edit,not yet
 Connections and models,Chatgpt start,POST /api/chatgpt/start,model.manage,form
 Connections and models,Add connection,POST /api/connections,connection.read,form
+Connections and models,Change who may use it,PUT /api/connections/<id>/access,connection.read,not yet
 Connections and models,Change connection,PUT /api/connections/<id>,connection.read,form
 Connections and models,Add github app,POST /api/connections/github-app,connection.manage,form
 Connections and models,Start sign in,POST /api/connections/sign-in,connection.read,form
@@ -200,6 +201,8 @@ People and access,Totals only,PUT /api/teams/<id>/totals-only,team.manage,not ye
 People and access,Revoke token,DELETE /api/tokens/<id>,app.use,not yet
 People and access,Add provider,POST /api/identity/providers,org.signin,form
 People and access,Change provider,PUT /api/identity/providers/<id>,org.signin,form
+People and access,Switch provider,PUT /api/identity/providers/<id>/enabled,org.signin,person
+People and access,Only company,PUT /api/identity/only-company,org.signin,person
 People and access,Add provisioning,POST /api/identity/provisioning,org.signin,form
 People and access,Finish access review,POST /api/access-reviews/<id>/finish,access.review,person
 People and access,Change password,POST /api/account/password,app.use,person

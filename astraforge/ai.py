@@ -19,9 +19,14 @@ STOPPED = "An administrator has stopped all AI work. The rest of AstraForge work
 START = {
     "own_models": True,
     "unknown_as": "internal",
-    "ask_all": False,
     "stopped": False,
-}  # ask_all: the AI waits for a yes before every change
+}
+LEVELS = (
+    "look",
+    "ask",
+    "normal",
+    "auto",
+)  # how far the AI may go by itself, from the strictest. See abilities/rules.py
 
 
 def is_local(address: str) -> bool:
@@ -38,17 +43,21 @@ class AiControl:
         self.db = db
 
     def policy(self) -> dict:
-        return {**START, **json.loads(self.db.setting("ai_policy", "{}"))}
+        """`level` is the most that anyone may allow the AI here. In a team nobody works without questions until an administrator says so."""
+        kept = json.loads(self.db.setting("ai_policy", "{}"))
+        if kept.pop("ask_all", False):  # a switch until version 1.0
+            kept["level"] = "ask"
+        return {**START, "level": "normal" if self.db.shared else "auto", **kept}
 
     def set_policy(self, data: dict) -> None:
         old = self.policy()
         new = {
             "own_models": bool(data.get("own_models")),
             "unknown_as": data.get("unknown_as"),
-            "ask_all": bool(data.get("ask_all", old["ask_all"])),
+            "level": data.get("level", old["level"]),
             "stopped": old["stopped"],
         }
-        if new["unknown_as"] not in SENSITIVITY[1:]:
+        if new["unknown_as"] not in SENSITIVITY[1:] or new["level"] not in LEVELS:
             raise AppError("Choose a value from the list.")
         self.db.set_setting("ai_policy", json.dumps(new))
         with self.db.write() as db:

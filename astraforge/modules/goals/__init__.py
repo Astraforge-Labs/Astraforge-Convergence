@@ -33,21 +33,18 @@ def start(app) -> Goals:
         ability.__doc__ or "",
         ability,
         "You can pause or stop it at any time. What it has done by then stays.",
-        says="goal start find fix prove track follow until",
     )
     app.plans.abilities["goal.change"] = Ability(
         "Change a goal, pause it, let it go on, or stop it",
         "goal.run",
         'item (its number in goals), action ("pause", "go on" or "stop"), or a new title, or ends (a new last day)',
         steer,
-        says="goal pause stop resume continue cancel change rename extend until move shorten",
     )
     app.plans.abilities["issue.return"] = Ability(
         "Send tickets of security issues back to their owners",
         "work.edit",
         "items: issues whose fix did not work, text (why)",
         give_back,
-        says="return send back reopen again",
     )
     app.looks["goals"] = Look("Goals", "app.use", "no filters. What runs over days, and what it waits for", look)
     app.places.kinds["goal"] = Kind(

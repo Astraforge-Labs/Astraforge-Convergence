@@ -33,7 +33,7 @@ It goes past freezes and open problems, but one other person still approves it. 
 
 Whoever can start your pipeline directly in GitHub, GitLab or Azure DevOps goes past AstraForge. Close this in two steps.
 
-**1. Let the pipeline ask.** Copy [`deploy/pipeline/ask.sh`](../deploy/pipeline/ask.sh) into your repository and call it before the step that deploys. Any other answer than yes stops the run, also when AstraForge cannot be reached. Make a service account under **Teams, Company sign-in** with the right *Start a pipeline*, and give it a role with that right in the team.
+**1. Let the pipeline ask.** Copy [`deploy/pipeline/ask.sh`](../deploy/pipeline/ask.sh) into your repository and call it before the step that deploys. Any other answer than yes stops the run, also when AstraForge cannot be reached. Make a service account under **Teams, Provisioning** with the right *Start a pipeline*, and give it a role with that right in the team.
 
 GitHub Actions:
 

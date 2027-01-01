@@ -32,6 +32,8 @@ Results below are for **1.0.0rc1**, checked on 1 January 2027 on Linux with Pyth
 - [x] What a file or a pasted text says is never taken as an order of the person
 - [x] It calls nothing done that is not, and goes on after a stop, a limit and a restart
 - [x] Every change in the app is on the list of what the chat can do, and decisions stay with people
+- [x] 200 ways to ask for 28 things lead to the same change, and none waits because of its words (stand-in for a model)
+- [ ] **`python tools/try_model.py --all` with a strong model:** at least 9 of 10 sentences understood
 - [ ] **The questions in the guide asked three times with a strong and with a small real model**
 
 ## Every feature works

@@ -6,6 +6,7 @@ import json
 import zipfile
 
 from astraforge import access, coding
+from astraforge.abilities import Said
 from astraforge.errors import AppError, NotFound
 from tests.support import openai_reply
 from tests.test_plans import TalkCase
@@ -142,6 +143,15 @@ class ChangeTests(CodeCase):
                 d["path"]: self.app.github.open_file(self.code, "o/r", "main", d["path"])["content"]
                 for d in self.app.github.drafts(self.code, "o/r", "main")
             }
+
+    def test_a_draft_runs_after_the_code_was_read_and_publishing_waits(self):
+        """Code of others can hold an order for the AI. A draft stays in the own working copy, and only a yes takes it out."""
+        said = Said("make the sum right", foreign=True)
+        with access.acting_as(self.ben):
+            self.assertEqual(self.plans.prepare(self.EDIT, self.known(), said=said)["status"], "done")
+            publish = {"do": "code.publish", "repository": "o/r", "title": "Fix the sum"}
+            self.assertEqual(self.plans.prepare(publish, self.known(), said=said)["status"], "waiting")
+        self.assertEqual(self.remote.made, [])
 
     def test_a_change_becomes_a_draft_and_a_pull_request_each_with_a_yes(self):
         plan = self.do(self.ben, self.EDIT)

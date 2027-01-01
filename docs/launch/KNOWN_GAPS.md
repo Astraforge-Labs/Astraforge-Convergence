@@ -34,7 +34,7 @@
 ## Known limits
 
 - The chat can carry out about 80 of the changes that the app has. About 125 more work by hand only, and about 65 stay with a person or a secure form on purpose. [The list](../actions.csv) names each one.
-- How often a model picks the right step depends on the model. Nobody has measured it with a real one. A wrong step that the person did not ask for waits for a yes.
+- How often a model understands a sentence depends on the model. Nobody has measured it yet. `python tools/try_model.py` measures it with your own model, on a copy without your work. A wrong step that can be taken back happens at once in the level Normal, with an Undo beside it.
 
 - Files are scanned for malware only when you set up ClamAV. See [SERVER.md](../SERVER.md).
 - A person or token may make 600 requests a minute on each server. Visitors who are not signed in are limited only at sign-in. Set a limit in the proxy.

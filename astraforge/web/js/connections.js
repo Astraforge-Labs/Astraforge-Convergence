@@ -13,6 +13,7 @@ import {
   h,
   head,
   icon,
+  iconButton,
   input,
   layout,
   link,
@@ -166,6 +167,96 @@ function limitBoxes(info, c) {
       read_only: only.checked,
     }),
   ];
+}
+/** The list of roles and people of one connection. */
+async function changeAccess(c) {
+  const now = await get(`/connections/${c.id}/access`),
+    identity = now.guard === 2,
+    rows = h("div", {class: "stack stack-tight"}),
+    everyone = h("input", {type: "radio", name: "guard", checked: now.guard === 0}),
+    listed = h("input", {type: "radio", name: "guard", checked: now.guard !== 0});
+  const add = e => {
+    const who = select(
+        [
+          ...now.roles.map(([id, name]) => ["role:" + id, `Role: ${name}`]),
+          ...now.people.map(([id, name]) => ["person:" + id, name]),
+        ],
+        e ? `${e.kind}:${e.who}` : "role:developer",
+        {"aria-label": "Role or person"},
+      ),
+      level = select(Object.entries(now.levels), e?.level || "read", {"aria-label": "What they may do"}),
+      ends = input({
+        type: "date",
+        "aria-label": "Until, empty for no end",
+        title: "Until. Empty for no end",
+        value: e?.ends ? new Date(e.ends * 1000).toISOString().slice(0, 10) : "",
+      });
+    const row = h(
+      "div",
+      {class: "grant-row"},
+      who,
+      level,
+      ends,
+      iconButton("x", "Remove this line", () => row.remove()),
+    );
+    row.read = () => {
+      const [kind, id] = who.value.split(/:(.*)/s);
+      return {
+        kind,
+        who: id,
+        level: level.value,
+        ends: ends.value ? new Date(ends.value + "T23:59:59").getTime() / 1000 : null,
+      };
+    };
+    rows.append(row);
+  };
+  now.entries.forEach(add);
+  const list = h(
+    "div",
+    {class: "stack stack-tight"},
+    rows,
+    h(
+      "div",
+      {},
+      button("Add a role or a person", () => add(), {symbol: "plus"}),
+    ),
+    h(
+      "p",
+      {class: "muted small"},
+      "The list never gives more than a role: somebody whose role uses no connections cannot use this one either. What the AI does for a person follows the same list.",
+    ),
+  );
+  const show = () => (list.hidden = !identity && everyone.checked);
+  [everyone, listed].forEach(b => b.addEventListener("change", show));
+  show();
+  dialog(
+    `Who may use ${c.name}`,
+    [
+      identity
+        ? h("p", {}, "This is an identity tool, so only IAM administrators may use it, and whoever you add here.")
+        : [
+            h(
+              "label",
+              {class: "check-row"},
+              everyone,
+              h("span", {}, "Everyone in the team whose role uses connections"),
+            ),
+            h("label", {class: "check-row"}, listed, h("span", {}, "Only these roles and people")),
+          ],
+      list,
+    ],
+    {
+      wide: true,
+      submit: async () => {
+        const made = await put(`/connections/${c.id}/access`, {
+          guard: identity || listed.checked,
+          entries: [...rows.children].map(r => r.read()),
+        });
+        if (!made.waits) toast("Saved");
+        await open(c.id);
+      },
+    },
+  );
 }
 function changeConnection(c, info) {
   const name = input({value: c.name, maxlength: 80}),
@@ -510,7 +601,21 @@ function catalogView() {
         `${catalog.length} services. Built from each service's documentation, not yet tested with live accounts.`,
       ),
     ),
-    scroll("Services", box),
+    scroll(
+      "Services",
+      box,
+      catalog.some(c => c.category === "Identity")
+        ? h(
+            "p",
+            {class: "pad muted small"},
+            "Identity tools are connected here to read from them. To let people sign in with Entra ID or Okta, open Administration, Single sign-on.",
+          )
+        : h(
+            "p",
+            {class: "pad muted small"},
+            "Identity tools such as Entra ID and Okta are set up by an IAM administrator. An administrator gives that role under Teams.",
+          ),
+    ),
   );
 }
 function connectionView() {
@@ -587,7 +692,10 @@ function connectionView() {
       }),
       loadButton,
       h("span", {class: "grow"}),
-      may("connection.change") && !current.read_only && writes.map(o => button(o.label, () => write(o))),
+      may("connection.change") &&
+        !current.read_only &&
+        current.level === "change" &&
+        writes.map(o => button(o.label, () => write(o))),
     ),
     result,
   );
@@ -631,10 +739,21 @@ function render() {
             ],
     });
   const info = byId(current.connector),
-    mine = may(current.personal ? "connection.own" : "connection.manage");
+    mine = current.manage || (current.personal && may("connection.own"));
   layout({
     list: listView(),
-    main: [head(current.name, "", [], {list: true, side: true}), connectionView()],
+    main: [
+      head(current.name, "", [], {list: true, side: true}),
+      current.level
+        ? connectionView()
+        : scroll(
+            "Results",
+            empty(
+              "You set this up, and do not use it",
+              "Only the people on its list read or change something through it. You can change the list, its key and its limits.",
+            ),
+          ),
+    ],
     side: panel(
       "Connection",
       facts([
@@ -643,6 +762,16 @@ function render() {
         ["Last checked", current.checked && when(current.checked)],
         ["Used for", current.allowed.length ? current.allowed.join(", ") : "Everything that its key can open"],
         ["May change things", current.read_only ? "No, reading only" : "Yes, after a yes"],
+        [
+          "Who may use it",
+          current.personal
+            ? ""
+            : [
+                "Everyone in the team whose role uses connections",
+                "The people on its list",
+                "IAM administrators, and the people on its list",
+              ][current.guard],
+        ],
         ["Belongs to", current.personal ? "You alone" : `The team, kept by ${current.owner || "nobody"}`],
         ["Key saved", when(current.keyed)],
         ...(current.config.signed_name ? [["Signed in by", current.config.signed_name]] : []),
@@ -655,6 +784,7 @@ function render() {
         "div",
         {class: "stack stack-tight"},
         mine && button("Change", () => changeConnection(current, info), {symbol: "pencil"}),
+        current.people && button("Who may use it", () => changeAccess(current), {symbol: "users"}),
         mine &&
           button(
             "Test connection",
@@ -702,14 +832,14 @@ export async function open(id, state, code, refused) {
       id = null;
     }
   }
-  [catalog, connections] = await Promise.all([get("/connectors"), get("/connections")]);
+  [catalog, connections] = await Promise.all([get("/connectors"), get("/connections?settings=1")]);
   const next = connections.find(c => c.id === id) || null;
   if (next?.id !== current?.id) {
     rows = null;
     operation = null;
     params = {};
   }
-  extras = next
+  extras = next?.level
     ? await Promise.all((await moduleParts("connection")).map(m => m.connection(next, () => open(next.id))))
     : [];
   current = next;

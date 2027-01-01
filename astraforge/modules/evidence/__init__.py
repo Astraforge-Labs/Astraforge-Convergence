@@ -58,7 +58,6 @@ def start(app) -> Evidence:
         begin_review,
         "A review that was started stays until somebody finishes it.",
         "This is kept as evidence.",
-        says="access review start check roles rights begin",
     )
     return evidence
 

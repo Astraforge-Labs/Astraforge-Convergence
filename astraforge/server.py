@@ -253,6 +253,7 @@ class App:
         self.tokens = Tokens(self.db, self.people, url)
         self.tokens.notices, self.scim.tell = self.notices, self.tell
         self.second.handle("person.reset", ("org.manage",), lambda item, p: self.accounts.make_reset(item))
+        self.second.handle("signin.passwords", ("org.signin",), lambda item, p: self.sso.only_company(False))
         self.second.handle("signin.mappings", ("org.signin",), lambda item, p: self.sso.map(item, p["mappings"]))
         self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
         for name, seconds, service in (
@@ -576,6 +577,17 @@ def change_provider(app, q, id):
 def remove_provider(app, q, id):
     sso(app).remove(id)
     return {}
+
+
+@route("PUT", "/api/identity/providers/<id>/enabled", "org.signin")
+def switch_provider(app, q, id):
+    return sso(app).switch(id, bool(q.get("on")))
+
+
+@route("PUT", "/api/identity/only-company", "org.signin")
+def only_company(app, q):
+    emergency = q.get("emergency")
+    return sso(app).only_company(bool(q.get("on")), emergency if isinstance(emergency, list) else [])
 
 
 @route("GET", "/api/identity/provisioning", "org.signin")
@@ -1157,15 +1169,28 @@ def delete_task(app, q, id):
 @route("GET", "/api/connectors", "connection.read")
 def connectors(app, q):
     limits = {k: {"word": v["word"], "help": v["help"]} for k, v in connector.LIMITS.items()}
+    there = {c["connector"] for c in app.connectors.list(settings=True)}
     return [
         {**{k: v for k, v in c.items() if k not in ("auth", "test", "headers", "base")}, "limit": limits.get(c["id"])}
         for c in connector.catalog().values()
+        if c["category"] != "Identity" or c["id"] in there or access.current().can("connection.identity")
     ]
 
 
 @route("GET", "/api/connections", "connection.read")
 def connections(app, q):
-    return app.connectors.list()
+    """Those that this person may use, and with `settings` also those that they only set up."""
+    return app.connectors.list(settings=bool(q.get("settings")))
+
+
+@route("GET", "/api/connections/<id>/access", "connection.read")
+def connection_access(app, q, id):
+    return app.connectors.access.show(id)
+
+
+@route("PUT", "/api/connections/<id>/access", "connection.read")
+def change_connection_access(app, q, id):
+    return app.connectors.access.save(id, q.get("guard"), q.get("entries") or [])
 
 
 @route("POST", "/api/connections", "connection.read")  # and the right to manage them, or to connect an own account
@@ -1528,7 +1553,9 @@ def chat_ideas(app, q):
 
 @route("GET", "/api/day", "app.use")
 def day_page(app, q):
-    return app.day.page(clock(q))
+    page = app.day.page(clock(q))
+    page["settings"]["most"] = app.models.control.policy()["level"]  # what the organization allows
+    return page
 
 
 @route("PUT", "/api/day/settings", "app.use")

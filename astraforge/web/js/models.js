@@ -8,6 +8,7 @@ import {
   empty,
   facts,
   field,
+  FREEDOM,
   get,
   h,
   head,
@@ -51,6 +52,7 @@ let tab = "models",
 function rules(m = {}, local) {
   const f = {
     max_sensitivity: select(LEVELS, m.max_sensitivity || (local ? "restricted" : "internal")),
+    autonomy: select([["", "As the person chose"], ...FREEDOM.map(([id, name]) => [id, name])], m.autonomy || ""),
     price_in: input({type: "number", min: 0, step: "any", value: m.price_in ?? "", placeholder: "Not set"}),
     price_out: input({type: "number", min: 0, step: "any", value: m.price_out ?? "", placeholder: "Not set"}),
   };
@@ -61,6 +63,11 @@ function rules(m = {}, local) {
         "Most sensitive data it may see",
         f.max_sensitivity,
         "Code of an application with a higher sensitivity is not sent to it.",
+      ),
+      field(
+        "The most it may do by itself",
+        f.autonomy,
+        "A small model misunderstands more often. When nothing is set, its changes wait unless your own words say exactly the same.",
       ),
       h(
         "div",
@@ -306,6 +313,7 @@ function setUp(p, done) {
           max_output: f.max_output.value,
           temperature: f.temperature.value,
           max_sensitivity: r.max_sensitivity.value,
+          autonomy: r.autonomy.value,
           price_in: r.price_in.value,
           price_out: r.price_out.value,
           ...share(),
@@ -363,6 +371,7 @@ function modelPanel() {
             max_output: f.max_output.value,
             temperature: f.temperature.value,
             max_sensitivity: r.max_sensitivity.value,
+            autonomy: r.autonomy.value,
             price_in: r.price_in.value,
             price_out: r.price_out.value,
             ...share(),
@@ -635,7 +644,10 @@ function sensitive() {
 function rulesView() {
   const own = h("input", {type: "checkbox", checked: policy.own_models}),
     unknown = select(LEVELS, policy.unknown_as),
-    asks = h("input", {type: "checkbox", checked: policy.ask_all});
+    level = select(
+      FREEDOM.map(([id, name]) => [id, name]),
+      policy.level,
+    );
   const stop = () =>
     policy.stopped
       ? post("/ai/stop", {on: false}).then(() => {
@@ -674,15 +686,15 @@ function rulesView() {
         own,
         h("span", {}, "Teams may add their own models. When this is off, only models for every team work."),
       ),
+      field(
+        "The most that anyone may let the AI do by itself",
+        level,
+        "Each person chooses a level up to this one in Settings, Your day. In each level the AI has only the rights of the person who asks.",
+      ),
       h(
-        "label",
-        {class: "check-row"},
-        asks,
-        h(
-          "span",
-          {},
-          "The AI asks before every change. When this is off, small changes that can be taken back happen at once.",
-        ),
+        "ul",
+        {class: "small muted"},
+        FREEDOM.map(([, name, text]) => h("li", {}, h("strong", {}, `${name}: `), text)),
       ),
       field(
         "Data without a set sensitivity counts as",
@@ -695,7 +707,7 @@ function rulesView() {
         button(
           "Save rules",
           async () => {
-            await put("/ai/policy", {own_models: own.checked, unknown_as: unknown.value, ask_all: asks.checked});
+            await put("/ai/policy", {own_models: own.checked, unknown_as: unknown.value, level: level.value});
             toast("Rules saved");
           },
           {kind: "primary"},

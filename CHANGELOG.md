@@ -5,7 +5,11 @@
 ### The chat does the work
 
 - **It carries out the whole request.** A message with several steps becomes a list. The chat works through it, shows what is done and what is open, says why, and goes on with *Continue*, also after a stop, a restart or when the model had no answers left. It never calls something done that is not.
-- **Clear requests start at once.** "Close PAY-3 and give PAY-7 to Ben" needs no yes, and has an Undo. The app reads the words of the person itself and compares each change with them. What a model adds, what stands only in a file or a pasted text, and what is not clear waits for a yes.
+- **It understands people, and not commands.** "PAY-3 is through" closes it, and "we need a testing column" makes one. Earlier a list of verbs decided what counted as a request, and good sentences were refused or waited. Now the model decides what is meant, and fixed rules decide only what may happen without a yes: by what the change does, how far you let the AI go, and whether its text came from somebody else.
+- **Four levels for the AI:** look only, ask first, normal and autonomous. Each person chooses in *Settings, Your day*, an administrator sets the most that is allowed, and a model can have a lower limit. "Ask me before everything" became *Ask first*.
+- **"Done" comes from the work itself.** The chat no longer writes "Still open" under work that is done, because it counts what was really changed and not the words for it. An answer without words is asked for once more, and then you read the reason.
+- **The AI sees sprints and board columns,** and "connect Slack" opens the secure form, also when you call it "hook up" or correct a wrong ticket.
+- **A wrong item is not deleted.** When the model wants to delete something that you did not speak of, or one of two with the same name, it asks.
 - **A pasted prompt works.** A short request that you paste as the whole message is understood, and asks once before it changes something. A pasted mail or a longer text stays material.
 - **After your yes, the answer above the card no longer asks for it.** And naming a phase is enough to say which project you mean.
 - **A project from your plan.** An Excel or CSV file from MS Project, Excel or Jira becomes a project with phases, sprints, tickets, owners, dates and states after one yes. Rows that could not be read are named, and importing it twice makes nothing double.
@@ -19,6 +23,11 @@
 
 - Fixed: work that moves from the personal edition into a team belongs to its person there. Before, its owner was called "You".
 - Fixed: a request to hand out security issues could stop the answer with an error.
+- **Administration, Single sign-on:** Entra ID, Okta and other providers beside each other, each with its own switch and its own button on the sign-in page. Entra ID needs only the tenant ID. **Test sign-in** tries everything and signs nobody in, and a provider can be enabled only after that. **Only the company sign-in** ends passwords for everyone but one or two emergency administrators. No change can leave you without an administrator who gets in.
+- **Who may use a connection.** Each one can be open for the team, or only for the roles and people on its list, for reading or also for changing, until a day that you choose. Clicks, the chat, exports and work in the background ask the same question, and PostgreSQL asks it once more. Whoever would give themselves access needs a second person.
+- **New role: IAM administrator.** Connections to Entra ID, Okta, CyberArk, Auth0 and SailPoint are only for this role and for whoever it adds. **After the update, give the role to somebody,** because until then nobody sees such connections.
+- **New role: Member.** Somebody new can start without a team, with only their own chat, to-dos, calendar and files. People from a company sign-in without mappings start the same way.
+- **Separation of duties is visible.** When one person holds two rights that should be apart, AstraForge says so when the role is given, and on the page People.
 - **From passwords to the company sign-in without losing anything.** People connect their Entra ID, Okta or other company account to the account that they have, and turn the password off when it works. Roles can stay in AstraForge. An invitation can be accepted with the company account too.
 - **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.
 - **Guests:** someone from outside, or from another team, works in one project and sees nothing else of the team. Four levels, with an end date if you like.

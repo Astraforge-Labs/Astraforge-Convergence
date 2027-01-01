@@ -46,6 +46,21 @@ export function allow(list) {
   allowed.clear();
   list.forEach(p => allowed.add(p));
 }
+/** How far the AI may go by itself, from the strictest. The rules are in abilities/rules.py. */
+export const FREEDOM = [
+  ["look", "Look only", "It finds and explains, and changes nothing."],
+  ["ask", "Ask first", "It prepares each change, and you say yes."],
+  [
+    "normal",
+    "Normal",
+    "What can be taken back happens at once. What reaches other people or other tools, what cannot be taken back, several deletions and very many changes wait for your yes.",
+  ],
+  [
+    "auto",
+    "Autonomous",
+    "It works until the request is done, and also changes many things at once. It still asks before it writes to people or to other tools, and before anything that cannot be taken back.",
+  ],
+];
 export const may = permission => allowed.has(permission); // only hides what would be refused; the server decides
 let team = recall("team", ""); // the team that this person is looking at, in the server edition
 const features = new Set();

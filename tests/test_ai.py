@@ -275,6 +275,21 @@ class ProviderTests(AppCase):
                     list(providers.stream(model, "test-key", "SYSTEM", [], native=True))
             fake.__exit__()
 
+    def test_a_refusal_and_many_calls_are_answers_too(self):
+        model = {"model": "test", "max_output": 1024, "context": 32000}
+        model |= {"provider": "chatgpt", "base_url": providers.BY_ID["chatgpt"]["base"]}
+        end = {"type": "response.completed", "response": {"usage": {"input_tokens": 5}}}
+        self.online(lambda r: (200, sse({"type": "response.refusal.delta", "delta": "I cannot help with that."}, end)))
+        events = list(providers.stream(model, "test-key", "SYSTEM", []))
+        self.assertEqual("".join(e.get("text", "") for e in events), "I cannot help with that.")
+        model |= {"provider": "openai", "base_url": providers.BY_ID["openai"]["base"]}
+        args = json.dumps({"instruction": 'DO {"do":"list.add","text":"Review"}'})
+        call = lambda n: {"index": n, "id": f"c{n}", "function": {"name": "astraforge_instruction", "arguments": args}}
+        delta = {"delta": {"tool_calls": [call(n) for n in range(8)]}, "finish_reason": "tool_calls"}
+        self.online(lambda r: (200, sse({"choices": [delta]})))
+        events = list(providers.stream(model, "test-key", "SYSTEM", [], native=True))
+        self.assertEqual([len(e["native_calls"]) for e in events if "native_calls" in e], [6])
+
     def test_stream_that_stops_early_is_an_error(self):
         with self.assertRaisesRegex(ServiceError, "before finishing"):
             self.run_model("openai", sse({"choices": [{"delta": {"content": "Hel"}}]}))

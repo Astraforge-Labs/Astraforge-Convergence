@@ -9,6 +9,8 @@ AREAS = {
     "scan": ("scan.", "risk."),
     "pipeline": ("pipeline.", "release.", "change.", "evidence."),
     "connection": ("connection.",),
+    "wiring": ("connection.manage",),
+    "identity": ("connection.identity",),
     "application": ("application.",),
     "model": ("model.",),
     "history": ("history.", "evidence.", "access."),
@@ -55,6 +57,20 @@ $$ SELECT n.item_id FROM named n WHERE current_setting('app.person', true)<>'sys
 
 def shown(column: str) -> str:
     return f"{column} NOT IN (SELECT hidden_items())"
+
+
+# A connection with a list of people. The app asks the same in connection_access.py, and the database shows no row where it forgets to.
+_OWN = "(personal=0 OR owner_id=current_setting('app.person', true) OR current_setting('app.person', true)='system')"
+CONNECTIONS = """
+CREATE FUNCTION is_listed(connection TEXT, team TEXT) RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public, pg_temp AS
+$$ SELECT EXISTS(SELECT 1 FROM connection_access a WHERE a.connection_id=$1 AND (a.ends IS NULL OR a.ends>extract(epoch FROM now())) AND (a.kind='person' AND a.who=current_setting('app.person', true)
+     OR a.kind='role' AND EXISTS(SELECT 1 FROM memberships m WHERE m.person_id=current_setting('app.person', true) AND m.role_id=a.who AND (m.ends IS NULL OR m.ends>extract(epoch FROM now()))
+       AND m.team_id IN ($2, '*', (SELECT t.division_id FROM teams t WHERE t.id=$2))))) $$;
+""" + renew(
+    "connections",
+    f"{area('connection')} AND {_OWN} AND (guard=0 OR personal=1 OR guard=1 AND {area('wiring')} OR guard=2 AND {area('identity')} OR is_listed(id, team_id))",
+    f"{area('connection')} AND {_OWN}",
+)
 
 
 # Legal hold. The database keeps the copies itself, so no request, no job and no forgotten place in the app can delete something for good.

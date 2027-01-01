@@ -23,7 +23,7 @@ import waitress
 from . import __version__, access, monitor, web
 from .accounts import SignInPages, look
 from .db import Database
-from .errors import AppError, NotFound
+from .errors import AppError, Forbidden, NotFound
 from .jobs import Worker
 from .keys import Envelope, FileKeys, KeyProblem
 from .keyservice import open_service
@@ -173,7 +173,12 @@ class TeamGate:
                 if asked.get("connect")
                 else ""
             )
-            address, browser = self.app.sso.start(given("provider"), connect, given("invitation"))
+            tester = self.app.accounts.who(self.session(request)) if asked.get("test") else None
+            if asked.get("test") and not (tester and tester.can("org.signin")):
+                raise Forbidden("Only an administrator can test a company sign-in.")
+            address, browser = self.app.sso.start(
+                given("provider"), connect, given("invitation"), tester.id if tester else ""
+            )
             answer = web.json_response(200, {"url": address})
             answer.headers["Set-Cookie"] = self.trip_set.format(browser, 600)
             return answer
@@ -251,17 +256,26 @@ class TeamGate:
     def back(self, request: web.Request) -> web.Response:
         """The person comes back from their company's sign-in page."""
         try:
-            token = self.app.sso.finish(request.query, self.session(request, self.trip), self.session(request))
+            found = self.app.sso.finish(request.query, self.session(request, self.trip), self.session(request))
         except AppError as exc:
             answer = web.page(
                 exc.status, "You are not signed in", html.escape(str(exc)) + ' <a href="/">Go to the sign-in page</a>'
             )
             answer.headers["Set-Cookie"] = self.trip_set.format("", 0)
             return answer
+        if not isinstance(found, str):
+            lines = "</p><p>".join(html.escape(line) for line in found.lines)
+            answer = web.page(
+                200,
+                "The sign-in works",
+                f"{lines}</p><p>Nobody was signed in. Close this window, and go on in AstraForge.",
+            )
+            answer.headers["Set-Cookie"] = self.trip_set.format("", 0)
+            return answer
         # The page loads the app by itself. A plain redirect would still count as coming from the other site, and the strict cookie would stay out.
         answer = web.page(200, "You are signed in", '<a href="/">Open AstraForge</a>')
         answer.body = answer.body.replace(b"<title>", b'<meta http-equiv="refresh" content="0;url=/"><title>', 1)
-        answer.headers["Set-Cookie"] = self.pages.set.format(token)
+        answer.headers["Set-Cookie"] = self.pages.set.format(found)
         return answer
 
     def person(self, request: web.Request) -> access.Actor | None:

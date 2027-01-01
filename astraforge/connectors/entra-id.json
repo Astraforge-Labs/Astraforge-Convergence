@@ -1,6 +1,6 @@
 {
   "id": "entra-id",
-  "name": "Microsoft Entra ID",
+  "name": "Microsoft Entra ID (read directory)",
   "category": "Identity",
   "docs": "https://learn.microsoft.com/en-us/graph/api/overview",
   "fields": [

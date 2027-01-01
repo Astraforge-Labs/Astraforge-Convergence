@@ -16,6 +16,7 @@ import time
 from typing import NamedTuple
 
 from . import access, home, ideas, sheets
+from .ai import LEVELS
 from .db import new_id
 from .errors import AppError, Conflict, NotFound
 from .files import search_words
@@ -26,10 +27,10 @@ START = {
     "sentence": True,
     "suggestions": True,
     "memory": True,
-    "ask": False,
+    "level": "normal",
     "from": 8,
     "to": 18,
-}  # ask: a yes before every change of the AI
+}  # level: how far the AI may go by itself, see abilities/rules.py
 LIMITS = {"todos": 500, "memories": 200, "made": 1000, "events": 5000}
 KINDS = ("document", "sheet", "view")
 VERSIONS = 50  # earlier versions of one document
@@ -130,17 +131,24 @@ class Day:
     # -- settings -----------------------------------------------------------------------
     def settings(self) -> dict:
         row = self.db.one("SELECT data FROM person_settings WHERE person_id=?", self.me())
-        return {**START, **json.loads(row["data"])} if row else dict(START)
+        kept = json.loads(row["data"]) if row else {}
+        if kept.pop("ask", False) and "level" not in kept:  # a switch until version 1.0
+            kept["level"] = "ask"
+        return {**START, **kept}
 
     def save_settings(self, data: dict) -> dict:
         new = {
             **self.settings(),
-            **{k: bool(data[k]) for k in ("sentence", "suggestions", "memory", "ask") if k in data},
+            **{k: bool(data[k]) for k in ("sentence", "suggestions", "memory") if k in data},
         }
         try:
             new |= {k: int(data[k]) for k in ("from", "to") if k in data}
         except (TypeError, ValueError):
             raise AppError("The day has to end after it starts.") from None
+        if "level" in data:
+            if data["level"] not in LEVELS:
+                raise AppError("Choose how far the AI may go: look, ask, normal or auto.")
+            new["level"] = data["level"]
         if not 0 <= new["from"] < new["to"] <= 24:
             raise AppError("The day has to end after it starts.")
         with self.db.write() as db:

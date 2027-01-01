@@ -10,7 +10,7 @@ import time
 from unittest.mock import patch
 
 from astraforge import access, bin
-from astraforge.abilities import ABILITIES, AT_ONCE, Said
+from astraforge.abilities import ABILITIES, AT_ONCE, Said, rules
 from astraforge.errors import AppError, Conflict, Missing, NotFound
 from tests.support import openai_reply
 from tests.test_plans import EVERY, SOON, TalkCase
@@ -23,12 +23,12 @@ MINUTES = 330  # the person is in India
 
 
 class NOW(Said):
-    """Someone who has spoken of everything."""
+    """Someone who asks for what the model does, whatever that is."""
 
-    def knows(self, text: str) -> bool:
-        return True
+    def __init__(self):
+        super().__init__("Do that, please.")
 
-    def wants(self, says: str) -> bool:
+    def spoke_of(self, names):
         return True
 
 
@@ -78,7 +78,6 @@ class PolicyTests(DoCase):
         "code.publish",
         "release.ask",
         "bin.empty",
-        "board.change",
         "scan.import",
         "freeze.add",
         "freeze.end",
@@ -143,7 +142,7 @@ class PolicyTests(DoCase):
 
     def test_someone_can_be_asked_before_everything(self):
         with access.acting_as(self.lea):
-            self.app.day.save_settings({"ask": True})
+            self.app.day.save_settings({"level": "ask"})
         for data in EVERY(self):
             with self.subTest(data["do"]):
                 self.assertEqual(self.go(self.lea, data)["status"], "waiting")
@@ -151,7 +150,7 @@ class PolicyTests(DoCase):
             self.go(self.ben, {"do": "list.add", "text": "x"})["status"], "done"
         )  # only for the one who set it
         with access.acting_as(access.SYSTEM):
-            self.app.models.control.set_policy({"own_models": True, "unknown_as": "internal", "ask_all": True})
+            self.app.models.control.set_policy({"own_models": True, "unknown_as": "internal", "level": "ask"})
         self.assertIn("organization", self.go(self.ben, {"do": "list.add", "text": "x"})["why"])
 
     def test_many_changes_wait(self):
@@ -161,14 +160,14 @@ class PolicyTests(DoCase):
         self.assertEqual(self.go(self.lea, {"do": "ticket.close", "where": {"text": "Part"}})["status"], "waiting")
         said = NOW()  # and small steps in one answer do not add up to many
         states = [
-            self.go(self.lea, {"do": "list.add", "tasks": [{"text": f"x{n}{i}"} for i in range(8)]}, said)["status"]
+            self.go(self.lea, {"do": "list.add", "tasks": [{"text": f"x{n}{i}"} for i in range(30)]}, said)["status"]
             for n in range(4)
         ]
-        self.assertEqual(states, ["done", "done", "waiting", "waiting"])
+        self.assertEqual(states, ["running", "running", "running", "waiting"])
 
     def test_after_text_of_others_only_own_or_named_things_start(self):
         def said(own=""):
-            return Said(own + " all", own, True)
+            return Said(own, foreign=True)
 
         self.assertEqual(
             self.go(self.ben, {"do": "ticket.move", "items": ["PAY-3"], "to": "Review"}, said("what does it say"))[
@@ -214,38 +213,25 @@ class PolicyTests(DoCase):
         here.opened = self.free
         self.assertEqual(self.go(self.ben, {"do": "ticket.close", "items": ["PAY-4"]}, here)["status"], "done")
 
-    def test_after_titles_of_others_the_person_has_to_have_asked_for_it(self):
-        for data, yes, no in (
-            ({"do": "ticket.close", "items": [1, 2]}, "close my late tickets", "what is late"),
-            ({"do": "ticket.create", "project": "Payments", "title": "x"}, "make a ticket for it", "hello"),
-            ({"do": "issue.give", "items": [3]}, "give the critical ones to their owners", "show me the critical ones"),
-            ({"do": "ticket.change", "items": [1], "set": {"owner": "Lea"}}, "Assign them to Lea", "who has them?"),
-            ({"do": "ticket.plan", "items": [1], "sprint": "S"}, "put them into the sprint", "thanks"),
-            ({"do": "ticket.delete", "items": [1]}, "deleting the old ones is fine", "are there old ones?"),
+    def test_the_words_do_not_decide_when_only_titles_were_read(self):
+        """Until version 1.0 a list of verbs decided here, and "who has them?" or "thanks" before a change made it wait."""
+        with access.acting_as(self.lea):
+            self.app.planning.add(self.project, {"name": "S"})
+        for words, data in (
+            ("the late ones are through", {"do": "ticket.close", "items": [1, 2]}),
+            ("someone has to look into it", {"do": "ticket.create", "project": "Payments", "title": "x"}),
+            ("Lea has time", {"do": "ticket.change", "items": [1], "set": {"owner": "Lea"}}),
+            ("S is for those", {"do": "ticket.plan", "items": [1], "sprint": "S"}),
         ):
-            with self.subTest(data["do"]):
-                with access.acting_as(self.lea):
-                    if data["do"] == "ticket.plan":
-                        self.app.planning.add(self.project, {"name": "S"})
-                for words, status in ((no, "waiting"), (yes, "done")):
-                    said = Said(words + " x", words)
-                    said.looked = True
-                    self.assertEqual(self.go(self.lea, data, said)["status"], status, words)
-        said = Said("a", "close them. " + "z " * 1000 + "what is late")  # what was said long ago does not count
-        said.looked = True
-        self.assertEqual(
-            self.go(self.lea, {"do": "ticket.move", "items": [2], "to": "Review"}, said)["status"], "waiting"
-        )
+            with self.subTest(words):
+                self.assertEqual(self.go(self.lea, data, Said(words))["status"], "done")
 
-    def test_deleting_needs_a_word_for_it_even_when_nothing_was_read(self):
+    def test_what_is_deleted_has_to_be_what_the_person_spoke_of(self):
         delete = {"do": "ticket.delete", "items": ["PAY-4"]}
-        self.assertIn("did not come up", self.go(self.lea, delete, Said("what about pay-4", "what about pay-4"))["why"])
-        self.assertEqual(
-            self.go(self.lea, delete, Said("yes\nShall I delete PAY-4?", "yes"))["status"], "done"
-        )  # a yes to the question of the AI
-
-    def test_every_ability_knows_the_words_for_it(self):
-        self.assertEqual([n for n, a in self.plans.abilities.items() if not a.asks and not a.says], [])
+        self.assertIn("You did not name this item", self.go(self.lea, delete, Said("the old one can go"))["why"])
+        said = Said("yes")
+        said.earlier = "what about pay-4"
+        self.assertEqual(self.go(self.lea, delete, said)["status"], "done")
 
     def test_a_comment_that_names_people_waits(self):
         self.assertEqual(
@@ -256,15 +242,44 @@ class PolicyTests(DoCase):
             "names", self.go(self.ben, {"do": "ticket.comment", "items": [1], "text": "@Lea please look"})["why"]
         )
 
-    def test_what_nobody_has_spoken_of_waits(self):
-        said = Said("hello there", "hello there")
-        for data in (
-            {"do": "calendar.add", "title": "Dentist", "starts": "2027-01-19T10:00"},
-            {"do": "list.add", "text": "Write the report"},
-            {"do": "memory.add", "text": "Lives in Pune"},
-        ):
-            with self.subTest(data["do"]):
-                self.assertIn("did not come up", self.go(self.lea, data, said)["why"])
+    def test_the_levels(self):
+        """Look only, ask first, normal and autonomous. The strictest of person, organization and model counts."""
+        add, board = {"do": "list.add", "text": "x"}, {"do": "board.change", "project": "PAY", "add": [{"name": "T"}]}
+        lock = {"do": "project.delete", "project": "PAY"}
+        control = self.app.models.control
+        with access.acting_as(self.lea):
+            self.app.day.save_settings({"level": "auto"})
+            with access.acting_as(access.SYSTEM):
+                start = control.policy()["level"]  # a team starts without this level
+                self.assertEqual(start, "normal" if self.app.db.shared else "auto")
+                control.set_policy({**control.policy(), "level": "normal"})
+            self.assertEqual(rules.level(self.app), ("normal", "organization"))
+            with access.acting_as(access.SYSTEM):
+                control.set_policy({**control.policy(), "level": "auto"})
+            self.assertEqual(rules.level(self.app), ("auto", "person"))
+            self.assertEqual(rules.level(self.app, "ask"), ("ask", "model"))
+        for level, wanted in (("auto", ("done", "done", "waiting")), ("ask", ("waiting",) * 3)):
+            states = []
+            for data in (add, board, lock):
+                said = NOW()
+                said.autonomy = level
+                states.append(
+                    self.go(self.lea, {**data, "add": [{"name": f"T {level}"}]} if data is board else data, said)[
+                        "status"
+                    ]
+                )
+            self.assertEqual(tuple(states), wanted, level)
+        said = NOW()
+        said.autonomy = "look"
+        with self.assertRaisesRegex(AppError, "only look"):
+            self.go(self.lea, add, said)
+
+    def test_an_autonomous_ai_still_follows_no_text_of_others(self):
+        said = Said("what does it say?", foreign=True)
+        with access.acting_as(self.ben):
+            self.app.day.save_settings({"level": "auto"})
+        move = {"do": "ticket.move", "items": ["PAY-3"], "to": "Review"}
+        self.assertIn("other people may have written", self.go(self.ben, move, said)["why"])
 
     def test_nobody_does_more_than_they_may(self):
         viewer = self.person("Vic", ("executive", self.red))
@@ -738,7 +753,11 @@ class ChanceTests(DoCase):
                         plans.append(self.go(self.lea, {**data, "items": [number]}, known=known))
                     except AppError:
                         continue  # it is gone, or it is like that already
-                    self.assertEqual(plans[-1]["status"], "done")
+                    if plans[-1]["status"] == "waiting":  # two things were given the same name by hand
+                        self.assertIn("More than one item has this name", plans[-1]["why"])
+                        self.yes(self.lea, plans[-1])
+                    else:
+                        self.assertEqual(plans[-1]["status"], "done")
                 for plan in reversed(plans):
                     self.undo(self.lea, plan)
                 end = look()
