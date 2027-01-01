@@ -98,6 +98,7 @@ def scan(d: Draft, q: dict) -> None:
         fields=[["Connection", None, code[0]["name"]]],
         team=code[0]["team"],
     )
+    d.new += [repo] if branch == "main" else [repo, branch]
     d.title, d.label, d.slow = f"Scan {repo}, branch {branch}", "Scan", True
 
 

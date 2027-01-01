@@ -170,6 +170,10 @@ def _listed(noun: str, rest: str) -> int:
         parts = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", titles[1]) if p.strip()]
         names = list(itertools.takewhile(lambda p: re.match(r"[A-Z\d\"“‘]", p), parts))
         return max(1, len(names))
+    listed = LIST.match(noun + rest)
+    if listed:
+        parts = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", listed["text"]) if p.strip()]
+        return max(1, len(list(itertools.takewhile(lambda p: not MORE.fullmatch(p.split()[0]), parts))))
     found = re.match(r"\s+(?:for|with|about|named|called)\s+([^.;:\n]+)", rest, re.I)
     if not noun.casefold().endswith("s") or not found or VERBS.search(found[1]):
         return 1
@@ -182,20 +186,29 @@ TITLES = re.compile(  # names that the person gives, which start with a capital 
     r"(?P<text>(?-i:[A-Z\"“‘'])[^.;\n]*)",
     re.I,
 )
+LIST = re.compile(  # "add these tasks to Phase 2: connect Slack, test a wrong key"
+    r"\b(?:tickets|tasks|stories|epics|bugs|to[ -]?dos|events|meetings)\b(?P<where>[^:.;\n]{0,80}):\s+(?P<text>[^.;\n]+)",
+    re.I,
+)
 REMINDER = re.compile(r"\bremind me (?:to|about|of|that)\b(?P<text>[^.;\n]*)", re.I)
+MORE = re.compile(
+    "a|an|some|all|my|remind|then|" + NUMBER, re.I
+)  # what ends a list behind a colon, where a verb belongs to a title
 BEGINS = re.compile(VERBS.pattern + "|a|an|some|the|all|my|remind|put|start|" + NUMBER, re.I)
+AND_THEN = re.compile(r"\band\s+(?P<verb>[a-z]+)\s+(?:the|my|all|it|them)\b")  # "…, Text and delete the sprint Old"
 WISH = re.compile(r"(?:,|\band\b|\bthen\b|\bwith\b)\s+(?:then\s+|please\s+|also\s+)?(?P<verb>[a-z\d]+)\b")
 
 
 def _without_names(request: str) -> str:
     """The request with the words of titles and reminders blanked. "Move" in the title "Move the pictures" moves nothing."""
     out = request
-    for pattern in (TITLES, REMINDER):
+    for pattern in (LIST, TITLES, REMINDER):
         for found in pattern.finditer(request):
             start, end = found.span("text")
-            wishes = (w for w in WISH.finditer(request, start, end) if BEGINS.fullmatch(w["verb"]))
-            wish = next(wishes, None)
-            end = wish.start() if wish else end
+            ends = (MORE if pattern is LIST else BEGINS).fullmatch
+            stops = [w.start() for w in WISH.finditer(request, start, end) if ends(w["verb"])]
+            stops += [w.start() for w in AND_THEN.finditer(request, start, end) if VERBS.fullmatch(w["verb"])]
+            end = min(stops, default=end)
             out = out[:start] + re.sub(r"\w", "_", out[start:end]) + out[end:]
     return out
 

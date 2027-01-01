@@ -487,6 +487,7 @@ def restore(file: Path, through: str = "") -> int:
 
 
 # What moves, in an order that respects the links between tables. Numbers that the database gives are left out.
+NAMES = {"owner", "author", "person", "asked_name", "decided_name", "reviewed_name", "approved_name"}
 MOVED = (
     "applications",
     "application_repos",
@@ -594,6 +595,11 @@ def _copy(old: Database, db: Database, keys: Vault, seal: Envelope, team: str, e
                 for name in ("asked_by", "decided_by", "reviewed_by"):
                     if row.get(name):
                         row[name] = who["id"]
+                for name in (
+                    NAMES & row.keys()
+                ):  # alone everyone is called "You". Here it has to be the real name, or nobody owns the work
+                    if row[name] == access.LOCAL_PERSON.name:
+                        row[name] = who["name"]
                 if row.get("owner_id"):  # of a task or a rule
                     row["owner_id"] = who["id"]
                 if table == "projects" and db.one(

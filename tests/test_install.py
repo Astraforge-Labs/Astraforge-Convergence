@@ -220,7 +220,7 @@ class InstallTests(unittest.TestCase):
             old = App(source, Database(source))
             shop = old.applications.save({"name": "Shop", "repositories": "o/r"})["id"]
             project = old.projects.create({"name": "My plan", "application": shop})["id"]
-            old.projects.add_task(project, {"title": "One"})
+            old.projects.add_task(project, {"title": "One", "owner": "You"})
             old.connectors.save("github", "Mine", {"token": "moved-key"})
             old.cops._store(
                 "o/r",
@@ -268,7 +268,8 @@ class InstallTests(unittest.TestCase):
         app = self.open()
         with access.acting_as(app.people.actor(person)):
             self.assertEqual(sorted(p["name"] for p in app.projects.list()), ["My plan", "Rollout"])
-            self.assertEqual(len(app.projects.get(project)["tasks"]), 1)
+            tasks = app.projects.get(project)["tasks"]
+            self.assertEqual([t["owner"] for t in tasks], [app.people.actor(person).name])  # no longer "You"
             self.assertEqual(app.applications.get(shop)["scans"][0]["findings"], 1)
             self.assertEqual(app.chat.get(talk)["messages"][0]["content"], "hello")
             self.assertEqual((app.files.list()[0]["name"], app.files.content(paper)), ("lease.txt", b"three months"))

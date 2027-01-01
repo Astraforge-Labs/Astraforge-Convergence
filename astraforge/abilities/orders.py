@@ -373,20 +373,21 @@ class Reader:
 
     def _find(self, name: str, kind: str) -> str | None:
         """The one item of this kind with that name or key, or the only open one that holds all its words."""
-        short = subject(name)
+        short, rows_near = subject(name), lambda words: self._rows(kind, words, True) if words else []
         rows = self._rows(kind, short, False)
         exact = [
             r["id"] for r in rows if {clean(name), short} & {clean(str(v)) for k, v in r.items() if k != "id" and v}
         ]
         if exact:
             return exact[0] if len(set(exact)) == 1 else None
+        begins = [r["id"] for r in rows_near(short) if str(r["name"]).casefold().startswith(short + ":")]
+        if len(begins) == 1:  # "Phase 2" is enough for "Phase 2: Integrations"
+            return begins[0]
         words = [w for w in re.findall(r"[\w-]+", short) if len(w) > 2]
         if not words or len(words) != len(short.split()):
             return None
         near = [
-            r["id"]
-            for r in self._rows(kind, short, True)
-            if set(words) <= set(re.findall(r"[\w-]+", str(r["name"]).casefold()))
+            r["id"] for r in rows_near(short) if set(words) <= set(re.findall(r"[\w-]+", str(r["name"]).casefold()))
         ]
         return near[0] if len(near) == 1 else None
 
@@ -409,6 +410,10 @@ class Reader:
             "sprint": "SELECT s.id,s.name,s.name || ' in ' || p.name AS long,s.name || ' in ' || p.code AS short,p.team_id FROM sprints s JOIN projects p ON p.id=s.project_id",
             "ticket": "SELECT t.id,t.title AS name,p.code || '-' || CAST(t.number AS TEXT) AS key,p.team_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE ",
         }
+        if (
+            kind not in shared
+        ):  # an issue or an application is never named in a short order, so its change waits for a yes
+            return []
         if kind != "ticket":
             rows = self.db.rows(shared[kind])
         elif near:
@@ -495,6 +500,8 @@ class Reader:
             return general and re.fullmatch(r"(\d+)(?: points?)?", value) is not None and value.split()[0] == str(new)
         if field == "Sprint":
             return general and self._is_sprint(value, str(new), step)
+        if field == "Parent":
+            return general and self._find(order.value, "ticket") == step["request"][2].get("parent_id")
         if field == "Watching":
             return act == "watch"
         if field == "Comment":
@@ -547,7 +554,7 @@ class Reader:
         return last.date() == (day or first.date()) and (last.hour, last.minute) == (time or (first.hour, first.minute))
 
     def _is_sprint(self, value: str, new: str, step: dict) -> bool:
-        value = re.sub(r"^the ", "", value)
+        value = re.sub(r"^(?:the )?(?:sprint (?=.))?", "", value)
         if value == new.casefold() or value == new.casefold().removeprefix("sprint "):
             return True
         state = {"next sprint": "planned", "running sprint": "active", "current sprint": "active"}.get(value)
