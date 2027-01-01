@@ -105,6 +105,7 @@ SERVER_ONLY = {
     "PUT /api/identity/providers/<id>",
     "DELETE /api/identity/providers/<id>",
     "PUT /api/identity/providers/<id>/enabled",
+    "PUT /api/identity/newcomers",
     "PUT /api/identity/only-company",
     "PUT /api/connections/<id>/access",
     "POST /api/account/password",

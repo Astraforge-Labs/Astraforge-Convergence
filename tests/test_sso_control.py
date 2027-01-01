@@ -196,6 +196,54 @@ class ControlTests(SwitchTests):
         again = self.app.accounts.who(self.company("nobody-yet"))
         self.assertEqual((again.id, again.rights), (who.id, who.rights))  # the next sign-in takes nothing away
 
+    def test_a_new_provider_lets_everyone_in_also_without_a_mapped_role(self):
+        """Registering the app and adding people there is enough. Nobody has to be invited here first."""
+        adds = lambda: next(p["add_people"] for p in self.sso.list()["providers"] if p["id"] == self.provider)
+        with access.acting_as(self.admin):
+            team = self.app.people.add_team("Warehouse", None)["id"]
+            mapped = {**self.settings, "mappings": [{"value": "devs", "team": team, "role": "developer"}]}
+            for choice, refused in (("nobody", True), ("mapped", True), ("everyone", False)):
+                self.sso.save({**mapped, "add_people": choice}, self.provider)
+                self.assertEqual(adds(), choice)
+                with self.subTest(choice):
+                    if refused:
+                        with self.assertRaisesRegex(Refused, "nobody has given you access"):
+                            self.company("nia", name="Nia", email="nia@example.com")
+                    else:
+                        who = self.app.accounts.who(self.company("nia", name="Nia", email="nia@example.com"))
+            with self.assertRaises(AppError):
+                self.sso.save({**mapped, "add_people": "some"}, self.provider)
+        self.assertEqual((who.name, set(who.rights)), ("Nia", {access.OWN}))
+        with access.acting_as(self.admin):
+            new = {p["name"]: p["new"] for p in self.app.people.everyone()}
+            self.assertEqual((new["Nia"], new["Ada"]), (True, False))
+            token = self.company("nia")
+            self.assertFalse(self.app.accounts.who(token).can("work.read", team))
+            self.app.people.give(who.id, "developer", team)
+            self.assertTrue(self.app.accounts.who(token).can("work.read", team))  # the same session, the next click
+            self.assertFalse(next(p for p in self.app.people.everyone() if p["id"] == who.id)["new"])
+            self.app.people.set_status(who.id, "disabled")
+        with self.assertRaises(Refused):  # whoever was turned off here stays out
+            self.company("nia")
+
+    def test_everyone_starts_in_the_team_that_was_chosen(self):
+        with access.acting_as(self.admin):
+            people = self.app.people
+            team = people.add_team("Everyone", None)["id"]
+            self.assertEqual(people.newcomers(), {"team": access.OWN, "role": "member"})
+            for place, role in ((team, "platform_admin"), (access.OWN, "developer"), ("*", "qa"), (team, "nothing")):
+                with self.subTest(role), self.assertRaises(AppError):
+                    people.set_newcomers(place, role)
+            people.set_newcomers(team, "intern")
+            self.sso.save({**self.settings, "add_people": "everyone", "mappings": []}, self.provider)
+            who = self.app.accounts.who(self.company("nia", name="Nia", email="nia@example.com"))
+            self.assertEqual(set(who.rights), {team})
+            people.take(who.id, "intern", team)
+            again = self.app.accounts.who(self.company("nia"))  # what somebody took away does not come back
+            self.assertEqual(set(again.rights), {access.OWN})
+            self.app.db.set_setting("newcomers", json.dumps({"team": "0" * 32, "role": "intern"}))
+            self.assertEqual(people.newcomers()["team"], access.OWN)  # the team is gone
+
     # -- only the company sign-in ---------------------------------------------------------------
     def sign_in_here(self, email, key):
         return self.app.accounts.sign_in(email, WORD, self.code(key), "2.2.2.2")

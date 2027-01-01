@@ -584,6 +584,12 @@ def switch_provider(app, q, id):
     return sso(app).switch(id, bool(q.get("on")))
 
 
+@route("PUT", "/api/identity/newcomers", "org.signin")
+def newcomers(app, q):
+    accounts(app)
+    return app.people.set_newcomers(str(q.get("team") or ""), str(q.get("role") or ""))
+
+
 @route("PUT", "/api/identity/only-company", "org.signin")
 def only_company(app, q):
     emergency = q.get("emergency")

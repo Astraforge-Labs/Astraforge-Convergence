@@ -339,6 +339,7 @@ function peopleView() {
     rows.replaceChildren(
       ...people
         .filter(p => (p.name + p.email).toLowerCase().includes(search.value.toLowerCase()))
+        .sort((a, b) => b.new - a.new) // whoever waits for a role stands first
         .slice(0, 500)
         .map(p =>
           h(
@@ -367,6 +368,7 @@ function peopleView() {
               {},
               p.roles.map(r => `${roleName(r.role)}, ${teamName(r.team)}`).join("; ") ||
                 h("span", {class: "tag tag-warning"}, "No role"),
+              p.new ? [" ", h("span", {class: "tag tag-warning"}, "New")] : null,
             ),
             h(
               "td",
@@ -387,6 +389,9 @@ function peopleView() {
       {class: "toolbar"},
       h("span", {class: "input-icon"}, icon("search", true), search),
       h("span", {class: "muted small"}, `${people.length} ${people.length === 1 ? "person" : "people"}`),
+      people.some(p => p.new)
+        ? h("span", {class: "small"}, `${people.filter(p => p.new).length} new, with only the start access`)
+        : null,
     ),
     scroll(
       "People",
