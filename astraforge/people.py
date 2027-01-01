@@ -274,6 +274,8 @@ class People:
 
     def known(self, person: Actor, team: str) -> None:
         """Refuses a team that does not exist or that this person does not belong to, with the same answer."""
+        if not isinstance(team, str):  # a number from outside, which only PostgreSQL would complain about
+            raise NotFound("That team does not exist.")
         if team == PERSONAL_TEAM and person is access.LOCAL_PERSON:
             return
         with access.acting_as(person):
