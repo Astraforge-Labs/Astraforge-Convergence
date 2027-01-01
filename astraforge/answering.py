@@ -16,7 +16,7 @@ import time
 from collections.abc import Iterator
 
 from . import access, context, objectives, speech
-from .ask import EACH, HELP_ROUNDS, ROUNDS, SMALL, pasted_ranges, wanted
+from .ask import EACH, HELP_ROUNDS, ROUNDS, SMALL, pasted_ranges, sent_alone, wanted
 from .errors import AppError, Conflict, NotFound, UsageLimit
 from .history import log
 
@@ -273,6 +273,10 @@ class Answer:
         said = self.desk.said
         said.own = said.words = request.lower()
         said.request = said.typed = request
+        said.pasted = any(
+            m["role"] == "user" and sent_alone(m["content"], m["work"].get("pasted", [])) and request in m["content"]
+            for m in self.rows
+        )
         said.strange = said.strange or any(m["work"].get("strange", bool(m["work"].get("looks"))) for m in self.rows)
         said.looked = said.looked or said.strange
         said.resuming = self.desk.resume = True

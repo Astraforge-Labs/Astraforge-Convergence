@@ -95,6 +95,7 @@ class Said:
         self.offset = 0
         self.undo_previous = False
         self.resuming = False
+        self.pasted = False  # the whole request was pasted, so somebody else may have written it
         self.opened = ""  # the item that is open beside the chat
         self.count, self.done = 0, set()  # changes without a yes in this answer, and what they were
 

@@ -495,6 +495,8 @@ class Plans:
             return "You want to be asked before each change."
         if draft.why:
             return draft.why
+        if said.pasted:
+            return "You pasted this request, so look at it first."
         groups = groups or [(name, ability, draft.steps)]
         if any(a.asks for _, a, _ in groups):
             return next(a.asks for _, a, _ in groups if a.asks)

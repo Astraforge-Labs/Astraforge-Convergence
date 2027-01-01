@@ -1251,6 +1251,11 @@ details > .stack {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.msg-user mark {
+  color: inherit;
+  background: none;
+  border-bottom: 1px dashed var(--muted);
+}
 .msg-ai {
   min-width: 0;
 }

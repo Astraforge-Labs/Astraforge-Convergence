@@ -5,6 +5,17 @@ export const toDOM = (text, ranges) =>
   ranges.map(([a, b]) => [Array.from(text).slice(0, a).join("").length, Array.from(text).slice(0, b).join("").length]);
 export const toWire = (text, ranges) =>
   ranges.map(([a, b]) => [Array.from(text.slice(0, a)).length, Array.from(text.slice(0, b)).length]);
+/** A short pasted request that is the whole message is understood as one. `sent_alone` on the server decides. */
+export const sentAlone = (text, ranges) => {
+  const letters = Array.from(text);
+  for (const [a, b] of ranges) letters.fill(" ", a, b);
+  return (
+    ranges.length > 0 &&
+    !letters.join("").trim() &&
+    text.length <= 2000 &&
+    !/\n\s*\n|^\s*(>|from:|subject:)/im.test(text)
+  );
+};
 export function replaceRanges(ranges, start, end, length, pasted) {
   const shift = length - (end - start),
     result = [];
