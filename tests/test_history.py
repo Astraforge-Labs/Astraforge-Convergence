@@ -24,14 +24,90 @@ from tests.test_work import FakeGitHub
 SECRET, WORDS = "sk-very-secret-0001", "the quick private sentence"
 
 # Requests that change nothing that is kept, or only pass a question on. Reviewed by hand.
-NO_EVENT = {"POST /api/room", "POST /api/kept/preview", "POST /api/models/discover", "POST /api/chatgpt/start", "POST /api/connections/<id>/test", "POST /api/connections/<id>/read",
-            "POST /api/code/branches", "POST /api/code/tree", "POST /api/code/open", "POST /api/code/review", "POST /api/code/checks", "POST /api/scans/compare",
-            "POST /api/deploy/build", "POST /api/deploy/runs", "POST /api/history/check", "POST /api/tasks/<id>/watch", "POST /api/notifications/seen", "PUT /api/notifications/settings", "POST /api/mail/test", "POST /api/connections/sign-in", "POST /api/feedback/link", "POST /api/feedback/<id>/vote", "POST /api/errors"}
+NO_EVENT = {
+    "POST /api/room",
+    "POST /api/kept/preview",
+    "POST /api/models/discover",
+    "POST /api/chatgpt/start",
+    "POST /api/connections/<id>/test",
+    "POST /api/connections/<id>/read",
+    "POST /api/code/branches",
+    "POST /api/code/tree",
+    "POST /api/code/open",
+    "POST /api/code/review",
+    "POST /api/code/checks",
+    "POST /api/scans/compare",
+    "POST /api/deploy/build",
+    "POST /api/deploy/runs",
+    "POST /api/history/check",
+    "POST /api/tasks/<id>/watch",
+    "POST /api/notifications/seen",
+    "PUT /api/notifications/settings",
+    "POST /api/mail/test",
+    "POST /api/connections/sign-in",
+    "POST /api/feedback/link",
+    "POST /api/feedback/<id>/vote",
+    "POST /api/errors",
+}
 # What belongs to one person leaves no event, so that nobody can read it out of the history. tests/test_day.py checks this.
-PRIVATE = {"PUT /api/day/settings", "POST /api/todos", "PUT /api/todos/<id>", "DELETE /api/todos/<id>", "POST /api/todos/tomorrow", "POST /api/suggestions", "POST /api/events", "DELETE /api/events/<id>", "PUT /api/events/<id>", "POST /api/events/<id>/answer",
-           "POST /api/memories", "PUT /api/memories/<id>", "DELETE /api/memories/<id>", "POST /api/made", "PUT /api/made/<id>", "DELETE /api/made/<id>", "POST /api/made/<id>/versions/<name>", "POST /api/plans/<id>/no", "POST /api/plans/<id>/stop", "POST /api/views/<name>", "POST /api/made/<id>/report"}
-SEVERAL = {"POST /api/plans/<id>/yes", "POST /api/plans/<id>/undo", "POST /api/feedback/<id>/work"}  # the plan and each of its changes, or the ticket that comes out of an idea. tests/test_plans.py and tests/test_ideas.py check this
-SERVER_ONLY = {"POST /api/projects/<id>/guests", "DELETE /api/projects/<id>/guests/<person>", "DELETE /api/account/sessions/<id>", "PUT /api/closed/<kind>/<id>", "PUT /api/updates/teams/<id>", "POST /api/updates/release", "POST /api/connections/sign-in/finish", "POST /api/connections/github-app", "POST /api/tests/from-service", "POST /api/tokens", "DELETE /api/tokens/<id>", "POST /api/device", "POST /api/device/look", "POST /api/clients", "POST /api/clients/<id>/renew", "DELETE /api/clients/<id>", "POST /api/second/<id>/decide", "POST /api/identity/provisioning", "DELETE /api/identity/provisioning/<id>", "POST /api/identity/provisioning/<id>/resume", "POST /api/identity/providers", "PUT /api/identity/providers/<id>", "DELETE /api/identity/providers/<id>", "POST /api/account/password", "POST /api/account/sign-out-everywhere", "POST /api/people/<id>/reset"}  # see test_guests.py, test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
+PRIVATE = {
+    "PUT /api/day/settings",
+    "POST /api/todos",
+    "PUT /api/todos/<id>",
+    "DELETE /api/todos/<id>",
+    "POST /api/todos/tomorrow",
+    "POST /api/suggestions",
+    "POST /api/events",
+    "DELETE /api/events/<id>",
+    "PUT /api/events/<id>",
+    "POST /api/events/<id>/answer",
+    "POST /api/memories",
+    "PUT /api/memories/<id>",
+    "DELETE /api/memories/<id>",
+    "POST /api/made",
+    "PUT /api/made/<id>",
+    "DELETE /api/made/<id>",
+    "POST /api/made/<id>/versions/<name>",
+    "POST /api/plans/<id>/no",
+    "POST /api/plans/<id>/stop",
+    "POST /api/views/<name>",
+    "POST /api/made/<id>/report",
+}
+SEVERAL = {
+    "POST /api/plans/<id>/yes",
+    "POST /api/plans/<id>/undo",
+    "POST /api/feedback/<id>/work",
+}  # the plan and each of its changes, or the ticket that comes out of an idea. tests/test_plans.py and tests/test_ideas.py check this
+SERVER_ONLY = {
+    "POST /api/projects/<id>/guests",
+    "DELETE /api/projects/<id>/guests/<person>",
+    "DELETE /api/account/sessions/<id>",
+    "DELETE /api/account/password",  # tests/test_sso_switch.py, because it needs a company sign-in
+    "DELETE /api/account/ways/<id>",
+    "PUT /api/closed/<kind>/<id>",
+    "PUT /api/updates/teams/<id>",
+    "POST /api/updates/release",
+    "POST /api/connections/sign-in/finish",
+    "POST /api/connections/github-app",
+    "POST /api/tests/from-service",
+    "POST /api/tokens",
+    "DELETE /api/tokens/<id>",
+    "POST /api/device",
+    "POST /api/device/look",
+    "POST /api/clients",
+    "POST /api/clients/<id>/renew",
+    "DELETE /api/clients/<id>",
+    "POST /api/second/<id>/decide",
+    "POST /api/identity/provisioning",
+    "DELETE /api/identity/provisioning/<id>",
+    "POST /api/identity/provisioning/<id>/resume",
+    "POST /api/identity/providers",
+    "PUT /api/identity/providers/<id>",
+    "DELETE /api/identity/providers/<id>",
+    "POST /api/account/password",
+    "POST /api/account/sign-out-everywhere",
+    "POST /api/people/<id>/reset",
+}  # see test_guests.py, test_accounts.py, test_sso.py, test_scim.py, and test_updates.py. The example makes many events, see test_demo.py
 
 
 class EveryChangeTests(AppCase):
@@ -41,7 +117,9 @@ class EveryChangeTests(AppCase):
 
         def reply(r):
             if r["path"].split("?")[0].endswith("/actions/workflows"):
-                return 200, {"workflows": [{"id": 1, "name": "CI", "state": "active", "path": ".github/workflows/ci.yml"}]}
+                return 200, {
+                    "workflows": [{"id": 1, "name": "CI", "state": "active", "path": ".github/workflows/ci.yml"}]
+                }
             if "/zipball/" in r["path"]:
                 packed = io.BytesIO()
                 with zipfile.ZipFile(packed, "w") as archive:
@@ -52,7 +130,10 @@ class EveryChangeTests(AppCase):
             if r["host"] != "ai.example.com":
                 return github(r)
             sent = json.dumps(r["json"])
-            return 200, openai_reply('[{"find": "", "replace": "new"}]' if "exact text copied" in sent else f"Answer: {WORDS}")
+            return 200, openai_reply(
+                '[{"find": "", "replace": "new"}]' if "exact text copied" in sent else f"Answer: {WORDS}"
+            )
+
         self.online(reply)
         self.used = set()
 
@@ -75,8 +156,15 @@ class EveryChangeTests(AppCase):
 
     def test_every_change_makes_one_event_without_private_text(self):
         do, at = self.do, {}
-        model = do("POST /api/models", {"provider": "custom", "base_url": "https://ai.example.com/v1", "model": "m", "key": SECRET})["id"]
-        do("PUT /api/models/<id>", {"name": "Better", "key": SECRET + "2", "context": 9000, "max_output": 2000}, id=model)
+        model = do(
+            "POST /api/models",
+            {"provider": "custom", "base_url": "https://ai.example.com/v1", "model": "m", "key": SECRET},
+        )["id"]
+        do(
+            "PUT /api/models/<id>",
+            {"name": "Better", "key": SECRET + "2", "context": 9000, "max_output": 2000},
+            id=model,
+        )
         do("POST /api/models/<id>/test", id=model)
         do("PUT /api/ai/policy", {"own_models": True, "unknown_as": "internal"})
         do("PUT /api/careful", {"rules": {"card": {"action": "hide"}}})
@@ -98,7 +186,10 @@ class EveryChangeTests(AppCase):
         do("DELETE /api/my-files/<id>", id=own)
         shop = do("POST /api/applications", {"name": "Shop", "repositories": "o/r"})["id"]
         do("PUT /api/applications/<id>", {"name": "Shop", "owner": "Asha", "description": WORDS}, id=shop)
-        do("POST /api/applications/import", {"text": "apiVersion: backstage.io/v1\nkind: Component\nmetadata:\n  name: b"})
+        do(
+            "POST /api/applications/import",
+            {"text": "apiVersion: backstage.io/v1\nkind: Component\nmetadata:\n  name: b"},
+        )
         do("DELETE /api/applications/<id>", id=shop)
         project = do("POST /api/projects", {"name": "Rollout"})["id"]
         do("PUT /api/projects/<id>", {"name": "Rollout 2", "capacity": 5}, id=project)
@@ -106,7 +197,10 @@ class EveryChangeTests(AppCase):
         do("PUT /api/tasks/<id>", {"title": "One", "description": WORDS + " again", "version": 1, "points": 3}, id=task)
         do("POST /api/tasks/<id>/move", {"stage": 1}, id=task)
         do("PUT /api/projects/<id>/design", {"version": 0, "types": ["epic", "task"]}, id=project)
-        do("DELETE /api/views/<id>", id=do("POST /api/projects/<id>/views", {"name": "Mine", "settings": {}}, id=project)["id"])
+        do(
+            "DELETE /api/views/<id>",
+            id=do("POST /api/projects/<id>/views", {"name": "Mine", "settings": {}}, id=project)["id"],
+        )
         do("POST /api/tasks/<id>/links", {"kind": "branch", "label": "x", "target": "y"}, id=task)
         do("POST /api/projects/<id>/import", {"items": [{"title": "From outside"}]}, id=project)
         do("POST /api/projects/<id>/assist", {"model": model, "question": WORDS}, id=project)
@@ -122,12 +216,39 @@ class EveryChangeTests(AppCase):
         comment = do("POST /api/tasks/<id>/comments", {"text": WORDS}, id=task)["id"]
         do("PUT /api/comments/<id>", {"text": WORDS + "."}, id=comment)
         do("DELETE /api/comments/<id>", id=comment)
-        do("DELETE /api/files/<id>", id=do("POST /api/tasks/<id>/files", {"name": "a.txt", "data": base64.b64encode(WORDS.encode()).decode()}, id=task)["id"])
+        do(
+            "DELETE /api/files/<id>",
+            id=do(
+                "POST /api/tasks/<id>/files",
+                {"name": "a.txt", "data": base64.b64encode(WORDS.encode()).decode()},
+                id=task,
+            )["id"],
+        )
         code = self.app.db.one("SELECT code FROM projects WHERE id=?", project)["code"]
-        do("POST /api/links", {"tickets": f"{code}-1", "kind": "report", "url": "https://ci.example.com/1", "label": "Report"})
-        do("PUT /api/projects/<id>/channel", {"kind": "slack", "url": "https://hooks.slack.com/services/" + SECRET}, id=project)
+        do(
+            "POST /api/links",
+            {"tickets": f"{code}-1", "kind": "report", "url": "https://ci.example.com/1", "label": "Report"},
+        )
+        do(
+            "PUT /api/projects/<id>/channel",
+            {"kind": "slack", "url": "https://hooks.slack.com/services/" + SECRET},
+            id=project,
+        )
         do("PUT /api/mail", {"host": "mail.example.com", "sender": "a@example.com", "password": SECRET})
-        report = {"runs": [{"tool": {"driver": {"name": "T"}}, "results": [{"ruleId": "R", "message": {"text": "Weak hash"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.py"}}}]}]}]}
+        report = {
+            "runs": [
+                {
+                    "tool": {"driver": {"name": "T"}},
+                    "results": [
+                        {
+                            "ruleId": "R",
+                            "message": {"text": "Weak hash"},
+                            "locations": [{"physicalLocation": {"artifactLocation": {"uri": "a.py"}}}],
+                        }
+                    ],
+                }
+            ]
+        }
         first = do("POST /api/scans/import", {"repo": "o/z", "branch": "main", "text": json.dumps(report)})["id"]
         issue = self.app.db.one("SELECT id FROM issues")["id"]
         do("POST /api/issues/<id>/mark", {"wrong": True}, id=issue)
@@ -142,21 +263,43 @@ class EveryChangeTests(AppCase):
         with self.app.db.write() as db:
             db.execute("UPDATE issues SET joined_to='x'")
         do("POST /api/issues/<id>/split", id=issue)
-        second = do("POST /api/scans/import", {"repo": "o/z", "branch": "fix", "text": json.dumps({"runs": [{**report["runs"][0], "results": []}]})})["id"]
+        second = do(
+            "POST /api/scans/import",
+            {"repo": "o/z", "branch": "fix", "text": json.dumps({"runs": [{**report["runs"][0], "results": []}]})},
+        )["id"]
         do("POST /api/proofs", {"before": first, "after": second})
-        change = do("POST /api/changes", {"kind": "access", "repo": "o/z", "commit": "b" * 40, "title": "Give access", "note": WORDS})["id"]
+        change = do(
+            "POST /api/changes",
+            {"kind": "access", "repo": "o/z", "commit": "b" * 40, "title": "Give access", "note": WORDS},
+        )["id"]
         do("POST /api/changes/<id>/decide", {"yes": True}, id=change)
-        do("POST /api/tests", {"repo": "o/z", "commit": "b" * 40, "text": "<testsuite><testcase name='a'/></testsuite>"})
+        do(
+            "POST /api/tests",
+            {"repo": "o/z", "commit": "b" * 40, "text": "<testsuite><testcase name='a'/></testsuite>"},
+        )
         place = do("POST /api/environments", {"name": "Test", "repo": "o/z"})["id"]
         do("PUT /api/environments/<id>", {"name": "Test 2", "repo": "o/z", "approvals": 1}, id=place)
         do("POST /api/environments/<id>/lock", {"reason": ""}, id=place)
-        until = datetime.datetime.now(datetime.timezone.utc)
-        do("DELETE /api/freezes/<id>", id=do("POST /api/freezes", {"name": "Holidays", "starts": until.isoformat(), "ends": (until + datetime.timedelta(days=1)).isoformat()})["id"])
+        until = datetime.datetime.now(datetime.UTC)
+        do(
+            "DELETE /api/freezes/<id>",
+            id=do(
+                "POST /api/freezes",
+                {
+                    "name": "Holidays",
+                    "starts": until.isoformat(),
+                    "ends": (until + datetime.timedelta(days=1)).isoformat(),
+                },
+            )["id"],
+        )
         release = do("POST /api/releases", {"environment": place, "version": "1.0", "commit": "b" * 40})["id"]
         do("POST /api/releases/<id>/decide", {"yes": True}, id=release)
         do("POST /api/releases/<id>/start", id=release)
         do("POST /api/releases/<id>/finish", {"result": "done"}, id=release)
-        urgent = do("POST /api/releases", {"environment": place, "version": "1.1", "commit": "b" * 40, "emergency": True, "reason": WORDS})["id"]
+        urgent = do(
+            "POST /api/releases",
+            {"environment": place, "version": "1.1", "commit": "b" * 40, "emergency": True, "reason": WORDS},
+        )["id"]
         do("POST /api/releases/<id>/decide", {"yes": True}, id=urgent)
         do("POST /api/releases/<id>/start", id=urgent)
         do("POST /api/releases/go", {"environment": "Test 2", "repo": "o/z", "commit": "b" * 40})
@@ -167,15 +310,26 @@ class EveryChangeTests(AppCase):
         do("DELETE /api/bin/<id>", id=do("DELETE /api/tasks/<id>", id=task)["id"])
         do("DELETE /api/projects/<id>", id=project)
         connection = do("POST /api/connections", {"connector": "github", "fields": {"token": SECRET}})["id"]
-        do("PUT /api/connections/<id>", {"name": "Code", "allowed": ["o/r"], "fields": {"token": SECRET + "3"}}, id=connection)
+        do(
+            "PUT /api/connections/<id>",
+            {"name": "Code", "allowed": ["o/r"], "fields": {"token": SECRET + "3"}},
+            id=connection,
+        )
         at = {"connection": connection, "repo": "o/r", "branch": "main"}
         do("POST /api/code/add", {**at, "path": "new.py", "content": WORDS})
         do("POST /api/code/discard", {**at, "path": "new.py"})
         do("POST /api/code/propose", {**at, "model": model, "request": WORDS, "content": "", "path": "a.py"})
-        do("POST /api/code/save", {**at, "path": "src/a.py", "content": WORDS, "original": "x = 1\n", "commit": "a" * 40})
+        do(
+            "POST /api/code/save",
+            {**at, "path": "src/a.py", "content": WORDS, "original": "x = 1\n", "commit": "a" * 40},
+        )
         ticket = do("POST /api/code/publish", {**at, "title": "Change", "body": WORDS})
         do("POST /api/approvals/<id>/confirm", id=ticket["id"])
-        do("POST /api/connections/<id>/prepare", {"operation": "create_issue", "params": {"owner": "o", "repo": "r", "title": "T", "body": WORDS}}, id=connection)
+        do(
+            "POST /api/connections/<id>/prepare",
+            {"operation": "create_issue", "params": {"owner": "o", "repo": "r", "title": "T", "body": WORDS}},
+            id=connection,
+        )
         do("POST /api/deploy/prepare", {**at, "workflow": 1})
         do("POST /api/scans", at)
         do("POST /api/scans/import", {"repo": "o/r", "branch": "main", "text": json.dumps({"runs": []})})
@@ -200,9 +354,15 @@ class EveryChangeTests(AppCase):
         do("PUT /api/roles/<id>", {"name": "Reader", "permissions": ["work.read", "scan.read"]}, id=role)
         do("DELETE /api/roles/<id>", id=role)
         with self.app.db.write() as db:
-            db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,run_after,created,status) VALUES('dead','jobs.clean','{}','local','',0,0,'dead')")
+            db.execute(
+                "INSERT INTO jobs(id,kind,payload,person_id,needed,run_after,created,status) VALUES('dead','jobs.clean','{}','local','',0,0,'dead')"
+            )
         do("POST /api/jobs/<id>/retry", id="dead")
-        do("POST /api/made/<id>/share", {"team": "personal"}, id=self.app.day.keep({"kind": "document", "title": WORDS, "content": {"text": WORDS}})["id"])
+        do(
+            "POST /api/made/<id>/share",
+            {"team": "personal"},
+            id=self.app.day.keep({"kind": "document", "title": WORDS, "content": {"text": WORDS}})["id"],
+        )
         for f in facts():
             f.changes(self.do)
         said = self.do("POST /api/feedback", {"kind": "idea", "title": "An idea", "text": WORDS})["id"]
@@ -210,7 +370,17 @@ class EveryChangeTests(AppCase):
         self.do("DELETE /api/feedback/<id>", id=said)
         with patch.dict(FEATURES, {"extra": ("Extra", "Of a module")}):
             self.do("PUT /api/updates/features/<name>", {"stage": "early"}, name="extra")
-        self.assertEqual(self.changing() - self.used - NO_EVENT - PRIVATE - SEVERAL - SERVER_ONLY - {r for f in facts() for r in (*f.no_event, *f.elsewhere)}, set(), "new routes need a line in this test")
+        self.assertEqual(
+            self.changing()
+            - self.used
+            - NO_EVENT
+            - PRIVATE
+            - SEVERAL
+            - SERVER_ONLY
+            - {r for f in facts() for r in (*f.no_event, *f.elsewhere)},
+            set(),
+            "new routes need a line in this test",
+        )
         everything = json.dumps(self.app.db.rows("SELECT * FROM activity"))
         for private in (SECRET, "private sentence"):
             self.assertNotIn(private, everything)
@@ -220,7 +390,9 @@ class EveryChangeTests(AppCase):
         return {f"{r.method} {r.path}" for r in server.ROUTES if r.method != "GET"}
 
     def test_every_event_name_is_used_and_known(self):
-        code = "".join(p.read_text(encoding="utf-8") for p in Path(server.__file__).parent.rglob("*.py") if p.name != "history.py")
+        code = "".join(
+            p.read_text(encoding="utf-8") for p in Path(server.__file__).parent.rglob("*.py") if p.name != "history.py"
+        )
         self.assertEqual([e for e in EVENTS if f'"{e}"' not in code], [])
 
 
@@ -235,7 +407,14 @@ class HistoryTests(AppCase):
     def add(self, count, team=""):
         with self.app.db.write() as db:
             for n in range(count):
-                log(db, "project.created", f"Project {n}", team=team, before={"points": n}, after={"points": n + 1, "description": "long text"})
+                log(
+                    db,
+                    "project.created",
+                    f"Project {n}",
+                    team=team,
+                    before={"points": n},
+                    after={"points": n + 1, "description": "long text"},
+                )
 
     @contextlib.contextmanager
     def tampering(self):
@@ -245,6 +424,7 @@ class HistoryTests(AppCase):
 
             import psycopg
             from psycopg.conninfo import make_conninfo
+
             name = self.app.db.one("SELECT current_database() AS n")["n"]
             with psycopg.connect(make_conninfo(os.environ["ASTRAFORGE_TEST_PG"], dbname=name), autocommit=True) as db:
                 db.execute("ALTER TABLE activity DISABLE TRIGGER USER; ALTER TABLE seals DISABLE TRIGGER USER")
@@ -260,7 +440,10 @@ class HistoryTests(AppCase):
         self.assertEqual(changes({"a": 1, "b": 2}, {"a": 1, "b": 3}), {"before": {"b": 2}, "after": {"b": 3}})
         self.add(1)
         found = self.history.list({})[0]
-        self.assertEqual((found["before"], found["after"], found["person"], found["event"]), ({"points": 0}, {"points": 1, "description": "(not shown)"}, "You", "project.created"))
+        self.assertEqual(
+            (found["before"], found["after"], found["person"], found["event"]),
+            ({"points": 0}, {"points": 1, "description": "(not shown)"}, "You", "project.created"),
+        )
 
     def test_sealed_events_check_out(self):
         self.add(5)
@@ -278,16 +461,23 @@ class HistoryTests(AppCase):
         return " ".join(self.history.check()["problems"])
 
     def test_a_changed_event_is_found(self):
-        self.assertIn("Event 3 was changed", self.check_after("UPDATE activity SET target='Other' WHERE target='Project 2'"))
+        self.assertIn(
+            "Event 3 was changed", self.check_after("UPDATE activity SET target='Other' WHERE target='Project 2'")
+        )
 
     def test_a_removed_event_is_found(self):
         self.assertIn("Event 3 was removed", self.check_after("DELETE FROM activity WHERE target='Project 2'"))
 
     def test_an_event_removed_with_its_seal_is_found(self):
-        self.assertIn("Events 3 to 3 are missing", self.check_after("DELETE FROM seals WHERE number=3", "DELETE FROM activity WHERE target='Project 2'"))
+        self.assertIn(
+            "Events 3 to 3 are missing",
+            self.check_after("DELETE FROM seals WHERE number=3", "DELETE FROM activity WHERE target='Project 2'"),
+        )
 
     def test_removing_the_newest_events_is_found_with_the_outside_copy(self):
-        found = self.check_after("DELETE FROM seals WHERE number>4", "DELETE FROM activity WHERE target IN ('Project 4','Project 5')")
+        found = self.check_after(
+            "DELETE FROM seals WHERE number>4", "DELETE FROM activity WHERE target IN ('Project 4','Project 5')"
+        )
         self.assertIn("Event 5 is in the outside copy", found)
 
     def test_a_lost_outside_copy_is_found(self):
@@ -316,14 +506,17 @@ class HistoryTests(AppCase):
         self.add(12)
         with self.app.db.write() as db:
             log(db, "team.created", "100% done_x")
-        find = lambda **q: [r["target"] for r in self.history.list(q)]  # noqa: E731
+        find = lambda **q: [r["target"] for r in self.history.list(q)]
         self.assertEqual(find(search="PROJECT 11"), ["Project 11"])
         self.assertEqual(find(search="100% done_"), ["100% done_x"])
         self.assertEqual(find(search="%"), ["100% done_x"])
         self.assertEqual(find(event="team.created"), ["100% done_x"])
         self.assertEqual(find(since="2100-01-01"), [])
         first = self.history.list({}, 5)
-        self.assertEqual([r["target"] for r in self.history.list({"older": str(first[-1]["id"])}, 5)], ["Project 7", "Project 6", "Project 5", "Project 4", "Project 3"])
+        self.assertEqual(
+            [r["target"] for r in self.history.list({"older": str(first[-1]["id"])}, 5)],
+            ["Project 7", "Project 6", "Project 5", "Project 4", "Project 3"],
+        )
         with self.assertRaises(AppError):
             find(since="yesterday")
 
@@ -331,14 +524,19 @@ class HistoryTests(AppCase):
         with self.app.db.write() as db:
             log(db, "team.created", '=HYPERLINK("http://x")')
         self.assertIn("\"'=HYPERLINK", self.history.export({"format": "csv"})["text"])
-        self.assertEqual(json.loads(self.history.export({"format": "jsonl"})["text"])["target"], '=HYPERLINK("http://x")')
+        self.assertEqual(
+            json.loads(self.history.export({"format": "jsonl"})["text"])["target"], '=HYPERLINK("http://x")'
+        )
 
     def test_people_see_the_history_of_their_teams_and_their_own(self):
         self.add(1, "a")
         self.add(1, "b")
         with access.acting_as(access.Actor("p", "P", {"a": frozenset({"history.read"})})):
             self.assertEqual({r["team"] for r in self.history.list({})}, {"a"})
-            self.assertEqual({json.loads(line)["team"] for line in self.history.export({"format": "jsonl"})["text"].splitlines()}, {"a"})
+            self.assertEqual(
+                {json.loads(line)["team"] for line in self.history.export({"format": "jsonl"})["text"].splitlines()},
+                {"a"},
+            )
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """People who were invited from here hear about a new time, or that a meeting does not take place."""
+
 from astraforge.errors import AppError, NotFound
 from tests.test_does import AT, DoCase
 
@@ -7,9 +8,28 @@ from tests.test_does import AT, DoCase
 class ChangeTests(DoCase):
     def test_people_who_were_invited_hear_it_after_a_yes(self):
         sent = []
-        self.app.notices.mail_settings = lambda: {"host": "mail.example.com", "port": 587, "sender": "astra@example.com", "user": ""}
-        self.app.notices.email = lambda to, subject, text, calendar="", reply_to="": sent.append((to, subject, calendar.replace("\r\n ", "")))
-        self.yes(self.lea, self.go(self.lea, {"do": "calendar.invite", "title": "Review", "starts": f"{AT:%Y-%m-%d}T14:00", "ends": f"{AT:%Y-%m-%d}T15:00", "to": ["kim@example.com", "jo@example.com"]}))
+        self.app.notices.mail_settings = lambda: {
+            "host": "mail.example.com",
+            "port": 587,
+            "sender": "astra@example.com",
+            "user": "",
+        }
+        self.app.notices.email = lambda to, subject, text, calendar="", reply_to="": sent.append(
+            (to, subject, calendar.replace("\r\n ", ""))
+        )
+        self.yes(
+            self.lea,
+            self.go(
+                self.lea,
+                {
+                    "do": "calendar.invite",
+                    "title": "Review",
+                    "starts": f"{AT:%Y-%m-%d}T14:00",
+                    "ends": f"{AT:%Y-%m-%d}T15:00",
+                    "to": ["kim@example.com", "jo@example.com"],
+                },
+            ),
+        )
         event = self.rows("events")[0]["id"]
         plan = self.go(self.lea, {"do": "calendar.change", "item": "Review", "starts": f"{AT:%Y-%m-%d}T16:00"})
         self.assertEqual((plan["status"], len(sent)), ("waiting", 2))

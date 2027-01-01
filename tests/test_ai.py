@@ -50,7 +50,9 @@ class ProviderTests(AppCase):
     def run_model(self, provider, body, **extra):
         fake = self.online(lambda r: (200, body))
         model = self.app.models.get(self.add_model(provider, **extra))
-        events = list(providers.stream(model, self.app.models.key(model), "SYSTEM", [{"role": "user", "content": "Hi"}]))
+        events = list(
+            providers.stream(model, self.app.models.key(model), "SYSTEM", [{"role": "user", "content": "Hi"}])
+        )
         return fake.requests[-1], "".join(e.get("text", "") for e in events), events[-1]
 
     def test_openai(self):
@@ -62,15 +64,27 @@ class ProviderTests(AppCase):
         self.assertEqual((text, end["done"]), ("Hello", "complete"))
 
     def test_anthropic(self):
-        body = sse({"type": "message_start", "message": {"usage": {"input_tokens": 9}}}, {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hello"}},
-                   {"type": "message_delta", "delta": {"stop_reason": "max_tokens"}}, {"type": "message_stop"})
+        body = sse(
+            {"type": "message_start", "message": {"usage": {"input_tokens": 9}}},
+            {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "Hello"}},
+            {"type": "message_delta", "delta": {"stop_reason": "max_tokens"}},
+            {"type": "message_stop"},
+        )
         request, text, end = self.run_model("anthropic", body)
-        self.assertEqual((request["path"], request["headers"]["x-api-key"], request["json"]["system"]), ("/v1/messages", "test-key", "SYSTEM"))
+        self.assertEqual(
+            (request["path"], request["headers"]["x-api-key"], request["json"]["system"]),
+            ("/v1/messages", "test-key", "SYSTEM"),
+        )
         self.assertIn("anthropic-version", {k.lower() for k in request["headers"]})
         self.assertEqual((text, end), ("Hello", {"done": "length", "input": 9}))
 
     def test_gemini(self):
-        body = sse({"candidates": [{"content": {"parts": [{"text": "Hello"}]}, "finishReason": "STOP"}], "usageMetadata": {"promptTokenCount": 7}})
+        body = sse(
+            {
+                "candidates": [{"content": {"parts": [{"text": "Hello"}]}, "finishReason": "STOP"}],
+                "usageMetadata": {"promptTokenCount": 7},
+            }
+        )
         request, text, end = self.run_model("gemini", body, model="gemini-test")
         self.assertEqual(request["path"], "/v1beta/models/gemini-test:streamGenerateContent?alt=sse")
         self.assertNotIn("test-key", request["path"])
@@ -86,26 +100,120 @@ class ProviderTests(AppCase):
         instruction = 'DO {"do":"list.add","text":"Review"}'
         args = json.dumps({"instruction": instruction})
         samples = {
-            "openai": sse({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"astraforge_instruction","arguments":args[:10]}}]}}]},
-                          {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":args[10:]}}]},"finish_reason":"tool_calls"}]}),
-            "chatgpt": sse({"type":"response.output_item.done","output_index":0,"item":{"type":"function_call","call_id":"c1","name":"astraforge_instruction","arguments":args}},
-                           {"type":"response.completed","response":{"output":[{"type":"function_call","call_id":"c1","name":"astraforge_instruction","arguments":args}]}}),
-            "anthropic": sse({"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"c1","name":"astraforge_instruction","input":{}}},
-                            {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":args}},
-                            {"type":"message_delta","delta":{"stop_reason":"tool_use"}},{"type":"message_stop"}),
-            "gemini": sse({"candidates":[{"content":{"parts":[{"functionCall":{"id":"c1","name":"astraforge_instruction","args":{"instruction":instruction}},"thoughtSignature":"opaque"}]},"finishReason":"STOP"}]}),
+            "openai": sse(
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "index": 0,
+                                        "id": "c1",
+                                        "function": {"name": "astraforge_instruction", "arguments": args[:10]},
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "choices": [
+                        {
+                            "delta": {"tool_calls": [{"index": 0, "function": {"arguments": args[10:]}}]},
+                            "finish_reason": "tool_calls",
+                        }
+                    ]
+                },
+            ),
+            "chatgpt": sse(
+                {
+                    "type": "response.output_item.done",
+                    "output_index": 0,
+                    "item": {
+                        "type": "function_call",
+                        "call_id": "c1",
+                        "name": "astraforge_instruction",
+                        "arguments": args,
+                    },
+                },
+                {
+                    "type": "response.completed",
+                    "response": {
+                        "output": [
+                            {
+                                "type": "function_call",
+                                "call_id": "c1",
+                                "name": "astraforge_instruction",
+                                "arguments": args,
+                            }
+                        ]
+                    },
+                },
+            ),
+            "anthropic": sse(
+                {
+                    "type": "content_block_start",
+                    "index": 0,
+                    "content_block": {"type": "tool_use", "id": "c1", "name": "astraforge_instruction", "input": {}},
+                },
+                {
+                    "type": "content_block_delta",
+                    "index": 0,
+                    "delta": {"type": "input_json_delta", "partial_json": args},
+                },
+                {"type": "message_delta", "delta": {"stop_reason": "tool_use"}},
+                {"type": "message_stop"},
+            ),
+            "gemini": sse(
+                {
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "id": "c1",
+                                            "name": "astraforge_instruction",
+                                            "args": {"instruction": instruction},
+                                        },
+                                        "thoughtSignature": "opaque",
+                                    }
+                                ]
+                            },
+                            "finishReason": "STOP",
+                        }
+                    ]
+                }
+            ),
         }
         for provider, body in samples.items():
             with self.subTest(provider=provider):
                 fake = self.online(lambda r: (200, body))
-                model = {"provider":provider,"base_url":providers.BY_ID[provider]["base"],"model":"test","max_output":1024,"context":8192}
-                events = list(providers.stream(model,"test-key","SYSTEM",[{"role":"user","content":"Create a to-do"}],native=True))
+                model = {
+                    "provider": provider,
+                    "base_url": providers.BY_ID[provider]["base"],
+                    "model": "test",
+                    "max_output": 1024,
+                    "context": 8192,
+                }
+                events = list(
+                    providers.stream(
+                        model, "test-key", "SYSTEM", [{"role": "user", "content": "Create a to-do"}], native=True
+                    )
+                )
                 call = next(e["native_calls"][0] for e in events if e.get("native_calls"))
-                self.assertEqual(json.loads(call["instruction"][3:]), {"do":"list.add","text":"Review"})
+                self.assertEqual(json.loads(call["instruction"][3:]), {"do": "list.add", "text": "Review"})
                 self.assertIn("tools", fake.requests[-1]["json"])
-                _, _, next_body = providers._build(model,"test-key","SYSTEM",[
-                    {"role":"assistant","content":instruction,"native_calls":[call]},
-                    {"role":"user","content":"Recorded success","native_results":[call]}],True)
+                _, _, next_body = providers._build(
+                    model,
+                    "test-key",
+                    "SYSTEM",
+                    [
+                        {"role": "assistant", "content": instruction, "native_calls": [call]},
+                        {"role": "user", "content": "Recorded success", "native_results": [call]},
+                    ],
+                    True,
+                )
                 raw = json.dumps(next_body)
                 self.assertIn("Recorded success", raw)
                 self.assertIn("c1", raw)
@@ -115,21 +223,49 @@ class ProviderTests(AppCase):
 
     def test_native_tool_rejection_falls_back_to_text_before_work(self):
         calls = []
+
         def respond(request):
             calls.append(request)
-            return (400, {"error":{"message":"tools unsupported"}}) if len(calls) == 1 else (200, openai_reply("Hello"))
+            return (
+                (400, {"error": {"message": "tools unsupported"}}) if len(calls) == 1 else (200, openai_reply("Hello"))
+            )
+
         self.online(respond)
         model = self.app.models.get(self.add_model("openai"))
-        events = list(providers.stream(model, "test-key", "SYSTEM", [{"role":"user","content":"Hi"}],native=True))
-        self.assertEqual("".join(e.get("text","") for e in events), "Hello")
+        events = list(providers.stream(model, "test-key", "SYSTEM", [{"role": "user", "content": "Hi"}], native=True))
+        self.assertEqual("".join(e.get("text", "") for e in events), "Hello")
         self.assertIn("tools", calls[0]["json"])
         self.assertNotIn("tools", calls[1]["json"])
 
     def test_native_incomplete_and_wrong_tool_are_not_emitted(self):
-        model = {"provider": "openai", "base_url": providers.BY_ID["openai"]["base"], "model": "test", "max_output": 1024, "context": 8192}
+        model = {
+            "provider": "openai",
+            "base_url": providers.BY_ID["openai"]["base"],
+            "model": "test",
+            "max_output": 1024,
+            "context": 8192,
+        }
         args = json.dumps({"instruction": 'DO {"do":"list.add","text":"Review"}'})
         for finish, name in (("length", "astraforge_instruction"), ("tool_calls", "unexpected")):
-            fake = self.online(lambda r: (200, sse({"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": name, "arguments": args}}]}, "finish_reason": finish}]})))
+            fake = self.online(
+                lambda r: (
+                    200,
+                    sse(
+                        {
+                            "choices": [
+                                {
+                                    "delta": {
+                                        "tool_calls": [
+                                            {"index": 0, "id": "c1", "function": {"name": name, "arguments": args}}
+                                        ]
+                                    },
+                                    "finish_reason": finish,
+                                }
+                            ]
+                        }
+                    ),
+                )
+            )
             if finish == "length":
                 events = list(providers.stream(model, "test-key", "SYSTEM", [], native=True))
                 self.assertFalse(any(e.get("native_calls") for e in events))
@@ -144,8 +280,12 @@ class ProviderTests(AppCase):
             self.run_model("openai", sse({"choices": [{"delta": {"content": "Hel"}}]}))
 
     def test_provider_errors_are_clear_and_never_echo_the_key(self):
-        for status, body, words in ((401, {"error": "bad test-key"}, "did not accept the key"), (429, {"error": {"code": "insufficient_quota"}}, "no credit"),
-                                    (400, {"error": "maximum context length"}, "too long"), (400, {"error": "temperature unsupported"}, "temperature")):
+        for status, body, words in (
+            (401, {"error": "bad test-key"}, "did not accept the key"),
+            (429, {"error": {"code": "insufficient_quota"}}, "no credit"),
+            (400, {"error": "maximum context length"}, "too long"),
+            (400, {"error": "temperature unsupported"}, "temperature"),
+        ):
             fake = self.online(lambda r: (status, body))
             model = self.app.models.get(self.add_model("openai"))
             with self.assertRaisesRegex(ServiceError, words) as caught:
@@ -154,14 +294,17 @@ class ProviderTests(AppCase):
             fake.__exit__()
 
     def test_provider_usage_limit_reset_is_real_or_unknown(self):
-        from astraforge.errors import UsageLimit
         from astraforge import net
+        from astraforge.errors import UsageLimit
+
         self.assertEqual(net.retry_at("120", 1000), 1120)
         self.assertIsNone(net.retry_at("not a date", 1000))
         error = providers._failure(429, b'{"error":{"code":"usage_limit"}}', "example.test", plan=True)
         self.assertIsInstance(error, UsageLimit)
         self.assertIsNone(error.reset_at)
-        error = providers._failure(429, b'{"error":{"code":"usage_limit","resets_in_seconds":60}}', "example.test", plan=True)
+        error = providers._failure(
+            429, b'{"error":{"code":"usage_limit","resets_in_seconds":60}}', "example.test", plan=True
+        )
         self.assertGreater(error.reset_at, 0)
 
     def test_cut_off_answer_is_never_used_for_changes(self):
@@ -178,7 +321,9 @@ class ProviderTests(AppCase):
         with self.assertRaises(AppError):
             self.app.models.add({"provider": "openai", "base_url": "https://evil.example", "key": "k", "model": "m"})
         with self.assertRaises(AppError):
-            self.app.models.add({"provider": "azure-openai", "base_url": "https://evil.example/v1", "key": "k", "model": "m"})
+            self.app.models.add(
+                {"provider": "azure-openai", "base_url": "https://evil.example/v1", "key": "k", "model": "m"}
+            )
 
     def test_key_is_kept_out_of_lists_and_reused_only_for_the_same_service(self):
         first = self.add_model("openai", key="secret-one")
@@ -216,7 +361,15 @@ class ChatTests(AppCase):
         self.assertFalse(self.app.chat.busy)
 
     def test_stopping_keeps_the_part_that_arrived(self):
-        self.online(lambda r: (200, sse({"choices": [{"delta": {"content": "Part"}}]}, {"choices": [{"delta": {"content": " two"}, "finish_reason": "stop"}]})))
+        self.online(
+            lambda r: (
+                200,
+                sse(
+                    {"choices": [{"delta": {"content": "Part"}}]},
+                    {"choices": [{"delta": {"content": " two"}, "finish_reason": "stop"}]},
+                ),
+            )
+        )
         model = self.add_model()
         chat = self.app.chat.create(model)["id"]
         stream = self.app.chat.send(chat, model, "Hello")
@@ -268,7 +421,14 @@ class ChatGPTTests(AppCase):
 
     def flow(self, scope=chatgpt.SCOPES, change=None):
         query = {k: v[0] for k, v in parse_qs(urlsplit(self.app.chatgpt.start(7320)).query).items()}
-        claims = {"iss": chatgpt.ISSUER, "aud": "oaiapp_1", "nonce": query["nonce"], "exp": time.time() + 600, "sub": "u", **(change or {})}
+        claims = {
+            "iss": chatgpt.ISSUER,
+            "aud": "oaiapp_1",
+            "nonce": query["nonce"],
+            "exp": time.time() + 600,
+            "sub": "u",
+            **(change or {}),
+        }
 
         def reply(r):
             if r["path"].endswith("openid-configuration"):
@@ -277,17 +437,30 @@ class ChatGPTTests(AppCase):
                 return 200, {"keys": [self.jwk]}
             if r["path"] == "/revoke":
                 return 200, b""
-            return 200, {"id_token": self.token(**claims), "access_token": "access-" + str(len(fake.requests)), "refresh_token": "refresh", "expires_in": 1, "scope": scope}
+            return 200, {
+                "id_token": self.token(**claims),
+                "access_token": "access-" + str(len(fake.requests)),
+                "refresh_token": "refresh",
+                "expires_in": 1,
+                "scope": scope,
+            }
+
         fake = self.online(reply)
         return query, fake
 
     def test_full_sign_in_refresh_and_sign_out(self):
         query, fake = self.flow()
-        self.assertEqual((query["client_id"], query["agent_name_hint"], query["redirect_uri"]), ("dynamic_agent_client", "AstraForge", "http://127.0.0.1:7320/auth/callback"))
+        self.assertEqual(
+            (query["client_id"], query["agent_name_hint"], query["redirect_uri"]),
+            ("dynamic_agent_client", "AstraForge", "http://127.0.0.1:7320/auth/callback"),
+        )
         self.app.chatgpt.finish({"state": query["state"], "code": "c", "client_id": "oaiapp_1"})
         form = parse_qs(fake.requests[0]["raw"].decode())
         self.assertEqual(form["client_id"], ["oaiapp_1"])
-        self.assertEqual(base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"][0].encode()).digest()).rstrip(b"=").decode(), query["code_challenge"])
+        self.assertEqual(
+            base64.urlsafe_b64encode(hashlib.sha256(form["code_verifier"][0].encode()).digest()).rstrip(b"=").decode(),
+            query["code_challenge"],
+        )
         self.assertTrue(self.app.chatgpt.connected())
         self.app.chatgpt.token()  # expired after one second, so this refreshes
         self.assertEqual(parse_qs(fake.requests[-1]["raw"].decode())["grant_type"], ["refresh_token"])
@@ -296,7 +469,13 @@ class ChatGPTTests(AppCase):
         self.assertIn("client_id=oaiapp_1", self.app.chatgpt.start(7320))
 
     def test_bad_replies_are_refused(self):
-        for change, scope in (({"nonce": "other"}, chatgpt.SCOPES), ({"aud": "someone"}, chatgpt.SCOPES), ({"exp": 1}, chatgpt.SCOPES), ({"iss": "https://evil"}, chatgpt.SCOPES), ({}, "openid")):
+        for change, scope in (
+            ({"nonce": "other"}, chatgpt.SCOPES),
+            ({"aud": "someone"}, chatgpt.SCOPES),
+            ({"exp": 1}, chatgpt.SCOPES),
+            ({"iss": "https://evil"}, chatgpt.SCOPES),
+            ({}, "openid"),
+        ):
             query, fake = self.flow(scope, change)
             with self.assertRaises(AppError):
                 self.app.chatgpt.finish({"state": query["state"], "code": "c", "client_id": "oaiapp_1"})

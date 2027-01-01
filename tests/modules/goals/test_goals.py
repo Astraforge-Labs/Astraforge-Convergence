@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Goals that go on for days. Scans are imported results, and the clock is moved by hand."""
+
 import datetime
 import json
 import time
@@ -15,7 +16,11 @@ def sarif(silenced=(), without=()):
     """The two problems of the shop. One can be gone, or only silenced."""
     found = json.loads(json.dumps(SARIF))
     run = found["runs"][0]
-    run["results"] = [{**r, **({"suppressions": [{"kind": "inSource"}]} if r["ruleId"] in silenced else {})} for r in run["results"] if r["ruleId"] not in without]
+    run["results"] = [
+        {**r, **({"suppressions": [{"kind": "inSource"}]} if r["ruleId"] in silenced else {})}
+        for r in run["results"]
+        if r["ruleId"] not in without
+    ]
     return json.dumps(found)
 
 
@@ -67,7 +72,10 @@ class MilestoneTests(GoalCase):
         self.assertEqual(len(shown["steps"]), 6)
         self.yes(shown)
         shown = self.look(goal)
-        self.assertEqual((shown["state"], self.now(shown), shown["steps"][2]["note"]), ("running", "Wait for the fixes", "0 of 1 are finished"))
+        self.assertEqual(
+            (shown["state"], self.now(shown), shown["steps"][2]["note"]),
+            ("running", "Wait for the fixes", "0 of 1 are finished"),
+        )
         self.finish(self.ticket())
         shown = self.look(goal)
         self.assertEqual(self.now(shown), "Prove the fixes with a new scan")
@@ -100,7 +108,10 @@ class MilestoneTests(GoalCase):
         self.assertIn("Say yes to ask for the release 2.5", shown["needs"], shown["steps"][4]["note"])
         self.yes(shown)
         shown = self.look(goal)
-        self.assertEqual((self.now(shown), shown["steps"][5]["note"], shown["state"]), ("A person approves", "The release waits for an approval", "running"))
+        self.assertEqual(
+            (self.now(shown), shown["steps"][5]["note"], shown["state"]),
+            ("A person approves", "The release waits for an approval", "running"),
+        )
         with access.acting_as(self.lea):
             release = next(r for r in self.app.releases.overview()["releases"] if r["version"] == "2.5")
         self.assertEqual((release["commit"], release["state"]), ("e" * 40, "asked"))
@@ -125,10 +136,13 @@ class MilestoneTests(GoalCase):
             shown = self.look(goal)
         with access.acting_as(self.lea):
             self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM tasks WHERE title LIKE 'Fix:%'")["n"], 1)
-        self.assertEqual(len([e for e in shown["events"] if "finished" in e["text"]]), 1)  # waiting is written down once
+        self.assertEqual(
+            len([e for e in shown["events"] if "finished" in e["text"]]), 1
+        )  # waiting is written down once
 
     def test_each_step_goes_on_after_a_restart(self):
         from astraforge.server import App
+
         goal = self.start()
         self.look(goal)
         again = App(db=self.app.db, protector=self.app.vault.protector if self.app.db.shared else None)
@@ -158,7 +172,9 @@ class StateTests(GoalCase):
         self.assertEqual(self.look(goal)["state"], "waiting")
         self.state(goal, "stopped")
         with access.acting_as(self.lea):
-            self.assertEqual(self.app.plans.get(plan)["status"], "refused")  # nothing of it can be started by accident later
+            self.assertEqual(
+                self.app.plans.get(plan)["status"], "refused"
+            )  # nothing of it can be started by accident later
         for state in ("running", "paused", "done", "x"):
             with self.subTest(state), self.assertRaises(AppError):
                 self.state(goal, state)
@@ -191,7 +207,11 @@ class StateTests(GoalCase):
         self.call(self.lea, "POST", f"/api/goals/{goal}/share", {"team": self.red})
         shown = self.call(self.ben, "GET", f"/api/goals/{goal}")
         self.assertEqual((shown["own"], [s["plan"] for s in shown["steps"]]), (False, [None] * 4))
-        for method, path, body in (("POST", "/state", {"state": "stopped"}), ("PUT", "", {"title": "x"}), ("POST", "/share", {})):
+        for method, path, body in (
+            ("POST", "/state", {"state": "stopped"}),
+            ("PUT", "", {"title": "x"}),
+            ("POST", "/share", {}),
+        ):
             with self.assertRaises(NotFound):
                 self.call(self.ben, method, f"/api/goals/{goal}{path}", body)
         with self.assertRaises(NotFound):
@@ -199,7 +219,17 @@ class StateTests(GoalCase):
 
     def test_other_steps(self):
         with access.acting_as(self.lea):
-            goal = self.goals.add({"title": "Epic", "ends": "2020-01-01", "steps": [{"kind": "tickets", "where": {"under": "PAY-1"}}, {"kind": "do", "change": {"do": "ticket.comment", "items": ["PAY-1"], "text": "All done"}}, {"kind": "until", "date": "2020-01-02"}]})["id"]
+            goal = self.goals.add(
+                {
+                    "title": "Epic",
+                    "ends": "2020-01-01",
+                    "steps": [
+                        {"kind": "tickets", "where": {"under": "PAY-1"}},
+                        {"kind": "do", "change": {"do": "ticket.comment", "items": ["PAY-1"], "text": "All done"}},
+                        {"kind": "until", "date": "2020-01-02"},
+                    ],
+                }
+            )["id"]
         shown = self.look(goal)
         self.assertEqual(shown["steps"][0]["note"], "2 tickets still open")
         self.assertIn("The date 2020-01-01 has passed", [e["text"] for e in shown["events"]])
@@ -211,8 +241,9 @@ class StateTests(GoalCase):
 
     def test_project_goal_tracks_actual_tickets_not_empty_search_results(self):
         with access.acting_as(self.lea):
-            goal = self.goals.add({"title": "Finish Payments", "ends": SOON,
-                                   "steps": [{"kind": "project_done", "project": "PAY"}]})["id"]
+            goal = self.goals.add(
+                {"title": "Finish Payments", "ends": SOON, "steps": [{"kind": "project_done", "project": "PAY"}]}
+            )["id"]
         shown = self.look(goal)
         self.assertEqual(shown["state"], "running")
         self.assertIn("remain open", shown["steps"][0]["note"])
@@ -224,7 +255,9 @@ class StateTests(GoalCase):
 
     def test_project_goal_does_not_count_deleted_or_inaccessible_tickets_as_done(self):
         with access.acting_as(self.lea):
-            goal = self.goals.add({"title": "Finish Payments", "steps": [{"kind": "project_done", "project": "PAY"}]})["id"]
+            goal = self.goals.add({"title": "Finish Payments", "steps": [{"kind": "project_done", "project": "PAY"}]})[
+                "id"
+            ]
             for row in self.app.projects.get(self.project)["tasks"]:
                 if row["stage"] < 3:
                     self.app.projects.move_task(row["id"], 3, None)
@@ -236,8 +269,16 @@ class StateTests(GoalCase):
     def test_import_can_create_project_tickets_and_read_only_goal_on_one_yes(self):
         with access.acting_as(self.lea):
             file = self.app.files.add("checklist.csv", b"Title\nReview release\nVerify tests\n")
-            plan = self.app.plans.prepare({"do": "plan.import_checklist", "file": 1, "name": "Release readiness",
-                "code": "READY", "track_goal": True}, {1: ["upload", file["id"], "File", file["name"]]})
+            plan = self.app.plans.prepare(
+                {
+                    "do": "plan.import_checklist",
+                    "file": 1,
+                    "name": "Release readiness",
+                    "code": "READY",
+                    "track_goal": True,
+                },
+                {1: ["upload", file["id"], "File", file["name"]]},
+            )
             self.assertEqual((plan["status"], plan["total"]), ("waiting", 4))
             self.assertEqual(self.goals.list()["goals"], [])
         done = self.call(self.lea, "POST", f"/api/plans/{plan['id']}/yes")
@@ -253,15 +294,40 @@ class StateTests(GoalCase):
 
     def test_wrong_goals_are_refused_at_the_start(self):
         with access.acting_as(self.lea):
-            for data in ({"steps": [{"kind": "x"}]}, {"steps": "x"}, {"steps": [1]}, {"steps": [{"kind": "until", "date": "soon"}]}, {"steps": [{"kind": "tickets", "where": {}}]}, {"steps": [{"kind": "tickets", "where": {"under": "x"}}]}, {"steps": [{"kind": "do", "change": {"do": "release.approve"}}]},
-                         {"steps": [{"kind": "do", "change": {"do": "goal.start"}}]}, {"severity": "huge"}, {"environment": "Mars", "version": "1"}, {"environment": "Live"}, {"due": "x"}, {"steps": [{"kind": "until", "date": "2027-01-01"}] * 13}):
+            for data in (
+                {"steps": [{"kind": "x"}]},
+                {"steps": "x"},
+                {"steps": [1]},
+                {"steps": [{"kind": "until", "date": "soon"}]},
+                {"steps": [{"kind": "tickets", "where": {}}]},
+                {"steps": [{"kind": "tickets", "where": {"under": "x"}}]},
+                {"steps": [{"kind": "do", "change": {"do": "release.approve"}}]},
+                {"steps": [{"kind": "do", "change": {"do": "goal.start"}}]},
+                {"severity": "huge"},
+                {"environment": "Mars", "version": "1"},
+                {"environment": "Live"},
+                {"due": "x"},
+                {"steps": [{"kind": "until", "date": "2027-01-01"}] * 13},
+            ):
                 with self.subTest(data), self.assertRaises(AppError):
                     self.goals.add(data)
 
     def test_the_ai_starts_one_with_a_yes(self):
         with access.acting_as(self.lea):
-            plan = self.app.plans.prepare({"do": "goal.start", "severity": "critical", "due": SOON, "environment": "live", "version": "3"})
-            self.assertEqual([f[2] for f in plan["changes"][0]["fields"]], ["Find the critical issues", f"Give them to the owners, due {SOON}", "Wait for the fixes", "Prove the fixes with a new scan", "Ask for the release 3 to Live", "A person approves"])
+            plan = self.app.plans.prepare(
+                {"do": "goal.start", "severity": "critical", "due": SOON, "environment": "live", "version": "3"}
+            )
+            self.assertEqual(
+                [f[2] for f in plan["changes"][0]["fields"]],
+                [
+                    "Find the critical issues",
+                    f"Give them to the owners, due {SOON}",
+                    "Wait for the fixes",
+                    "Prove the fixes with a new scan",
+                    "Ask for the release 3 to Live",
+                    "A person approves",
+                ],
+            )
             self.assertEqual(self.goals.list()["goals"], [])
         self.call(self.lea, "POST", f"/api/plans/{plan['id']}/yes")
         with access.acting_as(self.lea):

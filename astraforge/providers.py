@@ -1,42 +1,125 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Talks to AI providers. Each one becomes the same simple stream of events."""
+
 from __future__ import annotations
 
 import json
 import re
-from typing import Iterator
+from collections.abc import Iterator
 from urllib.parse import quote, urlsplit
 
 from . import net
-from .errors import UsageLimit, AppError, ServiceError
+from .errors import AppError, ServiceError, UsageLimit
 
 # kind: which request format the provider uses. local: may run on your own network over plain HTTP.
 PRESETS = [
-    dict(id="openai", name="OpenAI", kind="openai", base="https://api.openai.com/v1", key="required",
-         logo="", help="Create a key at platform.openai.com. API use is billed separately from ChatGPT."),
-    dict(id="chatgpt", name="ChatGPT plan", kind="chatgpt", base="https://api.openai.com/v1", key="sign-in",
-         logo="", help="Uses your eligible ChatGPT plan. You sign in on OpenAI's own page."),
-    dict(id="anthropic", name="Claude (Anthropic)", kind="anthropic", base="https://api.anthropic.com", key="required",
-         logo="anthropic", help="Create a key at platform.claude.com. Claude app plans cannot be used here."),
-    dict(id="gemini", name="Google Gemini", kind="gemini", base="https://generativelanguage.googleapis.com", key="required",
-         logo="googlegemini", help="Create a key at aistudio.google.com."),
-    dict(id="mistral", name="Mistral", kind="openai", base="https://api.mistral.ai/v1", key="required",
-         logo="mistralai", help="Create a key at console.mistral.ai."),
-    dict(id="deepseek", name="DeepSeek", kind="openai", base="https://api.deepseek.com", key="required",
-         logo="deepseek", help="Create a key at platform.deepseek.com."),
-    dict(id="openrouter", name="OpenRouter", kind="openai", base="https://openrouter.ai/api/v1", key="required",
-         logo="openrouter", help="One key for many models. Create it at openrouter.ai."),
-    dict(id="azure-openai", name="Azure OpenAI", kind="openai", base="", key="required", logo="",
-         help="Address looks like https://NAME.openai.azure.com/openai/v1. The model is your deployment name."),
-    dict(id="ollama", name="Ollama", kind="ollama", base="http://127.0.0.1:11434", key="none", local=True,
-         logo="ollama", help="Free models on your own PC. Install Ollama and download a model first."),
-    dict(id="lmstudio", name="LM Studio", kind="openai", base="http://127.0.0.1:1234/v1", key="optional", local=True,
-         logo="", help="Start the local server in LM Studio first."),
-    dict(id="custom", name="Other compatible service", kind="openai", base="", key="optional", local=True, logo="",
-         help="Any service that offers an OpenAI-compatible chat API, such as vLLM or llama.cpp."),
+    dict(
+        id="openai",
+        name="OpenAI",
+        kind="openai",
+        base="https://api.openai.com/v1",
+        key="required",
+        logo="",
+        help="Create a key at platform.openai.com. API use is billed separately from ChatGPT.",
+    ),
+    dict(
+        id="chatgpt",
+        name="ChatGPT plan",
+        kind="chatgpt",
+        base="https://api.openai.com/v1",
+        key="sign-in",
+        logo="",
+        help="Uses your eligible ChatGPT plan. You sign in on OpenAI's own page.",
+    ),
+    dict(
+        id="anthropic",
+        name="Claude (Anthropic)",
+        kind="anthropic",
+        base="https://api.anthropic.com",
+        key="required",
+        logo="anthropic",
+        help="Create a key at platform.claude.com. Claude app plans cannot be used here.",
+    ),
+    dict(
+        id="gemini",
+        name="Google Gemini",
+        kind="gemini",
+        base="https://generativelanguage.googleapis.com",
+        key="required",
+        logo="googlegemini",
+        help="Create a key at aistudio.google.com.",
+    ),
+    dict(
+        id="mistral",
+        name="Mistral",
+        kind="openai",
+        base="https://api.mistral.ai/v1",
+        key="required",
+        logo="mistralai",
+        help="Create a key at console.mistral.ai.",
+    ),
+    dict(
+        id="deepseek",
+        name="DeepSeek",
+        kind="openai",
+        base="https://api.deepseek.com",
+        key="required",
+        logo="deepseek",
+        help="Create a key at platform.deepseek.com.",
+    ),
+    dict(
+        id="openrouter",
+        name="OpenRouter",
+        kind="openai",
+        base="https://openrouter.ai/api/v1",
+        key="required",
+        logo="openrouter",
+        help="One key for many models. Create it at openrouter.ai.",
+    ),
+    dict(
+        id="azure-openai",
+        name="Azure OpenAI",
+        kind="openai",
+        base="",
+        key="required",
+        logo="",
+        help="Address looks like https://NAME.openai.azure.com/openai/v1. The model is your deployment name.",
+    ),
+    dict(
+        id="ollama",
+        name="Ollama",
+        kind="ollama",
+        base="http://127.0.0.1:11434",
+        key="none",
+        local=True,
+        logo="ollama",
+        help="Free models on your own PC. Install Ollama and download a model first.",
+    ),
+    dict(
+        id="lmstudio",
+        name="LM Studio",
+        kind="openai",
+        base="http://127.0.0.1:1234/v1",
+        key="optional",
+        local=True,
+        logo="",
+        help="Start the local server in LM Studio first.",
+    ),
+    dict(
+        id="custom",
+        name="Other compatible service",
+        kind="openai",
+        base="",
+        key="optional",
+        local=True,
+        logo="",
+        help="Any service that offers an OpenAI-compatible chat API, such as vLLM or llama.cpp.",
+    ),
 ]
 BY_ID = {p["id"]: p for p in PRESETS}
-SEES = dict.fromkeys(("openai", "chatgpt", "anthropic", "gemini", "azure-openai"), True)  # their current models can look at pictures. For others the person says it
+SEES = dict.fromkeys(
+    ("openai", "chatgpt", "anthropic", "gemini", "azure-openai"), True
+)  # their current models can look at pictures. For others the person says it
 LARGEST_PICTURE = 3_700_000  # bytes. As text it is a third larger, and some providers stop at 5 MB
 
 
@@ -73,7 +156,10 @@ def _headers(kind: str, provider: str, key: str) -> dict:
 
 def list_models(provider: str, base: str, key: str) -> list[dict]:
     info = preset(provider)
-    kind, options = info["kind"], {"allow_private": bool(info.get("local")), "timeout": 20, "headers": _headers(info["kind"], provider, key)}
+    kind, options = (
+        info["kind"],
+        {"allow_private": bool(info.get("local")), "timeout": 20, "headers": _headers(info["kind"], provider, key)},
+    )
     if kind == "ollama":
         found = net.request_json(base + "/api/tags", **options).get("models", [])
         result = []
@@ -85,21 +171,40 @@ def list_models(provider: str, base: str, key: str) -> list[dict]:
                 context = next((int(v) for k, v in details.items() if k.endswith(".context_length")), 0)
             except (AppError, ValueError, TypeError):
                 pass
-            result.append({"id": item["name"], "name": item["name"], "context": min(context or 8192, 8192), "sees": sees})
+            result.append(
+                {"id": item["name"], "name": item["name"], "context": min(context or 8192, 8192), "sees": sees}
+            )
         return result
     if kind == "anthropic":
         items = net.request_json(base + "/v1/models?limit=100", **options).get("data", [])
-        return [{"id": m["id"], "name": m.get("display_name", m["id"]), "context": m.get("max_input_tokens") or 200000} for m in items]
+        return [
+            {"id": m["id"], "name": m.get("display_name", m["id"]), "context": m.get("max_input_tokens") or 200000}
+            for m in items
+        ]
     if kind == "gemini":
         items = net.request_json(base + "/v1beta/models?pageSize=200", **options).get("models", [])
-        return [{"id": m["name"].removeprefix("models/"), "name": m.get("displayName", m["name"]), "context": m.get("inputTokenLimit") or 0}
-                for m in items if "generateContent" in m.get("supportedGenerationMethods", [])]
+        return [
+            {
+                "id": m["name"].removeprefix("models/"),
+                "name": m.get("displayName", m["name"]),
+                "context": m.get("inputTokenLimit") or 0,
+            }
+            for m in items
+            if "generateContent" in m.get("supportedGenerationMethods", [])
+        ]
     data = net.request_json(base + "/models", **options)
     if kind == "chatgpt":
-        return [{"id": m["slug"], "name": m.get("display_name", m["slug"]), "context": 0}
-                for m in data.get("models", []) if m.get("visibility") == "list"]
+        return [
+            {"id": m["slug"], "name": m.get("display_name", m["slug"]), "context": 0}
+            for m in data.get("models", [])
+            if m.get("visibility") == "list"
+        ]
     items = data.get("data", []) if isinstance(data, dict) else data
-    return [{"id": m["id"], "name": m.get("name") or m["id"], "context": m.get("context_length") or 0} for m in items if m.get("id")]
+    return [
+        {"id": m["id"], "name": m.get("name") or m["id"], "context": m.get("context_length") or 0}
+        for m in items
+        if m.get("id")
+    ]
 
 
 def takes_pdf(model: dict) -> bool:
@@ -111,7 +216,13 @@ def _with_pictures(kind: str, message: dict) -> dict:
     """A message in the words of this provider."""
     role, text, media = message["role"], message["content"], message.get("media")
     if kind == "gemini":
-        return {"role": "model" if role == "assistant" else "user", "parts": [*({"inlineData": {"mimeType": m["type"], "data": m["data"]}} for m in media or ()), {"text": text}]}
+        return {
+            "role": "model" if role == "assistant" else "user",
+            "parts": [
+                *({"inlineData": {"mimeType": m["type"], "data": m["data"]}} for m in media or ()),
+                {"text": text},
+            ],
+        }
     if not media:
         return {"role": role, "content": text}
     if kind == "ollama":
@@ -120,17 +231,40 @@ def _with_pictures(kind: str, message: dict) -> dict:
     for m in media:
         picture, address = m["type"].startswith("image/"), f"data:{m['type']};base64,{m['data']}"
         if kind == "anthropic":
-            parts.append({"type": "image" if picture else "document", "source": {"type": "base64", "media_type": m["type"], "data": m["data"]}})
+            parts.append(
+                {
+                    "type": "image" if picture else "document",
+                    "source": {"type": "base64", "media_type": m["type"], "data": m["data"]},
+                }
+            )
         elif kind == "chatgpt":
-            parts.append({"type": "input_image", "image_url": address} if picture else {"type": "input_file", "filename": m["name"], "file_data": address})
+            parts.append(
+                {"type": "input_image", "image_url": address}
+                if picture
+                else {"type": "input_file", "filename": m["name"], "file_data": address}
+            )
         else:
-            parts.append({"type": "image_url", "image_url": {"url": address}} if picture else {"type": "file", "file": {"filename": m["name"], "file_data": address}})
+            parts.append(
+                {"type": "image_url", "image_url": {"url": address}}
+                if picture
+                else {"type": "file", "file": {"filename": m["name"], "file_data": address}}
+            )
     return {"role": role, "content": [*parts, {"type": "input_text" if kind == "chatgpt" else "text", "text": text}]}
 
 
 NATIVE = {"openai", "chatgpt", "anthropic", "gemini"}
 TOOL_NAME = "astraforge_instruction"
-TOOL_SCHEMA = {"type": "object", "properties": {"instruction": {"type": "string", "description": "One complete LOOK, SHOW or DO line with a JSON object, following AstraForge's system instructions."}}, "required": ["instruction"], "additionalProperties": False}
+TOOL_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "instruction": {
+            "type": "string",
+            "description": "One complete LOOK, SHOW or DO line with a JSON object, following AstraForge's system instructions.",
+        }
+    },
+    "required": ["instruction"],
+    "additionalProperties": False,
+}
 TOOL_DESCRIPTION = "Prepare or look up one AstraForge operation. The application enforces permissions, confirmation and validation. Never approve or send credentials."
 
 
@@ -157,22 +291,83 @@ def _native_messages(kind: str, messages: list[dict]) -> list[dict]:
         if calls:
             args = lambda c: {"instruction": c["instruction"]}
             if kind == "openai":
-                out.append({"role": "assistant", "content": None, "tool_calls": [{"id": c["id"], "type": "function", "function": {"name": TOOL_NAME, "arguments": json.dumps(args(c))}} for c in calls]})
+                out.append(
+                    {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [
+                            {
+                                "id": c["id"],
+                                "type": "function",
+                                "function": {"name": TOOL_NAME, "arguments": json.dumps(args(c))},
+                            }
+                            for c in calls
+                        ],
+                    }
+                )
             elif kind == "chatgpt":
-                out.extend({"type": "function_call", "call_id": c["id"], "name": TOOL_NAME, "arguments": json.dumps(args(c))} for c in calls)
+                out.extend(
+                    {"type": "function_call", "call_id": c["id"], "name": TOOL_NAME, "arguments": json.dumps(args(c))}
+                    for c in calls
+                )
             elif kind == "anthropic":
-                out.append({"role": "assistant", "content": [{"type": "tool_use", "id": c["id"], "name": TOOL_NAME, "input": args(c)} for c in calls]})
+                out.append(
+                    {
+                        "role": "assistant",
+                        "content": [
+                            {"type": "tool_use", "id": c["id"], "name": TOOL_NAME, "input": args(c)} for c in calls
+                        ],
+                    }
+                )
             else:
-                out.append({"role": "model", "parts": [{"functionCall": {"name": TOOL_NAME, "args": args(c), **({"id": c["id"]} if c.get("id") else {})}, **({"thoughtSignature": c["signature"]} if c.get("signature") else {})} for c in calls]})
+                out.append(
+                    {
+                        "role": "model",
+                        "parts": [
+                            {
+                                "functionCall": {
+                                    "name": TOOL_NAME,
+                                    "args": args(c),
+                                    **({"id": c["id"]} if c.get("id") else {}),
+                                },
+                                **({"thoughtSignature": c["signature"]} if c.get("signature") else {}),
+                            }
+                            for c in calls
+                        ],
+                    }
+                )
         elif results:
             if kind == "openai":
                 out.extend({"role": "tool", "tool_call_id": c["id"], "content": m["content"]} for c in results)
             elif kind == "chatgpt":
-                out.extend({"type": "function_call_output", "call_id": c["id"], "output": m["content"]} for c in results)
+                out.extend(
+                    {"type": "function_call_output", "call_id": c["id"], "output": m["content"]} for c in results
+                )
             elif kind == "anthropic":
-                out.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": c["id"], "content": m["content"]} for c in results]})
+                out.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "tool_result", "tool_use_id": c["id"], "content": m["content"]} for c in results
+                        ],
+                    }
+                )
             else:
-                out.append({"role": "user", "parts": [{"functionResponse": {"name": TOOL_NAME, "response": {"result": m["content"]}, **({"id": c["id"]} if c.get("id") else {})}} for c in results]})
+                out.append(
+                    {
+                        "role": "user",
+                        "parts": [
+                            {
+                                "functionResponse": {
+                                    "name": TOOL_NAME,
+                                    "response": {"result": m["content"]},
+                                    **({"id": c["id"]} if c.get("id") else {}),
+                                }
+                            }
+                            for c in results
+                        ],
+                    }
+                )
         else:
             out.append(_with_pictures(kind, m))
     return out
@@ -183,9 +378,32 @@ def _tools(kind: str) -> list[dict]:
         return [{"name": TOOL_NAME, "description": TOOL_DESCRIPTION, "input_schema": TOOL_SCHEMA}]
     if kind == "gemini":
         # Gemini's OpenAPI subset supports this simple object without additionalProperties.
-        return [{"functionDeclarations": [{"name": TOOL_NAME, "description": TOOL_DESCRIPTION, "parameters": {"type": "OBJECT", "properties": {"instruction": {"type": "STRING", "description": TOOL_SCHEMA["properties"]["instruction"]["description"]}}, "required": ["instruction"]}}]}]
+        return [
+            {
+                "functionDeclarations": [
+                    {
+                        "name": TOOL_NAME,
+                        "description": TOOL_DESCRIPTION,
+                        "parameters": {
+                            "type": "OBJECT",
+                            "properties": {
+                                "instruction": {
+                                    "type": "STRING",
+                                    "description": TOOL_SCHEMA["properties"]["instruction"]["description"],
+                                }
+                            },
+                            "required": ["instruction"],
+                        },
+                    }
+                ]
+            }
+        ]
     function = {"name": TOOL_NAME, "description": TOOL_DESCRIPTION, "parameters": TOOL_SCHEMA}
-    return [{"type": "function", **function, "strict": True}] if kind == "chatgpt" else [{"type": "function", "function": {**function, "strict": True}}]
+    return (
+        [{"type": "function", **function, "strict": True}]
+        if kind == "chatgpt"
+        else [{"type": "function", "function": {**function, "strict": True}}]
+    )
 
 
 def _build(model: dict, key: str, system: str, messages: list[dict], native=False) -> tuple[str, dict, dict]:
@@ -195,9 +413,19 @@ def _build(model: dict, key: str, system: str, messages: list[dict], native=Fals
     messages = _native_messages(kind, messages) if native else [_with_pictures(kind, m) for m in messages]
     if kind == "ollama":
         options = {"num_ctx": model["context"], "num_predict": limit}
-        options["temperature"] = 0.2 if temperature is None else temperature  # small models keep to the form much better when they are calm
-        return base + "/api/chat", headers, {"model": name, "stream": True, "options": options,
-                                             "messages": [{"role": "system", "content": system}, *messages]}
+        options["temperature"] = (
+            0.2 if temperature is None else temperature
+        )  # small models keep to the form much better when they are calm
+        return (
+            base + "/api/chat",
+            headers,
+            {
+                "model": name,
+                "stream": True,
+                "options": options,
+                "messages": [{"role": "system", "content": system}, *messages],
+            },
+        )
     if kind == "anthropic":
         body = {"model": name, "max_tokens": limit, "system": system, "messages": messages, "stream": True}
         path = "/v1/messages"
@@ -205,15 +433,37 @@ def _build(model: dict, key: str, system: str, messages: list[dict], native=Fals
         config = {"maxOutputTokens": limit}
         if temperature is not None:
             config["temperature"] = temperature
-        return (f"{base}/v1beta/models/{quote(name, safe='')}:streamGenerateContent?alt=sse", headers,
-                {"systemInstruction": {"parts": [{"text": system}]}, "generationConfig": config,
-                 "contents": messages, **({"tools": _tools(kind)} if native else {})})
+        return (
+            f"{base}/v1beta/models/{quote(name, safe='')}:streamGenerateContent?alt=sse",
+            headers,
+            {
+                "systemInstruction": {"parts": [{"text": system}]},
+                "generationConfig": config,
+                "contents": messages,
+                **({"tools": _tools(kind)} if native else {}),
+            },
+        )
     elif kind == "chatgpt":
-        return base + "/responses", headers, {"model": name, "instructions": system, "input": messages, "store": False, "stream": True, **({"tools": _tools(kind)} if native else {})}
+        return (
+            base + "/responses",
+            headers,
+            {
+                "model": name,
+                "instructions": system,
+                "input": messages,
+                "store": False,
+                "stream": True,
+                **({"tools": _tools(kind)} if native else {}),
+            },
+        )
     else:
         openai_api = model["provider"] in ("openai", "azure-openai")
-        body = {"model": name, "stream": True, "messages": [{"role": "system", "content": system}, *messages],
-                ("max_completion_tokens" if openai_api else "max_tokens"): limit}
+        body = {
+            "model": name,
+            "stream": True,
+            "messages": [{"role": "system", "content": system}, *messages],
+            ("max_completion_tokens" if openai_api else "max_tokens"): limit,
+        }
         if openai_api:
             body["stream_options"] = {"include_usage": True}
         path = "/chat/completions"
@@ -254,6 +504,7 @@ def _failure(status: int, raw: bytes, host: str, retry_after=None, plan=False) -
         return ServiceError(f"{host} says the account has no credit left. Check billing with the provider.", status)
     if status == 429 or b"usage_limit" in text:
         import time
+
         reset = net.retry_at(retry_after)
         try:
             error = json.loads(raw)
@@ -266,22 +517,39 @@ def _failure(status: int, raw: bytes, host: str, retry_after=None, plan=False) -
                 reset = now + seconds
         except (AttributeError, ValueError, TypeError):
             pass
-        return UsageLimit("Your ChatGPT plan limit for this app has been reached." if plan else f"{host} is limiting requests.", reset)
+        return UsageLimit(
+            "Your ChatGPT plan limit for this app has been reached." if plan else f"{host} is limiting requests.", reset
+        )
     if b"context" in text and (b"length" in text or b"window" in text) or b"too long" in text:
-        return ServiceError("The model says this is too long. Lower the context size in Models or shorten the message.", status)
+        return ServiceError(
+            "The model says this is too long. Lower the context size in Models or shorten the message.", status
+        )
     if status in (400, 404, 415, 422) and any(w in text for w in (b"image", b"vision", b"multimodal")):
-        return ServiceError("This model cannot look at pictures. Choose another one, or switch off “Can look at pictures” for it in Models.", status)
+        return ServiceError(
+            "This model cannot look at pictures. Choose another one, or switch off “Can look at pictures” for it in Models.",
+            status,
+        )
     if b"temperature" in text and status == 400:
         return ServiceError("This model does not accept a temperature. Clear that field in Models.", status)
     if b"out of memory" in text or b"requires more system memory" in text:
-        return ServiceError("There is not enough memory for this model. Close other apps or choose a smaller model.", status)
+        return ServiceError(
+            "There is not enough memory for this model. Close other apps or choose a smaller model.", status
+        )
     if status == 404:
         return ServiceError("The provider does not have that model. Choose it again in Models.", status)
     return ServiceError(net.explain(status, host), status)
 
 
-STOPS = {"length": "length", "max_tokens": "length", "MAX_TOKENS": "length", "max_output_tokens": "length",
-         "content_filter": "filtered", "SAFETY": "filtered", "refusal": "filtered", "RECITATION": "filtered"}
+STOPS = {
+    "length": "length",
+    "max_tokens": "length",
+    "MAX_TOKENS": "length",
+    "max_output_tokens": "length",
+    "content_filter": "filtered",
+    "SAFETY": "filtered",
+    "refusal": "filtered",
+    "RECITATION": "filtered",
+}
 
 
 def stream(model: dict, key: str, system: str, messages: list[dict], native=False) -> Iterator[dict]:
@@ -292,17 +560,35 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
     url, headers, body = _build(model, key, system, messages, native)
     finish, tokens, ended = "", None, False
     calls = {}
-    with net.open_url(url, method="POST", headers={"Content-Type": "application/json", "Accept": "*/*", **headers},
-                      body=json.dumps(body).encode(), timeout=300, allow_private=bool(info.get("local"))) as response:
+    with net.open_url(
+        url,
+        method="POST",
+        headers={"Content-Type": "application/json", "Accept": "*/*", **headers},
+        body=json.dumps(body).encode(),
+        timeout=300,
+        allow_private=bool(info.get("local")),
+    ) as response:
         if response.status != 200:
             raw = response.read(8192)
-            if native and response.status in (400, 422) and any(word in raw.lower() for word in (b"tool", b"function calling", b"function_call")):
+            if (
+                native
+                and response.status in (400, 422)
+                and any(word in raw.lower() for word in (b"tool", b"function calling", b"function_call"))
+            ):
                 yield from stream(model, key, system, messages, native=False)
                 return
-            raise _failure(response.status, raw, urlsplit(url).hostname, response.getheader("Retry-After"), kind == "chatgpt")
+            raise _failure(
+                response.status, raw, urlsplit(url).hostname, response.getheader("Retry-After"), kind == "chatgpt"
+            )
         for event in _lines(response):
             if event.get("error"):
-                raise _failure(500, json.dumps(event["error"]).encode(), urlsplit(url).hostname, response.getheader("Retry-After"), kind == "chatgpt")
+                raise _failure(
+                    500,
+                    json.dumps(event["error"]).encode(),
+                    urlsplit(url).hostname,
+                    response.getheader("Retry-After"),
+                    kind == "chatgpt",
+                )
             text = ""
             if kind == "ollama":
                 text = event.get("message", {}).get("content", "")
@@ -311,9 +597,17 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
             elif kind == "anthropic":
                 if event["type"] == "message_start":
                     tokens = event["message"].get("usage", {}).get("input_tokens")
-                elif native and event["type"] == "content_block_start" and event.get("content_block", {}).get("type") == "tool_use":
+                elif (
+                    native
+                    and event["type"] == "content_block_start"
+                    and event.get("content_block", {}).get("type") == "tool_use"
+                ):
                     block = event["content_block"]
-                    calls[event["index"]] = {"id": block.get("id"), "name": block.get("name"), "args": json.dumps(block["input"]) if block.get("input") else ""}
+                    calls[event["index"]] = {
+                        "id": block.get("id"),
+                        "name": block.get("name"),
+                        "args": json.dumps(block["input"]) if block.get("input") else "",
+                    }
                 elif event["type"] == "content_block_delta":
                     delta = event["delta"]
                     if native and delta.get("type") == "input_json_delta" and event.get("index") in calls:
@@ -327,12 +621,19 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
             elif kind == "gemini":
                 tokens = event.get("usageMetadata", {}).get("promptTokenCount", tokens)
                 for candidate in event.get("candidates", [])[:1]:
-                    text = "".join(p.get("text", "") for p in candidate.get("content", {}).get("parts", []) if not p.get("thought"))
+                    text = "".join(
+                        p.get("text", "") for p in candidate.get("content", {}).get("parts", []) if not p.get("thought")
+                    )
                     if native:
                         for part in candidate.get("content", {}).get("parts", []):
                             if part.get("functionCall"):
                                 call = part["functionCall"]
-                                calls[len(calls)] = {"id": call.get("id"), "name": call.get("name"), "args": call.get("args"), "signature": part.get("thoughtSignature")}
+                                calls[len(calls)] = {
+                                    "id": call.get("id"),
+                                    "name": call.get("name"),
+                                    "args": call.get("args"),
+                                    "signature": part.get("thoughtSignature"),
+                                }
                     if candidate.get("finishReason"):
                         finish, ended = candidate["finishReason"], True
                 if event.get("promptFeedback", {}).get("blockReason"):
@@ -341,22 +642,44 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
                 step = event.get("type")
                 if step == "response.output_text.delta":
                     text = event.get("delta", "")
-                elif native and step == "response.output_item.done" and event.get("item", {}).get("type") == "function_call":
+                elif (
+                    native
+                    and step == "response.output_item.done"
+                    and event.get("item", {}).get("type") == "function_call"
+                ):
                     item = event["item"]
-                    calls[event["output_index"]] = {"id": item.get("call_id"), "name": item.get("name"), "args": item.get("arguments")}
+                    calls[event["output_index"]] = {
+                        "id": item.get("call_id"),
+                        "name": item.get("name"),
+                        "args": item.get("arguments"),
+                    }
                 elif step in ("response.completed", "response.incomplete"):
                     result = event.get("response", {})
                     if native and step == "response.completed":
                         for index, item in enumerate(result.get("output", [])):
                             if item.get("type") == "function_call":
-                                calls[index] = {"id": item.get("call_id"), "name": item.get("name"), "args": item.get("arguments")}
+                                calls[index] = {
+                                    "id": item.get("call_id"),
+                                    "name": item.get("name"),
+                                    "args": item.get("arguments"),
+                                }
                     tokens = (result.get("usage") or {}).get("input_tokens")
-                    finish = (result.get("incomplete_details") or {}).get("reason", "stop") if step.endswith("incomplete") else "stop"
+                    finish = (
+                        (result.get("incomplete_details") or {}).get("reason", "stop")
+                        if step.endswith("incomplete")
+                        else "stop"
+                    )
                     ended = True
                 elif step == "response.failed":
                     code = str(((event.get("response") or {}).get("error") or event.get("error") or {}).get("code", ""))
                     if "usage_limit" in code:
-                        raise _failure(429, json.dumps((event.get("response") or {}).get("error") or event.get("error") or {}).encode(), urlsplit(url).hostname, response.getheader("Retry-After"), True)
+                        raise _failure(
+                            429,
+                            json.dumps((event.get("response") or {}).get("error") or event.get("error") or {}).encode(),
+                            urlsplit(url).hostname,
+                            response.getheader("Retry-After"),
+                            True,
+                        )
                     raise ServiceError("ChatGPT could not complete the request. Try again later.")
             else:
                 tokens = (event.get("usage") or {}).get("prompt_tokens", tokens)
@@ -385,7 +708,13 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
             line = _call_line(call.get("args"))
             if call.get("name") != TOOL_NAME or not line or (kind != "gemini" and not call.get("id")):
                 raise ServiceError("The model sent an invalid tool call. No calls from this response were used.")
-            decoded.append({"id": call.get("id"), "instruction": line, **({"signature": call["signature"]} if call.get("signature") else {})})
+            decoded.append(
+                {
+                    "id": call.get("id"),
+                    "instruction": line,
+                    **({"signature": call["signature"]} if call.get("signature") else {}),
+                }
+            )
         yield {"text": "\n" + "\n".join(c["instruction"] for c in decoded), "native_calls": decoded}
     yield {"done": reason, "input": tokens}
 

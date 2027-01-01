@@ -10,14 +10,54 @@ from astraforge.github import apply_edits
 from tests.support import openai_reply
 from tests.test_people import PeopleCase
 
-KEY = "-----BEGIN " + "PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEF\nAASCBKcwggSjAgEAAoIBAQ\n-----END " + "PRIVATE KEY-----"
+KEY = (
+    "-----BEGIN "
+    + "PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEF\nAASCBKcwggSjAgEAAoIBAQ\n-----END "
+    + "PRIVATE KEY-----"
+)
 PLANTED = {  # what must be found, and the kind
-    KEY: "key", KEY.split("-----END")[0]: "key", "AKIA" + "ABCDEFGHIJKLMNOP": "token", "ghp_" + "a1" * 18: "token", "abC8Q~" + "a1B2" * 8: "token", "eyJhbGciOiJIUzI1" + ".eyJzdWIiOiIxMjM0" + ".abcdefghijklmnop": "token",
-    "password: Sommer2026!": "password", "my password is Karth1k#99, thanks": "password", '{"client_secret": "zu8-ab_99Xx"}': "password", "postgres://app:pa55wd@db/x": "password", "api_key='abc 123 def'": "password",
-    "4111 1111 1111 1111": "card", "5500-0000-0000-0004": "card", "3400 000000 00009": "card", "DE89 3704 0044 0532 0130 00": "iban", "GB82WEST12345698765432 AND MORE": "iban",
-    "123-45-6789": "person", "2341 2341 2346": "person", "ABCPE1234F": "person", "AB 12 34 56 C": "person"}
-HARMLESS = ("the password is wrong", "Password reset is needed", "password = os.environ['X']", "password=self.password", "password=getpass()", "secret: ${{ secrets.X }}", "password: <your password>", "password: changeme", "token=example",
-            "1767139200000", "4111 1111 1111 1112", "build 20261231123456", "DE89 3704 0044 0532 0130 01", "PAY-1234", "2341 2341 2341", "555-0100", "https://example.com/a:b@c", 'DO {"do": "ticket.move", "items": [7, 8], "to": "Done"}', "3f2504e0-4f89-41d3-9a0c-0305e82c3301")
+    KEY: "key",
+    KEY.split("-----END")[0]: "key",
+    "AKIA" + "ABCDEFGHIJKLMNOP": "token",
+    "ghp_" + "a1" * 18: "token",
+    "abC8Q~" + "a1B2" * 8: "token",
+    "eyJhbGciOiJIUzI1" + ".eyJzdWIiOiIxMjM0" + ".abcdefghijklmnop": "token",
+    "password: Sommer2026!": "password",
+    "my password is Karth1k#99, thanks": "password",
+    '{"client_secret": "zu8-ab_99Xx"}': "password",
+    "postgres://app:pa55wd@db/x": "password",
+    "api_key='abc 123 def'": "password",
+    "4111 1111 1111 1111": "card",
+    "5500-0000-0000-0004": "card",
+    "3400 000000 00009": "card",
+    "DE89 3704 0044 0532 0130 00": "iban",
+    "GB82WEST12345698765432 AND MORE": "iban",
+    "123-45-6789": "person",
+    "2341 2341 2346": "person",
+    "ABCPE1234F": "person",
+    "AB 12 34 56 C": "person",
+}
+HARMLESS = (
+    "the password is wrong",
+    "Password reset is needed",
+    "password = os.environ['X']",
+    "password=self.password",
+    "password=getpass()",
+    "secret: ${{ secrets.X }}",
+    "password: <your password>",
+    "password: changeme",
+    "token=example",
+    "1767139200000",
+    "4111 1111 1111 1112",
+    "build 20261231123456",
+    "DE89 3704 0044 0532 0130 01",
+    "PAY-1234",
+    "2341 2341 2341",
+    "555-0100",
+    "https://example.com/a:b@c",
+    'DO {"do": "ticket.move", "items": [7, 8], "to": "Done"}',
+    "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+)
 
 
 class CarefulTests(PeopleCase):
@@ -25,7 +65,10 @@ class CarefulTests(PeopleCase):
         super().setUp()
         self.net = self.online(lambda r: (200, openai_reply(self.says)))
         self.says = "Fine."
-        self.lea, self.ada = self.person("Lea", ("tech_lead", self.red)), self.person("Ada", ("platform_admin", EVERYWHERE))
+        self.lea, self.ada = (
+            self.person("Lea", ("tech_lead", self.red)),
+            self.person("Ada", ("platform_admin", EVERYWHERE)),
+        )
         with access.acting_as(self.lea):
             self.model = self.add_model(context=32000, max_sensitivity="internal")
             self.chat = self.app.chat.create(self.model)["id"]
@@ -36,7 +79,11 @@ class CarefulTests(PeopleCase):
             return self.careful.save(data)
 
     def send(self, text, **more):
-        return list(self.call(self.lea, "POST", f"/api/conversations/{self.chat}/send", {"model": self.model, "text": text, **more}))
+        return list(
+            self.call(
+                self.lea, "POST", f"/api/conversations/{self.chat}/send", {"model": self.model, "text": text, **more}
+            )
+        )
 
     def reached(self) -> str:
         return "".join(json.dumps(r["json"], ensure_ascii=False) for r in self.net.requests)
@@ -53,7 +100,20 @@ class CarefulTests(PeopleCase):
 
     def test_long_and_strange_text_is_quick(self):
         started = time.monotonic()
-        for text in ("-----BEGIN PRIVATE " + "KEY-----", "1 ", "a", "DE89 ", "eyJa", "password ", "a.b.", "http://", "A1B2 ", "password:", "4", "- "):
+        for text in (
+            "-----BEGIN PRIVATE " + "KEY-----",
+            "1 ",
+            "a",
+            "DE89 ",
+            "eyJa",
+            "password ",
+            "a.b.",
+            "http://",
+            "A1B2 ",
+            "password:",
+            "4",
+            "- ",
+        ):
             self.careful.find(text * (200_000 // len(text)))
         self.assertLess(time.monotonic() - started, 20)
 
@@ -64,7 +124,16 @@ class CarefulTests(PeopleCase):
         reached = self.reached()
         with access.acting_as(self.lea):
             kept = json.dumps(self.app.chat.get(self.chat))
-        for value in ("Sommer2026!", "Karth1k#99", "zu8-ab_99Xx", "pa55wd", "abc 123 def", "MIIEvQIBADAN", "AKIAABCDEF", "ghp_a1a1"):
+        for value in (
+            "Sommer2026!",
+            "Karth1k#99",
+            "zu8-ab_99Xx",
+            "pa55wd",
+            "abc 123 def",
+            "MIIEvQIBADAN",
+            "AKIAABCDEF",
+            "ghp_a1a1",
+        ):
             self.assertNotIn(value, reached)
             self.assertNotIn(value, kept)
         self.assertIn("[password hidden]", reached)
@@ -75,7 +144,10 @@ class CarefulTests(PeopleCase):
     def test_a_card_number_goes_only_after_a_look(self):
         with self.assertRaises(Sensitive) as caught:
             self.send("Pay with 4111 1111 1111 1111")
-        self.assertEqual(caught.exception.more["careful"], [{"kind": "card", "name": "a card number", "shape": "#### #### #### ####"}])
+        self.assertEqual(
+            caught.exception.more["careful"],
+            [{"kind": "card", "name": "a card number", "shape": "#### #### #### ####"}],
+        )
         self.assertNotIn("4111", self.reached())
         self.send("Pay with 4111 1111 1111 1111", sure=True)
         self.assertIn("4111 1111 1111 1111", self.reached())
@@ -91,7 +163,12 @@ class CarefulTests(PeopleCase):
         self.rules(rules={"card": {"action": "hide"}})  # from now on also what stands in the chat already
         self.net.requests.clear()
         self.send("And now?")
-        self.call(self.lea, "POST", f"/api/projects/{project}/assist", {"model": self.model, "question": "password: Sommer2026! card 4111 1111 1111 1111"})
+        self.call(
+            self.lea,
+            "POST",
+            f"/api/projects/{project}/assist",
+            {"model": self.model, "question": "password: Sommer2026! card 4111 1111 1111 1111"},
+        )
         self.assertIn("[card number hidden]", self.reached())
         self.assertNotIn("Sommer2026", self.reached())
         self.assertNotIn("4111 1111", self.reached())
@@ -112,10 +189,22 @@ class CarefulTests(PeopleCase):
         self.assertEqual(self.events("careful.stopped")[0]["result"], "a bank account number")
 
     def test_own_patterns_and_forms_that_are_none(self):
-        self.rules(own=[{"name": "Employee number", "mask": "EMP-######"}], fine=["4111 1111 #### ####"], rules={"own:Employee number": {"action": "hide"}})
+        self.rules(
+            own=[{"name": "Employee number", "mask": "EMP-######"}],
+            fine=["4111 1111 #### ####"],
+            rules={"own:Employee number": {"action": "hide"}},
+        )
         self.send("EMP-123456 paid 4111 1111 1111 1111, not EMP-1234567")
         self.assertIn("[Employee number hidden] paid 4111 1111 1111 1111, not EMP-1234567", self.reached())
-        for bad in ({"own": [{"name": "x", "mask": "##"}]}, {"own": [{"name": "", "mask": "####"}]}, {"own": "x"}, {"rules": {"card": {"action": "maybe"}}}, {"teams": {"nothing": {}}}, {"own": [{"name": "a", "mask": "####"}] * 2}, {"fine": ["(a+)+$"]}):
+        for bad in (
+            {"own": [{"name": "x", "mask": "##"}]},
+            {"own": [{"name": "", "mask": "####"}]},
+            {"own": "x"},
+            {"rules": {"card": {"action": "maybe"}}},
+            {"teams": {"nothing": {}}},
+            {"own": [{"name": "a", "mask": "####"}] * 2},
+            {"fine": ["(a+)+$"]},
+        ):
             with self.assertRaises(AppError):
                 self.rules(**bad)
         with access.acting_as(self.lea):
@@ -137,7 +226,9 @@ class CarefulTests(PeopleCase):
 
     def test_sharing_looks_too(self):
         with access.acting_as(self.lea):
-            make = lambda text: self.app.day.keep({"kind": "document", "title": "Notes", "content": {"text": text}})["id"]  # noqa: E731
+            make = lambda text: self.app.day.keep({"kind": "document", "title": "Notes", "content": {"text": text}})[
+                "id"
+            ]
             secret, card, clean = make('password: "Sommer 2026"'), make("4111 1111 1111 1111"), make("Nothing")
             with self.assertRaisesRegex(AppError, "Take it out"):
                 self.app.day.share(secret, self.red, True)

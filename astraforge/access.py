@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Who is asking, and what they may do. Without a person, everything is refused."""
+
 from __future__ import annotations
 
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import Iterator, Mapping
 
 from .errors import AppError, Forbidden, NotFound
 
@@ -62,24 +63,82 @@ PERMISSIONS = {
     "release.emergency": "Release alone in an emergency, where the environment allows it",
 }
 # How the list is shown when someone makes a role
-AREAS = (("Everyone", ("app.use",)), ("Planning", ("work.",)), ("Security", ("scan.", "risk.")), ("Code", ("code.",)), ("Delivery", ("pipeline.", "change.", "release.")), ("AI", ("model.read", "model.use", "ai.", "goal.")),
-         ("Reports and evidence", ("report.", "history.", "evidence.")), ("Applications and connections", ("application.", "connection.", "model.manage")), ("Teams", ("team.", "access.")), ("The whole organization", ("org.", "app.manage", "app.system", "app.ai")))
+AREAS = (
+    ("Everyone", ("app.use",)),
+    ("Planning", ("work.",)),
+    ("Security", ("scan.", "risk.")),
+    ("Code", ("code.",)),
+    ("Delivery", ("pipeline.", "change.", "release.")),
+    ("AI", ("model.read", "model.use", "ai.", "goal.")),
+    ("Reports and evidence", ("report.", "history.", "evidence.")),
+    ("Applications and connections", ("application.", "connection.", "model.manage")),
+    ("Teams", ("team.", "access.")),
+    ("The whole organization", ("org.", "app.manage", "app.system", "app.ai")),
+)
 # A right that does nothing without another one
-WITH = {"work.comment": "work.read", "work.edit": "work.read", "work.delete": "work.read", "work.plan": "work.read", "work.manage": "work.read", "work.remove": "work.manage", "scan.run": "scan.read", "risk.approve": "scan.read", "code.edit": "code.read", "code.publish": "code.edit",
-        "pipeline.run": "pipeline.read", "change.review": "work.read", "release.ask": "pipeline.read", "release.approve": "pipeline.read", "release.manage": "pipeline.read", "release.emergency": "release.ask", "model.use": "model.read", "ai.change": "model.use", "goal.run": "ai.change", "model.manage": "model.read",
-        "connection.use": "connection.read", "connection.change": "connection.use", "connection.own": "connection.use", "connection.manage": "connection.read", "application.manage": "application.read", "team.manage": "team.read", "access.review": "team.read", "history.export": "history.read", "evidence.export": "evidence.read", "evidence.read": "team.read",
-        "org.manage": "team.manage", "org.roles": "team.read", "org.signin": "team.read"}
-APPROVAL_RIGHTS = {"connector": "connection.change", "pull_request": "code.publish", "workflow": "pipeline.run", "release": "pipeline.run"}
+WITH = {
+    "work.comment": "work.read",
+    "work.edit": "work.read",
+    "work.delete": "work.read",
+    "work.plan": "work.read",
+    "work.manage": "work.read",
+    "work.remove": "work.manage",
+    "scan.run": "scan.read",
+    "risk.approve": "scan.read",
+    "code.edit": "code.read",
+    "code.publish": "code.edit",
+    "pipeline.run": "pipeline.read",
+    "change.review": "work.read",
+    "release.ask": "pipeline.read",
+    "release.approve": "pipeline.read",
+    "release.manage": "pipeline.read",
+    "release.emergency": "release.ask",
+    "model.use": "model.read",
+    "ai.change": "model.use",
+    "goal.run": "ai.change",
+    "model.manage": "model.read",
+    "connection.use": "connection.read",
+    "connection.change": "connection.use",
+    "connection.own": "connection.use",
+    "connection.manage": "connection.read",
+    "application.manage": "application.read",
+    "team.manage": "team.read",
+    "access.review": "team.read",
+    "history.export": "history.read",
+    "evidence.export": "evidence.read",
+    "evidence.read": "team.read",
+    "org.manage": "team.manage",
+    "org.roles": "team.read",
+    "org.signin": "team.read",
+}
+APPROVAL_RIGHTS = {
+    "connector": "connection.change",
+    "pull_request": "code.publish",
+    "workflow": "pipeline.run",
+    "release": "pipeline.run",
+}
 EVERYWHERE = "*"
 PERSONAL_TEAM = "personal"
 REFUSED = "You do not have access to do this."
 
 # What a role for one project can give. Whoever has one is not in the team and sees nothing else of it
-LEVELS = {"see": ("Read tickets", frozenset({"app.use", "work.read"})), "comment": ("Read and comment", frozenset({"app.use", "work.read", "work.comment"})),
-          "work": ("Add and change tickets", frozenset({"app.use", "work.read", "work.comment", "work.edit"})), "lead": ("Also plan sprints", frozenset({"app.use", "work.read", "work.comment", "work.edit", "work.plan"}))}
+LEVELS = {
+    "see": ("Read tickets", frozenset({"app.use", "work.read"})),
+    "comment": ("Read and comment", frozenset({"app.use", "work.read", "work.comment"})),
+    "work": ("Add and change tickets", frozenset({"app.use", "work.read", "work.comment", "work.edit"})),
+    "lead": ("Also plan sprints", frozenset({"app.use", "work.read", "work.comment", "work.edit", "work.plan"})),
+}
 
 DECIDES = {"risk.approve", "change.review", "release.approve"}  # the word of a person. A token never has these
-ORGANIZATION = {"org.manage", "org.roles", "org.signin", "app.manage", "app.system", "app.ai", "case.manage"}  # these change something for every team
+ORGANIZATION = {
+    "org.manage",
+    "org.roles",
+    "org.signin",
+    "app.manage",
+    "app.system",
+    "app.ai",
+    "case.manage",
+}  # these change something for every team
 STRONG = DECIDES | ORGANIZATION | {"release.emergency"}  # an administrator gives these only with a second one
 
 
@@ -90,7 +149,9 @@ class Actor:
     id: str
     name: str
     rights: Mapping[str, frozenset[str]]
-    guest: Mapping[str, frozenset[str]] = field(default_factory=dict)  # teams where they only have a role for single projects. The database shows which
+    guest: Mapping[str, frozenset[str]] = field(
+        default_factory=dict
+    )  # teams where they only have a role for single projects. The database shows which
 
     def can(self, permission: str, team: str | None = None) -> bool:
         """With a team: may they do this there? Without one: may they do it in any team?
@@ -99,12 +160,27 @@ class Actor:
         """
         if permission not in PERMISSIONS:
             raise ValueError(f"Unknown permission: {permission}")
-        teams = (EVERYWHERE,) if permission in ORGANIZATION and team is None else self.rights if team is None else (team, EVERYWHERE)
-        return any(permission in self.rights.get(t, ()) for t in teams) or permission in (self.guest.get(team, ()) if team else frozenset().union(*self.guest.values()))
+        teams = (
+            (EVERYWHERE,)
+            if permission in ORGANIZATION and team is None
+            else self.rights
+            if team is None
+            else (team, EVERYWHERE)
+        )
+        return any(permission in self.rights.get(t, ()) for t in teams) or permission in (
+            self.guest.get(team, ()) if team else frozenset().union(*self.guest.values())
+        )
 
-    def within(self, team: str) -> "Actor":
+    def within(self, team: str) -> Actor:
         """The same person, limited to one team. Rights that count everywhere count there too."""
-        return Actor(self.id, self.name, {team: self.rights.get(team, frozenset()) | self.rights.get(EVERYWHERE, frozenset())} if team not in self.guest else {}, {team: self.guest[team]} if team in self.guest else {})
+        return Actor(
+            self.id,
+            self.name,
+            {team: self.rights.get(team, frozenset()) | self.rights.get(EVERYWHERE, frozenset())}
+            if team not in self.guest
+            else {},
+            {team: self.guest[team]} if team in self.guest else {},
+        )
 
     def teams(self, permission: str) -> set[str]:
         """The teams where they hold this permission. EVERYWHERE is included as such."""
@@ -113,7 +189,9 @@ class Actor:
 
 # The personal edition has one person, who uses the same checks as everyone else.
 SYSTEM = Actor("system", "AstraForge", {})  # housekeeping only: it holds no permission
-SETUP = Actor("setup", "Setup", {EVERYWHERE: frozenset({"org.manage", "team.read", "team.manage"})})  # makes the first administrator
+SETUP = Actor(
+    "setup", "Setup", {EVERYWHERE: frozenset({"org.manage", "team.read", "team.manage"})}
+)  # makes the first administrator
 LOCAL_PERSON = Actor("local", "You", {EVERYWHERE: frozenset(PERMISSIONS)})
 
 _actor: ContextVar[Actor | None] = ContextVar("astraforge_actor", default=None)
@@ -192,7 +270,9 @@ def current() -> Actor:
 def require(permission: str, team: str | None = None) -> Actor:
     person = current()
     if not person.can(permission, team):
-        raise Forbidden(f"{REFUSED} It needs the right “{PERMISSIONS[permission]}”. Someone who manages your team, or an administrator, can give it.")
+        raise Forbidden(
+            f"{REFUSED} It needs the right “{PERMISSIONS[permission]}”. Someone who manages your team, or an administrator, can give it."
+        )
     return person
 
 

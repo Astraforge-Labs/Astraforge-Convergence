@@ -4,6 +4,7 @@
 A filter counts only when it is in this table and its value has the right form. So an address can lead only to a page of
 AstraForge, and the page asks the server again for what this person may see.
 """
+
 from __future__ import annotations
 
 import re
@@ -29,26 +30,65 @@ class Page(NamedTuple):
 
 
 PAGES = {
-    "issues": Page("Issues", "scan.read", "cops/issues", {"state": ("open", "accepted", "fixed", "wrong"), "severity": tuple(LEVELS), "late": YES, "text": WORDS, "repository": WORDS, "owner": WORDS}, "issues", "issue"),
-    "board": Page("Board", "work.read", "orchestrator/{project}/board", {"text": WORDS, "owner": WORDS, "type": TYPES, "late": YES, "running_sprint": YES}, "tickets"),
+    "issues": Page(
+        "Issues",
+        "scan.read",
+        "cops/issues",
+        {
+            "state": ("open", "accepted", "fixed", "wrong"),
+            "severity": tuple(LEVELS),
+            "late": YES,
+            "text": WORDS,
+            "repository": WORDS,
+            "owner": WORDS,
+        },
+        "issues",
+        "issue",
+    ),
+    "board": Page(
+        "Board",
+        "work.read",
+        "orchestrator/{project}/board",
+        {"text": WORDS, "owner": WORDS, "type": TYPES, "late": YES, "running_sprint": YES},
+        "tickets",
+    ),
     "sprints": Page("Sprints", "work.read", "orchestrator/{project}/plan", {}),
     "tests": Page("Tests", "work.read", "orchestrator/{project}/tests", {}),
     "findings": Page("Findings", "scan.read", "cops/findings", {"text": WORDS, "severity": tuple(LEVELS)}),
     "compare branches": Page("Compare branches", "scan.read", "cops/compare", {}),
-    "exceptions": Page("Exceptions", "scan.read", "cops/exceptions", {"state": ("asked", "approved", "refused", "ended")}),
-    "releases": Page("Releases", "pipeline.read", "deploy/releases", {"text": WORDS, "state": ("asked", "approved", "running", "done", "failed", "refused", "stopped")}, "releases", "release"),
-    "changes": Page("Changes", "work.read", "deploy/changes", {"text": WORDS, "state": ("asked", "approved", "refused", "replaced")}, "changes", "change"),
+    "exceptions": Page(
+        "Exceptions", "scan.read", "cops/exceptions", {"state": ("asked", "approved", "refused", "ended")}
+    ),
+    "releases": Page(
+        "Releases",
+        "pipeline.read",
+        "deploy/releases",
+        {"text": WORDS, "state": ("asked", "approved", "running", "done", "failed", "refused", "stopped")},
+        "releases",
+        "release",
+    ),
+    "changes": Page(
+        "Changes",
+        "work.read",
+        "deploy/changes",
+        {"text": WORDS, "state": ("asked", "approved", "refused", "replaced")},
+        "changes",
+        "change",
+    ),
     "pipelines": Page("Pipelines", "pipeline.read", "deploy/pipelines", {}),
     "infrastructure": Page("Infrastructure", "pipeline.read", "deploy/infrastructure", {}),
     "runs": Page("Runs", "pipeline.read", "deploy/runs", {}),
     "code": Page("Code", "code.read", "workbench", {}),
-    "applications": Page("Applications", "application.read", "applications/all", {"text": WORDS}, "applications", "application"),
+    "applications": Page(
+        "Applications", "application.read", "applications/all", {"text": WORDS}, "applications", "application"
+    ),
     "connections": Page("Connections", "connection.read", "connections", {}),
     "models": Page("AI models", "model.read", "models", {}),
     "teams": Page("Teams and people", "team.read", "teams", {}),
     "documents": Page("Made with you", "app.use", "made", {}, "", "made"),
     "my files": Page("My files", "app.use", "files", {"text": WORDS}, "", "upload"),
     "bin": Page("Bin", "app.use", "settings/bin", {}),
+    "calendar": Page("Calendar", "app.use", "home", {}),
     "home": Page("Home", "app.use", "home", {}),
 }
 
@@ -84,9 +124,15 @@ class Focus:
         rows = self.app.projects.list()
         words = str(wanted or "").strip().lower()
         codes = {r["id"]: r["code"].lower() for r in self.app.db.rows("SELECT id,code FROM projects")}
-        found = [r for r in rows if words and words in (r["name"].lower(), codes.get(r["id"]))] or [r for r in rows if words in r["name"].lower()]
+        found = [r for r in rows if words and words in (r["name"].lower(), codes.get(r["id"]))] or [
+            r for r in rows if words in r["name"].lower()
+        ]
         if len(found) != 1:
-            raise AppError("Name the project. There are: " + (", ".join(r["name"] for r in found[:20] or rows[:20]) or "none") + ".")
+            raise AppError(
+                "Name the project. There are: "
+                + (", ".join(r["name"] for r in found[:20] or rows[:20]) or "none")
+                + "."
+            )
         return found[0]["id"]
 
     def place(self, given: dict, known: dict | None = None, count: bool = True) -> dict:
@@ -105,36 +151,58 @@ class Focus:
             look, words = self.app.looks[page.look], {n: v for n, v in given.items() if n in page.filters}
             found = look.find(self.app, {**words, **({"project": where} if where else {})})[1]
             note += f". {found} found"
-        return {"place": place + ("?" + urlencode({**filters, "by": "ai"}) if filters else ""), "title": page.title, "note": note}
+        return {
+            "place": place + ("?" + urlencode({**filters, "by": "ai"}) if filters else ""),
+            "title": page.title,
+            "note": note,
+        }
 
     def _secure_setup(self, given: dict) -> dict:
         """Offer a human-operated form, never a write or model-supplied credential."""
         from .connector import catalog
+
         tab = given.get("tab")
         if tab not in ("connections", "models") or set(given) - {"tab", "setup", "open"}:
-            raise AppError("A setup needs only a service or provider name. Enter credentials in the secure form, not the chat.")
+            raise AppError(
+                "A setup needs only a service or provider name. Enter credentials in the secure form, not the chat."
+            )
         me = access.current()
         if tab == "models":
             from .providers import BY_ID
+
             if not me.can("model.read") or not me.can("model.manage"):
                 raise NotFound("You may not add models. Ask someone who manages models.")
             provider = BY_ID.get(str(given["setup"]).lower())
             if not provider or self.app.db.shared and provider["kind"] == "chatgpt":
                 raise AppError("Choose an available AI provider from Models.")
-            return {"place": "models", "setup": provider["id"], "title": "Add " + provider["name"],
-                    "note": "Open the secure form. No model has been created."}
+            return {
+                "place": "models",
+                "setup": provider["id"],
+                "title": "Add " + provider["name"],
+                "note": "Open the secure form. No model has been created.",
+            }
         if not me.can("connection.read") or not (me.can("connection.manage") or me.can("connection.own")):
             raise NotFound("You may not add a connection. Ask someone who manages connections.")
         info = catalog().get(str(given["setup"]).lower())
         if not info:
             raise AppError("Choose a supported service from Connections.")
-        return {"place": "connections", "setup": info["id"], "title": "Connect " + info["name"],
-                "note": "Open the secure form. No connection has been created."}
+        return {
+            "place": "connections",
+            "setup": info["id"],
+            "title": "Connect " + info["name"],
+            "note": "Open the secure form. No connection has been created.",
+        }
 
     @staticmethod
     def _word(name: str, value: str) -> str:
         level = {v: k for k, v in LEVELS.items()}.get(value, value) if name == "severity" else value
-        return {"late": "late", "running_sprint": "in the running sprint"}.get(name) or (f"{level} and higher" if name == "severity" and value != "4" else level if name in ("severity", "state", "type") else f"{name} {value}")
+        return {"late": "late", "running_sprint": "in the running sprint"}.get(name) or (
+            f"{level} and higher"
+            if name == "severity" and value != "4"
+            else level
+            if name in ("severity", "state", "type")
+            else f"{name} {value}"
+        )
 
     def describe(self, place: str) -> tuple[str, list | None]:
         """What someone looks at while they ask, from the address of the page. Anything unknown says nothing."""
@@ -142,13 +210,24 @@ class Focus:
         parts = path.split("/")
         if parts[0] == "event" and len(parts) == 2 and HEX.fullmatch(parts[1]):
             row = self.app.db.one("SELECT title FROM events WHERE id=? AND person_id=?", parts[1], access.current().id)
-            return (f"The person writes about the meeting “{row['title']}” that just ended. Turn what they write into short notes, and prepare tasks when there are any.", None) if row else ("", None)
+            return (
+                (
+                    f"The person writes about the meeting “{row['title']}” that just ended. Turn what they write into short notes, and prepare tasks when there are any.",
+                    None,
+                )
+                if row
+                else ("", None)
+            )
         opened, page = None, None
         if parts[0] == "orchestrator" and len(parts) >= 3 and HEX.fullmatch(parts[1]):
             opened = ["ticket", parts[3]] if parts[2] == "ticket" and len(parts) > 3 else ["project", parts[1]]
-            page = next((p for p in self.pages.values() if p.place == "orchestrator/{project}/" + parts[2]), self.pages["board"])
+            page = next(
+                (p for p in self.pages.values() if p.place == "orchestrator/{project}/" + parts[2]), self.pages["board"]
+            )
         else:
-            page = next((p for p in self.pages.values() if p.place == "/".join(parts[:2])), None) or next((p for p in self.pages.values() if p.place == parts[0]), None)
+            page = next((p for p in self.pages.values() if p.place == "/".join(parts[:2])), None) or next(
+                (p for p in self.pages.values() if p.place == parts[0]), None
+            )
             if page and page.kind and HEX.fullmatch(parts[-1]):
                 opened = [page.kind, parts[-1]]
         if not page or not access.current().can(page.right):

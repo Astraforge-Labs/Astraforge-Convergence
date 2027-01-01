@@ -1,26 +1,32 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Reports: totals for each day, dashboards and their charts. It reads the core's tables and changes none of them."""
+
 from __future__ import annotations
 
 import time
 
 from ... import access
+from ...ask import Item, Look
 from ...routing import Routes
 from ...rowrules import PERSON, TEAM, rule
 from .. import Change, Module, Page
 from . import blocks
 from .measures import Measures
 from .summary import Summary
-from ...ask import Item, Look
 
 routes = Routes()
 # "IF NOT EXISTS" and "IF EXISTS", because early copies made these tables in the core.
-TABLES = Change("""
+TABLES = Change(
+    """
 CREATE TABLE IF NOT EXISTS daily_totals(day INTEGER NOT NULL, team_id TEXT NOT NULL, project_id TEXT NOT NULL, measure TEXT NOT NULL, value REAL NOT NULL, n INTEGER NOT NULL, PRIMARY KEY(team_id, measure, day, project_id));
 CREATE INDEX IF NOT EXISTS daily_totals_by_day ON daily_totals(day);
 CREATE TABLE IF NOT EXISTS dashboards(id TEXT PRIMARY KEY, person_id TEXT NOT NULL, team_id TEXT NOT NULL, name TEXT NOT NULL, items TEXT NOT NULL, created REAL NOT NULL);
-""", "DROP POLICY IF EXISTS own ON daily_totals; DROP POLICY IF EXISTS own ON dashboards; DROP POLICY IF EXISTS shared ON dashboards;"
-     + rule("daily_totals", TEAM) + rule("dashboards", PERSON) + f"CREATE POLICY shared ON dashboards FOR SELECT USING (team_id<>'' AND ({TEAM} OR team_id='*'));")
+""",
+    "DROP POLICY IF EXISTS own ON daily_totals; DROP POLICY IF EXISTS own ON dashboards; DROP POLICY IF EXISTS shared ON dashboards;"
+    + rule("daily_totals", TEAM)
+    + rule("dashboards", PERSON)
+    + f"CREATE POLICY shared ON dashboards FOR SELECT USING (team_id<>'' AND ({TEAM} OR team_id='*'));",
+)
 
 
 def start(app) -> Measures:
@@ -28,7 +34,7 @@ def start(app) -> Measures:
     measures.allowed = lambda: app.updates.allowed("dashboards")
     blocks.add(app.views, measures)
     summary = measures.summary = Summary(app, measures)
-    card = lambda add, person: summary.card(add, person)  # noqa: E731
+    card = lambda add, person: summary.card(add, person)
     card.whole = True
     app.home_cards.append(card)
     app.looks["totals"] = Look("Team totals", "report.read", "days (7, 30, 90)", look)
@@ -85,8 +91,19 @@ def remove_dashboard(app, q, id):
 
 
 module = Module(
-    id="reports", name="Reports", about="Dashboards with totals for teams and projects.",
-    start=start, routes=routes, changes=(TABLES,),
+    id="reports",
+    name="Reports",
+    about="Dashboards with totals for teams and projects.",
+    start=start,
+    routes=routes,
+    changes=(TABLES,),
     events={"dashboard.saved": "Saved a dashboard", "dashboard.removed": "Removed a dashboard"},
     switch=("dashboards", "Dashboards", "Totals for projects and teams"),
-    page=Page("Reports", "chart", "report.read report.security report.release work.read scan.read pipeline.read", after="applications", style="page.css"))
+    page=Page(
+        "Reports",
+        "chart",
+        "report.read report.security report.release work.read scan.read pipeline.read",
+        after="applications",
+        style="page.css",
+    ),
+)

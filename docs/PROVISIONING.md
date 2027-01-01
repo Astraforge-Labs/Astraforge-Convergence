@@ -13,6 +13,19 @@ These steps follow the public documentation of each product. They were tested wi
 - AstraForge never lets a tool remove the last platform administrator.
 - A tool that takes access from more than 10 people and more than a quarter of everyone within a day is paused. An administrator looks and resumes it.
 
+## From passwords to the company sign-in
+
+People who started with a password keep their account, their work and their roles. Nothing is copied.
+
+1. Add the company sign-in as below. To manage roles in AstraForge only, leave the list of groups empty and turn off **Add people at their first sign-in**.
+2. Each person signs in with their password once more, opens **Settings, Account**, and presses **Connect**. They type their password and a code, sign in at the company, and come back to the same account.
+3. They sign out and come in through **Continue with …**. When that works, **Turn off my password** ends the old way.
+4. **Teams, People** shows who signs in with a password, with the company, or with both.
+
+Somebody new gets an invitation as before, and can accept it with the company account instead of a password.
+
+AstraForge never joins two accounts because their email addresses are the same. Whoever can write an address into a directory could otherwise open somebody else's account. One administrator always keeps a password. When someone needs theirs again, an administrator makes a reset link.
+
 ## Entra ID
 
 Sign-in:
@@ -21,7 +34,7 @@ Sign-in:
 2. Create a client secret.
 3. Create app roles, for example `AstraForge.Payments.Developer`, and assign people or groups to them in the enterprise application. App roles have no limit of 200 groups, and their names are readable.
 4. In AstraForge, choose **Entra ID** and enter `https://login.microsoftonline.com/TENANT-ID/v2.0`, the client ID and the secret.
-5. Map each app role to a team and a role.
+5. Map each app role to a team and a role. Leave this out when you give roles in AstraForge.
 
 Provisioning:
 

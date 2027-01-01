@@ -3,11 +3,12 @@
 
 The facts are written by hand and not read from the module, so that a mistake there is noticed.
 """
+
 import unittest
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import import_module
 from pathlib import Path
-from typing import Callable
 
 from astraforge import modules
 

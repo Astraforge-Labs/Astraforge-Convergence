@@ -3,6 +3,7 @@
 
 It copies the source, puts the change in, and runs all tests without a network and without keys.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -31,20 +32,38 @@ def check(work: dict, root: Path = ROOT, command: list[str] | None = None) -> di
         if not open_to_change(path) or not (root / path).is_file():
             raise AppError(f"{path} may not be changed this way.")
         if hashlib.sha256((root / path).read_bytes().decode("utf-8").encode()).hexdigest() != base:
-            raise AppError(f"{path} is not the version that the change was made for. Use the same version of the source.")
+            raise AppError(
+                f"{path} is not the version that the change was made for. Use the same version of the source."
+            )
     with tempfile.TemporaryDirectory(prefix="astraforge-change-") as folder:
         copy = Path(folder)
         for part in PARTS:
             if (root / part).is_dir():
-                shutil.copytree(root / part, copy / part, ignore=shutil.ignore_patterns("__pycache__", "node_modules"), symlinks=True)
+                shutil.copytree(
+                    root / part,
+                    copy / part,
+                    ignore=shutil.ignore_patterns("__pycache__", "node_modules"),
+                    symlinks=True,
+                )
         for file in root.iterdir():
-            if file.is_file() and not file.name.startswith(".") and file.suffix in (".md", ".toml", ".txt", ".in", ".cmd", ""):
+            if (
+                file.is_file()
+                and not file.name.startswith(".")
+                and file.suffix in (".md", ".toml", ".txt", ".in", ".cmd", "")
+            ):
                 shutil.copy2(file, copy / file.name)
         for path, _, text in files:
             (copy / path).write_text(text, encoding="utf-8", newline="")
-        code, text = sandbox.run(command or [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."], copy)
+        code, text = sandbox.run(
+            command or [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."], copy
+        )
     count = re.findall(r"^Ran (\d+) tests?", text, re.M)
-    return {"change": work.get("change"), "passed": code == 0 and bool(count) and int(count[-1]) > 0, "tests": int(count[-1]) if count else 0, "text": text[-6000:]}
+    return {
+        "change": work.get("change"),
+        "passed": code == 0 and bool(count) and int(count[-1]) > 0,
+        "tests": int(count[-1]) if count else 0,
+        "text": text[-6000:],
+    }
 
 
 def command(work: Path, result: Path) -> int:

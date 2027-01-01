@@ -53,6 +53,7 @@ This is a whole module: a page where each team keeps notes. The tests of AstraFo
 
 ```python
 """Notes: short texts that a team shares."""
+
 import time
 
 from ... import access
@@ -72,7 +73,9 @@ class Notes:
 
     def list(self):
         where, teams = access.only("work.read")  # only the teams where this person may read work
-        return self.db.rows(f"SELECT id,text,person,created FROM notes WHERE {where} ORDER BY created DESC LIMIT 100", *teams)
+        return self.db.rows(
+            f"SELECT id,text,person,created FROM notes WHERE {where} ORDER BY created DESC LIMIT 100", *teams
+        )
 
     def add(self, data):
         text = str(data.get("text") or "").strip()[:2000]
@@ -96,11 +99,20 @@ def add_note(app, q):
 
 
 module = Module(
-    id="notes", name="Notes", about="Short texts that a team shares.",
-    start=lambda app: Notes(app.db), routes=routes,
-    changes=(Change("CREATE TABLE notes(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, text TEXT NOT NULL, person TEXT NOT NULL, created REAL NOT NULL);", rule("notes", TEAM)),),
+    id="notes",
+    name="Notes",
+    about="Short texts that a team shares.",
+    start=lambda app: Notes(app.db),
+    routes=routes,
+    changes=(
+        Change(
+            "CREATE TABLE notes(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, text TEXT NOT NULL, person TEXT NOT NULL, created REAL NOT NULL);",
+            rule("notes", TEAM),
+        ),
+    ),
     events={"note.added": "Added a note"},
-    page=Page("Notes", "file-text", "work.read", after="orchestrator"))
+    page=Page("Notes", "file-text", "work.read", after="orchestrator"),
+)
 ```
 
 `astraforge/modules/notes/web/page.js`
@@ -144,7 +156,7 @@ Then:
 | Services of the core | `app.projects`, `app.tickets`, `app.connectors`, `app.models` and the others in `astraforge/server.py` |
 | Something that the AI can look up | `app.looks["notes"] = Look(title, permission, filters, function)` from `ask.py`. The function gets the app and the filters, and returns items and how many there are. It must ask `access.only` for the teams, as every list does |
 | A link to an item of the module | `app.places.kinds["note"] = Kind(permission, query, place, label, title)` from `places.py` |
-| Something that the AI can prepare | `app.plans.abilities["note.add"] = Ability(title, permission, form, function, undo)` from `abilities.py`. The function gets a draft and the values, and adds requests with `draft.add(...)`. They run with the rights of the person. `asks=` gives the reason when it always has to wait for a yes, `own=True` says that only the person sees the result, and `says=` holds the words of someone who wants this |
+| Something that the AI can prepare | `app.plans.abilities["note.add"] = Ability(title, permission, form, function, undo)` from `astraforge.abilities`. The function gets a draft and the values, and adds requests with `draft.add(...)`. They run with the rights of the person. `asks=` gives the reason when it always has to wait for a yes, `own=True` says that only the person sees the result, and `says=` holds the words of someone who wants this |
 | A page that the AI can open with a filter | `app.focus.pages["notes"] = Page(title, permission, place, filters)` from `focus.py`. The script reads the filters with `asked()` |
 | A block for views | `app.views.blocks["notes"] = Block(title, form, permission, check, read, parts)` from `views.py`. `check` returns only what may be kept, and `read` runs with the rights of the person who looks. `app.views.ready` holds the ready-made views |
 | Something that runs for a person, on the first page | `app.day.running.append(function)`, and `app.day.lines.append(function)` for marks on the line of the day |

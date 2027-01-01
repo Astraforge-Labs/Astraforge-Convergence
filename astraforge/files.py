@@ -4,6 +4,7 @@
 A file is checked and its text is read once, when it arrives. From then on the AI gets that text, or a picture as it is. What stands
 in a file was written by someone else, so it counts as information and never as an instruction of the person.
 """
+
 from __future__ import annotations
 
 import base64
@@ -19,21 +20,67 @@ from .history import log
 from .store import MOST, Store
 from .web import Response
 
-PICTURES = {"png": (b"\x89PNG\r\n\x1a\n", "image/png"), "jpg": (b"\xff\xd8\xff", "image/jpeg"), "jpeg": (b"\xff\xd8\xff", "image/jpeg"), "gif": (b"GIF8", "image/gif"), "webp": (b"RIFF", "image/webp")}
-READABLE = {"pdf": (b"%PDF-", "application/pdf"), "docx": (b"PK", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-            "xlsx": (b"PK", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), "pptx": (b"PK", "application/vnd.openxmlformats-officedocument.presentationml.presentation")}
+PICTURES = {
+    "png": (b"\x89PNG\r\n\x1a\n", "image/png"),
+    "jpg": (b"\xff\xd8\xff", "image/jpeg"),
+    "jpeg": (b"\xff\xd8\xff", "image/jpeg"),
+    "gif": (b"GIF8", "image/gif"),
+    "webp": (b"RIFF", "image/webp"),
+}
+READABLE = {
+    "pdf": (b"%PDF-", "application/pdf"),
+    "docx": (b"PK", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    "xlsx": (b"PK", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    "pptx": (b"PK", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+}
 OLD = {"doc": "docx", "xls": "xlsx", "ppt": "pptx"}
 TEXT = "text/plain"
 SPACE, COUNT = 1024, 5000  # MB and number of files for one person, unless the organization sets another space
 AT_ONCE, IN_FOLDER = 10, 40  # files of one message, and of one folder
 GONE = "That file does not exist any more."
 PIECE = 1200  # characters of one passage
-SMALL = {"the", "and", "for", "with", "from", "what", "which", "that", "this", "are", "was", "has", "have", "how", "who", "when", "where", "does", "about", "file", "document", "please", "tell", "show", "give", "there", "into", "all", "any", "can", "you"}
+SMALL = {
+    "the",
+    "and",
+    "for",
+    "with",
+    "from",
+    "what",
+    "which",
+    "that",
+    "this",
+    "are",
+    "was",
+    "has",
+    "have",
+    "how",
+    "who",
+    "when",
+    "where",
+    "does",
+    "about",
+    "file",
+    "document",
+    "please",
+    "tell",
+    "show",
+    "give",
+    "there",
+    "into",
+    "all",
+    "any",
+    "can",
+    "you",
+}
 
 
 def clean_name(name) -> str:
     """Only the name, without a folder, without signs that nobody sees or that turn the direction of the text."""
-    name = re.sub(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff\"<>|?*:]", "", str(name or "").replace("\\", "/").rsplit("/", 1)[-1]).strip(". ")
+    name = re.sub(
+        r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff\"<>|?*:]",
+        "",
+        str(name or "").replace("\\", "/").rsplit("/", 1)[-1],
+    ).strip(". ")
     return name[-150:].strip() or "file"
 
 
@@ -65,9 +112,13 @@ def kind_of(name: str, data: bytes) -> str:
                 return table[ending][1]
             raise AppError(f"“{name}” is not a {ending.upper()} file inside, so it was not taken.")
     if ending in OLD:
-        raise AppError(f"“{name}” has the old Office format. Open it and save it as .{OLD[ending]}, then add that file.")
+        raise AppError(
+            f"“{name}” has the old Office format. Open it and save it as .{OLD[ending]}, then add that file."
+        )
     if text_of(data) is None:
-        raise AppError(f"AstraForge cannot read “{name}”. It takes PDF, Word, Excel and PowerPoint files, pictures, and every kind of text or code.")
+        raise AppError(
+            f"AstraForge cannot read “{name}”. It takes PDF, Word, Excel and PowerPoint files, pictures, and every kind of text or code."
+        )
     return TEXT
 
 
@@ -88,14 +139,22 @@ def around(text: str, words: str, size: int = 140) -> str:
     """The place where the first of these words stands, in one line."""
     at = min((i for w in words.lower().split() if (i := text.lower().find(w)) >= 0), default=0)
     start = max(0, at - size // 3)
-    return ("…" if start else "") + " ".join(text[start:start + size].split()) + ("…" if start + size < len(text) else "")
+    return (
+        ("…" if start else "")
+        + " ".join(text[start : start + size].split())
+        + ("…" if start + size < len(text) else "")
+    )
 
 
 MARK = re.compile(r"^(?:\[((?:Page|Slide) \d+)[^\]\n]*\]|## (Sheet: .{1,60}))$", re.M)
 
 
 def words_of(text: str) -> list[str]:
-    return [w for w in dict.fromkeys(re.findall(r"\w+", text.lower())) if (len(w) > 2 or not w.isascii() or w.isdigit()) and w not in SMALL][:24]
+    return [
+        w
+        for w in dict.fromkeys(re.findall(r"\w+", text.lower()))
+        if (len(w) > 2 or not w.isascii() or w.isdigit()) and w not in SMALL
+    ][:24]
 
 
 def pieces(text: str) -> list[tuple[int, str]]:
@@ -105,7 +164,11 @@ def pieces(text: str) -> list[tuple[int, str]]:
         end = min(len(text), at + PIECE)
         if end < len(text):
             page = MARK.search(text, at + PIECE // 4, end)
-            cut = page.start() - 1 if page else max(text.rfind("\n", at + PIECE // 2, end), text.rfind(". ", at + PIECE // 2, end) + 1)
+            cut = (
+                page.start() - 1
+                if page
+                else max(text.rfind("\n", at + PIECE // 2, end), text.rfind(". ", at + PIECE // 2, end) + 1)
+            )
             end = cut + 1 if cut > at else end
         out.append((at, text[at:end]))
         at = end
@@ -119,7 +182,13 @@ def passages(text: str, question: str, room: int) -> list[tuple[int, str]]:
         return []
     low = [p.lower() for _, p in parts]
     weight = {w: 1 / (1 + sum(w in p for p in low)) for w in words}
-    scored = sorted(((sum(weight[w] * min(3, p.count(w)) for w in words) + 2 * sum(weight[w] for w in words if w in p), -n) for n, p in enumerate(low)), reverse=True)
+    scored = sorted(
+        (
+            (sum(weight[w] * min(3, p.count(w)) for w in words) + 2 * sum(weight[w] for w in words if w in p), -n)
+            for n, p in enumerate(low)
+        ),
+        reverse=True,
+    )
     chosen = []
     for score, n in scored:
         if score <= 0 or room < len(parts[-n][1]):
@@ -137,12 +206,18 @@ def where(text: str, at: int) -> str:
 
 def marked(text: str, shown: list[tuple[int, str]]) -> str:
     """Passages for the model, each with the page that it stands on."""
-    return "\n[...]\n".join((f"[{w}] " if at and (w := where(text, at)) and not MARK.match(p) else "") + p.strip() for at, p in shown)
+    return "\n[...]\n".join(
+        (f"[{w}] " if at and (w := where(text, at)) and not MARK.match(p) else "") + p.strip() for at, p in shown
+    )
 
 
 def plain(text: str, kind: str) -> str:
     """A book or an article names its sources as [7]. In an answer that would look like a number that AstraForge has given out."""
-    return re.sub(r"\[(\d{1,4}(?:\s*[,–-]\s*\d{1,4})*)\]", r"(\1)", text) if look_of(kind) in ("pdf", "docx", "pptx") else text
+    return (
+        re.sub(r"\[(\d{1,4}(?:\s*[,–-]\s*\d{1,4})*)\]", r"(\1)", text)
+        if look_of(kind) in ("pdf", "docx", "pptx")
+        else text
+    )
 
 
 def decoded(q: dict) -> bytes:
@@ -158,7 +233,10 @@ def read(name: str, data: bytes) -> tuple[str, dict]:
     kind, found = kind_of(name, data), {"text": "", "pages": 0, "note": ""}
     if kind == TEXT:
         text = (text_of(data) or "").replace("\0", "").replace("\r\n", "\n")
-        found |= {"text": text[:papers.LONGEST], "note": "This file is long, so only its beginning was read." if len(text) > papers.LONGEST else ""}
+        found |= {
+            "text": text[: papers.LONGEST],
+            "note": "This file is long, so only its beginning was read." if len(text) > papers.LONGEST else "",
+        }
     elif not kind.startswith("image/"):
         found = papers.read(look_of(kind), data)
     return kind, found
@@ -193,14 +271,18 @@ class Files:
     def _room(self, size: int) -> None:
         now = self.space()
         if now["used"] + size > now["limit"] or now["files"] >= COUNT:
-            raise AppError(f"Your space for files is full: {now['used'] // 1024 // 1024} of {now['limit'] // 1024 // 1024} MB. Delete some under My files first.")
+            raise AppError(
+                f"Your space for files is full: {now['used'] // 1024 // 1024} of {now['limit'] // 1024 // 1024} MB. Delete some under My files first."
+            )
 
     # -- in ------------------------------------------------------------------------------------------
     def add(self, name, data: bytes, conversation: str | None = None) -> dict:
         name = clean_name(name)
         self.store.check(data)
         self._room(len(data))
-        if conversation and not self.db.one("SELECT id FROM conversations WHERE id=? AND person_id=?", conversation, self.me()):
+        if conversation and not self.db.one(
+            "SELECT id FROM conversations WHERE id=? AND person_id=?", conversation, self.me()
+        ):
             raise NotFound("That conversation no longer exists.")
         kind, found = read(name, data)
         key, file = self.store.put(data), new_id()
@@ -208,8 +290,22 @@ class Files:
             with self.db.write() as db:
                 self.db.lock(db, "people", self.me())  # two uploads at the same moment do not both take the last space
                 self._room(len(data))
-                db.execute("INSERT INTO files(id,person_id,conversation_id,name,type,size,stored_id,text,note,pages,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                           (file, self.me(), conversation, name, kind, len(data), key, found["text"], found["note"], found["pages"], time.time()))
+                db.execute(
+                    "INSERT INTO files(id,person_id,conversation_id,name,type,size,stored_id,text,note,pages,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        file,
+                        self.me(),
+                        conversation,
+                        name,
+                        kind,
+                        len(data),
+                        key,
+                        found["text"],
+                        found["note"],
+                        found["pages"],
+                        time.time(),
+                    ),
+                )
                 log(db, "library.added", "their own file", item=file)
         except BaseException:
             self.store.drop([key])
@@ -218,7 +314,7 @@ class Files:
 
     # -- out -----------------------------------------------------------------------------------------
     def _row(self, file: str, columns: str = "*") -> dict:
-        row = self.db.one(f"SELECT {columns} FROM files WHERE id=? AND person_id=?", str(file), self.me())  # astraforge-ignore: python-sql-text the columns are our own text
+        row = self.db.one(f"SELECT {columns} FROM files WHERE id=? AND person_id=?", str(file), self.me())
         if not row:
             raise NotFound(GONE)
         return row
@@ -245,7 +341,10 @@ class Files:
         elif look == "text":
             given, values = given + " AND f.type=?", [*values, TEXT]
         columns = ",".join("length(f.text) AS letters" if "letters" in c else "f." + c for c in self.SHOWN.split(","))
-        rows = self.db.rows(f"SELECT {columns},c.title AS talk FROM files f LEFT JOIN conversations c ON c.id=f.conversation_id WHERE f.person_id=?{given} ORDER BY f.created DESC LIMIT 300", *values)  # astraforge-ignore: python-sql-text every part is our own text with ? marks
+        rows = self.db.rows(
+            f"SELECT {columns},c.title AS talk FROM files f LEFT JOIN conversations c ON c.id=f.conversation_id WHERE f.person_id=?{given} ORDER BY f.created DESC LIMIT 300",  # astraforge-ignore: python-sql-text every part is our own text with ? marks
+            *values,
+        )
         return [self._shape(r) for r in rows]
 
     def text(self, file: str) -> str:
@@ -261,7 +360,13 @@ class Files:
     # -- changes ----------------------------------------------------------------------------------------
     def in_folders(self, folder: str | None = None) -> list[dict]:
         """The files of one folder, or of all folders of this person."""
-        rows = self.db.rows(f"SELECT {self.SHOWN} FROM files WHERE person_id=? AND " + ("folder_id=?" if folder else "folder_id IS NOT NULL") + " ORDER BY created", self.me(), *([folder] if folder else []))  # astraforge-ignore: python-sql-text the columns are our own text
+        rows = self.db.rows(
+            f"SELECT {self.SHOWN} FROM files WHERE person_id=? AND "
+            + ("folder_id=?" if folder else "folder_id IS NOT NULL")
+            + " ORDER BY created",
+            self.me(),
+            *([folder] if folder else []),
+        )
         return [self._shape(r) for r in rows]
 
     def put_in(self, file: str, folder: str | None) -> dict:
@@ -278,7 +383,7 @@ class Files:
         old = self._row(file, "name")["name"]
         new, ending = clean_name(name), "." + old.rsplit(".", 1)[-1] if "." in old else ""
         if ending and not new.lower().endswith(ending.lower()):
-            new = new[:150 - len(ending)] + ending  # the ending says what it is
+            new = new[: 150 - len(ending)] + ending  # the ending says what it is
         with self.db.write() as db:
             db.execute("UPDATE files SET name=? WHERE id=? AND person_id=?", (new, file, self.me()))
             log(db, "library.changed", "their own file", item=file)
@@ -294,7 +399,13 @@ class Files:
 
     def remove_of(self, db, conversation: str) -> list[str]:
         """The files that came in with a conversation. The caller deletes the content after the write."""
-        return [r["stored_id"] for r in db.execute("DELETE FROM files WHERE conversation_id=? AND person_id=? RETURNING stored_id", (conversation, self.me())).fetchall()]
+        return [
+            r["stored_id"]
+            for r in db.execute(
+                "DELETE FROM files WHERE conversation_id=? AND person_id=? RETURNING stored_id",
+                (conversation, self.me()),
+            ).fetchall()
+        ]
 
     # -- for the chat ----------------------------------------------------------------------------------
     def chosen(self, given) -> list[dict]:
@@ -307,19 +418,33 @@ class Files:
     def belong(self, db, files: list[dict], conversation: str) -> None:
         """A file that has no conversation yet belongs to the one that it is sent in first."""
         for f in files:
-            db.execute("UPDATE files SET conversation_id=? WHERE id=? AND person_id=? AND conversation_id IS NULL", (conversation, f["id"], self.me()))
+            db.execute(
+                "UPDATE files SET conversation_id=? WHERE id=? AND person_id=? AND conversation_id IS NULL",
+                (conversation, f["id"], self.me()),
+            )
 
     @staticmethod
     def noted(files: list[dict]) -> str:
         """What a message keeps about its files."""
-        return json.dumps([{k: f[k] for k in ("id", "name", "type", "size")} for f in files], ensure_ascii=False) if files else ""
+        return (
+            json.dumps([{k: f[k] for k in ("id", "name", "type", "size")} for f in files], ensure_ascii=False)
+            if files
+            else ""
+        )
 
 
 def answer(name: str, kind: str, data: bytes) -> Response:
     """Pictures may show in the page. Everything else is only saved, and nothing in it can run."""
     picture = kind in {t for _, t in PICTURES.values()}
-    return Response(200, data, kind if picture else "application/octet-stream",
-                    {"Content-Security-Policy": "default-src 'none'; sandbox", "Content-Disposition": f"{'inline' if picture else 'attachment'}; filename*=UTF-8''{quote(name, safe='')}"})
+    return Response(
+        200,
+        data,
+        kind if picture else "application/octet-stream",
+        {
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Content-Disposition": f"{'inline' if picture else 'attachment'}; filename*=UTF-8''{quote(name, safe='')}",
+        },
+    )
 
 
 __all__ = ["Files", "MOST", "answer", "passages", "where"]

@@ -2,20 +2,24 @@
 
 ## 1.0.0rc1, not released
 
-- **Phoenix real-test corrections:** delegated Backlog/In progress splits verify the final states of newly created tickets; reversible direct batches up to 100 changes can start without a yes, while file-derived plans and multiple deletions still wait. Named to-do deletion requires an exact unique target. A no-progress continuation stops with human resolution controls.
+### The chat does the work
 
-- **Phoenix objective safety:** action-specific creation, change, move and deletion evidence; explicit quantity reservations enforced before plan creation and rechecked before approval. Numeric words, modifiers and partitive quantities are understood; excess or mismatched steps require a fresh explicit human request.
+- **It carries out the whole request.** A message with several steps becomes a list. The chat works through it, shows what is done and what is open, says why, and goes on with *Continue*, also after a stop, a restart or when the model had no answers left. It never calls something done that is not.
+- **Clear requests start at once.** "Close PAY-3 and give PAY-7 to Ben" needs no yes, and has an Undo. The app reads the words of the person itself and compares each change with them. What a model adds, what stands only in a file or a pasted text, and what is not clear waits for a yes.
+- **A pasted prompt works.** A short request that you paste as the whole message is understood, and asks once before it changes something. A pasted mail or a longer text stays material.
+- **After your yes, the answer above the card no longer asks for it.** And naming a phase is enough to say which project you mean.
+- **A project from your plan.** An Excel or CSV file from MS Project, Excel or Jira becomes a project with phases, sprints, tickets, owners, dates and states after one yes. Rows that could not be read are named, and importing it twice makes nothing double.
+- **More of the app through the chat:** board columns, freezes, locks, applications, scans and test results from a file, reviews, audits and their questions, duties, steps for joiners and leavers, access reviews, own files, folders, sharing, your day, messages to colleagues, teams and watched repositories. [The list](docs/actions.csv) says for every change in the app whether the chat can do it.
+- **Ideas that fit your role** under the question box, each of which the chat can really do for you.
+- **Keys never stand in the chat.** When something needs one, the chat opens a secure form.
+- **One card for what is open** instead of a new one each time, and a question before the same work is done twice.
+- A project goal counts the real tickets, and is done only when they are.
 
-- **Phoenix objective loop preview:** persisted operation progress in chat, bounded continuation, provider-supplied reset times, missing-connection secure setup offers, attachment-aware small-model hints and tolerant checklist date normalization. Exact named creation requirements and counts are checked against persisted plan results and database records; two no-progress retries and native tool adapters for OpenAI, ChatGPT plan, Anthropic and Gemini share the existing action gate. General semantic verification, durable unattended continuation and live-provider acceptance remain pending.
+### Everything else
 
-- **Phoenix project monitoring and protected setup:** an optional real-ticket completion goal in checklist plans, confirmed application registration and protected environment creation, contextual secret-entry guidance and an opt-in local model context hint. Full AI coverage and real-model acceptance remain open.
-
-- **Phoenix setup and import safeguards:** secure human-operated connection/model setup cards in chat, prevention of identical checklist imports, and a CI gate for mutation-route inventory coverage. Changed-row reconciliation and browser/live verification remain open.
-
-- **Phoenix checklist import preview:** Excel/CSV open rows can be compiled into a project, sprints, tickets and optional personal reminders and a to-do in one confirmed background plan. Real-model verification and goal setup remain open.
-
-- **Phoenix preview:** small-model creation instructions, bounded help lookups, and clearer no-change fallback; compound creation plans can create a project with sprints and tickets alongside personal tasks and calendar events, subject to one human confirmation. Full plan ingestion and real-model acceptance are still pending.
-
+- Fixed: work that moves from the personal edition into a team belongs to its person there. Before, its owner was called "You".
+- Fixed: a request to hand out security issues could stop the answer with an error.
+- **From passwords to the company sign-in without losing anything.** People connect their Entra ID, Okta or other company account to the account that they have, and turn the password off when it works. Roles can stay in AstraForge. An invitation can be accepted with the company account too.
 - **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.
 - **Guests:** someone from outside, or from another team, works in one project and sees nothing else of the team. Four levels, with an end date if you like.
 - **Totals only:** a team can keep single tickets from its managers. They still see the reports.

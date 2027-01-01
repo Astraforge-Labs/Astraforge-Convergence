@@ -3,6 +3,7 @@
 
 Both are counted in memory, so that a flood of requests never becomes a flood of writes. Once a minute the refusals go into the history.
 """
+
 from __future__ import annotations
 
 import os
@@ -13,7 +14,11 @@ from . import access
 from .errors import AppError
 from .history import log
 
-HOUR, MANY, SEARCHING = 3600, 30, 100  # refusals, and records that do not exist, within an hour before administrators hear of it
+HOUR, MANY, SEARCHING = (
+    3600,
+    30,
+    100,
+)  # refusals, and records that do not exist, within an hour before administrators hear of it
 
 
 def per_minute(env=os.environ) -> int:
@@ -35,7 +40,9 @@ class Guard:
     def __init__(self, db, people, notices):
         self.db, self.people, self.notices, self.limit, self.lock = db, people, notices, per_minute(), threading.Lock()
         self.hits: dict[str, tuple[int, int]] = {}  # who, the minute, and how many
-        self.noted: dict[tuple[str, str], list] = {}  # person and request: name, how many new ones, and when they were written last
+        self.noted: dict[
+            tuple[str, str], list
+        ] = {}  # person and request: name, how many new ones, and when they were written last
         self.tries: dict[str, list] = {}  # person: name, hour, refused, not found, told
 
     def pass_(self, who: str) -> None:
@@ -84,5 +91,14 @@ class Guard:
         for person, name, refused, missing in told:
             with access.acting_as(access.SYSTEM), self.db.write() as db:
                 people = {p["id"] for p in self.people.who_can("org.manage", access.EVERYWHERE, db)}
-                self.notices.say(db, access.EVERYWHERE, people, "refused", f"{name} was refused {refused} times and asked for {missing} things that are not there, within an hour", "admin/history", once=f"refused:{person}:{int(now // HOUR)}", right="org.manage")
+                self.notices.say(
+                    db,
+                    access.EVERYWHERE,
+                    people,
+                    "refused",
+                    f"{name} was refused {refused} times and asked for {missing} things that are not there, within an hour",
+                    "admin/history",
+                    once=f"refused:{person}:{int(now // HOUR)}",
+                    right="org.manage",
+                )
         return {"events": len(events), "warnings": len(told)}

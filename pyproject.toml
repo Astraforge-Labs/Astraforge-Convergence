@@ -20,8 +20,25 @@ server = ["waitress>=3", "psycopg[binary,pool]>=3.2", "cryptography>=44", "PyJWT
 astraforge = "astraforge.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["astraforge", "astraforge.modules*"]
+include = ["astraforge", "astraforge.abilities", "astraforge.modules*"]
 
 [tool.setuptools.package-data]
 astraforge = ["leaked.txt", "connectors/*.json", "starters/**/*", "web/**/*"]
 "astraforge.modules" = ["*/web/*", "*/kits/*", "*/*.json"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+ignore = [
+    "E501",  # the formatter wraps code; long texts and queries stay in one piece
+    "E702",
+    "E731",
+    "E741",
+    "UP031",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["E402"]  # a module test first asks whether its module is there

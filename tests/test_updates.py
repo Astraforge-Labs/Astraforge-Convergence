@@ -22,7 +22,11 @@ PLANTED = ("ghp_planted0123456789", "Ada Lovelace", "ada@example.com")
 class FeedbackTests(PeopleCase):
     def setUp(self):
         super().setUp()
-        self.one, self.two, self.admin = self.person("One", ("developer", self.red)), self.person("Two", ("manager", self.blue)), self.person("Ada", ("platform_admin", EVERYWHERE))
+        self.one, self.two, self.admin = (
+            self.person("One", ("developer", self.red)),
+            self.person("Two", ("manager", self.blue)),
+            self.person("Ada", ("platform_admin", EVERYWHERE)),
+        )
 
     def test_votes_states_and_answers(self):
         box = self.app.feedback
@@ -32,7 +36,10 @@ class FeedbackTests(PeopleCase):
             box.vote(idea, True)
             box.vote(idea, True)
             seen = box.list()[0]
-            self.assertEqual((seen["title"], seen["votes"], seen["voted"], seen["own"], seen["author"]), ("<b>Bold</b>", 2, True, False, ""))
+            self.assertEqual(
+                (seen["title"], seen["votes"], seen["voted"], seen["own"], seen["author"]),
+                ("<b>Bold</b>", 2, True, False, ""),
+            )
             with self.assertRaises(Forbidden):
                 box.remove(idea)
         with access.acting_as(self.admin):
@@ -50,7 +57,10 @@ class FeedbackTests(PeopleCase):
                     box.add(bad)
 
     def test_nothing_leaves_by_itself(self):
-        with patch("astraforge.net._connection", side_effect=AssertionError("nothing may be sent")), access.acting_as(self.one):
+        with (
+            patch("astraforge.net._connection", side_effect=AssertionError("nothing may be sent")),
+            access.acting_as(self.one),
+        ):
             idea = self.app.feedback.add({"kind": "problem", "title": "T", "text": "text"})["id"]
             with access.acting_as(self.admin):
                 draft = self.app.feedback.prepare(idea)
@@ -63,7 +73,12 @@ class ErrorTests(AppCase):
     def test_a_failing_request_is_counted_without_its_content(self):
         def broken(*args):
             raise RuntimeError(" ".join(PLANTED))
-        with patch.object(self.app.projects, "all", broken, create=True), patch.object(self.app.feedback, "list", broken), contextlib.redirect_stderr(io.StringIO()) as log:
+
+        with (
+            patch.object(self.app.projects, "all", broken, create=True),
+            patch.object(self.app.feedback, "list", broken),
+            contextlib.redirect_stderr(io.StringIO()) as log,
+        ):
             for _ in range(3):
                 with self.assertRaises(RuntimeError):
                     server.dispatch(self.app, access.LOCAL_PERSON, "GET", "/api/feedback", {"note": PLANTED[0]})
@@ -80,12 +95,27 @@ class ErrorTests(AppCase):
                 self.assertNotIn(word, kept)
 
     def test_the_browser_cannot_plant_text(self):
-        for kind, place in ((PLANTED[0], PLANTED[1]), ("AdaLovelace", "ada.js:12"), ("TypeError", "ticket.js:12"), ("TypeError", "ghp_planted0123456789.js:1")):
-            server.dispatch(self.app, access.LOCAL_PERSON, "POST", "/api/errors", {"type": kind, "place": place, "message": " ".join(PLANTED), "stack": PLANTED[0]})
-        self.assertEqual({(r["type"], r["place"], r["count"]) for r in self.app.errors.list()}, {("Error", "unknown", 2), ("TypeError", "ticket.js:12", 1), ("TypeError", "unknown", 1)})
+        for kind, place in (
+            (PLANTED[0], PLANTED[1]),
+            ("AdaLovelace", "ada.js:12"),
+            ("TypeError", "ticket.js:12"),
+            ("TypeError", "ghp_planted0123456789.js:1"),
+        ):
+            server.dispatch(
+                self.app,
+                access.LOCAL_PERSON,
+                "POST",
+                "/api/errors",
+                {"type": kind, "place": place, "message": " ".join(PLANTED), "stack": PLANTED[0]},
+            )
+        self.assertEqual(
+            {(r["type"], r["place"], r["count"]) for r in self.app.errors.list()},
+            {("Error", "unknown", 2), ("TypeError", "ticket.js:12", 1), ("TypeError", "unknown", 1)},
+        )
         self.clean()
-        for _ in range(60):
-            self.app.errors.from_browser({"type": "RangeError", "place": ""})
+        with patch("astraforge.feedback.time.time", return_value=time.time()):  # the limit counts within one minute
+            for _ in range(60):
+                self.app.errors.from_browser({"type": "RangeError", "place": ""})
         self.assertLess(sum(r["count"] for r in self.app.errors.list()), 30)
 
     def test_jobs_count_and_old_groups_go(self):
@@ -116,12 +146,22 @@ class RolloutTests(PeopleCase):
             self.updates.set_feature(feature, stage)
 
     def test_a_feature_reaches_one_group_after_the_other(self):
-        for stage, red, green, blue in (("off", 0, 0, 0), ("early", 1, 0, 0), ("standard", 1, 1, 0), ("stable", 1, 1, 1)):
+        for stage, red, green, blue in (
+            ("off", 0, 0, 0),
+            ("early", 1, 0, 0),
+            ("standard", 1, 1, 0),
+            ("stable", 1, 1, 1),
+        ):
             self.stage("steps", stage)
             with access.acting_as(self.admin):
-                self.assertEqual([self.updates.on("steps", t) for t in (self.red, "another", self.blue)], [bool(x) for x in (red, green, blue)])
+                self.assertEqual(
+                    [self.updates.on("steps", t) for t in (self.red, "another", self.blue)],
+                    [bool(x) for x in (red, green, blue)],
+                )
                 may = self.updates.allowed("steps")
-                self.assertEqual([may(t) for t in (self.red, "another", self.blue)], [bool(x) for x in (red, green, blue)])
+                self.assertEqual(
+                    [may(t) for t in (self.red, "another", self.blue)], [bool(x) for x in (red, green, blue)]
+                )
         with patch.dict(updates.FEATURES, {"extra": ("Extra", "Of a module")}):
             self.stage("extra", "off")
             with access.acting_as(self.dev):
@@ -132,7 +172,10 @@ class RolloutTests(PeopleCase):
 
     def errors(self, count, hours_ago):
         with access.acting_as(access.SYSTEM), self.app.db.write() as db:
-            db.execute("INSERT INTO app_errors VALUES('E',?,'1','server','none',?,?,0)", (f"x.py:{hours_ago}", int((time.time() - hours_ago * 3600) // 3600), count))
+            db.execute(
+                "INSERT INTO app_errors VALUES('E',?,'1','server','none',?,?,0)",
+                (f"x.py:{hours_ago}", int((time.time() - hours_ago * 3600) // 3600), count),
+            )
 
     def watch(self, later=0):
         with access.acting_as(access.SYSTEM):
@@ -166,17 +209,25 @@ class ReleaseTests(AppCase):
         super().setUp()
         self.package = Path(self.enterContext(tempfile.TemporaryDirectory()))
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
         self.key = Ed25519PrivateKey.generate()
         self.other = Ed25519PrivateKey.generate()
         self.secret = self.key.private_bytes_raw()
         self.make()
-        self.enterContext(patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": self.key.public_key().public_bytes_raw().hex()}))
+        self.enterContext(
+            patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": self.key.public_key().public_bytes_raw().hex()})
+        )
 
     def make(self, **about):
         (self.package / "app-9.9.9.whl").write_bytes(b"the app")
         (self.package / "parts.json").write_bytes(b"{}")
-        (self.package / "release.json").write_text(json.dumps({"version": "9.9.9", "security": True, "deadline": "2020-01-01", **about}))
-        with patch.dict(os.environ, {"ASTRAFORGE_RELEASE_PRIVATE_KEY": self.secret.hex()}), contextlib.redirect_stdout(io.StringIO()):
+        (self.package / "release.json").write_text(
+            json.dumps({"version": "9.9.9", "security": True, "deadline": "2020-01-01", **about})
+        )
+        with (
+            patch.dict(os.environ, {"ASTRAFORGE_RELEASE_PRIVATE_KEY": self.secret.hex()}),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             updates.command("sign", self.package)
 
     def check(self):
@@ -189,11 +240,18 @@ class ReleaseTests(AppCase):
             "a changed file": lambda: (self.package / "app-9.9.9.whl").write_bytes(b"the bad app"),
             "one more file": lambda: (self.package / "extra.py").write_text("x"),
             "a missing file": lambda: (self.package / "parts.json").unlink(),
-            "a changed list": lambda: (self.package / "release.json").write_text((self.package / "release.json").read_text().replace("9.9.9\"", "9.9.8\"")),
+            "a changed list": lambda: (self.package / "release.json").write_text(
+                (self.package / "release.json").read_text().replace('9.9.9"', '9.9.8"')
+            ),
             "no signature": lambda: (self.package / "release.json.sig").unlink(),
-            "another key": lambda: (self.package / "release.json.sig").write_text(self.other.sign((self.package / "release.json").read_bytes()).hex()),
+            "another key": lambda: (self.package / "release.json.sig").write_text(
+                self.other.sign((self.package / "release.json").read_bytes()).hex()
+            ),
             "an older version": lambda: self.make(version="0.0.1"),
-            "a link": lambda: ((self.package / "parts.json").unlink(), (self.package / "parts.json").symlink_to("/etc/hostname")),
+            "a link": lambda: (
+                (self.package / "parts.json").unlink(),
+                (self.package / "parts.json").symlink_to("/etc/hostname"),
+            ),
         }
         for name, change in changes.items():
             with self.subTest(name):
@@ -210,7 +268,9 @@ class ReleaseTests(AppCase):
         with self.assertRaisesRegex(AppError, "not valid"):
             self.app.updates.tell(listed + " ", sign)
         known = self.app.updates.tell(listed, sign)
-        self.assertEqual((known["version"], known["newer"], known["late"], known["security"]), ("9.9.9", True, True, True))
+        self.assertEqual(
+            (known["version"], known["newer"], known["late"], known["security"]), ("9.9.9", True, True, True)
+        )
         self.assertIn("should have been installed", json.dumps(server.system(self.app)["problems"]))
         with patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": ""}), self.assertRaisesRegex(AppError, "No key"):
             self.app.updates.tell(listed, sign)
@@ -222,7 +282,11 @@ class ReleaseTests(AppCase):
 
 class MissingPackageTests(AppCase):
     def test_without_the_package_nothing_counts_as_signed(self):
-        with patch.dict("sys.modules", {"cryptography.hazmat.primitives.asymmetric": None}), patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": "0" * 64}), self.assertRaisesRegex(AppError, "need the cryptography package"):
+        with (
+            patch.dict("sys.modules", {"cryptography.hazmat.primitives.asymmetric": None}),
+            patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": "0" * 64}),
+            self.assertRaisesRegex(AppError, "need the cryptography package"),
+        ):
             self.app.updates.tell("{}", "0" * 128)
 
 

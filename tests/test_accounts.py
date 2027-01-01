@@ -21,9 +21,12 @@ class AccountCase(AppCase):
         from argon2 import PasswordHasher
 
         from astraforge import accounts
+
         self.module = accounts
         self.app.add_team_services("https://a.example.com")
-        self.accounts = accounts.Accounts(self.app.db, self.app.vault, self.app.people, PasswordHasher(time_cost=1, memory_cost=64, parallelism=1))
+        self.accounts = accounts.Accounts(
+            self.app.db, self.app.vault, self.app.people, PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
+        )
         self.app.accounts = self.app.sso.accounts = self.accounts
         self.clock = time.time()
         for target in ("astraforge.accounts.time.time",):
@@ -62,11 +65,17 @@ class AccountTests(AccountCase):
 
     def test_a_person_sees_where_they_are_signed_in_and_ends_one(self):
         from astraforge.server import dispatch
+
         admin = self.first()
-        other, foreign = self.accounts.session(admin.id), self.accounts.session(self.app.people.add_person("Eve", "eve@example.com"))
+        other, foreign = (
+            self.accounts.session(admin.id),
+            self.accounts.session(self.app.people.add_person("Eve", "eve@example.com")),
+        )
         self.accounts.who(foreign, "x")
         self.accounts.who(other, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605 Safari/604.1")
-        self.accounts.who(self.session, "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0")
+        self.accounts.who(
+            self.session, "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
+        )
         rows = dispatch(self.app, admin, "GET", "/api/account", {})["sessions"]
         self.assertIn(("Safari on iPhone", False), {(r["device"], r["this"]) for r in rows})
         self.assertEqual(sum(r["this"] for r in rows), 1)
@@ -77,11 +86,15 @@ class AccountTests(AccountCase):
             with access.acting_as(admin), self.assertRaises(NotFound):
                 self.accounts.end_one(wrong)
         dispatch(self.app, admin, "DELETE", "/api/account/sessions/" + next(r["id"] for r in rows if not r["this"]), {})
-        self.assertEqual((self.accounts.who(other), self.accounts.who(foreign).name, self.accounts.who(self.session).name), (None, "Eve", "Admin"))
+        self.assertEqual(
+            (self.accounts.who(other), self.accounts.who(foreign).name, self.accounts.who(self.session).name),
+            (None, "Eve", "Admin"),
+        )
 
     def test_leaked_passwords_are_refused_without_asking_anyone(self):
         import hashlib
         import tempfile
+
         self.assertTrue(self.module.leaked("1234567890Qwerty"))
         self.assertFalse(self.module.leaked(PASSWORD, {}))
         words = [f"word number {n}" for n in range(300)]
@@ -100,8 +113,14 @@ class AccountTests(AccountCase):
     def test_every_refusal_looks_the_same(self):
         self.first()
         answers = set()
-        for email, password, code in (("nobody@example.com", PASSWORD, "123456"), ("admin@example.com", "wrong", self.code(self.key)), ("admin@example.com", PASSWORD, "000000"),
-                                      ("admin@example.com", PASSWORD, ""), ("", "", ""), ("admin@example.com", None, None)):
+        for email, password, code in (
+            ("nobody@example.com", PASSWORD, "123456"),
+            ("admin@example.com", "wrong", self.code(self.key)),
+            ("admin@example.com", PASSWORD, "000000"),
+            ("admin@example.com", PASSWORD, ""),
+            ("", "", ""),
+            ("admin@example.com", None, None),
+        ):
             with self.assertRaises(self.module.Refused) as refused:
                 self.accounts.sign_in(email, password, code, f"client {email} {password} {code}")
             answers.add((refused.exception.status, str(refused.exception)))
@@ -127,6 +146,7 @@ class AccountTests(AccountCase):
                 return bool(self.accounts.sign_in("Admin@Example.com ", PASSWORD, code, f"c{n}"))
             except AppError:
                 return False
+
         with ThreadPoolExecutor(6) as pool:
             self.assertEqual(sum(pool.map(attempt, range(6))), 1)
         self.clock += 5
@@ -145,7 +165,11 @@ class AccountTests(AccountCase):
     def test_recovery_codes_work_once_and_are_stored_as_hashes(self):
         self.first()
         with access.acting_as(access.SYSTEM):
-            stored = json.dumps(self.app.db.rows("SELECT * FROM recovery_codes") + self.app.db.rows("SELECT * FROM credentials") + self.app.db.rows("SELECT * FROM sessions"))
+            stored = json.dumps(
+                self.app.db.rows("SELECT * FROM recovery_codes")
+                + self.app.db.rows("SELECT * FROM credentials")
+                + self.app.db.rows("SELECT * FROM sessions")
+            )
         for secret in (*self.codes, self.codes[0].replace("-", ""), PASSWORD, self.session, self.key):
             self.assertNotIn(secret, stored)
         self.assertTrue(self.accounts.sign_in("admin@example.com", PASSWORD, self.codes[0].upper(), "c"))
@@ -159,7 +183,9 @@ class AccountTests(AccountCase):
                 self.accounts.sign_in("admin@example.com", "wrong", "1", "thief")
         with self.assertRaises(self.module.TooMany):
             self.accounts.sign_in("admin@example.com", PASSWORD, self.code(self.key), "thief")
-        self.assertTrue(self.accounts.sign_in("admin@example.com", PASSWORD, self.code(self.key), "owner"))  # another address is not locked out
+        self.assertTrue(
+            self.accounts.sign_in("admin@example.com", PASSWORD, self.code(self.key), "owner")
+        )  # another address is not locked out
         for n in range(5):
             with self.assertRaises(self.module.Refused):
                 self.accounts.sign_in("nobody@example.com", "x", "1", "other")
@@ -191,7 +217,9 @@ class AccountTests(AccountCase):
 
     def join(self, name):
         with access.acting_as(self.first()):
-            secret = self.app.people.invite(name, f"{name}@example.com", "developer", self.app.people.add_team(name, None)["id"])["secret"]
+            secret = self.app.people.invite(
+                name, f"{name}@example.com", "developer", self.app.people.add_team(name, None)["id"]
+            )["secret"]
         step = self.accounts.begin_join(secret, PASSWORD)
         return step, *self.accounts.finish(step["ticket"], self.code(step["key"]), "c")
 
@@ -219,10 +247,16 @@ class AccountTests(AccountCase):
         self.accounts.finish(new["ticket"], self.code(new["key"]), "c")
         self.assertIsNone(self.accounts.who(session))
         self.clock += 60
-        for password, code in ((PASSWORD, self.code(new["key"])), ("orbit copper meadow whistle", self.code(step["key"])), ("orbit copper meadow whistle", codes[0])):
+        for password, code in (
+            (PASSWORD, self.code(new["key"])),
+            ("orbit copper meadow whistle", self.code(step["key"])),
+            ("orbit copper meadow whistle", codes[0]),
+        ):
             with self.assertRaises(self.module.Refused):
                 self.accounts.sign_in("asha@example.com", password, code, password + code)
-        self.assertTrue(self.accounts.sign_in("asha@example.com", "orbit copper meadow whistle", self.code(new["key"]), "c"))
+        self.assertTrue(
+            self.accounts.sign_in("asha@example.com", "orbit copper meadow whistle", self.code(new["key"]), "c")
+        )
         with self.assertRaises(NotFound):
             self.accounts.begin_reset(second, PASSWORD)
 
@@ -237,7 +271,15 @@ class AccountTests(AccountCase):
         self.assertIsNone(self.accounts.who(self.session))
 
     def test_weak_passwords(self):
-        for password in ("short", "aaaaaaaaaaaaaa", "Password123456!", "astraforge rocks", "admin-user-2026xx", "x" * 300, None):
+        for password in (
+            "short",
+            "aaaaaaaaaaaaaa",
+            "Password123456!",
+            "astraforge rocks",
+            "admin-user-2026xx",
+            "x" * 300,
+            None,
+        ):
             with self.subTest(password), self.assertRaises(AppError):
                 self.accounts._new_password(password, "admin.user@example.com")
 
@@ -261,16 +303,31 @@ class GateTests(AccountCase):
     def setUp(self):
         super().setUp()
         from astraforge import teamserver, web
+
         self.web, self.gate = web, teamserver.TeamGate(self.app, teamserver.Settings("https://a.example.com"))
 
     def ask(self, method, path, body=None, cookie=None, origin="https://a.example.com"):
         raw = json.dumps(body or {}).encode()
-        headers = {"host": "a.example.com", "origin": origin, "content-type": "application/json", "content-length": str(len(raw)), "cookie": f"__Host-astraforge={cookie}" if cookie else ""}
-        return self.web.respond(self.app, self.gate, self.web.Request(method, path, "", headers, lambda n: raw, "198.51.100.1"))
+        headers = {
+            "host": "a.example.com",
+            "origin": origin,
+            "content-type": "application/json",
+            "content-length": str(len(raw)),
+            "cookie": f"__Host-astraforge={cookie}" if cookie else "",
+        }
+        return self.web.respond(
+            self.app, self.gate, self.web.Request(method, path, "", headers, lambda n: raw, "198.51.100.1")
+        )
 
     def test_the_whole_way_in_and_out(self):
         self.assertIn(b"signin.js", self.ask("GET", "/").body)
-        step = json.loads(self.ask("POST", "/auth/setup", {"secret": self.accounts.setup_code(), "name": "A", "email": "a@example.com", "password": PASSWORD}).body)
+        step = json.loads(
+            self.ask(
+                "POST",
+                "/auth/setup",
+                {"secret": self.accounts.setup_code(), "name": "A", "email": "a@example.com", "password": PASSWORD},
+            ).body
+        )
         done = self.ask("POST", "/auth/finish", {"ticket": step["ticket"], "code": self.code(step["key"])})
         cookie = done.headers["Set-Cookie"]
         self.assertEqual(cookie.split("; ")[1:], ["HttpOnly", "SameSite=Strict", "Path=/", "Secure"])
@@ -281,18 +338,26 @@ class GateTests(AccountCase):
         self.assertEqual(self.ask("GET", "/api/me", cookie=token).status, 401)
 
     def test_nothing_else_is_public(self):
-        for path in ("/api/me", "/api/projects", "/index.html", "/js/app.js", "/js/orchestrator.js", "/source.zip", "/api/none"):
+        for path in (
+            "/api/me",
+            "/api/projects",
+            "/index.html",
+            "/js/app.js",
+            "/js/orchestrator.js",
+            "/source.zip",
+            "/api/none",
+        ):
             self.assertEqual(self.ask("GET", path).status, 401, path)
         self.assertEqual(self.ask("POST", "/", {}).status, 404)
         for path in self.gate.PUBLIC:
             self.assertEqual(self.ask("GET", path).status, 200, path)
         self.app.db.set_setting("appearance", json.dumps({"name": "Acme", "brand": "#112233", "secret": "x"}))
-        self.assertEqual(json.loads(self.ask("GET", "/auth/look").body), {"name": "Acme", "brand": "#112233", "providers": []})
+        self.assertEqual(
+            json.loads(self.ask("GET", "/auth/look").body), {"name": "Acme", "brand": "#112233", "providers": []}
+        )
 
     def test_another_website_cannot_sign_someone_in_or_out(self):
         for path in ("/auth/sign-in", "/auth/sign-out", "/auth/setup", "/auth/finish"):
             for origin in ("https://evil.example", "null", None):
                 self.assertEqual(self.ask("POST", path, origin=origin).status, 403, path)
         self.assertEqual(self.ask("GET", "/auth/sign-out").status, 404)
-
-

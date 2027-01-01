@@ -30,7 +30,9 @@ class ServerTests(AppCase):
         if method != "GET":
             sent |= {"Origin": f"http://127.0.0.1:{self.port}", "Content-Type": "application/json"}
         sent |= {k.replace("_", "-"): v for k, v in headers.items()}
-        link.request(method, path, None if body is None else json.dumps(body), {k: v for k, v in sent.items() if v is not None})
+        link.request(
+            method, path, None if body is None else json.dumps(body), {k: v for k, v in sent.items() if v is not None}
+        )
         reply = link.getresponse()
         data = reply.read()
         link.close()
@@ -48,7 +50,12 @@ class ServerTests(AppCase):
     def test_other_websites_cannot_send_requests(self):
         self.assertEqual(self.ask("GET", "/api/status", Host="evil.example")[0], 403)
         for headers in ({"Origin": "https://evil.example"}, {"Origin": None}, {"Content-Type": "text/plain"}):
-            self.assertEqual(self.ask("POST", "/api/projects", {"name": "x"}, **{k.replace("-", "_"): v for k, v in headers.items()})[0], 403)
+            self.assertEqual(
+                self.ask(
+                    "POST", "/api/projects", {"name": "x"}, **{k.replace("-", "_"): v for k, v in headers.items()}
+                )[0],
+                403,
+            )
         self.assertEqual(self.app.projects.list(), [])
 
     def test_static_files_and_policy(self):
@@ -61,7 +68,12 @@ class ServerTests(AppCase):
 
     def test_interface_never_builds_html_from_text(self):
         for path in (WEB / "js").glob("*.js"):
-            self.assertIsNone(re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", path.read_text(encoding="utf-8")), path.name)
+            self.assertIsNone(
+                re.search(
+                    r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(", path.read_text(encoding="utf-8")
+                ),
+                path.name,
+            )
 
     def test_errors(self):
         self.assertEqual(self.ask("GET", "/api/nothing")[0], 404)
@@ -95,13 +107,16 @@ class ServerTests(AppCase):
             with self.assertRaises(self.app.db.changed_history), self.app.db.write() as db:
                 db.execute(sql)
 
-    @unittest.skipIf(os.environ.get("ASTRAFORGE_TEST_PG"), "the personal edition's command; the server edition uses pg_dump")
+    @unittest.skipIf(
+        os.environ.get("ASTRAFORGE_TEST_PG"), "the personal edition's command; the server edition uses pg_dump"
+    )
     def test_backup_opens_and_refuses_to_overwrite(self):
         self.app.projects.create({"name": "Kept"})
         target = Path(self.folder.name) / "copy.sqlite3"
         self.app.db.backup(target)
         import sqlite3
         from contextlib import closing
+
         with closing(sqlite3.connect(target)) as db:
             self.assertEqual(db.execute("SELECT name FROM projects").fetchone()[0], "Kept")
         with self.assertRaises(SystemExit):

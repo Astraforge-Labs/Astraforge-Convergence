@@ -5,6 +5,7 @@ Cells are data only: no formulas, commands, links or instructions are executed.
 The existing reader preserves row numbers and replaces literal pipe characters
 in Excel cells before separating columns. CSV uses Python's CSV parser.
 """
+
 from __future__ import annotations
 
 import csv
@@ -12,32 +13,77 @@ import datetime
 import io
 import re
 from collections.abc import Iterable
+from typing import NamedTuple
 
 from .errors import AppError
 
 LIMIT = 450
-TITLE = {"title", "task", "ticket", "what to do", "check", "checklist item", "task name", "action"}
-DESCRIPTION = {"description", "what should happen", "expected result", "acceptance criteria", "expected", "notes"}
-STATUS = {"status", "result", "state"}
-PRIORITY = {"priority", "level", "severity"}
-OWNER = {"owner", "assignee", "assigned to"}
-DUE = {"due", "due date", "deadline", "end date"}
-AREA = {"area", "category", "component"}
-DONE = {"done", "works", "passed", "complete", "completed", "closed", "success"}
-LEVELS = {"must": 3, "high": 3, "urgent": 4, "critical": 4, "normal": 2, "medium": 2,
-          "good to have": 2, "if you mention it": 1, "low": 1}
+COLUMNS = {  # the headings of a field. When a table has two of them, the first in this order counts
+    "title": (
+        "title",
+        "task name",
+        "task",
+        "ticket",
+        "summary",
+        "what to do",
+        "checklist item",
+        "check",
+        "action",
+        "activity",
+        "name",
+    ),
+    "description": (
+        "description",
+        "what should happen",
+        "expected result",
+        "acceptance criteria",
+        "expected",
+        "details",
+        "notes",
+        "comments",
+    ),
+    "status": ("status", "state", "result"),
+    "percent": ("% complete", "percent complete", "% done", "progress"),
+    "priority": ("priority", "level", "severity"),
+    "owner": ("owner", "assignee", "assigned to", "responsible", "resource names", "resource", "resources"),
+    "due": ("due", "due date", "deadline", "end date", "end", "finish", "finish date"),
+    "area": ("area", "category", "component"),
+    "phase": ("phase", "epic", "milestone", "section", "stage", "workstream"),
+    "number": ("wbs", "outline number"),
+    "points": ("points", "story points"),
+}
+COUNTERS = {"no", "no.", "#", "id", "nr", "nr."}  # they say nothing that a ticket needs
+DONE = {"done", "works", "passed", "complete", "completed", "closed", "success", "resolved", "finished"}
+STARTED = {"in progress", "started", "doing", "ongoing", "active", "in review", "testing"}
+LEVELS = {
+    "must": 3,
+    "high": 3,
+    "urgent": 4,
+    "critical": 4,
+    "normal": 2,
+    "medium": 2,
+    "good to have": 2,
+    "if you mention it": 1,
+    "low": 1,
+}
+
+
+class Checklist(NamedTuple):
+    rows: list[dict]
+    notes: list[str]  # what the person should know before the yes: rows and columns that are left out
 
 
 def _header(cells: list[str]) -> dict[str, int] | None:
+    """Which column holds which field, or None when this row is no heading."""
     names = [re.sub(r"\s+", " ", c.strip().casefold()) for c in cells]
-    found = {}
-    for key, aliases in (("title", TITLE), ("description", DESCRIPTION), ("status", STATUS), ("priority", PRIORITY), ("owner", OWNER), ("due", DUE), ("area", AREA)):
-        places = [i for i, name in enumerate(names) if name in aliases]
-        if len(places) > 1:
-            raise AppError("The checklist has ambiguous columns. Choose one header per field.")
-        if places:
-            found[key] = places[0]
-    return found if "title" in found else None
+    found = {
+        field: names.index(next(a for a in aliases if a in names))
+        for field, aliases in COLUMNS.items()
+        if any(a in names for a in aliases)
+    }
+    if "title" not in found or names[found["title"]] == "name" and len(found) == 1:  # "Name" alone can be anything
+        return None
+    return found
 
 
 def _date(value: str, excel: bool = False) -> tuple[str | None, str]:
@@ -65,71 +111,159 @@ def _date(value: str, excel: bool = False) -> tuple[str | None, str]:
             except ValueError:
                 pass
         if choices:
-            return choices[0], (f"Ambiguous date {value}: chose {choices[0]} (day/month/year); alternatively {choices[1]}. Review before confirming." if len(choices) > 1 else "")
+            return choices[0], (
+                f"Ambiguous date {value}: chose {choices[0]} (day/month/year); alternatively {choices[1]}. Review before confirming."
+                if len(choices) > 1
+                else ""
+            )
     return None, f"Unrecognized due date {value!r}; left unset. Review before confirming."
 
 
-def _rows(entries: Iterable[tuple[str, list[str]]], excel: bool = False) -> list[dict]:
-    columns, result = None, []
+def _state(status: str, percent: str) -> str:
+    """ "done", "in progress" or nothing, from a status or from how much of the work is done."""
+    status = status.casefold()
+    share = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(%?)", percent)
+    done = 0.0
+    if share:
+        done = float(share[1].replace(",", "."))
+        done = done / 100 if share[2] or done > 1 else done  # Excel keeps 50 % as 0.5
+    if status in DONE or done >= 1:
+        return "done"
+    return "in progress" if status in STARTED or done > 0 else ""
+
+
+def _rows(entries: Iterable[tuple[str, list[str]]], excel: bool = False) -> Checklist:
+    columns, rows, done, nameless, unused = None, [], 0, [], []
     for source, cells in entries:
         if not any(c.strip() for c in cells):
             continue
         if columns is None:
             columns = _header(cells)
+            if columns:
+                used = set(columns.values())
+                unused = [
+                    c.strip()
+                    for i, c in enumerate(cells)
+                    if c.strip() and i not in used and c.strip().casefold() not in COUNTERS
+                ]
             continue
-        def cell(key):
-            n = columns.get(key, -1)
-            return cells[n].strip() if 0 <= n < len(cells) else ""
-        title, status = cell("title"), cell("status")
+        row = {k: cells[n].strip() if n < len(cells) else "" for k, n in columns.items()}
+        get = lambda key, row=row: row.get(key, "")
+        title = get("title")
         if not title:
-            raise AppError(f"The checklist has a populated row without a task title ({source}).")
-        if status.casefold() in DONE:
+            nameless.append(source)
             continue
-        description = "\n".join([f"Source: {source}", *([f"Expected or description: {cell('description')}"] if cell("description") else []),
-                                 *([f"Original status: {status}"] if status else []),
-                                 *([f"Original priority: {cell('priority')}"] if cell("priority") else []),
-                                 *([f"Area: {cell('area')}"] if cell("area") else []),
-                                 *([f"Full title: {title}"] if len(title) > 240 else [])])
-        due, note = _date(cell("due"), excel)
-        if note:
-            description += "\n" + note
-        result.append({"source": source, "title": title[:240], "description": description[:20000],
-                       "priority": LEVELS.get(cell("priority").casefold(), 2), "owner": cell("owner"), "due": due, "date_note": note})
-        if len(result) > LIMIT:
-            raise AppError(f"Import at most {LIMIT} open checklist rows at a time.")
-    if columns is None:
-        return []
-    return result
+        state = _state(get("status"), get("percent"))
+        if state == "done":
+            done += 1
+            continue
+        due, note = _date(get("due"), excel)
+        about = (
+            ("Source", source),
+            ("Expected or description", get("description")),
+            ("Original status", get("status")),
+            ("Original priority", get("priority")),
+            ("Area", get("area")),
+            ("Full title", title if len(title) > 240 else ""),
+        )
+        description = "\n".join([*(f"{name}: {value}" for name, value in about if value), *([note] if note else [])])
+        points = re.fullmatch(r"(\d{1,3})(?:\.0+)?", get("points"))
+        rows.append(
+            {
+                "source": source,
+                "title": title[:240],
+                "description": description[:20000],
+                "priority": LEVELS.get(get("priority").casefold(), 2),
+                "owner": get("owner"),
+                "due": due,
+                "date_note": note,
+                "state": state,
+                "phase": get("phase")[:240],
+                "number": get("number").rstrip("."),
+                "points": int(points[1]) if points else 0,
+            }
+        )
+        if len(rows) > LIMIT:
+            raise AppError(f"This file has more than {LIMIT} open rows. Import it in parts.")
+    return Checklist(rows, _notes(done, nameless, unused))
 
 
-def read_xlsx(text: str) -> list[dict]:
-    tables, entries, sheet = [], [], ""
+def _notes(done: int, nameless: list[str], unused: list[str]) -> list[str]:
+    notes = []
+    if done:
+        notes.append(
+            f"{done} {'row is' if done == 1 else 'rows are'} done already and {'was' if done == 1 else 'were'} left out."
+        )
+    if nameless:
+        few = ", ".join(nameless[:5]) + (f" and {len(nameless) - 5} more" if len(nameless) > 5 else "")
+        notes.append(f"Without a title, so left out: {few}.")
+    if unused:
+        notes.append(f"These columns were not taken over: {', '.join(dict.fromkeys(unused))}.")
+    return notes
+
+
+def read_xlsx(text: str) -> Checklist:
+    rows, notes, entries, sheet = [], [], [], ""
+
+    def close() -> None:
+        found = _rows(entries, excel=True)
+        rows.extend(found.rows)
+        notes.extend(n for n in found.notes if n not in notes)
+        entries.clear()
+
     for line in text.splitlines():
         if line.startswith("## Sheet: "):
-            if entries:
-                tables.extend(_rows(entries, excel=True))
-            sheet = line[len("## Sheet: "):]
-            entries = []
+            close()
+            sheet = line[len("## Sheet: ") :]
             if sheet.endswith(" (hidden)"):
                 sheet = ""
         elif sheet and (match := re.fullmatch(r"(\d+):\s?(.*)", line)):
             entries.append((f"{sheet} row {match[1]}", match[2].split(" | ")))
-    if entries:
-        tables.extend(_rows(entries, excel=True))
-    if not tables or len(tables) > LIMIT:
-        raise AppError("No open checklist rows were found, or the checklist is too large. Check the column headings.")
-    return tables
+    close()
+    if len(rows) > LIMIT:
+        raise AppError(f"This file has more than {LIMIT} open rows. Import it in parts.")
+    return _some(Checklist(rows, notes))
 
 
-def read_csv(text: str) -> list[dict]:
+def read_csv(text: str) -> Checklist:
+    first = next((x for x in text.splitlines() if x.strip()), "")
+    mark = max(",;\t", key=first.count)  # a comma wins when nothing else stands there more often
     try:
-        reader = csv.reader(io.StringIO(text), strict=True)
-        result = _rows((f"CSV row {reader.line_num}", row) for row in reader)
+        reader = csv.reader(io.StringIO(text), strict=True, delimiter=mark)
+        return _some(_rows((f"CSV row {reader.line_num}", row) for row in reader))
     except csv.Error:
         raise AppError("This CSV is not a complete, valid table.") from None
-    if not result:
-        raise AppError("No open checklist rows were found. Use a Title, Task or What to do column.")
-    return result
+
+
+def _some(found: Checklist) -> Checklist:
+    if found.rows:
+        return found
+    raise AppError(
+        "I found no open rows in this file. "
+        + (" ".join(found.notes) or "It needs a heading such as Title, Task or Summary above the rows.")
+    )
+
+
+def tree(rows: list[dict]) -> list[dict]:
+    """Puts rows below each other, by their outline numbers such as 1.2.1, or below the phase that they name."""
+    by_number = {r["number"]: r for r in rows if re.fullmatch(r"\d+(?:\.\d+)*", r.get("number") or "")}
+    top, phases = [], {}
+    for r in rows:
+        parts = (r.get("number") or "").split(".")
+        above = next(
+            (by_number[key] for n in range(min(len(parts) - 1, 3), 0, -1) if (key := ".".join(parts[:n])) in by_number),
+            None,
+        )
+        if above is not None and above is not r:
+            above.setdefault("tickets", []).append(r)
+        elif r.get("phase"):
+            if r["phase"] not in phases:
+                phases[r["phase"]] = {"title": r["phase"], "tickets": []}
+                top.append(phases[r["phase"]])
+            phases[r["phase"]]["tickets"].append(r)
+        else:
+            top.append(r)
+    return top
 
 
 def schedule(tickets: list[dict], start: str, end: str, sprint_days: int = 7) -> tuple[list[dict], list[datetime.date]]:
@@ -144,8 +278,14 @@ def schedule(tickets: list[dict], start: str, end: str, sprint_days: int = 7) ->
     weekdays = [date for date in dates if date.weekday() < 5]
     if not weekdays:
         raise AppError("Choose a schedule with at least one business day.")
-    sprints = [{"name": f"Sprint {i // sprint_days + 1}", "starts": str(dates[i]),
-                "ends": str(dates[min(i + sprint_days - 1, len(dates) - 1)])} for i in range(0, len(dates), sprint_days)]
+    sprints = [
+        {
+            "name": f"Sprint {i // sprint_days + 1}",
+            "starts": str(dates[i]),
+            "ends": str(dates[min(i + sprint_days - 1, len(dates) - 1)]),
+        }
+        for i in range(0, len(dates), sprint_days)
+    ]
     if len(sprints) > 50:
         raise AppError("A checklist can create at most 50 sprints.")
     for i, ticket in enumerate(tickets):

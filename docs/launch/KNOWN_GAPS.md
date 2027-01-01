@@ -33,6 +33,9 @@
 
 ## Known limits
 
+- The chat can carry out about 80 of the changes that the app has. About 125 more work by hand only, and about 65 stay with a person or a secure form on purpose. [The list](../actions.csv) names each one.
+- How often a model picks the right step depends on the model. Nobody has measured it with a real one. A wrong step that the person did not ask for waits for a yes.
+
 - Files are scanned for malware only when you set up ClamAV. See [SERVER.md](../SERVER.md).
 - A person or token may make 600 requests a minute on each server. Visitors who are not signed in are limited only at sign-in. Set a limit in the proxy.
 - Files lie in the database until you choose another place. Files in tickets can have 10 MB, and files in a chat 20 MB.
@@ -41,10 +44,8 @@
 - A PDF that AstraForge makes knows the letters of western languages. For others use Word, or print the page.
 - Tables know 25 functions of Excel. Another formula stays as text.
 - A shared conversation is a copy. Two people cannot write in the same one. Folders of conversations belong to one person.
-- Whoever sees a project belongs to its team. There are no guests for one project yet.
 - A pipeline that does not ask AstraForge can still be started in GitHub or Azure DevOps. [Releases](../RELEASES.md) shows the question.
 - The company sign-in does not tell AstraForge which factors were used.
-- A person can end all their sessions, but not one of them.
 - The connection to the database uses TLS only when its address asks for it.
 - The sync does not make sprints in Jira or Azure Boards, and does not start or close them.
 - The state of an incident in ServiceNow is read when it is linked, not by itself.

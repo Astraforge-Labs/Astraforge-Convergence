@@ -3,6 +3,7 @@
 
 SQL must run on both. Lock the parent record with `lock` before reading rows that decide what to write.
 """
+
 from __future__ import annotations
 
 import os
@@ -10,14 +11,14 @@ import sqlite3
 import sys
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Iterator
 
 from .errors import AppError
 
-
-MIGRATIONS = ["""
+MIGRATIONS = [
+    """
 CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE secrets(ref TEXT PRIMARY KEY, blob BLOB NOT NULL);
 CREATE TABLE models(
@@ -70,13 +71,15 @@ CREATE TABLE activity(
   id INTEGER PRIMARY KEY, time REAL NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, result TEXT NOT NULL);
 CREATE TRIGGER activity_no_update BEFORE UPDATE ON activity BEGIN SELECT RAISE(ABORT,'activity is append-only'); END;
 CREATE TRIGGER activity_no_delete BEFORE DELETE ON activity BEGIN SELECT RAISE(ABORT,'activity is append-only'); END;
-""", """
+""",
+    """
 CREATE TABLE jobs(
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL, person_id TEXT NOT NULL, once TEXT UNIQUE,
   status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN('waiting','running','done','dead')), attempts INTEGER NOT NULL DEFAULT 0,
   run_after REAL NOT NULL, holder TEXT, held_until REAL, result TEXT, error TEXT, created REAL NOT NULL, finished REAL);
 CREATE INDEX jobs_to_run ON jobs(status, run_after);
-""", """
+""",
+    """
 CREATE TABLE divisions(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created REAL NOT NULL);
 CREATE TABLE teams(id TEXT PRIMARY KEY, division_id TEXT REFERENCES divisions(id), name TEXT NOT NULL UNIQUE, created REAL NOT NULL);
 CREATE TABLE people(
@@ -110,7 +113,8 @@ CREATE TABLE new_drafts(
 INSERT INTO new_drafts SELECT id,'local',connection_id,repo,branch,path,base_commit,original,content,updated FROM drafts;
 DROP TABLE drafts;
 ALTER TABLE new_drafts RENAME TO drafts;
-""", """
+""",
+    """
 CREATE TABLE credentials(
   person_id TEXT PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, login TEXT NOT NULL UNIQUE, password TEXT NOT NULL,
   totp_ref TEXT NOT NULL, totp_last INTEGER NOT NULL DEFAULT 0, changed REAL NOT NULL);
@@ -122,7 +126,8 @@ CREATE TABLE attempts(login TEXT NOT NULL, client TEXT NOT NULL, time REAL NOT N
 CREATE INDEX attempts_by_time ON attempts(time);
 CREATE TABLE resets(secret_hash TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, expires REAL NOT NULL);
 CREATE TABLE enrolments(ticket_hash TEXT PRIMARY KEY, expires REAL NOT NULL);
-""", """
+""",
+    """
 ALTER TABLE activity ADD COLUMN event TEXT NOT NULL DEFAULT '';
 ALTER TABLE activity ADD COLUMN person TEXT NOT NULL DEFAULT '';
 ALTER TABLE activity ADD COLUMN item TEXT NOT NULL DEFAULT '';
@@ -134,7 +139,8 @@ CREATE TRIGGER seals_no_update BEFORE UPDATE ON seals BEGIN SELECT RAISE(ABORT,'
 CREATE TRIGGER seals_no_delete BEFORE DELETE ON seals BEGIN SELECT RAISE(ABORT,'seals is append-only'); END;
 CREATE TABLE locks(id TEXT PRIMARY KEY);
 INSERT INTO locks VALUES('history');
-""", """
+""",
+    """
 CREATE TABLE applications(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, owner TEXT NOT NULL, importance INTEGER NOT NULL,
   sensitivity TEXT NOT NULL, stage TEXT NOT NULL, environments TEXT NOT NULL, reviewers TEXT NOT NULL, links TEXT NOT NULL, created REAL NOT NULL);
@@ -149,7 +155,8 @@ ALTER TABLE scans ADD COLUMN application_id TEXT;
 ALTER TABLE projects ADD COLUMN application_id TEXT;
 CREATE INDEX scans_by_application ON scans(application_id);
 CREATE INDEX pulls_by_application ON pull_requests(application_id);
-""", """
+""",
+    """
 CREATE TABLE identity_providers(
   id TEXT PRIMARY KEY, name TEXT NOT NULL, issuer TEXT NOT NULL, client_id TEXT NOT NULL, claim TEXT NOT NULL, match_claim TEXT NOT NULL,
   add_people INTEGER NOT NULL, enabled INTEGER NOT NULL, secret_ref TEXT, created REAL NOT NULL);
@@ -162,7 +169,8 @@ CREATE TABLE role_mappings(
 CREATE TABLE sso_attempts(
   state_hash TEXT PRIMARY KEY, provider_id TEXT NOT NULL REFERENCES identity_providers(id) ON DELETE CASCADE, browser_hash TEXT NOT NULL, expires REAL NOT NULL);
 ALTER TABLE sessions ADD COLUMN provider_id TEXT;
-""", """
+""",
+    """
 CREATE TABLE scim_clients(
   id TEXT PRIMARY KEY, name TEXT NOT NULL, provider_id TEXT REFERENCES identity_providers(id) ON DELETE CASCADE, everyone INTEGER NOT NULL,
   token_hash TEXT NOT NULL UNIQUE, secret_hash TEXT NOT NULL, paused REAL, trusted REAL, used REAL, created REAL NOT NULL);
@@ -176,14 +184,16 @@ CREATE TABLE scim_groups(
 CREATE TABLE scim_members(
   group_id TEXT NOT NULL REFERENCES scim_groups(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, PRIMARY KEY(group_id, person_id));
 CREATE TABLE scim_removals(client_id TEXT NOT NULL, time REAL NOT NULL, count INTEGER NOT NULL);
-""", """
+""",
+    """
 CREATE TABLE api_tokens(
   id TEXT PRIMARY KEY, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, name TEXT NOT NULL, kind TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
   scopes TEXT NOT NULL, expires REAL NOT NULL, used REAL, created REAL NOT NULL);
 CREATE TABLE api_clients(id TEXT PRIMARY KEY, name TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE, secret_hash TEXT NOT NULL, scopes TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE device_codes(
   code_hash TEXT PRIMARY KEY, short_hash TEXT NOT NULL UNIQUE, name TEXT NOT NULL, scopes TEXT NOT NULL, person_id TEXT, asked REAL, expires REAL NOT NULL);
-""", """
+""",
+    """
 ALTER TABLE models ADD COLUMN max_sensitivity TEXT NOT NULL DEFAULT 'restricted';
 ALTER TABLE models ADD COLUMN price_in REAL;
 ALTER TABLE models ADD COLUMN price_out REAL;
@@ -193,10 +203,12 @@ CREATE TABLE ai_usage(
   id TEXT PRIMARY KEY, time REAL NOT NULL, team_id TEXT NOT NULL, person_id TEXT NOT NULL, model_id TEXT NOT NULL, model_name TEXT NOT NULL,
   purpose TEXT NOT NULL, tokens_in BIGINT NOT NULL, tokens_out BIGINT NOT NULL, cost REAL NOT NULL);
 CREATE INDEX ai_usage_by_team ON ai_usage(team_id, time);
-""", """
+""",
+    """
 CREATE TABLE servers(id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL, started REAL NOT NULL, seen REAL NOT NULL);
 ALTER TABLE jobs ADD COLUMN trace TEXT NOT NULL DEFAULT '';
-""", """
+""",
+    """
 ALTER TABLE projects ADD COLUMN design TEXT;
 ALTER TABLE tasks ADD COLUMN type TEXT NOT NULL DEFAULT 'task';
 ALTER TABLE tasks ADD COLUMN parent_id TEXT;
@@ -208,7 +220,8 @@ CREATE TABLE task_moves(
 CREATE INDEX task_moves_by_project ON task_moves(project_id, time);
 CREATE TABLE project_views(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, person_id TEXT, name TEXT NOT NULL, settings TEXT NOT NULL, created REAL NOT NULL);
-""", """
+""",
+    """
 ALTER TABLE projects ADD COLUMN code TEXT NOT NULL DEFAULT '';
 ALTER TABLE tasks ADD COLUMN owner_id TEXT;
 CREATE TABLE comments(
@@ -231,7 +244,8 @@ CREATE INDEX notifications_by_person ON notifications(person_id, created);
 CREATE TABLE notice_settings(person_id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE project_channels(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE, kind TEXT NOT NULL, secret_ref TEXT NOT NULL, events TEXT NOT NULL, titles INTEGER NOT NULL);
-""", """
+""",
+    """
 ALTER TABLE projects ADD COLUMN shares TEXT NOT NULL DEFAULT 'nothing';
 ALTER TABLE tasks ADD COLUMN sprint_id TEXT;
 ALTER TABLE tasks ADD COLUMN rank REAL NOT NULL DEFAULT 0;
@@ -245,7 +259,8 @@ CREATE TABLE task_needs(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
   other_project TEXT NOT NULL, other_task TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, created REAL NOT NULL, UNIQUE(task_id, other_task));
 CREATE INDEX task_needs_other ON task_needs(other_task);
-""", """
+""",
+    """
 CREATE TABLE repo_branches(team_id TEXT NOT NULL, repo TEXT NOT NULL, branch TEXT NOT NULL, chosen INTEGER NOT NULL, PRIMARY KEY(team_id, repo));
 CREATE TABLE issues(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, repo TEXT NOT NULL, mark TEXT NOT NULL, fingerprint TEXT NOT NULL, tool TEXT NOT NULL, rule TEXT NOT NULL, type TEXT NOT NULL,
@@ -280,10 +295,12 @@ CREATE TABLE releases(
   problems TEXT NOT NULL, approved TEXT NOT NULL, asked_by TEXT NOT NULL, asked_name TEXT NOT NULL, created REAL NOT NULL, started REAL, finished REAL, url TEXT NOT NULL DEFAULT '',
   reviewed_by TEXT, reviewed_name TEXT NOT NULL DEFAULT '', review TEXT NOT NULL DEFAULT '');
 CREATE INDEX releases_by_place ON releases(environment_id, created);
-""", """
+""",
+    """
 ALTER TABLE environments ADD COLUMN needs_change INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE grant_attempts(state_hash TEXT PRIMARY KEY, person_id TEXT NOT NULL, secret_ref TEXT NOT NULL, expires REAL NOT NULL);
-""", """
+""",
+    """
 CREATE INDEX task_moves_by_task ON task_moves(task_id, time);
 CREATE TABLE feedback(
   id TEXT PRIMARY KEY, person_id TEXT NOT NULL, author TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL, version TEXT NOT NULL,
@@ -293,17 +310,23 @@ CREATE TABLE app_errors(
   type TEXT NOT NULL, place TEXT NOT NULL, version TEXT NOT NULL, side TEXT NOT NULL, role TEXT NOT NULL, hour INTEGER NOT NULL, count INTEGER NOT NULL, last REAL NOT NULL, PRIMARY KEY(type, place, version, side, role, hour));
 CREATE TABLE team_groups(team_id TEXT PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, name TEXT NOT NULL);
 CREATE TABLE feature_rules(feature TEXT PRIMARY KEY, stage TEXT NOT NULL, before_stage TEXT NOT NULL, since REAL NOT NULL, stopped TEXT NOT NULL);
-""", """
+""",
+    """
 -- its two tables belong to the module "improve" now
-""", """
+""",
+    """
 CREATE INDEX task_moves_by_time ON task_moves(time);
-""", """
+""",
+    """
 CREATE TABLE module_versions(module TEXT NOT NULL, number INTEGER NOT NULL, applied REAL NOT NULL, PRIMARY KEY(module, number));
-""", """
+""",
+    """
 ALTER TABLE environments ADD COLUMN checks TEXT NOT NULL DEFAULT '[]';
-""", """
+""",
+    """
 ALTER TABLE messages ADD COLUMN work TEXT NOT NULL DEFAULT '';
-""", """
+""",
+    """
 CREATE TABLE todos(
   id TEXT PRIMARY KEY, person_id TEXT NOT NULL, text TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', due TEXT, kind TEXT NOT NULL DEFAULT '', record TEXT NOT NULL DEFAULT '',
   mark TEXT NOT NULL DEFAULT '', done REAL, created REAL NOT NULL);
@@ -321,12 +344,14 @@ CREATE TABLE events(
   place TEXT NOT NULL DEFAULT '', people TEXT NOT NULL DEFAULT '[]', answered REAL, ask_after REAL NOT NULL DEFAULT 0, told INTEGER NOT NULL DEFAULT 0, UNIQUE(person_id, source, outside_id));
 CREATE INDEX events_by_time ON events(person_id, starts);
 CREATE TABLE leavers(person_id TEXT PRIMARY KEY, since REAL NOT NULL);
-""", """
+""",
+    """
 CREATE TABLE plans(
   id TEXT PRIMARY KEY, person_id TEXT NOT NULL, conversation_id TEXT, title TEXT NOT NULL, label TEXT NOT NULL, undo TEXT NOT NULL, steps TEXT NOT NULL, status TEXT NOT NULL,
   slow INTEGER NOT NULL DEFAULT 0, stop INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', created REAL NOT NULL, expires REAL NOT NULL, finished REAL);
 CREATE INDEX plans_by_person ON plans(person_id, status);
-""", """
+""",
+    """
 CREATE TABLE bin(
   id TEXT PRIMARY KEY, person_id TEXT NOT NULL DEFAULT '', team_id TEXT NOT NULL DEFAULT '', project_id TEXT REFERENCES projects(id) ON DELETE CASCADE, by_id TEXT NOT NULL, by_name TEXT NOT NULL,
   kind TEXT NOT NULL, record TEXT NOT NULL, title TEXT NOT NULL, data TEXT NOT NULL, created REAL NOT NULL);
@@ -335,7 +360,8 @@ CREATE INDEX bin_by_team ON bin(team_id, created);
 ALTER TABLE events ADD COLUMN sent INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE plans ADD COLUMN why TEXT NOT NULL DEFAULT '';
 ALTER TABLE plans ADD COLUMN direct INTEGER NOT NULL DEFAULT 0;
-""", """
+""",
+    """
 CREATE TABLE seconds(
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, team_id TEXT NOT NULL, item TEXT NOT NULL, title TEXT NOT NULL, lines TEXT NOT NULL, payload TEXT NOT NULL, state TEXT NOT NULL,
   asked_by TEXT NOT NULL, asked_name TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL, decided_by TEXT, decided_name TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', decided REAL);
@@ -360,7 +386,8 @@ UPDATE api_clients SET scopes=replace(scopes, '"work.manage"', '"work.manage", "
 UPDATE roles SET permissions=replace(permissions, '"report.read"', '"report.read", "report.release", "report.security"') WHERE permissions LIKE '%"report.read"%';
 UPDATE api_tokens SET scopes=replace(scopes, '"report.read"', '"report.read", "report.release", "report.security"') WHERE scopes LIKE '%"report.read"%';
 UPDATE api_clients SET scopes=replace(scopes, '"report.read"', '"report.read", "report.release", "report.security"') WHERE scopes LIKE '%"report.read"%';
-""", """
+""",
+    """
 -- Rights that did many things became several. Own roles, tokens and service accounts keep everything that they could do.
 UPDATE roles SET permissions=replace(permissions, '"work.edit"', '"work.edit", "goal.run", "release.ask", "work.comment", "work.delete"') WHERE permissions LIKE '%"work.edit"%';
 UPDATE api_tokens SET scopes=replace(scopes, '"work.edit"', '"work.edit", "goal.run", "release.ask", "work.comment", "work.delete"') WHERE scopes LIKE '%"work.edit"%';
@@ -384,7 +411,8 @@ UPDATE roles SET permissions=replace(permissions, '"app.manage"', '"app.manage",
 UPDATE api_tokens SET scopes=replace(scopes, '"app.manage"', '"app.manage", "app.ai", "app.system"') WHERE scopes LIKE '%"app.manage"%';
 UPDATE api_clients SET scopes=replace(scopes, '"app.manage"', '"app.manage", "app.ai", "app.system"') WHERE scopes LIKE '%"app.manage"%';
 ALTER TABLE ai_limits ADD COLUMN person_tokens INTEGER;
-""", """
+""",
+    """
 CREATE TABLE named(kind TEXT NOT NULL, item_id TEXT NOT NULL, person_id TEXT NOT NULL, added REAL NOT NULL, PRIMARY KEY(kind, item_id, person_id));
 CREATE INDEX named_by_person ON named(person_id);
 ALTER TABLE projects ADD COLUMN closed INTEGER NOT NULL DEFAULT 0;
@@ -394,7 +422,8 @@ ALTER TABLE findings ADD COLUMN closed TEXT NOT NULL DEFAULT '';
 ALTER TABLE bin ADD COLUMN closed INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE connections ADD COLUMN personal INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX activity_by_item ON activity(item, id);
-""", """
+""",
+    """
 -- Files. `stored` holds the content, or says in which place it lies. Nobody reads it directly, see store.py.
 CREATE TABLE stored(id TEXT PRIMARY KEY, place TEXT NOT NULL, size INTEGER NOT NULL, sha256 TEXT NOT NULL, data BLOB, created REAL NOT NULL);
 CREATE TABLE files(
@@ -408,10 +437,12 @@ ALTER TABLE attachments ADD COLUMN stored_id TEXT NOT NULL DEFAULT '';
 CREATE INDEX attachments_by_content ON attachments(stored_id);
 ALTER TABLE models ADD COLUMN sees INTEGER NOT NULL DEFAULT 0;
 UPDATE models SET sees=1 WHERE provider IN ('openai','chatgpt','anthropic','gemini','azure-openai');
-""", """
+""",
+    """
 -- What a document, a table or a view looked like before each change.
 CREATE TABLE made_versions(made_id TEXT NOT NULL REFERENCES made(id) ON DELETE CASCADE, version INTEGER NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(made_id, version));
-""", """
+""",
+    """
 -- Folders for conversations, with what the AI should know in each of them.
 CREATE TABLE folders(id TEXT PRIMARY KEY, person_id TEXT NOT NULL, name TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
 CREATE INDEX folders_by_person ON folders(person_id);
@@ -420,13 +451,15 @@ ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE files ADD COLUMN folder_id TEXT REFERENCES folders(id) ON DELETE SET NULL;
 CREATE INDEX conversations_by_folder ON conversations(folder_id);
 CREATE INDEX files_by_folder ON files(folder_id);
-""", """
+""",
+    """
 -- An environment can refuse a release while any critical issue is open. An idea knows the ticket or goal that came out of it.
 ALTER TABLE environments ADD COLUMN strict INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE feedback ADD COLUMN place TEXT NOT NULL DEFAULT '';
 ALTER TABLE feedback ADD COLUMN task_id TEXT NOT NULL DEFAULT '';
 CREATE INDEX feedback_by_task ON feedback(task_id);
-""", """
+""",
+    """
 -- Legal hold. While one counts, the database itself keeps a copy of everything of it that is deleted or changed, see postgres.py.
 CREATE TABLE holds(
   id TEXT PRIMARY KEY, number INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, name TEXT NOT NULL, reason TEXT NOT NULL, state TEXT NOT NULL, tell INTEGER NOT NULL DEFAULT 0,
@@ -436,10 +469,12 @@ CREATE TABLE held_copies(
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, record TEXT NOT NULL, why TEXT NOT NULL, person_id TEXT NOT NULL, team_id TEXT NOT NULL, project_id TEXT NOT NULL, stored_id TEXT NOT NULL DEFAULT '', data TEXT NOT NULL, time REAL NOT NULL);
 CREATE INDEX held_copies_by_person ON held_copies(person_id, kind);
 CREATE INDEX held_copies_by_content ON held_copies(stored_id);
-""", """
+""",
+    """
 -- The key of a file that lies outside the database, wrapped with the master key. A ? in front means that its content is being replaced.
 ALTER TABLE stored ADD COLUMN sealed TEXT NOT NULL DEFAULT '';
-""", """
+""",
+    """
 -- Folders of a team. These stand here and not in the module, because the daily job has to know what content is still needed, also when the module is left out.
 CREATE TABLE shelves(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, name TEXT NOT NULL, person_id TEXT NOT NULL, author TEXT NOT NULL, created REAL NOT NULL);
 CREATE INDEX shelves_by_team ON shelves(team_id);
@@ -452,11 +487,13 @@ CREATE TABLE shelf_versions(
   id TEXT PRIMARY KEY, item_id TEXT NOT NULL REFERENCES shelf_items(id) ON DELETE CASCADE, team_id TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, stored_id TEXT NOT NULL,
   person_id TEXT NOT NULL, author TEXT NOT NULL, created REAL NOT NULL, UNIQUE(item_id, version));
 CREATE INDEX shelf_versions_by_content ON shelf_versions(stored_id);
-""", """
+""",
+    """
 -- So that a person can tell the devices apart where they are signed in, and end one of them.
 ALTER TABLE sessions ADD COLUMN id TEXT NOT NULL DEFAULT '';
 ALTER TABLE sessions ADD COLUMN device TEXT NOT NULL DEFAULT '';
-""", """
+""",
+    """
 -- Astra Talk: messages between people. The tables stand here for the same reason as those of team folders.
 CREATE TABLE talks(
   id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', pair TEXT UNIQUE, about_kind TEXT NOT NULL DEFAULT '', about_id TEXT NOT NULL DEFAULT '', person_id TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL);
@@ -472,7 +509,8 @@ CREATE TABLE talk_files(
   id TEXT PRIMARY KEY, message_id TEXT NOT NULL REFERENCES talk_messages(id) ON DELETE CASCADE, talk_id TEXT NOT NULL, person_id TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL, size INTEGER NOT NULL, stored_id TEXT NOT NULL, created REAL NOT NULL);
 CREATE INDEX talk_files_by_message ON talk_files(message_id);
 CREATE INDEX talk_files_by_content ON talk_files(stored_id);
-""", """
+""",
+    """
 CREATE TABLE guests(
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, team_id TEXT NOT NULL, person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   level TEXT NOT NULL, ends REAL, added_by TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(project_id, person_id));
@@ -480,14 +518,16 @@ CREATE INDEX guests_by_person ON guests(person_id);
 ALTER TABLE invitations ADD COLUMN project_id TEXT NOT NULL DEFAULT '';
 ALTER TABLE invitations ADD COLUMN level TEXT NOT NULL DEFAULT '';
 ALTER TABLE teams ADD COLUMN totals_only INTEGER NOT NULL DEFAULT 0;
-""", """
+""",
+    """
 -- Private source identity for imports. Kept with the project, not the expiring plan.
 CREATE TABLE checklist_imports(
   person_id TEXT NOT NULL, team_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   PRIMARY KEY(person_id, team_id, fingerprint));
 CREATE INDEX checklist_imports_by_project ON checklist_imports(project_id);
-""", """
+""",
+    """
 CREATE TABLE objectives(
   id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
   person_id TEXT NOT NULL, request TEXT NOT NULL, items TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open',
@@ -495,7 +535,8 @@ CREATE TABLE objectives(
 CREATE INDEX objectives_by_conversation ON objectives(person_id, conversation_id, created);
 ALTER TABLE plans ADD COLUMN objective_id TEXT REFERENCES objectives(id) ON DELETE SET NULL;
 CREATE INDEX plans_by_objective ON plans(objective_id);
-"""]
+""",
+]
 
 
 def checked(values) -> tuple:
@@ -543,9 +584,10 @@ class Database:
         self._migrate()
 
     @classmethod
-    def open_default(cls) -> "Database":
+    def open_default(cls) -> Database:
         if os.environ.get("ASTRAFORGE_DATABASE"):
             from .postgres import PostgresDatabase
+
             return PostgresDatabase.from_environment()
         return cls(default_folder())
 
@@ -564,7 +606,9 @@ class Database:
             for number, script in enumerate(MIGRATIONS[version:], version + 1):
                 db.executescript(f"BEGIN IMMEDIATE;{script};PRAGMA user_version={number};COMMIT;")
             for name, number, change in self._module_steps(db):
-                db.executescript(f"BEGIN IMMEDIATE;{change.script};INSERT INTO module_versions VALUES('{name}',{number},{time.time()});COMMIT;")
+                db.executescript(
+                    f"BEGIN IMMEDIATE;{change.script};INSERT INTO module_versions VALUES('{name}',{number},{time.time()});COMMIT;"
+                )
         if sys.platform != "win32":
             self.path.chmod(0o600)
 
@@ -572,11 +616,20 @@ class Database:
     def _module_steps(db) -> list[tuple]:
         """What the modules of this copy still have to do. Tables of a module that was left out stay as they are."""
         from .modules import active
-        done, steps = {r["module"]: r["n"] for r in db.execute("SELECT module,max(number) AS n FROM module_versions GROUP BY module").fetchall()}, []
+
+        done, steps = (
+            {
+                r["module"]: r["n"]
+                for r in db.execute("SELECT module,max(number) AS n FROM module_versions GROUP BY module").fetchall()
+            },
+            [],
+        )
         for m in active():
             if done.get(m.id, 0) > len(m.changes):
                 raise SystemExit(f"This data was made by a newer version of the module {m.id}. Update it first.")
-            steps += [(m.id, number, change) for number, change in enumerate(m.changes, 1) if number > done.get(m.id, 0)]
+            steps += [
+                (m.id, number, change) for number, change in enumerate(m.changes, 1) if number > done.get(m.id, 0)
+            ]
         return steps
 
     @contextmanager
@@ -623,7 +676,39 @@ class Database:
 
     def set_setting(self, key: str, value: str) -> None:
         with self.write() as db:
-            db.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+            db.execute(
+                "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value)
+            )
+
+    @staticmethod
+    def restore(source: Path, folder: Path) -> Path:
+        """Puts a copy of the personal edition into a data folder that holds no work yet, after a check of the file."""
+        target = folder / "astraforge.sqlite3"
+        if target.exists():
+            raise SystemExit(f"{folder} holds data already, and nothing was changed. Move that folder away first.")
+        if not source.is_file():
+            raise SystemExit(f"{source} was not found.")
+        try:
+            with closing(sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)) as db:
+                sound = db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+                known = db.execute("SELECT 1 FROM sqlite_master WHERE name='settings'").fetchone()
+                version = db.execute("PRAGMA user_version").fetchone()[0]
+                if not sound or not known or not version:
+                    raise SystemExit(f"{source} is damaged, or no copy of AstraForge.")
+                if version > len(MIGRATIONS):
+                    raise SystemExit("This copy was made by a newer version of AstraForge. Update the app first.")
+                folder.mkdir(parents=True, exist_ok=True)
+                if sys.platform != "win32":
+                    folder.chmod(0o700)
+                unfinished = target.with_name(target.name + ".part")
+                unfinished.unlink(missing_ok=True)
+                os.close(os.open(unfinished, os.O_WRONLY | os.O_CREAT, 0o600))
+                with closing(sqlite3.connect(unfinished)) as copy:
+                    db.backup(copy)
+                unfinished.replace(target)
+        except sqlite3.DatabaseError:
+            raise SystemExit(f"{source} is damaged, or no copy of AstraForge.") from None
+        return target
 
     def backup(self, destination: Path) -> None:
         if destination.exists():

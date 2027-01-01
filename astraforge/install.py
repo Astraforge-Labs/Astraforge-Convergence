@@ -4,6 +4,7 @@
 The configuration folder holds three files. `astraforge.env` and `keys.json` belong to the running app. `owner.env`
 holds the database owner, which the running app never needs, so only the administrator should be able to read it.
 """
+
 from __future__ import annotations
 
 import contextlib
@@ -28,9 +29,9 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from . import access
 from .db import MIGRATIONS, Database
 from .errors import AppError
-from .modules import active
 from .history import History, log
 from .keys import Envelope, FileKeys, KeyProblem
+from .modules import active
 from .postgres import OPEN_LINK, PostgresDatabase, migrate
 from .store import Scanner, Store
 from .vault import Vault
@@ -42,7 +43,9 @@ def load(folder: Path, owner: bool = False) -> None:
         try:
             text = path.read_text(encoding="utf-8")
         except OSError:
-            raise SystemExit(f"{path} cannot be read. Use the account that owns it, or run: astraforge server init") from None
+            raise SystemExit(
+                f"{path} cannot be read. Use the account that owns it, or run: astraforge server init"
+            ) from None
         for number, line in enumerate(text.splitlines(), 1):
             if line.strip() and not line.lstrip().startswith("#"):
                 key, found, value = line.partition("=")
@@ -62,19 +65,29 @@ def _private(path: Path, text: str) -> None:
         file.write(text)
 
 
-def init(folder: Path, url: str, admin: str, listen: str, proxies: str, database: str = "astraforge", key_service: str = "") -> int:
+def init(
+    folder: Path, url: str, admin: str, listen: str, proxies: str, database: str = "astraforge", key_service: str = ""
+) -> int:
     """Makes the two database accounts, the database with its tables, the master key and the settings files."""
     from .teamserver import Settings
+
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,40}", database):
         raise SystemExit("Use small letters, digits and _ for the database name.")
-    Settings.from_environment({"ASTRAFORGE_URL": url, "ASTRAFORGE_LISTEN": listen, "ASTRAFORGE_TRUSTED_PROXIES": proxies})
+    Settings.from_environment(
+        {"ASTRAFORGE_URL": url, "ASTRAFORGE_LISTEN": listen, "ASTRAFORGE_TRUSTED_PROXIES": proxies}
+    )
     if key_service:
         from .keyservice import open_service
+
         try:
             open_service(key_service).active()  # a wrong address or a missing right is noticed before anything is made
         except KeyProblem as exc:
             raise SystemExit(str(exc)) from None
-    names = {"env": folder / "astraforge.env", "owner": _owner_folder(folder) / "owner.env", "keys": folder / "keys.json"}
+    names = {
+        "env": folder / "astraforge.env",
+        "owner": _owner_folder(folder) / "owner.env",
+        "keys": folder / "keys.json",
+    }
     present = [p for p in names.values() if p.exists()]
     if present:
         raise SystemExit(f"{present[0]} exists already, so this server is set up. Nothing was changed.")
@@ -86,27 +99,60 @@ def init(folder: Path, url: str, admin: str, listen: str, proxies: str, database
         with psycopg.connect(admin, autocommit=True, connect_timeout=10) as db:
             if db.info.server_version < 150000:
                 raise SystemExit("AstraForge needs PostgreSQL 15 or newer.")
-            taken = db.execute("SELECT rolname FROM pg_roles WHERE rolname=ANY(%s) UNION ALL SELECT datname FROM pg_database WHERE datname=%s", ([owner, user], database)).fetchall()
+            taken = db.execute(
+                "SELECT rolname FROM pg_roles WHERE rolname=ANY(%s) UNION ALL SELECT datname FROM pg_database WHERE datname=%s",
+                ([owner, user], database),
+            ).fetchall()
             if taken:
-                raise SystemExit(f"{taken[0][0]} exists already in this PostgreSQL. Use another name with --database, or remove it first. Nothing was changed.")
+                raise SystemExit(
+                    f"{taken[0][0]} exists already in this PostgreSQL. Use another name with --database, or remove it first. Nothing was changed."
+                )
             for name, password in passwords.items():
-                db.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}").format(sql.Identifier(name), sql.Literal(password)))
+                db.execute(
+                    sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}").format(
+                        sql.Identifier(name), sql.Literal(password)
+                    )
+                )
             if not db.execute("SELECT rolsuper FROM pg_roles WHERE rolname=current_user").fetchone()[0]:
-                db.execute(sql.SQL("GRANT {} TO CURRENT_USER").format(sql.Identifier(owner)))  # managed services need this to hand over the database
-            db.execute(sql.SQL("CREATE DATABASE {} OWNER {} TEMPLATE template0 ENCODING 'UTF8'").format(sql.Identifier(database), sql.Identifier(owner)))
+                db.execute(
+                    sql.SQL("GRANT {} TO CURRENT_USER").format(sql.Identifier(owner))
+                )  # managed services need this to hand over the database
+            db.execute(
+                sql.SQL("CREATE DATABASE {} OWNER {} TEMPLATE template0 ENCODING 'UTF8'").format(
+                    sql.Identifier(database), sql.Identifier(owner)
+                )
+            )
             db.execute(sql.SQL("REVOKE ALL ON DATABASE {} FROM PUBLIC").format(sql.Identifier(database)))
-            db.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(database), sql.Identifier(user)))
+            db.execute(
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(database), sql.Identifier(user))
+            )
     except psycopg.OperationalError as exc:
         raise SystemExit(f"PostgreSQL did not accept the connection: {str(exc).splitlines()[0]}") from None
-    address = {name: make_conninfo(admin, dbname=database, user=name, password=password) for name, password in passwords.items()}
+    address = {
+        name: make_conninfo(admin, dbname=database, user=name, password=password)
+        for name, password in passwords.items()
+    }
     migrate(address[owner], user)
     if not key_service:
         FileKeys.create(names["keys"])
     keys = f"ASTRAFORGE_KEY_SERVICE={key_service}" if key_service else f"ASTRAFORGE_KEY_FILE={names['keys']}"
-    _private(names["owner"], f"# Only for updates, backup and restore. The running app never reads this file.\nASTRAFORGE_DATABASE_OWNER={address[owner]}\n")
-    _private(names["env"], f"ASTRAFORGE_URL={url}\nASTRAFORGE_LISTEN={listen}\nASTRAFORGE_TRUSTED_PROXIES={proxies}\nASTRAFORGE_DATABASE={address[user]}\n"
-                           f"{keys}\n# A folder on another disk or share for a copy of the history:\n# ASTRAFORGE_HISTORY_COPY=\n")
-    print(f"The server is set up. Settings are in {folder}." + ("" if key_service else f"\nBack up {names['keys']} now and keep it apart from the database backups. Without it, saved keys are lost."))
+    _private(
+        names["owner"],
+        f"# Only for updates, backup and restore. The running app never reads this file.\nASTRAFORGE_DATABASE_OWNER={address[owner]}\n",
+    )
+    _private(
+        names["env"],
+        f"ASTRAFORGE_URL={url}\nASTRAFORGE_LISTEN={listen}\nASTRAFORGE_TRUSTED_PROXIES={proxies}\nASTRAFORGE_DATABASE={address[user]}\n"
+        f"{keys}\n# A folder on another disk or share for a copy of the history:\n# ASTRAFORGE_HISTORY_COPY=\n",
+    )
+    print(
+        f"The server is set up. Settings are in {folder}."
+        + (
+            ""
+            if key_service
+            else f"\nBack up {names['keys']} now and keep it apart from the database backups. Without it, saved keys are lost."
+        )
+    )
     return 0
 
 
@@ -121,6 +167,7 @@ def _try_files(store: Store) -> None:
 def check() -> int:
     """Looks at everything a start needs, and says what to do about each problem."""
     from .teamserver import Settings, protector
+
     problems = 0
 
     def step(name: str, work) -> object:
@@ -133,11 +180,22 @@ def check() -> int:
             problems += 1
             print(f"PROBLEM  {name}: {str(exc).splitlines()[0] if str(exc) else type(exc).__name__}")
             return None
-    step("Python 3.11 or newer", lambda: None if sys.version_info >= (3, 11) else (_ for _ in ()).throw(SystemExit("Install a newer Python.")))
+
+    step(
+        "Python 3.11 or newer",
+        lambda: None if sys.version_info >= (3, 11) else (_ for _ in ()).throw(SystemExit("Install a newer Python.")),
+    )
     step("Address and proxy settings", Settings.from_environment)
     keys = step("Master key file", protector)
     address = os.environ.get("ASTRAFORGE_DATABASE", "")
-    db = step("Database, tables and limited account", lambda: PostgresDatabase(address, size=1) if address else (_ for _ in ()).throw(SystemExit("Set ASTRAFORGE_DATABASE.")))
+    db = step(
+        "Database, tables and limited account",
+        lambda: (
+            PostgresDatabase(address, size=1)
+            if address
+            else (_ for _ in ()).throw(SystemExit("Set ASTRAFORGE_DATABASE."))
+        ),
+    )
     if db and keys:
         with access.acting_as(access.SYSTEM):
             row = db.one("SELECT ref,blob FROM secrets LIMIT 1")
@@ -149,17 +207,31 @@ def check() -> int:
         step("List of leaked passwords", lambda: open(leaks, "rb").close())
     copy = os.environ.get("ASTRAFORGE_HISTORY_COPY")
     if copy:
-        step("Folder for the copy of the history", lambda: Path(copy).is_dir() and os.access(copy, os.W_OK) or (_ for _ in ()).throw(SystemExit(f"{copy} cannot be written.")))
+        step(
+            "Folder for the copy of the history",
+            lambda: (
+                Path(copy).is_dir()
+                and os.access(copy, os.W_OK)
+                or (_ for _ in ()).throw(SystemExit(f"{copy} cannot be written."))
+            ),
+        )
     else:
-        print("NOTE     No outside copy of the history. Set ASTRAFORGE_HISTORY_COPY to a folder on another disk or share.")
+        print(
+            "NOTE     No outside copy of the history. Set ASTRAFORGE_HISTORY_COPY to a folder on another disk or share."
+        )
     if os.environ.get("ASTRAFORGE_FILES") and db:
         step("Place for files", lambda: _try_files(Store(db, seals=keys)))
     if os.environ.get("ASTRAFORGE_SCANNER"):
-        step("Scanner for malware", lambda: Scanner(os.environ["ASTRAFORGE_SCANNER"]).check(b"This is a test of AstraForge."))
+        step(
+            "Scanner for malware",
+            lambda: Scanner(os.environ["ASTRAFORGE_SCANNER"]).check(b"This is a test of AstraForge."),
+        )
     else:
         print("NOTE     No scanner for malware. Set ASTRAFORGE_SCANNER when people add files from outside.")
     if not shutil.which("pg_dump"):
-        print("NOTE     pg_dump was not found, so astraforge backup cannot run here. Install the PostgreSQL client tools.")
+        print(
+            "NOTE     pg_dump was not found, so astraforge backup cannot run here. Install the PostgreSQL client tools."
+        )
     if db:
         db.close()
     print("Ready to start." if not problems else f"{problems} {'problem' if problems == 1 else 'problems'} to solve.")
@@ -169,7 +241,9 @@ def check() -> int:
 def _owner() -> str:
     owner = os.environ.get("ASTRAFORGE_DATABASE_OWNER")
     if not owner:
-        raise SystemExit("This needs the database owner. Name the settings folder with --config, or set ASTRAFORGE_DATABASE_OWNER.")
+        raise SystemExit(
+            "This needs the database owner. Name the settings folder with --config, or set ASTRAFORGE_DATABASE_OWNER."
+        )
     return owner
 
 
@@ -184,6 +258,7 @@ def move_files() -> int:
     db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=1)
     try:
         from .teamserver import protector
+
         store = Store(db, seals=protector())
         print(f"{store.move()} files moved. New files go to: {store.place.name}.")
     except AppError as exc:
@@ -199,10 +274,13 @@ def rescue(login: str) -> int:
     from .accounts import Accounts
     from .people import People
     from .teamserver import Settings, protector
+
     db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=1)
     try:
         name, secret = Accounts(db, Vault(db, protector()), People(db)).rescue(login)
-        print(f"{name} is an access administrator now. Open this link within 24 hours to choose a new password. It works once:\n{Settings.from_environment().url}/#reset={secret}")
+        print(
+            f"{name} is an access administrator now. Open this link within 24 hours to choose a new password. It works once:\n{Settings.from_environment().url}/#reset={secret}"
+        )
     except AppError as exc:
         print(exc)
         return 1
@@ -213,6 +291,7 @@ def rescue(login: str) -> int:
 
 def switch(release: str) -> int:
     from .release import activate
+
     db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=1)
     try:
         activate(db, release)
@@ -266,17 +345,32 @@ def _load(file: Path, through: str = "") -> None:
     address, env = _connection()
     with tempfile.TemporaryFile() as notes:
         whole, copier, sealed = [not through], None, file.open("rb") if through else None
-        opener = subprocess.Popen(_through(through), stdin=sealed, stdout=subprocess.PIPE, stderr=notes) if through else None
-        reader = subprocess.Popen([_program("pg_restore"), "--no-owner", "--no-privileges", "--file", "-", *([] if opener else [str(file)])], stdin=subprocess.PIPE if opener else None, stdout=subprocess.PIPE, stderr=notes)
+        opener = (
+            subprocess.Popen(_through(through), stdin=sealed, stdout=subprocess.PIPE, stderr=notes) if through else None
+        )
+        reader = subprocess.Popen(
+            [_program("pg_restore"), "--no-owner", "--no-privileges", "--file", "-", *([] if opener else [str(file)])],
+            stdin=subprocess.PIPE if opener else None,
+            stdout=subprocess.PIPE,
+            stderr=notes,
+        )
         if opener:
+
             def feed() -> None:
                 end, check = _pour(opener.stdout, reader.stdin, len(END) + 64)
                 with contextlib.suppress(OSError):
                     reader.stdin.close()
                 whole[0] = end == END + check.encode()
+
             copier = threading.Thread(target=feed, daemon=True)
             copier.start()
-        writer = subprocess.Popen([_program("psql"), "--no-psqlrc", "--quiet", "--set", "ON_ERROR_STOP=1", "--dbname", address], env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=notes)
+        writer = subprocess.Popen(
+            [_program("psql"), "--no-psqlrc", "--quiet", "--set", "ON_ERROR_STOP=1", "--dbname", address],
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=notes,
+        )
         settings = True
         try:
             writer.stdin.write(b"BEGIN;\n")
@@ -298,7 +392,10 @@ def _load(file: Path, through: str = "") -> None:
             sealed.close()
         if any(codes) or not whole[0]:
             notes.seek(0)
-            raise _failed("The restore", notes.read() or b"The backup is cut off, or it was not opened with the right program and key.")
+            raise _failed(
+                "The restore",
+                notes.read() or b"The backup is cut off, or it was not opened with the right program and key.",
+            )
 
 
 def backup(file: Path, through: str = "") -> int:
@@ -324,7 +421,11 @@ def backup(file: Path, through: str = "") -> int:
                     seal.stdin.close()
                 codes = seal.wait(), dump.wait()
             else:
-                codes = (subprocess.run([*command, "--file", str(unfinished)], env=env, stdout=subprocess.DEVNULL, stderr=notes).returncode,)
+                codes = (
+                    subprocess.run(
+                        [*command, "--file", str(unfinished)], env=env, stdout=subprocess.DEVNULL, stderr=notes
+                    ).returncode,
+                )
             if any(codes):
                 notes.seek(0)
                 raise _failed("The backup" if through else "pg_dump", notes.read())
@@ -334,8 +435,15 @@ def backup(file: Path, through: str = "") -> int:
     finally:
         unfinished.unlink(missing_ok=True)
     with psycopg.connect(_owner(), connect_timeout=10) as db:  # the page System shows it, and warns when it gets old
-        db.execute("INSERT INTO settings VALUES('last_backup',%s) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps({"time": time.time(), "encrypted": bool(through)}),))
-    print(f"Saved the database to {file} in {time.time() - began:.0f} seconds" + (", encrypted." if through else ". It is not encrypted. docs/SERVER.md shows how to add that.") + f"\nIt does not contain the master key. Keep a copy of {os.environ.get('ASTRAFORGE_KEY_FILE', 'the key file')} somewhere else.")
+        db.execute(
+            "INSERT INTO settings VALUES('last_backup',%s) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (json.dumps({"time": time.time(), "encrypted": bool(through)}),),
+        )
+    print(
+        f"Saved the database to {file} in {time.time() - began:.0f} seconds"
+        + (", encrypted." if through else ". It is not encrypted. docs/SERVER.md shows how to add that.")
+        + f"\nIt does not contain the master key. Keep a copy of {os.environ.get('ASTRAFORGE_KEY_FILE', 'the key file')} somewhere else."
+    )
     return 0
 
 
@@ -343,12 +451,17 @@ def restore(file: Path, through: str = "") -> int:
     """Only into a database without tables, so that a wrong command cannot replace live data."""
     through, began = through or os.environ.get("ASTRAFORGE_RESTORE_THROUGH", ""), time.time()
     from .teamserver import protector
+
     if not file.is_file():
         raise SystemExit(f"{file} was not found.")
     keys, owner = protector(), _owner()
     with psycopg.connect(owner, connect_timeout=10) as db:
-        if db.execute("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r'").fetchone()[0]:
-            raise SystemExit("This database already has tables. Restore only into an empty one. docs/SERVER.md explains how to make it.")
+        if db.execute(
+            "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r'"
+        ).fetchone()[0]:
+            raise SystemExit(
+                "This database already has tables. Restore only into an empty one. docs/SERVER.md explains how to make it."
+            )
     _load(file, through)
     update_tables()
     db = PostgresDatabase(os.environ["ASTRAFORGE_DATABASE"], size=2)
@@ -360,22 +473,71 @@ def restore(file: Path, through: str = "") -> int:
                 keys.open(row["ref"], bytes(row["blob"]))
         found = History(db, Vault(db, keys)).check()
     except KeyProblem:
-        print("The data is restored, but saved keys do not open with this master key. Put back the key file from the time of the backup.")
+        print(
+            "The data is restored, but saved keys do not open with this master key. Put back the key file from the time of the backup."
+        )
         return 1
     finally:
         db.close()
-    print(f"Restored in {time.time() - began:.0f} seconds. {found['events']} events in the history" + (", with problems: " + " ".join(found["problems"][:5]) if found["problems"] else ", all in order."))
+    print(
+        f"Restored in {time.time() - began:.0f} seconds. {found['events']} events in the history"
+        + (", with problems: " + " ".join(found["problems"][:5]) if found["problems"] else ", all in order.")
+    )
     return 1 if found["problems"] else 0
 
 
 # What moves, in an order that respects the links between tables. Numbers that the database gives are left out.
-MOVED = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "project_channels", "sprints", "task_needs", "models", "connections", "scans", "findings", "repo_branches", "issues", "issue_deadlines", "exceptions", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "folders", "conversations", "messages", "files", "todos", "todo_refused", "memories", "person_settings", "made", "events",
-         "drafts", "pull_requests", "activity")
+NAMES = {"owner", "author", "person", "asked_name", "decided_name", "reviewed_name", "approved_name"}
+MOVED = (
+    "applications",
+    "application_repos",
+    "projects",
+    "tasks",
+    "task_links",
+    "task_moves",
+    "project_views",
+    "comments",
+    "watchers",
+    "attachments",
+    "linked_work",
+    "project_channels",
+    "sprints",
+    "task_needs",
+    "models",
+    "connections",
+    "scans",
+    "findings",
+    "repo_branches",
+    "issues",
+    "issue_deadlines",
+    "exceptions",
+    "changes",
+    "test_runs",
+    "test_cases",
+    "task_tests",
+    "environments",
+    "freezes",
+    "releases",
+    "folders",
+    "conversations",
+    "messages",
+    "files",
+    "todos",
+    "todo_refused",
+    "memories",
+    "person_settings",
+    "made",
+    "events",
+    "drafts",
+    "pull_requests",
+    "activity",
+)
 
 
 def move_in(folder: Path, team: str, email: str) -> int:
     """Copies the work of a personal edition into one team of the server. The personal edition is only read."""
     from .teamserver import protector
+
     if not (folder / "astraforge.sqlite3").is_file():
         raise SystemExit(f"There is no AstraForge data in {folder}.")
     old = Database(folder)
@@ -386,7 +548,11 @@ def move_in(folder: Path, team: str, email: str) -> int:
         raise SystemExit("Some of this work is on the server already, so nothing was moved.") from None
     finally:
         db.close()
-    print("Moved: " + ", ".join(f"{n} {t.replace('_', ' ')}" for t, n in counts.items() if n) + ".\nThe personal edition still has its copy. Check the server first, then stop using it.")
+    print(
+        "Moved: "
+        + ", ".join(f"{n} {t.replace('_', ' ')}" for t, n in counts.items() if n)
+        + ".\nThe personal edition still has its copy. Check the server first, then stop using it."
+    )
     return 0
 
 
@@ -395,14 +561,30 @@ def _copy(old: Database, db: Database, keys: Vault, seal: Envelope, team: str, e
         into = db.one("SELECT id,name FROM teams WHERE lower(name)=lower(?)", team)
         people = db.rows("SELECT p.id,p.name FROM people p WHERE lower(p.email)=lower(?) AND p.status='active'", email)
         if not into or len(people) != 1:
-            raise SystemExit("The team does not exist." if not into else "Exactly one active person needs this email address.")
+            raise SystemExit(
+                "The team does not exist." if not into else "Exactly one active person needs this email address."
+            )
         who = people[0]
-        if not db.one("SELECT 1 AS ok FROM memberships WHERE person_id=? AND team_id IN (?,'*')", who["id"], into["id"]):
+        if not db.one(
+            "SELECT 1 AS ok FROM memberships WHERE person_id=? AND team_id IN (?,'*')", who["id"], into["id"]
+        ):
             raise SystemExit(f"{who['name']} is not a member of {into['name']}.")
     counts = {}
-    with access.acting_as(access.Actor(who["id"], who["name"], {into["id"]: frozenset(access.PERMISSIONS)})), db.write() as target:
+    with (
+        access.acting_as(access.Actor(who["id"], who["name"], {into["id"]: frozenset(access.PERMISSIONS)})),
+        db.write() as target,
+    ):
         for table in (*MOVED, *(t for m in active() for t in m.moves)):
-            rows = old.rows(f"SELECT * FROM {table}" + (" WHERE provider<>'chatgpt'" if table == "models" else " ORDER BY id" if table in ("messages", "activity") else ""))  # astraforge-ignore: python-sql-text table names come from MOVED and the modules
+            rows = old.rows(
+                f"SELECT * FROM {table}"  # astraforge-ignore: python-sql-text table names come from MOVED and the modules
+                + (
+                    " WHERE provider<>'chatgpt'"
+                    if table == "models"
+                    else " ORDER BY id"
+                    if table in ("messages", "activity")
+                    else ""
+                )
+            )
             for row in rows:
                 if table in ("messages", "activity", "findings"):
                     row.pop("id", None)
@@ -413,20 +595,44 @@ def _copy(old: Database, db: Database, keys: Vault, seal: Envelope, team: str, e
                 for name in ("asked_by", "decided_by", "reviewed_by"):
                     if row.get(name):
                         row[name] = who["id"]
+                for name in (
+                    NAMES & row.keys()
+                ):  # alone everyone is called "You". Here it has to be the real name, or nobody owns the work
+                    if row[name] == access.LOCAL_PERSON.name:
+                        row[name] = who["name"]
                 if row.get("owner_id"):  # of a task or a rule
                     row["owner_id"] = who["id"]
-                if table == "projects" and db.one("SELECT 1 AS ok FROM projects WHERE team_id=? AND code=?", into["id"], row["code"]):
+                if table == "projects" and db.one(
+                    "SELECT 1 AS ok FROM projects WHERE team_id=? AND code=?", into["id"], row["code"]
+                ):
                     row["code"] = ""  # the next start gives it a free one
                 if table == "activity":
                     row["person"], row["team_id"] = who["name"], into["id"]
                 if row.get("secret_ref"):
-                    plain = keys.protector.open(row["secret_ref"], bytes(old.one("SELECT blob FROM secrets WHERE ref=?", row["secret_ref"])["blob"]))
-                    target.execute("INSERT INTO secrets VALUES(?,?)", (row["secret_ref"], seal.seal(row["secret_ref"], plain)))
-                target.execute(f"INSERT INTO {table}({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))  # astraforge-ignore: python-sql-text column names come from our own tables
+                    plain = keys.protector.open(
+                        row["secret_ref"],
+                        bytes(old.one("SELECT blob FROM secrets WHERE ref=?", row["secret_ref"])["blob"]),
+                    )
+                    target.execute(
+                        "INSERT INTO secrets VALUES(?,?)", (row["secret_ref"], seal.seal(row["secret_ref"], plain))
+                    )
+                target.execute(
+                    f"INSERT INTO {table}({','.join(row)}) VALUES({','.join('?' * len(row))})",  # astraforge-ignore: python-sql-text column names come from our own tables
+                    tuple(row.values()),
+                )
             counts[table] = len(rows)
-        here, there = Store(old, env={"ASTRAFORGE_FILES": os.environ.get("ASTRAFORGE_FILES_BEFORE", "")}), Store(db, seals=seal)
+        here, there = (
+            Store(old, env={"ASTRAFORGE_FILES": os.environ.get("ASTRAFORGE_FILES_BEFORE", "")}),
+            Store(db, seals=seal),
+        )
         with db.everything(target):
             for row in old.rows("SELECT id,created FROM stored ORDER BY created"):
                 there.bring(target, row["id"], here.get(row["id"]), row["created"])
-        log(target, "data.moved", f"from a personal edition into {into['name']}", f"{sum(counts.values())} records", into["id"])
+        log(
+            target,
+            "data.moved",
+            f"from a personal edition into {into['name']}",
+            f"{sum(counts.values())} records",
+            into["id"],
+        )
     return counts

@@ -18,37 +18,78 @@ class Provider:
 
     def __init__(self):
         from cryptography.hazmat.primitives.asymmetric import rsa
+
         self.keys = {"k1": rsa.generate_private_key(public_exponent=65537, key_size=2048)}
-        self.change, self.head, self.forms, self.fetched, self.kid, self.alg, self.config = {}, {}, [], 0, "k1", "RS256", {}
+        self.change, self.head, self.forms, self.fetched, self.kid, self.alg, self.config = (
+            {},
+            {},
+            [],
+            0,
+            "k1",
+            "RS256",
+            {},
+        )
 
     def __call__(self, r):
         import jwt
+
         path = r["path"]
         if path.endswith("/openid-configuration"):
-            return 200, {"issuer": ISSUER, "authorization_endpoint": ISSUER + "/authorize", "token_endpoint": ISSUER + "/token", "jwks_uri": ISSUER + "/keys", "end_session_endpoint": ISSUER + "/logout",
-                         "token_endpoint_auth_methods_supported": ["client_secret_post"], **self.config}
+            return 200, {
+                "issuer": ISSUER,
+                "authorization_endpoint": ISSUER + "/authorize",
+                "token_endpoint": ISSUER + "/token",
+                "jwks_uri": ISSUER + "/keys",
+                "end_session_endpoint": ISSUER + "/logout",
+                "token_endpoint_auth_methods_supported": ["client_secret_post"],
+                **self.config,
+            }
         if path.endswith("/keys"):
             self.fetched += 1
-            return 200, {"keys": [{**json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(k.public_key())), "kid": n, "use": "sig"} for n, k in self.keys.items()]}
+            return 200, {
+                "keys": [
+                    {**json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(k.public_key())), "kid": n, "use": "sig"}
+                    for n, k in self.keys.items()
+                ]
+            }
         form = {k: v[0] for k, v in parse_qs(r["raw"].decode()).items()}
         self.forms.append(form)
         now = time.time()
-        claims = {"iss": ISSUER, "aud": CLIENT, "sub": "subject-1", "exp": now + 300, "iat": now, "nonce": self.nonce, "name": "Asha Rao", "email": "asha@example.com", "groups": ["devs"], **self.change}
+        claims = {
+            "iss": ISSUER,
+            "aud": CLIENT,
+            "sub": "subject-1",
+            "exp": now + 300,
+            "iat": now,
+            "nonce": self.nonce,
+            "name": "Asha Rao",
+            "email": "asha@example.com",
+            "groups": ["devs"],
+            **self.change,
+        }
         key = self.keys.get(self.kid) or next(iter(self.keys.values()))
         if self.alg == "none":
-            token = jwt.encode({k: v for k, v in claims.items() if v is not None}, None, algorithm="none", headers={"kid": self.kid})
+            token = jwt.encode(
+                {k: v for k, v in claims.items() if v is not None}, None, algorithm="none", headers={"kid": self.kid}
+            )
         elif self.alg == "HS256":  # signed with the public key as if it were a shared secret
             token = jwt.encode(claims, "x" * 40, algorithm="HS256", headers={"kid": self.kid})
         else:
-            token = jwt.encode({k: v for k, v in claims.items() if v is not None}, key, algorithm=self.alg, headers={"kid": self.kid, **self.head})
+            token = jwt.encode(
+                {k: v for k, v in claims.items() if v is not None},
+                key,
+                algorithm=self.alg,
+                headers={"kid": self.kid, **self.head},
+            )
         return 200, {"id_token": token, "access_token": "a", "token_type": "Bearer"}
 
 
 @unittest.skipUnless(find_spec("argon2") and find_spec("jwt") and find_spec("waitress"), "needs the server packages")
-class SignOnTests(AppCase):
+class SignOnCase(AppCase):
     def setUp(self):
         super().setUp()
         from astraforge.teamserver import Settings, TeamGate
+
         self.idp = Provider()
         self.online(self.idp)
         app = self.app
@@ -56,7 +97,14 @@ class SignOnTests(AppCase):
         self.sso = app.sso
         self.gate = TeamGate(app, Settings("https://a.example.com"))
         self.team = app.people.add_team("Payments", None)["id"]
-        self.settings = {"name": "Company", "issuer": ISSUER, "client_id": CLIENT, "secret": "the-secret", "add_people": True, "mappings": [{"value": "devs", "team": self.team, "role": "developer"}]}
+        self.settings = {
+            "name": "Company",
+            "issuer": ISSUER,
+            "client_id": CLIENT,
+            "secret": "the-secret",
+            "add_people": True,
+            "mappings": [{"value": "devs", "team": self.team, "role": "developer"}],
+        }
         self.provider = self.sso.save(self.settings)["id"]
 
     def begin(self):
@@ -67,23 +115,56 @@ class SignOnTests(AppCase):
 
     def sign_in(self, **query):
         browser = self.begin()
-        return self.app.accounts.who(self.sso.finish({"state": self.query["state"], "code": "c", **query}, browser, None))
+        return self.app.accounts.who(
+            self.sso.finish({"state": self.query["state"], "code": "c", **query}, browser, None)
+        )
 
     def refused(self, **query):
         from astraforge.accounts import Refused
+
         with self.assertRaises(Refused):
             self.sign_in(**query)
 
     def people(self):
         return [p["name"] for p in self.app.people.everyone()]
 
+    def ask(self, method, path, query="", body=None, cookie=""):
+        raw = json.dumps(body or {}).encode()
+        return web.respond(
+            self.app,
+            self.gate,
+            web.Request(
+                method,
+                path,
+                query,
+                {
+                    "host": "a.example.com",
+                    "origin": "https://a.example.com",
+                    "content-type": "application/json",
+                    "content-length": str(len(raw)),
+                    "cookie": cookie,
+                },
+                lambda n: raw,
+                "198.51.100.1",
+            ),
+        )
+
+
+class SignOnTests(SignOnCase):
     def test_a_mapped_person_gets_exactly_the_mapped_role(self):
         who = self.sign_in()
         self.assertEqual((who.name, set(who.rights)), ("Asha Rao", {self.team}))
         self.assertTrue(who.can("code.edit", self.team))
         form = self.idp.forms[0]
-        challenge = base64.urlsafe_b64encode(__import__("hashlib").sha256(form["code_verifier"].encode()).digest()).decode().rstrip("=")
-        self.assertEqual((challenge, self.query["code_challenge_method"], form["client_secret"], form["redirect_uri"]), (self.query["code_challenge"], "S256", "the-secret", "https://a.example.com/auth/sso/callback"))
+        challenge = (
+            base64.urlsafe_b64encode(__import__("hashlib").sha256(form["code_verifier"].encode()).digest())
+            .decode()
+            .rstrip("=")
+        )
+        self.assertEqual(
+            (challenge, self.query["code_challenge_method"], form["client_secret"], form["redirect_uri"]),
+            (self.query["code_challenge"], "S256", "the-secret", "https://a.example.com/auth/sso/callback"),
+        )
         self.assertEqual(self.sign_in().id, who.id)
         self.assertEqual(self.people(), ["Asha Rao"])
 
@@ -96,8 +177,21 @@ class SignOnTests(AppCase):
 
     def test_wrong_tokens_are_refused(self):
         now = time.time()
-        for change in ({"iss": "https://evil.example"}, {"iss": ISSUER + "/"}, {"aud": "other"}, {"aud": [CLIENT, "other"]}, {"aud": [CLIENT, "other"], "azp": "other"}, {"nonce": "other"}, {"nonce": None}, {"exp": now - 120}, {"exp": None}, {"iat": None},
-                       {"iat": now + 600}, {"nbf": now + 600}, {"sub": None}):
+        for change in (
+            {"iss": "https://evil.example"},
+            {"iss": ISSUER + "/"},
+            {"aud": "other"},
+            {"aud": [CLIENT, "other"]},
+            {"aud": [CLIENT, "other"], "azp": "other"},
+            {"nonce": "other"},
+            {"nonce": None},
+            {"exp": now - 120},
+            {"exp": None},
+            {"iat": None},
+            {"iat": now + 600},
+            {"nbf": now + 600},
+            {"sub": None},
+        ):
             self.idp.change = change
             with self.subTest(change):
                 self.refused()
@@ -125,10 +219,13 @@ class SignOnTests(AppCase):
 
     def test_state_belongs_to_one_browser_and_one_try(self):
         from astraforge.accounts import Refused
+
         for change, cookie in (({}, None), ({}, "other"), ({"state": "x"}, "own"), ({"state": None}, "own")):
             browser = self.begin()
             with self.subTest(change=change, cookie=cookie), self.assertRaises(Refused):
-                self.sso.finish({"state": self.query["state"], "code": "c", **change}, browser if cookie == "own" else cookie, None)
+                self.sso.finish(
+                    {"state": self.query["state"], "code": "c", **change}, browser if cookie == "own" else cookie, None
+                )
         browser = self.begin()
         self.sso.finish({"state": self.query["state"], "code": "c"}, browser, None)
         with self.assertRaises(Refused):
@@ -147,7 +244,9 @@ class SignOnTests(AppCase):
         self.refused()
 
     def test_the_last_administrator_is_kept(self):
-        self.sso.save({**self.settings, "mappings": [{"value": "devs", "team": "*", "role": "platform_admin"}]}, self.provider)
+        self.sso.save(
+            {**self.settings, "mappings": [{"value": "devs", "team": "*", "role": "platform_admin"}]}, self.provider
+        )
         self.assertTrue(self.sign_in().can("org.manage"))
         self.idp.change = {"groups": []}
         self.assertTrue(self.sign_in().can("org.manage"))
@@ -181,7 +280,13 @@ class SignOnTests(AppCase):
 
     def test_settings_are_checked_and_the_secret_is_not_shown(self):
         self.assertNotIn("the-secret", json.dumps([self.sso.list(), self.app.history.list({})]))
-        for change in ({"issuer": "http://login.example.com"}, {"client_id": ""}, {"claim": "a b"}, {"mappings": [{"value": "x", "team": "missing", "role": "qa"}]}, {"mappings": [{"value": "x", "team": "*", "role": "missing"}]}):
+        for change in (
+            {"issuer": "http://login.example.com"},
+            {"client_id": ""},
+            {"claim": "a b"},
+            {"mappings": [{"value": "x", "team": "missing", "role": "qa"}]},
+            {"mappings": [{"value": "x", "team": "*", "role": "missing"}]},
+        ):
             with self.subTest(change), self.assertRaises(AppError):
                 self.sso.save({**self.settings, **change})
         with self.assertRaisesRegex(ServiceError, "issuer is"):
@@ -207,12 +312,10 @@ class SignOnTests(AppCase):
         self.sso.remove(self.provider)
         self.assertEqual(self.app.db.rows("SELECT * FROM memberships WHERE source LIKE 'sso:%'"), [])
 
-    def ask(self, method, path, query="", body=None, cookie=""):
-        raw = json.dumps(body or {}).encode()
-        return web.respond(self.app, self.gate, web.Request(method, path, query, {"host": "a.example.com", "origin": "https://a.example.com", "content-type": "application/json", "content-length": str(len(raw)), "cookie": cookie}, lambda n: raw, "198.51.100.1"))
-
     def test_the_whole_way_through_the_server(self):
-        self.assertEqual(json.loads(self.ask("GET", "/auth/look").body)["providers"], [{"id": self.provider, "name": "Company"}])
+        self.assertEqual(
+            json.loads(self.ask("GET", "/auth/look").body)["providers"], [{"id": self.provider, "name": "Company"}]
+        )
         start = self.ask("POST", "/auth/sso/start", body={"provider": self.provider})
         trip = start.headers["Set-Cookie"]
         self.assertIn("SameSite=Lax", trip)
@@ -223,7 +326,12 @@ class SignOnTests(AppCase):
         start = self.ask("POST", "/auth/sso/start", body={"provider": self.provider})
         query = parse_qs(urlsplit(json.loads(start.body)["url"]).query)
         self.idp.nonce = query["nonce"][0]
-        back = self.ask("GET", "/auth/sso/callback", f"state={query['state'][0]}&code=c", cookie=start.headers["Set-Cookie"].split(";")[0])
+        back = self.ask(
+            "GET",
+            "/auth/sso/callback",
+            f"state={query['state'][0]}&code=c",
+            cookie=start.headers["Set-Cookie"].split(";")[0],
+        )
         self.assertEqual(back.status, 200, back.body)
         self.assertIn("SameSite=Strict", back.headers["Set-Cookie"])
         cookie = back.headers["Set-Cookie"].split(";")[0]

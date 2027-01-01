@@ -4,6 +4,7 @@
 It uses two requests of Microsoft Graph. `protectionScopes/compute` says what has to be checked for a person, and `processContent`
 gets the text and says whether to stop. Off until an administrator turns it on, because then the text of each question leaves this server.
 """
+
 from __future__ import annotations
 
 import datetime
@@ -26,9 +27,12 @@ GRAPH, PART, FRESH = "https://graph.microsoft.com/v1.0", 50_000, 3600
 UPLOAD, DOWNLOAD = "uploadText", "downloadText"
 AWAY = {"stop": "Stop the question", "go": "Go on without it"}
 STOPPED = "Microsoft Purview does not let this go on. A rule of your organization stopped it."
-TABLES = Change("""
+TABLES = Change(
+    """
 CREATE TABLE purview_people(person_id TEXT PRIMARY KEY, email TEXT NOT NULL, entra_id TEXT NOT NULL, found REAL NOT NULL);
-""", "ALTER TABLE purview_people ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON purview_people USING (current_setting('app.person', true)='system') WITH CHECK (current_setting('app.person', true)='system');")
+""",
+    "ALTER TABLE purview_people ENABLE ROW LEVEL SECURITY; CREATE POLICY own ON purview_people USING (current_setting('app.person', true)='system') WITH CHECK (current_setting('app.person', true)='system');",
+)
 ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
@@ -41,7 +45,14 @@ class Purview:
 
     # -- settings --------------------------------------------------------------------------
     def settings(self) -> dict:
-        return {"on": False, "tenant": "", "client": "", "secret": "", "away": "stop", **json.loads(self.db.setting("purview", "{}"))}
+        return {
+            "on": False,
+            "tenant": "",
+            "client": "",
+            "secret": "",
+            "away": "stop",
+            **json.loads(self.db.setting("purview", "{}")),
+        }
 
     def show(self) -> dict:
         s = self.settings()
@@ -49,18 +60,29 @@ class Purview:
 
     def save(self, data: dict) -> dict:
         old = self.settings()
-        new = {**old, "on": data.get("on") is True, "tenant": str(data.get("tenant") or "").strip().lower(), "client": str(data.get("client") or "").strip().lower(), "away": data.get("away", old["away"])}
+        new = {
+            **old,
+            "on": data.get("on") is True,
+            "tenant": str(data.get("tenant") or "").strip().lower(),
+            "client": str(data.get("client") or "").strip().lower(),
+            "away": data.get("away", old["away"]),
+        }
         if new["away"] not in AWAY:
             raise AppError("Choose a value from the list.")
         for name in ("tenant", "client"):
             if (new["on"] or new[name]) and not ID.fullmatch(new[name]):
-                raise AppError(f"Enter the {'directory (tenant)' if name == 'tenant' else 'application (client)'} ID as Entra shows it.")
+                raise AppError(
+                    f"Enter the {'directory (tenant)' if name == 'tenant' else 'application (client)'} ID as Entra shows it."
+                )
         if secret := str(data.get("secret") or "").strip():
             new["secret"] = self.app.vault.put({"secret": secret}, old["secret"] or None)
         if new["on"] and not new["secret"]:
             raise AppError("Enter the secret of the application.")
-        if old["on"] and (weaker := ["Purview is not asked any more"] * (not new["on"]) + ["Questions go on when Purview does not answer"] * (old["away"] == "stop" and new["away"] == "go")
-                          + ["Another directory or application"] * ((old["tenant"], old["client"]) != (new["tenant"], new["client"]))):
+        if old["on"] and (
+            weaker := ["Purview is not asked any more"] * (not new["on"])
+            + ["Questions go on when Purview does not answer"] * (old["away"] == "stop" and new["away"] == "go")
+            + ["Another directory or application"] * ((old["tenant"], old["client"]) != (new["tenant"], new["client"]))
+        ):
             if waits := self.app.second.need("purview", access.EVERYWHERE, "purview", "Microsoft Purview", weaker, new):
                 return waits
         return self._store(new)
@@ -70,7 +92,13 @@ class Purview:
         self.db.set_setting("purview", json.dumps(new))
         self.token, self.scopes = ("", "", 0.0), {}
         with self.db.write() as db:
-            log(db, "purview.changed", "Microsoft Purview", before={k: old[k] for k in ("on", "away")}, after={k: new[k] for k in ("on", "away")})
+            log(
+                db,
+                "purview.changed",
+                "Microsoft Purview",
+                before={k: old[k] for k in ("on", "away")},
+                after={k: new[k] for k in ("on", "away")},
+            )
         return self.show()
 
     # -- Microsoft Graph -------------------------------------------------------------------
@@ -79,8 +107,17 @@ class Purview:
             key, token, ends = self.token
             mark = f"{s['tenant']}/{s['client']}/{s['secret']}"
             if key != mark or ends < time.time() + 120:
-                form = {"grant_type": "client_credentials", "client_id": s["client"], "client_secret": self.app.vault.get(s["secret"])["secret"], "scope": "https://graph.microsoft.com/.default"}
-                reply = net.request_json(f"https://login.microsoftonline.com/{s['tenant']}/oauth2/v2.0/token", form=urlencode(form), timeout=10)
+                form = {
+                    "grant_type": "client_credentials",
+                    "client_id": s["client"],
+                    "client_secret": self.app.vault.get(s["secret"])["secret"],
+                    "scope": "https://graph.microsoft.com/.default",
+                }
+                reply = net.request_json(
+                    f"https://login.microsoftonline.com/{s['tenant']}/oauth2/v2.0/token",
+                    form=urlencode(form),
+                    timeout=10,
+                )
                 self.token = mark, reply["access_token"], time.time() + float(reply.get("expires_in") or 3600)
             return self.token[1]
 
@@ -89,7 +126,13 @@ class Purview:
         sent = {"Authorization": "Bearer " + self._bearer(s), "Client-Request-Id": new_id_with_lines(), **headers}
         if data is not None:
             sent["Content-Type"] = "application/json"
-        with net.open_url(GRAPH + path, method="GET" if data is None else "POST", headers=sent, body=None if data is None else json.dumps(data).encode(), timeout=15) as reply:
+        with net.open_url(
+            GRAPH + path,
+            method="GET" if data is None else "POST",
+            headers=sent,
+            body=None if data is None else json.dumps(data).encode(),
+            timeout=15,
+        ) as reply:
             raw, status, mark = net.read_limited(reply), reply.status, reply.getheader("ETag") or ""
         if status not in (200, 202, 204):
             raise ServiceError(net.explain(status, "Microsoft Graph"), status)
@@ -103,7 +146,13 @@ class Purview:
         me = access.current().id
         with access.acting_as(access.SYSTEM):
             person = self.db.one("SELECT email FROM people WHERE id=?", me)
-            known = self.db.one("SELECT entra_id FROM purview_people WHERE person_id=? AND email=?", me, person["email"] or "") if person else None
+            known = (
+                self.db.one(
+                    "SELECT entra_id FROM purview_people WHERE person_id=? AND email=?", me, person["email"] or ""
+                )
+                if person
+                else None
+            )
         if known:
             return known["entra_id"]
         if not person or not person["email"]:
@@ -112,7 +161,10 @@ class Purview:
         if not ID.fullmatch(found.lower()):
             raise ServiceError("Microsoft Graph did not find this person.")
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            db.execute("INSERT INTO purview_people VALUES(?,?,?,?) ON CONFLICT(person_id) DO UPDATE SET email=excluded.email,entra_id=excluded.entra_id,found=excluded.found", (me, person["email"], found, time.time()))
+            db.execute(
+                "INSERT INTO purview_people VALUES(?,?,?,?) ON CONFLICT(person_id) DO UPDATE SET email=excluded.email,entra_id=excluded.entra_id,found=excluded.found",
+                (me, person["email"], found, time.time()),
+            )
         return found
 
     def _place(self, s: dict) -> dict:
@@ -122,14 +174,20 @@ class Purview:
         """What has to be checked for this person, and the mark of that answer."""
         known = self.scopes.get(user)
         if not known or known["time"] < time.time() - FRESH:
-            reply, mark = self._ask(s, f"/users/{user}/dataSecurityAndGovernance/protectionScopes/compute", {"activities": f"{UPLOAD},{DOWNLOAD}", "locations": [self._place(s)]})
+            reply, mark = self._ask(
+                s,
+                f"/users/{user}/dataSecurityAndGovernance/protectionScopes/compute",
+                {"activities": f"{UPLOAD},{DOWNLOAD}", "locations": [self._place(s)]},
+            )
             does = {}
             for scope in reply.get("value") or []:
                 places = [str(p.get("value", "")).lower() for p in scope.get("locations") or []]
                 if places and s["client"] not in places:
                     continue
                 for activity in str(scope.get("activities", "")).replace(" ", "").split(","):
-                    if does.get(activity) != "evaluateInline":  # when two scopes name the same activity, the stricter one counts
+                    if (
+                        does.get(activity) != "evaluateInline"
+                    ):  # when two scopes name the same activity, the stricter one counts
                         does[activity] = scope.get("executionMode")
             known = self.scopes[user] = {"does": does, "mark": mark, "time": time.time()}
         return known
@@ -139,18 +197,49 @@ class Purview:
         scope = self._scope(s, user)
         if activity not in scope["does"]:
             return  # no rule of the company covers it
-        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        parts = [text[at:at + PART] for at in range(0, len(text), PART)] or [""]
+        now = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        parts = [text[at : at + PART] for at in range(0, len(text), PART)] or [""]
         thread = str(talk or new_id())
-        thread = "-".join(re.fullmatch(r"(.{8})(.{4})(.{4})(.{4})(.{12})", hashlib.sha256(thread.encode()).hexdigest()[:32]).groups())
-        entries = [{"@odata.type": "microsoft.graph.processConversationMetadata", "identifier": new_id_with_lines(), "content": {"@odata.type": "microsoft.graph.textContent", "data": part}, "name": "AstraForge question" if activity == UPLOAD else "AstraForge answer",
-                    "correlationId": thread, "sequenceNumber": int(time.time() * 1000) + n, "isTruncated": False, "createdDateTime": now, "modifiedDateTime": now} for n, part in enumerate(parts)]
+        thread = "-".join(
+            re.fullmatch(r"(.{8})(.{4})(.{4})(.{4})(.{12})", hashlib.sha256(thread.encode()).hexdigest()[:32]).groups()
+        )
+        entries = [
+            {
+                "@odata.type": "microsoft.graph.processConversationMetadata",
+                "identifier": new_id_with_lines(),
+                "content": {"@odata.type": "microsoft.graph.textContent", "data": part},
+                "name": "AstraForge question" if activity == UPLOAD else "AstraForge answer",
+                "correlationId": thread,
+                "sequenceNumber": int(time.time() * 1000) + n,
+                "isTruncated": False,
+                "createdDateTime": now,
+                "modifiedDateTime": now,
+            }
+            for n, part in enumerate(parts)
+        ]
         app = {"name": "AstraForge Convergence", "version": __version__}
-        body = {"contentToProcess": {"contentEntries": entries, "activityMetadata": {"activity": activity}, "deviceMetadata": {"deviceType": "Unmanaged"}, "protectedAppMetadata": {**app, "applicationLocation": self._place(s)}, "integratedAppMetadata": app}}
-        reply, _ = self._ask(s, f"/users/{user}/dataSecurityAndGovernance/processContent", body, **({"If-None-Match": scope["mark"]} if scope["mark"] else {}))
+        body = {
+            "contentToProcess": {
+                "contentEntries": entries,
+                "activityMetadata": {"activity": activity},
+                "deviceMetadata": {"deviceType": "Unmanaged"},
+                "protectedAppMetadata": {**app, "applicationLocation": self._place(s)},
+                "integratedAppMetadata": app,
+            }
+        }
+        reply, _ = self._ask(
+            s,
+            f"/users/{user}/dataSecurityAndGovernance/processContent",
+            body,
+            **({"If-None-Match": scope["mark"]} if scope["mark"] else {}),
+        )
         if reply.get("protectionScopeState") == "modified":
             self.scopes.pop(user, None)
-        if any(a.get("action") == "restrictAccess" and a.get("restrictionAction") == "block" for a in reply.get("policyActions") or [] if isinstance(a, dict)):
+        if any(
+            a.get("action") == "restrictAccess" and a.get("restrictionAction") == "block"
+            for a in reply.get("policyActions") or []
+            if isinstance(a, dict)
+        ):
             with self.db.write() as db:
                 log(db, "purview.stopped", "Microsoft Purview", "a question" if activity == UPLOAD else "an answer")
             raise Forbidden(STOPPED)
@@ -164,9 +253,13 @@ class Purview:
         except Forbidden:
             raise
         except (AppError, KeyError, TypeError, AttributeError) as exc:
-            print(f"Purview: {exc if isinstance(exc, AppError) else type(exc).__name__}", flush=True)  # the reason is for the administrator
+            print(
+                f"Purview: {exc if isinstance(exc, AppError) else type(exc).__name__}", flush=True
+            )  # the reason is for the administrator
             if s["away"] == "stop":
-                raise ServiceError("Microsoft Purview does not answer, and your organization stops questions then. Try again in a moment.") from None
+                raise ServiceError(
+                    "Microsoft Purview does not answer, and your organization stops questions then. Try again in a moment."
+                ) from None
 
     # -- what the core calls before and after a model -----------------------------------------
     def ask(self, text: str, talk: str = "") -> None:
@@ -183,7 +276,10 @@ class Purview:
         self.scopes.clear()
         does = self._scope(s, self._entra(s))["does"]
         words = {"evaluateInline": "is checked before it goes on", "evaluateOffline": "is recorded"}
-        return {"question": words.get(does.get(UPLOAD), "is not covered by a rule"), "answer": words.get(does.get(DOWNLOAD), "is not covered by a rule")}
+        return {
+            "question": words.get(does.get(UPLOAD), "is not covered by a rule"),
+            "answer": words.get(does.get(DOWNLOAD), "is not covered by a rule"),
+        }
 
 
 def new_id_with_lines() -> str:
@@ -206,6 +302,12 @@ def test(app, q):
 
 
 module = Module(
-    id="purview", name="Microsoft Purview", about="Asks Microsoft Purview whether a question may go to a model, and records questions and answers there.",
-    start=Purview, routes=routes, changes=(TABLES,), events={"purview.changed": "Changed Microsoft Purview", "purview.stopped": "Purview stopped something"},
-    tab=Tab("Microsoft Purview", "settings", after="mail,updates", permission="app.ai", server=True))
+    id="purview",
+    name="Microsoft Purview",
+    about="Asks Microsoft Purview whether a question may go to a model, and records questions and answers there.",
+    start=Purview,
+    routes=routes,
+    changes=(TABLES,),
+    events={"purview.changed": "Changed Microsoft Purview", "purview.stopped": "Purview stopped something"},
+    tab=Tab("Microsoft Purview", "settings", after="mail,updates", permission="app.ai", server=True),
+)

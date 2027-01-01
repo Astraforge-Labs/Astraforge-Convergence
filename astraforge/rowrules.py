@@ -5,8 +5,13 @@ TEAM = "(current_setting('app.teams', true)='*' OR team_id = ANY(string_to_array
 PERSON = "(current_setting('app.person', true)='system' OR person_id = current_setting('app.person', true))"
 # The areas of a team. Someone who holds no right of an area gets no row of it, also when a check in the app is forgotten
 AREAS = {
-    "work": ("work.", "change.", "goal."), "scan": ("scan.", "risk."), "pipeline": ("pipeline.", "release.", "change.", "evidence."),
-    "connection": ("connection.",), "application": ("application.",), "model": ("model.",), "history": ("history.", "evidence.", "access."),
+    "work": ("work.", "change.", "goal."),
+    "scan": ("scan.", "risk."),
+    "pipeline": ("pipeline.", "release.", "change.", "evidence."),
+    "connection": ("connection.",),
+    "application": ("application.",),
+    "model": ("model.",),
+    "history": ("history.", "evidence.", "access."),
 }
 
 
@@ -55,8 +60,21 @@ def shown(column: str) -> str:
 # Legal hold. The database keeps the copies itself, so no request, no job and no forgotten place in the app can delete something for good.
 # A copy is made before the row goes, because what belongs to it goes right after it, when nobody can say any more whose it was.
 WATCHED = {  # table: the columns that hold content. A change of another one, such as when it was opened, keeps nothing
-    "conversations": "title", "messages": "content", "files": "name,text", "made": "title,content", "made_versions": "", "folders": "name,instructions", "todos": "text,note", "events": "title,starts,ends,place,people", "memories": "text",
-    "projects": "name", "tasks": "title,description,fields", "comments": "text", "attachments": "name", "bin": ""}
+    "conversations": "title",
+    "messages": "content",
+    "files": "name,text",
+    "made": "title,content",
+    "made_versions": "",
+    "folders": "name,instructions",
+    "todos": "text,note",
+    "events": "title,starts,ends,place,people",
+    "memories": "text",
+    "projects": "name",
+    "tasks": "title,description,fields",
+    "comments": "text",
+    "attachments": "name",
+    "bin": "",
+}
 HOLDS = """
 CREATE FUNCTION on_hold(who TEXT, team TEXT, project TEXT) RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public, pg_temp AS
 $$ SELECT EXISTS(SELECT 1 FROM holds h WHERE h.ended IS NULL AND (h.kind='person' AND h.target=$1 AND $1<>'' OR h.kind='team' AND h.target=$2 AND $2<>'' OR h.kind='project' AND h.target=$3 AND $3<>''
@@ -102,11 +120,18 @@ END $$;
 CREATE FUNCTION keep_content() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public, pg_temp AS
 $$ BEGIN IF EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=OLD.id) THEN RETURN NULL; END IF; RETURN OLD; END $$;
 CREATE TRIGGER held_content BEFORE DELETE ON stored FOR EACH ROW EXECUTE FUNCTION keep_content();
-""" + "".join(f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n" for table, columns in WATCHED.items())
-SHELVES = "".join(f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n" for table, columns in (("shelf_items", "name,text,stored_id"), ("shelf_versions", "")))
+""" + "".join(
+    f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n"
+    for table, columns in WATCHED.items()
+)
+SHELVES = "".join(
+    f"CREATE TRIGGER held BEFORE {'DELETE OR UPDATE' if columns else 'DELETE'} ON {table} FOR EACH ROW EXECUTE FUNCTION keep_held('{columns}');\n"
+    for table, columns in (("shelf_items", "name,text,stored_id"), ("shelf_versions", ""))
+)
 
 # Astra Talk. Someone sees a conversation that they are in, and one about a ticket, a release or an issue exactly as long as they see that item.
-TALK = """
+TALK = (
+    """
 CREATE FUNCTION in_talk(talk TEXT) RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public, pg_temp AS
 $$ SELECT current_setting('app.person', true)='system' OR EXISTS(SELECT 1 FROM talk_members m WHERE m.talk_id=$1 AND m.gone IS NULL AND m.person_id=current_setting('app.person', true)) $$;
 CREATE FUNCTION keep_talk() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public, pg_temp AS $$
@@ -127,14 +152,26 @@ $$ BEGIN DELETE FROM talk_messages WHERE talk_id=OLD.id; RETURN OLD; END $$;
 CREATE TRIGGER held BEFORE DELETE OR UPDATE ON talk_messages FOR EACH ROW EXECUTE FUNCTION keep_talk();
 CREATE TRIGGER held BEFORE DELETE ON talk_files FOR EACH ROW EXECUTE FUNCTION keep_talk();
 CREATE TRIGGER held BEFORE DELETE ON talks FOR EACH ROW EXECUTE FUNCTION keep_talk_all();
-""" + rule("talks", "in_talk(id) OR about_kind='ticket' AND EXISTS(SELECT 1 FROM tasks t WHERE t.id=about_id) OR about_kind='release' AND EXISTS(SELECT 1 FROM releases r WHERE r.id=about_id) OR about_kind='issue' AND EXISTS(SELECT 1 FROM issues i WHERE i.id=about_id)") \
-    + "".join(rule(t, "EXISTS(SELECT 1 FROM talks k WHERE k.id=talk_id)") for t in ("talk_members", "talk_messages", "talk_files"))
+"""
+    + rule(
+        "talks",
+        "in_talk(id) OR about_kind='ticket' AND EXISTS(SELECT 1 FROM tasks t WHERE t.id=about_id) OR about_kind='release' AND EXISTS(SELECT 1 FROM releases r WHERE r.id=about_id) OR about_kind='issue' AND EXISTS(SELECT 1 FROM issues i WHERE i.id=about_id)",
+    )
+    + "".join(
+        rule(t, "EXISTS(SELECT 1 FROM talks k WHERE k.id=talk_id)")
+        for t in ("talk_members", "talk_messages", "talk_files")
+    )
+)
 
 # Someone with a role for one project is not in its team. The session does not name the team, so every other row of it stays hidden by itself.
 GUESTS = """
 CREATE FUNCTION guest_projects() RETURNS SETOF TEXT LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public, pg_temp AS
 $$ SELECT g.project_id FROM guests g WHERE g.person_id=current_setting('app.person', true) AND (g.ends IS NULL OR g.ends>extract(epoch FROM now())) $$;
-""" + renew("projects", f"({area('work')} OR id IN (SELECT guest_projects())) AND (closed=0 OR may_open('project', id))", f"{area('work')} OR id IN (SELECT guest_projects())")
+""" + renew(
+    "projects",
+    f"({area('work')} OR id IN (SELECT guest_projects())) AND (closed=0 OR may_open('project', id))",
+    f"{area('work')} OR id IN (SELECT guest_projects())",
+)
 
 # The search in the own chats. The rule for each row would stand in the way of an index, so this asks as the owner of the tables and only ever
 # looks at chats of the person in the session. Without pg_trgm, which some servers do not offer, it reads all of these chats instead.

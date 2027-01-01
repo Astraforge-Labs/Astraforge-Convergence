@@ -2,7 +2,7 @@
 
 This list catches anything that would stop a person from using AstraForge for their own needs, or make it unsafe or unlawful to publish. A release needs every box ticked. An open box is a known gap, not a failure to hide.
 
-Results below are for **1.0.0rc1**, checked on 29 December 2026 on Linux with Python 3.11 and 3.13, SQLite, PostgreSQL and Google Chrome. GitHub runs the tests on Windows and Linux.
+Results below are for **1.0.0rc1**, checked on 1 January 2027 on Linux with Python 3.11 and 3.13, SQLite, PostgreSQL and Google Chrome. GitHub runs the tests on Windows and Linux.
 
 ## Anyone can start it
 
@@ -25,6 +25,14 @@ Results below are for **1.0.0rc1**, checked on 29 December 2026 on Linux with Py
 - [x] ChatGPT sign-in checks the signature, address, expiry and one-time codes (simulated)
 - [ ] **One real answer from each provider the README names**
 - [ ] **One real ChatGPT plan sign-in and sign-out**
+
+## The chat does what people ask
+
+- [x] Everyday sentences start the right work, and sentences that only look like orders start none (stand-in for a model)
+- [x] What a file or a pasted text says is never taken as an order of the person
+- [x] It calls nothing done that is not, and goes on after a stop, a limit and a restart
+- [x] Every change in the app is on the list of what the chat can do, and decisions stay with people
+- [ ] **The questions in the guide asked three times with a strong and with a small real model**
 
 ## Every feature works
 

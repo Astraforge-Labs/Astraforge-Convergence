@@ -20,13 +20,28 @@ class ControlTests(PeopleCase):
                 return 404, {}
             self.sent.append(r["json"])
             return 200, openai_reply("An answer of some words.")
+
         self.online(reply)
         self.asha = self.person("Asha", ("tech_lead", self.red))
         self.ben = self.person("Ben", ("tech_lead", self.blue))
         self.admin = self.person("Ada", ("platform_admin", EVERYWHERE))
 
     def model(self, who, **more):
-        return server.dispatch(self.app, who, "POST", "/api/models", {"provider": "custom", "base_url": "https://ai.example.com/v1", "model": "m", "key": "k", "context": 9000, "max_output": 1000, **more})["id"]
+        return server.dispatch(
+            self.app,
+            who,
+            "POST",
+            "/api/models",
+            {
+                "provider": "custom",
+                "base_url": "https://ai.example.com/v1",
+                "model": "m",
+                "key": "k",
+                "context": 9000,
+                "max_output": 1000,
+                **more,
+            },
+        )["id"]
 
     def every_way(self, who, model, sensitivity="public"):
         """Each request that reaches a model. Returns the ones that got through."""
@@ -35,12 +50,29 @@ class ControlTests(PeopleCase):
         repo = f"o/r{self.round}"
         team = next(iter(who.rights))
         with access.acting_as(access.LOCAL_PERSON):
-            shop = app.applications.save({"name": f"App {self.round}", "sensitivity": sensitivity, "repositories": repo, "team": team})["id"]
+            shop = app.applications.save(
+                {"name": f"App {self.round}", "sensitivity": sensitivity, "repositories": repo, "team": team}
+            )["id"]
             project = app.projects.create({"name": "P", "application": shop, "team": team})["id"]
             connection = app.connectors.save("github", "", {"token": "t"}, team)["id"]
         talk = self.call(who, "POST", "/api/conversations", {"model": model})["id"]
-        for name, path, body in (("chat", f"/api/conversations/{talk}/send", {"model": model, "text": "hi"}), ("planning", f"/api/projects/{project}/assist", {"model": model, "question": "q"}),
-                                 ("code", "/api/code/propose", {"model": model, "connection": connection, "repo": repo, "path": "a.py", "content": "x", "request": "r"}), ("test", f"/api/models/{model}/test", {})):
+        for name, path, body in (
+            ("chat", f"/api/conversations/{talk}/send", {"model": model, "text": "hi"}),
+            ("planning", f"/api/projects/{project}/assist", {"model": model, "question": "q"}),
+            (
+                "code",
+                "/api/code/propose",
+                {
+                    "model": model,
+                    "connection": connection,
+                    "repo": repo,
+                    "path": "a.py",
+                    "content": "x",
+                    "request": "r",
+                },
+            ),
+            ("test", f"/api/models/{model}/test", {}),
+        ):
             before = len(self.sent)
             try:
                 result = self.call(who, "POST", path, body)
@@ -57,7 +89,9 @@ class ControlTests(PeopleCase):
 
     def test_a_model_of_the_organization_works_only_for_the_named_teams(self):
         model = self.model(self.admin, team=EVERYWHERE, teams=[self.red], name="Shared")
-        self.assertEqual(self.every_way(self.asha, model), ["chat", "planning", "code"])  # only administrators test and change it
+        self.assertEqual(
+            self.every_way(self.asha, model), ["chat", "planning", "code"]
+        )  # only administrators test and change it
         self.assertEqual(self.every_way(self.ben, model), [])
         self.assertEqual([m["name"] for m in self.call(self.asha, "GET", "/api/models")], ["Shared"])
         self.assertEqual(self.call(self.ben, "GET", "/api/models"), [])
@@ -72,7 +106,11 @@ class ControlTests(PeopleCase):
         model = self.model(self.admin, team=EVERYWHERE, teams=[self.red])
         both = self.person("Cy", ("developer", self.red), ("developer", self.blue))
         talk = self.call(both, "POST", "/api/conversations", {"model": model})["id"]
-        send = lambda team: list(server.dispatch(self.app, both, "POST", f"/api/conversations/{talk}/send", {"model": model, "text": "hi"}, team))  # noqa: E731
+        send = lambda team: list(
+            server.dispatch(
+                self.app, both, "POST", f"/api/conversations/{talk}/send", {"model": model, "text": "hi"}, team
+            )
+        )
         with self.assertRaises(AppError):
             send(None)
         with self.assertRaises(AppError):
@@ -125,7 +163,12 @@ class ControlTests(PeopleCase):
         lead = self.person("Mo", ("manager", self.red))
         found = self.call(lead, "GET", "/api/ai/usage")
         self.assertEqual({r["purpose"] for r in found["rows"]}, {"chat", "planning", "code", "test"})
-        self.assertTrue(all(r["tokens_in"] > 0 and r["tokens_out"] > 0 and abs(r["cost"] - r["tokens_in"] / 1000) < 1e-6 for r in found["rows"]))
+        self.assertTrue(
+            all(
+                r["tokens_in"] > 0 and r["tokens_out"] > 0 and abs(r["cost"] - r["tokens_in"] / 1000) < 1e-6
+                for r in found["rows"]
+            )
+        )
         self.assertNotIn("Asha", json.dumps(found))
         self.assertEqual(self.call(self.person("Bo", ("manager", self.blue)), "GET", "/api/ai/usage")["rows"], [])
 

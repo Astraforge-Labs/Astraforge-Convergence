@@ -8,4 +8,8 @@ def changes(do):
     do("PUT /api/purview", {"on": False, "tenant": ID, "client": ID, "secret": "SECRET", "away": "stop"})
 
 
-facts = Facts(routes={"GET /api/purview": "app.ai", "PUT /api/purview": "app.ai", "POST /api/purview/test": "app.ai"}, no_event={"POST /api/purview/test"}, changes=changes)
+facts = Facts(
+    routes={"GET /api/purview": "app.ai", "PUT /api/purview": "app.ai", "POST /api/purview/test": "app.ai"},
+    no_event={"POST /api/purview/test"},
+    changes=changes,
+)

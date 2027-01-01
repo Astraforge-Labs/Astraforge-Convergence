@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Patching: what is old in repositories, on machines and in AstraForge itself, what attackers use now, and when an update fits. It reports and prepares, and never installs."""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -8,8 +9,8 @@ from ... import coding
 from ...abilities import Ability
 from ...ask import Item, Look
 from ...errors import AppError, NotFound
-from ...focus import Page as Shown
 from ...focus import WORDS, YES
+from ...focus import Page as Shown
 from ...places import Kind
 from ...routing import Routes
 from ...rowrules import TEAM, rule
@@ -19,7 +20,8 @@ from .service import TEXT, Patching
 
 routes = Routes()
 KITS = {"linux": ("report-linux.sh", "text/x-shellscript"), "windows": ("Report-Windows.ps1", "text/plain")}
-TABLES = Change("""
+TABLES = Change(
+    """
 CREATE TABLE patch_places(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, repo TEXT NOT NULL, branch TEXT NOT NULL,
   person_id TEXT NOT NULL, author TEXT NOT NULL, checked REAL, error TEXT NOT NULL DEFAULT '', created REAL NOT NULL, UNIQUE(team_id, repo, branch));
@@ -33,14 +35,23 @@ CREATE INDEX patch_items_by_team ON patch_items(team_id, state);
 CREATE INDEX patch_items_by_place ON patch_items(place_id);
 CREATE INDEX patch_items_by_machine ON patch_items(machine_id);
 CREATE TABLE patch_told(team_id TEXT NOT NULL, item TEXT NOT NULL, cve TEXT NOT NULL, time REAL NOT NULL, PRIMARY KEY(team_id, item, cve));
-""", "".join(rule(t, TEAM) for t in ("patch_places", "patch_machines", "patch_items", "patch_told")))
+""",
+    "".join(rule(t, TEAM) for t in ("patch_places", "patch_machines", "patch_items", "patch_told")),
+)
 
 
 # -- for the AI -----------------------------------------------------------------------------
 def look(app, q: dict):
     found = app.part("patching").items(q)
-    return [Item(f"{i['name']} {i['version']} in {i['where']} | {i['text']} | {'recommended ' + i['better'] + (' of ' + i['better_date'] if i['better_date'] else '') if i['better'] else 'no compatible update'}{' | newest ' + i['newest'] if i['newest'] else ''}"
-                 f"{' | support ' + ('ended ' if i['state'] == 'ended' else 'until ') + i['ends'] if i['ends'] else ''}{' | ' + '; '.join(a['id'] + (' used in attacks since ' + a['attack'] if a.get('attack') else '') for a in i['about'][:4]) if i['about'] else ''}", "patch", i["id"]) for i in found[:40]], len(found)
+    return [
+        Item(
+            f"{i['name']} {i['version']} in {i['where']} | {i['text']} | {'recommended ' + i['better'] + (' of ' + i['better_date'] if i['better_date'] else '') if i['better'] else 'no compatible update'}{' | newest ' + i['newest'] if i['newest'] else ''}"
+            f"{' | support ' + ('ended ' if i['state'] == 'ended' else 'until ') + i['ends'] if i['ends'] else ''}{' | ' + '; '.join(a['id'] + (' used in attacks since ' + a['attack'] if a.get('attack') else '') for a in i['about'][:4]) if i['about'] else ''}",
+            "patch",
+            i["id"],
+        )
+        for i in found[:40]
+    ], len(found)
 
 
 def update(d, q: dict) -> None:
@@ -48,49 +59,164 @@ def update(d, q: dict) -> None:
     found = [d.app.part("patching").one(i) for i in d.many(q, "patch")]
     cannot = [i["name"] for i in found if not i["editable"]]
     if cannot:
-        raise AppError(f"This needs the tool of the library or someone at the machine: {', '.join(cannot[:10])}. Prepare tickets with patch.ticket instead.")
+        raise AppError(
+            f"This needs the tool of the library or someone at the machine: {', '.join(cannot[:10])}. Prepare tickets with patch.ticket instead."
+        )
     if len({(i["connection"], i["where"], i["branch"]) for i in found}) > 1:
         raise AppError("Prepare one repository at a time.")
     files: dict[str, list] = {}
     for i in found:
         text = d.app.github.open_file(i["connection"], i["where"], i["branch"], i["path"])["content"]
-        lines = [line for line in text.split("\n") if i["version"] in line and i["name"].split(":")[-1].lower().replace("-", "").replace("_", "").replace(".", "") in line.lower().replace("-", "").replace("_", "").replace(".", "")]
+        lines = [
+            line
+            for line in text.split("\n")
+            if i["version"] in line
+            and i["name"].split(":")[-1].lower().replace("-", "").replace("_", "").replace(".", "")
+            in line.lower().replace("-", "").replace("_", "").replace(".", "")
+        ]
         if i["path"].endswith("pom.xml"):
-            block = [b for b in text.split("<dependency>")[1:] if f"<artifactId>{i['name'].split(':')[-1]}</artifactId>" in b and f"<version>{i['version']}</version>" in b]
+            block = [
+                b
+                for b in text.split("<dependency>")[1:]
+                if f"<artifactId>{i['name'].split(':')[-1]}</artifactId>" in b
+                and f"<version>{i['version']}</version>" in b
+            ]
             lines = [block[0].split("</version>")[0] + "</version>"] if len(block) == 1 else []
         if len(lines) != 1 or text.count(lines[0]) != 1 or "--hash" in text:
-            raise AppError(f"{i['path']} does not name {i['name']} {i['version']} on one own line, or it holds checksums, so this change is not safe to write here. Prepare a ticket with patch.ticket instead.")
-        files.setdefault(i["path"], []).append({"find": lines[0], "replace": lines[0].replace(i["version"], i["better"])})
+            raise AppError(
+                f"{i['path']} does not name {i['name']} {i['version']} on one own line, or it holds checksums, so this change is not safe to write here. Prepare a ticket with patch.ticket instead."
+            )
+        files.setdefault(i["path"], []).append(
+            {"find": lines[0], "replace": lines[0].replace(i["version"], i["better"])}
+        )
     first = found[0]
     connection = d.app.connectors.get(first["connection"])
-    coding.change(d, {"repository": first["where"], "branch": first["branch"], "connection": connection["name"], "files": [{"path": p, "edits": e} for p, e in files.items()]})
-    d.title, d.label = f"Update {', '.join(i['name'] + ' to ' + i['better'] for i in found[:4])}{' and others' if len(found) > 4 else ''} in {first['where']}", "Keep as my draft"
+    coding.change(
+        d,
+        {
+            "repository": first["where"],
+            "branch": first["branch"],
+            "connection": connection["name"],
+            "files": [{"path": p, "edits": e} for p, e in files.items()],
+        },
+    )
+    d.title, d.label = (
+        f"Update {', '.join(i['name'] + ' to ' + i['better'] for i in found[:4])}{' and others' if len(found) > 4 else ''} in {first['where']}",
+        "Keep as my draft",
+    )
 
 
 def ticket(d, q: dict) -> None:
     found, project = [d.app.part("patching").one(i) for i in d.many(q, "patch")], d.project(q.get("project"))
-    d.app.plans.abilities["ticket.create"].prepare(d, {"project": project["name"], "tickets": [{
-        "title": f"Update {i['name']}{' to ' + i['better'] if i['better'] and i['better'] != 'available' else ''} in {i['where']}"[:200], "priority": {"attacked": 4, "ended": 3, "weak": 3}.get(i["state"], 2), "due": q.get("due"), "owner": q.get("owner"),
-        "description": "\n".join([f"{i['text']}. Now: {i['version']}.", *(f"{a['id']}, {a['date']}: {a['text']}" + (f" Attackers use it since {a['attack']}, says CISA." if a.get("attack") else "") for a in i["about"][:10]), "", *i["steps"], f"When: {i['when']}", i["unsure"]]).strip()} for i in found]})
+    d.app.plans.abilities["ticket.create"].prepare(
+        d,
+        {
+            "project": project["name"],
+            "tickets": [
+                {
+                    "title": f"Update {i['name']}{' to ' + i['better'] if i['better'] and i['better'] != 'available' else ''} in {i['where']}"[
+                        :200
+                    ],
+                    "priority": {"attacked": 4, "ended": 3, "weak": 3}.get(i["state"], 2),
+                    "due": q.get("due"),
+                    "owner": q.get("owner"),
+                    "description": "\n".join(
+                        [
+                            f"{i['text']}. Now: {i['version']}.",
+                            *(
+                                f"{a['id']}, {a['date']}: {a['text']}"
+                                + (f" Attackers use it since {a['attack']}, says CISA." if a.get("attack") else "")
+                                for a in i["about"][:10]
+                            ),
+                            "",
+                            *i["steps"],
+                            f"When: {i['when']}",
+                            i["unsure"],
+                        ]
+                    ).strip(),
+                }
+                for i in found
+            ],
+        },
+    )
 
 
 def start(app) -> Patching:
     patching = Patching(app)
     app.closed.belongs["patch_places"] = "Repositories in patching", "person_id", "author"
-    app.places.kinds["patch"] = Kind("scan.read", "SELECT p.id,p.name,p.version,p.team_id,'unknown' AS level FROM patch_items p WHERE p.id=?", ("patching", ":id"), lambda r: r["name"][:40], lambda r: f"{r['name']} {r['version']}")
-    app.looks["patches"] = Look("Updates", "scan.read", f"text (a library, a repository or a machine), urgent (true: used in attacks, known weakness or no support), state ({', '.join(TEXT)}). What is old in repositories and on machines", look)
-    app.plans.abilities["patch.update"] = Ability("Update libraries in a repository", "code.edit", "items (from the look patches). The new versions become a draft of the person, and code.publish opens the pull request", update, "You can undo this. A file that you have changed since is left alone.", own=True, says="update patch upgrade fix")
-    app.plans.abilities["patch.ticket"] = Ability("Create tickets for updates", "work.edit", "items (from the look patches), project, owner, due", ticket, says="ticket create make give assign add patch update")
-    app.focus.pages["patching"] = Shown("Patching", "scan.read", "patching", {"text": WORDS, "urgent": YES, "state": tuple(TEXT)}, "patches", "patch")
-    app.views.blocks["updates"] = Block("Updates that wait", '"most"', "scan.read", lambda v, given, known: {"most": max(1, min(100, int(given.get("most") or 20)))}, _block, ("most",))
-    app.views.ready["patching"] = ("Updates", "What is old, and what attackers use now", False, [{"show": "updates", "title": "Updates that wait", "wide": True, "most": 40}])
-    app.steps.append(lambda step, has: step("scan.run", "patching", "See what is old", "Libraries in your repositories and missing updates on your machines.", "patching", has("patch_places", "scan.read") or has("patch_machines", "scan.read")))
+    app.places.kinds["patch"] = Kind(
+        "scan.read",
+        "SELECT p.id,p.name,p.version,p.team_id,'unknown' AS level FROM patch_items p WHERE p.id=?",
+        ("patching", ":id"),
+        lambda r: r["name"][:40],
+        lambda r: f"{r['name']} {r['version']}",
+    )
+    app.looks["patches"] = Look(
+        "Updates",
+        "scan.read",
+        f"text (a library, a repository or a machine), urgent (true: used in attacks, known weakness or no support), state ({', '.join(TEXT)}). What is old in repositories and on machines",
+        look,
+    )
+    app.plans.abilities["patch.update"] = Ability(
+        "Update libraries in a repository",
+        "code.edit",
+        "items (from the look patches). The new versions become a draft of the person, and code.publish opens the pull request",
+        update,
+        "You can undo this. A file that you have changed since is left alone.",
+        own=True,
+        says="update patch upgrade fix",
+    )
+    app.plans.abilities["patch.ticket"] = Ability(
+        "Create tickets for updates",
+        "work.edit",
+        "items (from the look patches), project, owner, due",
+        ticket,
+        says="ticket create make give assign add patch update",
+    )
+    app.focus.pages["patching"] = Shown(
+        "Patching", "scan.read", "patching", {"text": WORDS, "urgent": YES, "state": tuple(TEXT)}, "patches", "patch"
+    )
+    app.views.blocks["updates"] = Block(
+        "Updates that wait",
+        '"most"',
+        "scan.read",
+        lambda v, given, known: {"most": max(1, min(100, int(given.get("most") or 20)))},
+        _block,
+        ("most",),
+    )
+    app.views.ready["patching"] = (
+        "Updates",
+        "What is old, and what attackers use now",
+        False,
+        [{"show": "updates", "title": "Updates that wait", "wide": True, "most": 40}],
+    )
+    app.steps.append(
+        lambda step, has: step(
+            "scan.run",
+            "patching",
+            "See what is old",
+            "Libraries in your repositories and missing updates on your machines.",
+            "patching",
+            has("patch_places", "scan.read") or has("patch_machines", "scan.read"),
+        )
+    )
     return patching
 
 
 def _block(views, kept: dict) -> dict:
     found = views.app.part("patching").items({})
-    return {"columns": ["Where", "State", "Now", "Recommended"], "total": len(found), "rows": [{"ref": ["patch", i["id"], i["name"], i["name"]], "title": i["name"], "cells": [i["where"], i["text"], i["version"], i["better"]]} for i in found[:kept["most"]]]}
+    return {
+        "columns": ["Where", "State", "Now", "Recommended"],
+        "total": len(found),
+        "rows": [
+            {
+                "ref": ["patch", i["id"], i["name"], i["name"]],
+                "title": i["name"],
+                "cells": [i["where"], i["text"], i["version"], i["better"]],
+            }
+            for i in found[: kept["most"]]
+        ],
+    }
 
 
 # -- requests -----------------------------------------------------------------------------------
@@ -113,7 +239,11 @@ def one(app, q, id):
 def plan(app, q, id):
     """The same as asking the AI for it, without a model: a card with the change that waits for a yes."""
     what = "patch.update" if q.get("what") == "update" else "patch.ticket"
-    return app.plans.prepare({"do": what, "items": ["patch:" + app.places.open("patch", id)["id"]], "project": q.get("project")}, {}, source="Patching")
+    return app.plans.prepare(
+        {"do": what, "items": ["patch:" + app.places.open("patch", id)["id"]], "project": q.get("project")},
+        {},
+        source="Patching",
+    )
 
 
 @routes("POST", "/api/patching/places", "scan.run", "code.read")
@@ -169,7 +299,18 @@ def own_step(app, q, step):
 
 
 module = Module(
-    id="patching", name="Patching", about="What is old in repositories and on machines, what attackers use now, and when an update fits.",
-    start=start, routes=routes, changes=(TABLES,), moves=("patch_places", "patch_machines", "patch_items", "patch_told"),
-    events={"patching.watched": "Changed a repository for patching", "patching.machine": "Changed a machine for patching", "patching.releases": "Changed where releases of AstraForge come from", "patching.fetched": "Loaded a release of AstraForge"},
-    page=Page("Patching", "history", "scan.read", after="cops", group="cops", style="page.css"))
+    id="patching",
+    name="Patching",
+    about="What is old in repositories and on machines, what attackers use now, and when an update fits.",
+    start=start,
+    routes=routes,
+    changes=(TABLES,),
+    moves=("patch_places", "patch_machines", "patch_items", "patch_told"),
+    events={
+        "patching.watched": "Changed a repository for patching",
+        "patching.machine": "Changed a machine for patching",
+        "patching.releases": "Changed where releases of AstraForge come from",
+        "patching.fetched": "Loaded a release of AstraForge",
+    },
+    page=Page("Patching", "history", "scan.read", after="cops", group="cops", style="page.css"),
+)

@@ -148,6 +148,54 @@
     }
    }
   },
+  "/api/v1/account/ways/{id}": {
+   "delete": {
+    "operationId": "delete_api_v1_account_ways_id",
+    "tags": [
+     "account"
+    ],
+    "summary": "Disconnect",
+    "description": "Permissions: app.use",
+    "x-permissions": [
+     "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/v1/ai/policy": {
    "get": {
     "operationId": "get_api_v1_ai_policy",
@@ -5321,6 +5369,37 @@
     "description": "Permissions: app.use",
     "x-permissions": [
      "app.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
+  "/api/v1/ideas": {
+   "get": {
+    "operationId": "get_api_v1_ideas",
+    "tags": [
+     "ideas"
+    ],
+    "summary": "Chat ideas",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
     ],
     "responses": {
      "200": {

@@ -5,6 +5,7 @@ A file can be broken or made to do harm, so it is never read inside the app. `re
 process gets the bytes and nothing else: no settings, no keys, no database. It has a limit for time and memory, and it runs nothing
 that stands in the file. It uses only what comes with Python.
 """
+
 import base64
 import io
 import json
@@ -22,7 +23,11 @@ from threading import BoundedSemaphore
 
 LONGEST = 2_000_000  # characters that are kept of one file
 SECONDS, MEMORY = 40, 1024 * 1024 * 1024
-UNPACKED, PART, PARTS = 300_000_000, 40_000_000, 10_000  # bytes of all parts that are read, of one part that is read at once, and the number of parts
+UNPACKED, PART, PARTS = (
+    300_000_000,
+    40_000_000,
+    10_000,
+)  # bytes of all parts that are read, of one part that is read at once, and the number of parts
 AT_ONCE = BoundedSemaphore(4)
 SLOW = "This file took too long to read, so AstraForge knows only its name."
 BROKEN = "This file is damaged or not complete, so its text could not be read."
@@ -39,8 +44,18 @@ def read(kind: str, data: bytes) -> dict:
     with AT_ONCE:
         try:
             quiet = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
-            env = {k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "LD_LIBRARY_PATH")}  # Python itself needs these to start
-            done = subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()), kind], input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=SECONDS + 10, env=env, **quiet)
+            env = {
+                k: v for k, v in os.environ.items() if k.upper() in ("SYSTEMROOT", "LD_LIBRARY_PATH")
+            }  # Python itself needs these to start
+            done = subprocess.run(
+                [sys.executable, "-I", str(Path(__file__).resolve()), kind],
+                input=data,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=SECONDS + 10,
+                env=env,
+                **quiet,
+            )
         except subprocess.TimeoutExpired:
             return {**nothing, "note": SLOW}
         except OSError:
@@ -93,6 +108,7 @@ class Package:
     def xml(self, name: str):
         """The tree of one part, or None when it is not there."""
         import xml.etree.ElementTree as tree
+
         if not self.has(name):
             return None
         with self.open(name) as part:
@@ -101,6 +117,7 @@ class Package:
     def walk(self, name: str, most: int = UNPACKED):
         """Element by element, for sheets that would not fit into memory."""
         import xml.etree.ElementTree as tree
+
         with self.open(name, most) as part:
             yield from tree.iterparse(Careful(part), ("start", "end"))
 
@@ -130,6 +147,7 @@ class Careful:
 
     def __init__(self, source: Limited):
         from xml.parsers import expat
+
         self.source, self.first, begun = source, b"", []
         look = expat.ParserCreate()
         look.StartDoctypeDeclHandler = self._refuse
@@ -240,11 +258,27 @@ class Word:
             if tag == "p":
                 text, look = self.run(e).strip(), next((c for c in e if _tag(c) == "pPr"), ())
                 style = next((_get(c, "val") for c in look if _tag(c) == "pStyle"), "")
-                level = next((int(_get(c, "val", "9")) + 1 for c in look if _tag(c) == "outlineLvl" and _get(c, "val", "9").isdigit()), self.heads.get(style, 0))
+                level = next(
+                    (
+                        int(_get(c, "val", "9")) + 1
+                        for c in look
+                        if _tag(c) == "outlineLvl" and _get(c, "val", "9").isdigit()
+                    ),
+                    self.heads.get(style, 0),
+                )
                 if text and 0 < level < 7:
                     out.add("\n" + "#" * level + " " + " ".join(text.split()) + "\n")
                 elif text and any(_tag(c) == "numPr" for c in look):
-                    depth = next((int(_get(g, "val", "0") or 0) for c in look if _tag(c) == "numPr" for g in c if _tag(g) == "ilvl" and _get(g, "val", "0").isdigit()), 0)
+                    depth = next(
+                        (
+                            int(_get(g, "val", "0") or 0)
+                            for c in look
+                            if _tag(c) == "numPr"
+                            for g in c
+                            if _tag(g) == "ilvl" and _get(g, "val", "0").isdigit()
+                        ),
+                        0,
+                    )
                     out.add("  " * min(depth, 8) + "- " + text)
                 elif text:
                     out.add(text + "\n")
@@ -278,7 +312,13 @@ def _word(data: bytes, clock: Clock) -> dict:
     for body in root:
         word.blocks(body, out, clock)
     others = _related(package, "word/document.xml").values()
-    for title, part in (("Notes at the foot of the page", "footnotes"), ("Notes at the end", "endnotes"), ("Comments", "comments"), ("Head of the page", "header"), ("Foot of the page", "footer")):
+    for title, part in (
+        ("Notes at the foot of the page", "footnotes"),
+        ("Notes at the end", "endnotes"),
+        ("Comments", "comments"),
+        ("Head of the page", "header"),
+        ("Foot of the page", "footer"),
+    ):
         lines = []
         for name in sorted(n for n in set(others) if re.fullmatch(rf"word/{part}\d*\.xml", n)):
             found = package.xml(name)
@@ -286,7 +326,9 @@ def _word(data: bytes, clock: Clock) -> dict:
                 inner = Out()
                 word.blocks([e] if _tag(e) == "p" else e, inner, clock)
                 if inner.text():
-                    lines.append((f"{_get(e, 'author')}: " if part == "comments" else "") + " ".join(inner.text().split()))
+                    lines.append(
+                        (f"{_get(e, 'author')}: " if part == "comments" else "") + " ".join(inner.text().split())
+                    )
         if lines:
             out.add(f"\n{title}:\n" + "\n".join("- " + line for line in dict.fromkeys(lines)))
     return {"text": out.text(), "pages": 0, "note": "Hidden text in this file was left out." if word.hidden else ""}
@@ -320,6 +362,7 @@ def _dates(package: Package) -> set[int]:
 
 def _day(value: str, old_mac: bool) -> str:
     import datetime
+
     try:
         moment = datetime.datetime(1904, 1, 1) if old_mac else datetime.datetime(1899, 12, 30)
         moment += datetime.timedelta(days=float(value))
@@ -357,7 +400,9 @@ def _excel(data: bytes, clock: Clock) -> dict:
         place = related.get(next((v for k, v in sheet.attrib.items() if k.endswith("}id")), ""), "")
         if not package.has(place) or "/worksheets/" not in f"/{place}":
             continue
-        out.add(f"\n## Sheet: {_get(sheet, 'name')}{' (hidden)' if _get(sheet, 'state') in ('hidden', 'veryHidden') else ''}\n")
+        out.add(
+            f"\n## Sheet: {_get(sheet, 'name')}{' (hidden)' if _get(sheet, 'state') in ('hidden', 'veryHidden') else ''}\n"
+        )
         cells: dict[int, str] = {}
         row = 0
         for event, e in package.walk(place):
@@ -403,7 +448,13 @@ def _number(value: str) -> str:
         number = float(value)
     except ValueError:
         return value
-    return str(int(number)) if number == int(number) and abs(number) < 1e15 else repr(round(number, 10)) if number == number and abs(number) != float("inf") else value
+    return (
+        str(int(number))
+        if number == int(number) and abs(number) < 1e15
+        else repr(round(number, 10))
+        if number == number and abs(number) != float("inf")
+        else value
+    )
 
 
 # ---- PowerPoint -------------------------------------------------------------------------------------
@@ -419,6 +470,7 @@ def _slides(data: bytes, clock: Clock) -> dict:
                 text = "".join((t.text or "") if _tag(t) == "t" else "\n" if _tag(t) == "br" else "" for t in e.iter())
                 if text.strip():
                     yield text.strip()
+
     related, n = _related(package, "ppt/presentation.xml"), 0
     for entry in (s for part in show if _tag(part) == "sldIdLst" for s in part):
         place = related.get(next((v for k, v in entry.attrib.items() if k.endswith("}id")), ""), "")
@@ -447,7 +499,9 @@ class Name(str):
 
 
 SPACE = b" \t\r\n\f\0"
-TOKEN = re.compile(rb"[\s\0]*(?:%[^\r\n]*(?:[\r\n][\s\0]*|\Z))*(?:(<<)|(>>)|(\[)|(\])|(\()|<([0-9A-Fa-f\s]*)>|/([^\s\0()<>\[\]{}/%]*)|([+-]?(?:\d+\.?\d*|\.\d+))(?=[\s\0()<>\[\]{}/%]|$)|([^\s\0()<>\[\]{}/%]+)|([{})>]))")
+TOKEN = re.compile(
+    rb"[\s\0]*(?:%[^\r\n]*(?:[\r\n][\s\0]*|\Z))*(?:(<<)|(>>)|(\[)|(\])|(\()|<([0-9A-Fa-f\s]*)>|/([^\s\0()<>\[\]{}/%]*)|([+-]?(?:\d+\.?\d*|\.\d+))(?=[\s\0()<>\[\]{}/%]|$)|([^\s\0()<>\[\]{}/%]+)|([{})>]))"
+)
 REFERENCE = re.compile(rb"[\s\0]+(\d+)[\s\0]+R(?=[\s\0()<>\[\]{}/%]|$)")
 ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f"}
 
@@ -465,7 +519,7 @@ class Reader:
             found = re.compile(rb"[()\\]").search(data, at)
             if not found:
                 break
-            out.append(data[at:found.start()])
+            out.append(data[at : found.start()])
             at, c = found.end(), found[0]
             if c == b"\\":
                 octal = re.compile(rb"[0-7]{1,3}").match(data, at)
@@ -473,8 +527,8 @@ class Reader:
                     out.append(bytes([int(octal[0], 8) & 255]))
                     at = octal.end()
                     continue
-                after = data[at:at + 1]
-                at += 2 if data[at:at + 2] == b"\r\n" else 1
+                after = data[at : at + 1]
+                at += 2 if data[at : at + 2] == b"\r\n" else 1
                 out.append(b"" if after in (b"\r", b"\n") else ESCAPES.get(after, after))
                 continue
             depth += 1 if c == b"(" else -1
@@ -538,13 +592,118 @@ class Reader:
         return None
 
 
-GLYPHS = {"space": " ", "exclam": "!", "quotedbl": '"', "numbersign": "#", "dollar": "$", "percent": "%", "ampersand": "&", "quotesingle": "'", "quoteright": "’", "quoteleft": "‘", "parenleft": "(", "parenright": ")", "asterisk": "*", "plus": "+", "comma": ",",
-          "hyphen": "-", "minus": "-", "period": ".", "slash": "/", "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "colon": ":", "semicolon": ";", "less": "<", "equal": "=", "greater": ">",
-          "question": "?", "at": "@", "bracketleft": "[", "backslash": "\\", "bracketright": "]", "asciicircum": "^", "underscore": "_", "grave": "`", "braceleft": "{", "bar": "|", "braceright": "}", "asciitilde": "~", "bullet": "•", "endash": "–", "emdash": "—",
-          "quotedblleft": "“", "quotedblright": "”", "quotesinglbase": "‚", "quotedblbase": "„", "ellipsis": "…", "fi": "fi", "fl": "fl", "ff": "ff", "ffi": "ffi", "ffl": "ffl", "germandbls": "ß", "ae": "æ", "AE": "Æ", "oe": "œ", "OE": "Œ", "oslash": "ø", "Oslash": "Ø",
-          "dotlessi": "ı", "Euro": "€", "sterling": "£", "yen": "¥", "cent": "¢", "copyright": "©", "registered": "®", "trademark": "™", "degree": "°", "plusminus": "±", "multiply": "×", "divide": "÷", "section": "§", "paragraph": "¶", "periodcentered": "·", "mu": "µ",
-          "guillemotleft": "«", "guillemotright": "»", "exclamdown": "¡", "questiondown": "¿", "onehalf": "½", "onequarter": "¼", "threequarters": "¾", "nbspace": " ", "lessequal": "≤", "greaterequal": "≥", "notequal": "≠", "arrowright": "→", "infinity": "∞"}
-ACCENTS = {"acute": "\u0301", "grave": "\u0300", "circumflex": "\u0302", "dieresis": "\u0308", "tilde": "\u0303", "ring": "\u030a", "cedilla": "\u0327", "caron": "\u030c", "macron": "\u0304", "breve": "\u0306", "ogonek": "\u0328", "dotaccent": "\u0307", "hungarumlaut": "\u030b"}
+GLYPHS = {
+    "space": " ",
+    "exclam": "!",
+    "quotedbl": '"',
+    "numbersign": "#",
+    "dollar": "$",
+    "percent": "%",
+    "ampersand": "&",
+    "quotesingle": "'",
+    "quoteright": "’",
+    "quoteleft": "‘",
+    "parenleft": "(",
+    "parenright": ")",
+    "asterisk": "*",
+    "plus": "+",
+    "comma": ",",
+    "hyphen": "-",
+    "minus": "-",
+    "period": ".",
+    "slash": "/",
+    "zero": "0",
+    "one": "1",
+    "two": "2",
+    "three": "3",
+    "four": "4",
+    "five": "5",
+    "six": "6",
+    "seven": "7",
+    "eight": "8",
+    "nine": "9",
+    "colon": ":",
+    "semicolon": ";",
+    "less": "<",
+    "equal": "=",
+    "greater": ">",
+    "question": "?",
+    "at": "@",
+    "bracketleft": "[",
+    "backslash": "\\",
+    "bracketright": "]",
+    "asciicircum": "^",
+    "underscore": "_",
+    "grave": "`",
+    "braceleft": "{",
+    "bar": "|",
+    "braceright": "}",
+    "asciitilde": "~",
+    "bullet": "•",
+    "endash": "–",
+    "emdash": "—",
+    "quotedblleft": "“",
+    "quotedblright": "”",
+    "quotesinglbase": "‚",
+    "quotedblbase": "„",
+    "ellipsis": "…",
+    "fi": "fi",
+    "fl": "fl",
+    "ff": "ff",
+    "ffi": "ffi",
+    "ffl": "ffl",
+    "germandbls": "ß",
+    "ae": "æ",
+    "AE": "Æ",
+    "oe": "œ",
+    "OE": "Œ",
+    "oslash": "ø",
+    "Oslash": "Ø",
+    "dotlessi": "ı",
+    "Euro": "€",
+    "sterling": "£",
+    "yen": "¥",
+    "cent": "¢",
+    "copyright": "©",
+    "registered": "®",
+    "trademark": "™",
+    "degree": "°",
+    "plusminus": "±",
+    "multiply": "×",
+    "divide": "÷",
+    "section": "§",
+    "paragraph": "¶",
+    "periodcentered": "·",
+    "mu": "µ",
+    "guillemotleft": "«",
+    "guillemotright": "»",
+    "exclamdown": "¡",
+    "questiondown": "¿",
+    "onehalf": "½",
+    "onequarter": "¼",
+    "threequarters": "¾",
+    "nbspace": " ",
+    "lessequal": "≤",
+    "greaterequal": "≥",
+    "notequal": "≠",
+    "arrowright": "→",
+    "infinity": "∞",
+}
+ACCENTS = {
+    "acute": "\u0301",
+    "grave": "\u0300",
+    "circumflex": "\u0302",
+    "dieresis": "\u0308",
+    "tilde": "\u0303",
+    "ring": "\u030a",
+    "cedilla": "\u0327",
+    "caron": "\u030c",
+    "macron": "\u0304",
+    "breve": "\u0306",
+    "ogonek": "\u0328",
+    "dotaccent": "\u0307",
+    "hungarumlaut": "\u030b",
+}
 
 
 def _glyph(name: str) -> str:
@@ -592,11 +751,21 @@ class Font:
             else:
                 if at + 2 >= len(given) or not isinstance(second, int):
                     return
-                self.widths.update(dict.fromkeys(range(first, min(second, first + 70_000) + 1), _real(pdf.of(given[at + 2]), self.default)))
+                self.widths.update(
+                    dict.fromkeys(
+                        range(first, min(second, first + 70_000) + 1), _real(pdf.of(given[at + 2]), self.default)
+                    )
+                )
                 at += 3
 
     def _names(self, pdf, encoding) -> None:
-        base = encoding if isinstance(encoding, str) else str(pdf.of(encoding.get("BaseEncoding")) or "") if isinstance(encoding, dict) else ""
+        base = (
+            encoding
+            if isinstance(encoding, str)
+            else str(pdf.of(encoding.get("BaseEncoding")) or "")
+            if isinstance(encoding, dict)
+            else ""
+        )
         table = "mac_roman" if base == "MacRomanEncoding" else "cp1252"
         self.codes = {n: bytes([n]).decode(table, "ignore") for n in range(32, 256)}
         if isinstance(encoding, dict):
@@ -610,15 +779,21 @@ class Font:
 
     def _table(self, data: bytes) -> None:
         """What each number stands for, as the file says it."""
-        sizes = {len(m[1].replace(b" ", b"")) // 2 for part in re.findall(rb"begincodespacerange(.*?)endcodespacerange", data, re.S) for m in re.finditer(rb"<([0-9A-Fa-f ]+)>\s*<[0-9A-Fa-f ]+>", part)}
+        sizes = {
+            len(m[1].replace(b" ", b"")) // 2
+            for part in re.findall(rb"begincodespacerange(.*?)endcodespacerange", data, re.S)
+            for m in re.finditer(rb"<([0-9A-Fa-f ]+)>\s*<[0-9A-Fa-f ]+>", part)
+        }
         if sizes and self.wide:
             self.bytes = max(1, min(max(sizes), 4))
-        sign = lambda raw: raw.decode("utf-16-be", "ignore")  # noqa: E731
+        sign = lambda raw: raw.decode("utf-16-be", "ignore")
         for part in re.findall(rb"beginbfchar(.*?)endbfchar", data, re.S):
             for code, to in re.findall(rb"<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]*)>", part):
                 self.codes[int(re.sub(rb"\s", b"", code), 16)] = sign(_hex(to))
         for part in re.findall(rb"beginbfrange(.*?)endbfrange", data, re.S):
-            for low, high, to, many in re.findall(rb"<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>\s*(?:<([0-9A-Fa-f\s]*)>|\[(.*?)\])", part, re.S):
+            for low, high, to, many in re.findall(
+                rb"<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>\s*(?:<([0-9A-Fa-f\s]*)>|\[(.*?)\])", part, re.S
+            ):
                 low, high = int(re.sub(rb"\s", b"", low), 16), int(re.sub(rb"\s", b"", high), 16)
                 if many:
                     for n, one in enumerate(re.findall(rb"<([0-9A-Fa-f\s]*)>", many)[:70_000]):
@@ -633,7 +808,7 @@ class Font:
         """The text, its width in thousandths, and how many spaces are in it."""
         step, out, width, spaces = self.bytes, [], 0.0, 0
         for at in range(0, len(raw), step):
-            code = int.from_bytes(raw[at:at + step], "big")
+            code = int.from_bytes(raw[at : at + step], "big")
             out.append(self.codes.get(code, ""))
             width += self.widths.get(code, self.default)
             spaces += step == 1 and code == 32
@@ -655,7 +830,14 @@ class Stream:
 
 
 def _times(a, b):
-    return (a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5])
+    return (
+        a[0] * b[0] + a[1] * b[2],
+        a[0] * b[1] + a[1] * b[3],
+        a[2] * b[0] + a[3] * b[2],
+        a[2] * b[1] + a[3] * b[3],
+        a[4] * b[0] + a[5] * b[2] + b[4],
+        a[4] * b[1] + a[5] * b[3] + b[5],
+    )
 
 
 class Pdf:
@@ -682,7 +864,13 @@ class Pdf:
             begins = self.STREAM.match(self.data, at) if isinstance(value, dict) else None
             if begins:
                 size, start = value.get("Length"), begins.end()
-                end = start + size if isinstance(size, int) and not isinstance(size, Ref) and re.compile(rb"[\s\0]*endstream").match(self.data, start + size) else self.data.find(b"endstream", start)
+                end = (
+                    start + size
+                    if isinstance(size, int)
+                    and not isinstance(size, Ref)
+                    and re.compile(rb"[\s\0]*endstream").match(self.data, start + size)
+                    else self.data.find(b"endstream", start)
+                )
                 end = end if end >= start else len(self.data)
                 value, at = Stream(value, self.data[start:end]), end
                 if value.about.get("Type") == "XRef":
@@ -700,7 +888,9 @@ class Pdf:
             if isinstance(about, dict):
                 self.top.update({k: v for k, v in about.items() if k in ("Root", "Encrypt")})
         if self.top.get("Encrypt") is not None:
-            raise Unreadable("This PDF is protected, so its text could not be read. Save it again without protection, for example by printing it to a new PDF.")
+            raise Unreadable(
+                "This PDF is protected, so its text could not be read. Save it again without protection, for example by printing it to a new PDF."
+            )
         for stream in packed:
             self._unpack(stream)
 
@@ -767,7 +957,7 @@ class Pdf:
                 try:  # a damaged end: take what there is
                     work, pieces = zlib.decompressobj(), []
                     for at in range(skip, len(data), 512):
-                        pieces.append(work.decompress(data[at:at + 512], PART))
+                        pieces.append(work.decompress(data[at : at + 512], PART))
                         self._count(len(pieces[-1]))
                 except zlib.error:
                     out = b"".join(pieces)
@@ -803,7 +993,15 @@ class Pdf:
             if last and len(table) < 4096:
                 table.append(last + word[:1])
             last = word
-            width = 9 if len(table) + early < 512 else 10 if len(table) + early < 1024 else 11 if len(table) + early < 2048 else 12
+            width = (
+                9
+                if len(table) + early < 512
+                else 10
+                if len(table) + early < 1024
+                else 11
+                if len(table) + early < 2048
+                else 12
+            )
         self._count(size)
         return b"".join(out)
 
@@ -812,7 +1010,7 @@ class Pdf:
         out, at = [], 0
         while at < len(data) and data[at] != 128:
             n = data[at]
-            out.append(data[at + 1:at + 2 + n] if n < 128 else data[at + 1:at + 2] * (257 - n))
+            out.append(data[at + 1 : at + 2 + n] if n < 128 else data[at + 1 : at + 2] * (257 - n))
             at += 2 + n if n < 128 else 2
         return b"".join(out)
 
@@ -820,13 +1018,15 @@ class Pdf:
         kind = _real(self.of(about.get("Predictor")), 1)
         if kind < 10:
             return data
-        colors, bits, columns = (int(_real(self.of(about.get(k)), d)) for k, d in (("Colors", 1), ("BitsPerComponent", 8), ("Columns", 1)))
+        colors, bits, columns = (
+            int(_real(self.of(about.get(k)), d)) for k, d in (("Colors", 1), ("BitsPerComponent", 8), ("Columns", 1))
+        )
         step, wide = max(1, colors * bits // 8), max(1, (colors * bits * columns + 7) // 8)
         if wide > PART:
             return b""
         out, before = bytearray(), bytearray(wide)
         for at in range(0, len(data), wide + 1):
-            how, row = data[at], bytearray(data[at + 1:at + 1 + wide].ljust(wide, b"\0"))
+            how, row = data[at], bytearray(data[at + 1 : at + 1 + wide].ljust(wide, b"\0"))
             for i in range(wide):
                 left, up, corner = row[i - step] if i >= step else 0, before[i], before[i - step] if i >= step else 0
                 if how == 1:
@@ -866,7 +1066,11 @@ class Pdf:
                 stack += [(k, resources) for k in reversed(kids)]
             else:
                 found.append((node, resources))
-        return found or [(o, self.of(o.get("Resources")) or {}) for _, o in sorted(self.objects.items()) if isinstance(o, dict) and o.get("Type") == "Page"]
+        return found or [
+            (o, self.of(o.get("Resources")) or {})
+            for _, o in sorted(self.objects.items())
+            if isinstance(o, dict) and o.get("Type") == "Page"
+        ]
 
     def font(self, resources: dict, name: str) -> Font | None:
         fonts = self.of(resources.get("Font"))
@@ -882,12 +1086,24 @@ class Pdf:
         given = self.of(node.get("Contents"))
         parts = [self.of(p) for p in given] if isinstance(given, list) else [given]
         ink = Ink()
-        self._draw(b"\n".join(self.content(p) for p in parts if isinstance(p, Stream)), resources, ink, (1, 0, 0, 1, 0, 0), 0)
+        self._draw(
+            b"\n".join(self.content(p) for p in parts if isinstance(p, Stream)), resources, ink, (1, 0, 0, 1, 0, 0), 0
+        )
         return ink.text(), ink.unknown
 
     def _draw(self, data: bytes, resources: dict, ink: "Ink", place: tuple, depth: int) -> None:
         reader, given, saved = Reader(data), [], []
-        font, size, line, at, lead, chars, words, scale, rise = None, 1.0, place, (1, 0, 0, 1, 0, 0), 0.0, 0.0, 0.0, 1.0, 0.0
+        font, size, line, at, lead, chars, words, scale, rise = (
+            None,
+            1.0,
+            place,
+            (1, 0, 0, 1, 0, 0),
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+        )
         start = at
         steps = 0
 
@@ -903,6 +1119,7 @@ class Pdf:
             tall = abs(size) * (here[2] ** 2 + here[3] ** 2) ** 0.5
             ink.add(text, here[4], here[5], wide * (here[0] ** 2 + here[1] ** 2) ** 0.5, tall)
             at = _times((1, 0, 0, 1, wide, 0), at)
+
         while True:
             steps += 1
             if not steps % 2000 and self.clock.over or ink.size > LONGEST:
@@ -962,10 +1179,20 @@ class Pdf:
                 thing = self.of(things.get(str(given[-1]))) if isinstance(things, dict) else None
                 if isinstance(thing, Stream) and thing.about.get("Subtype") == "Form":
                     shift, own = self.of(thing.about.get("Matrix")), self.of(thing.about.get("Resources"))
-                    shift = tuple(_real(self.of(v)) for v in shift) if isinstance(shift, list) and len(shift) == 6 else (1, 0, 0, 1, 0, 0)
+                    shift = (
+                        tuple(_real(self.of(v)) for v in shift)
+                        if isinstance(shift, list) and len(shift) == 6
+                        else (1, 0, 0, 1, 0, 0)
+                    )
                     ink.forms += 1
                     if ink.forms < 5000:
-                        self._draw(self.content(thing), own if isinstance(own, dict) else resources, ink, _times(shift, line), depth + 1)
+                        self._draw(
+                            self.content(thing),
+                            own if isinstance(own, dict) else resources,
+                            ink,
+                            _times(shift, line),
+                            depth + 1,
+                        )
             elif word == b"BI":  # a small picture in the middle of the page
                 end = re.compile(rb"[\s\0]EI(?=[\s\0]|$)").search(data, reader.at)
                 reader.at = end.end() if end else len(data)
@@ -997,7 +1224,13 @@ class Ink:
         for p in self.line:
             if before:
                 gap, high = p[0] - before[1], max(p[3], before[3], 0.1)
-                self.done.append("\t" if gap > high * 1.8 else " " if gap > high * 0.15 and not p[2][:1].isspace() and not before[2][-1:].isspace() else "")
+                self.done.append(
+                    "\t"
+                    if gap > high * 1.8
+                    else " "
+                    if gap > high * 0.15 and not p[2][:1].isspace() and not before[2][-1:].isspace()
+                    else ""
+                )
             self.done.append(p[2])
             before = p
         self.line = []
@@ -1018,7 +1251,11 @@ def _pdf(data: bytes, clock: Clock) -> dict:
         if text:
             out.add(f"\n[Page {n}]\n{text}")
         if (out.full or clock.over) and n < len(pages):
-            return {"text": out.text(), "pages": len(pages), "note": f"This file is long. AstraForge read {n} of its {len(pages)} pages."}
+            return {
+                "text": out.text(),
+                "pages": len(pages),
+                "note": f"This file is long. AstraForge read {n} of its {len(pages)} pages.",
+            }
     note = ""
     if pages and empty + unknown >= len(pages):
         note = "This PDF holds no readable text. It is probably a scan or a picture."
@@ -1035,11 +1272,28 @@ KINDS = {"docx": _word, "xlsx": _excel, "pptx": _slides, "pdf": _pdf}
 def work(kind: str, data: bytes, seconds: float = SECONDS) -> dict:
     """What the own process does. A problem becomes a sentence for the person."""
     import xml.etree.ElementTree as tree
+
     try:
         found = KINDS[kind](data, Clock(seconds))
     except Unreadable as exc:
         return {"text": "", "pages": 0, "note": str(exc)}
-    except (tree.ParseError, zipfile.BadZipFile, zlib.error, struct.error, EOFError, OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError, OverflowError, ArithmeticError, NotImplementedError, UnicodeError):
+    except (
+        tree.ParseError,
+        zipfile.BadZipFile,
+        zlib.error,
+        struct.error,
+        EOFError,
+        OSError,
+        ValueError,
+        LookupError,
+        TypeError,
+        AttributeError,
+        RecursionError,
+        OverflowError,
+        ArithmeticError,
+        NotImplementedError,
+        UnicodeError,
+    ):
         return {"text": "", "pages": 0, "note": BROKEN}
     except MemoryError:
         return {"text": "", "pages": 0, "note": "This file is too large to read."}
@@ -1054,7 +1308,12 @@ def _limit() -> None:
         import resource
     except ImportError:  # Windows. There the app ends the process when it takes too long
         return
-    for what, most in ((resource.RLIMIT_AS, MEMORY), (resource.RLIMIT_CPU, SECONDS + 5), (resource.RLIMIT_FSIZE, 0), (resource.RLIMIT_CORE, 0)):
+    for what, most in (
+        (resource.RLIMIT_AS, MEMORY),
+        (resource.RLIMIT_CPU, SECONDS + 5),
+        (resource.RLIMIT_FSIZE, 0),
+        (resource.RLIMIT_CORE, 0),
+    ):
         try:
             hard = resource.getrlimit(what)[1]
             resource.setrlimit(what, (most if hard == resource.RLIM_INFINITY else min(most, hard), hard))
