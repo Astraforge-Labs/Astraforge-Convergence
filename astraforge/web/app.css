@@ -1595,9 +1595,9 @@ button.chip {
 }
 @media (min-width: 1500px) {
   .app.talking {
-    grid-template: var(--bar-h) minmax(0, 1fr) var(--status-h) / var(--rail-w) var(--list-w) minmax(0, 1fr) var(
-        --side-w
-      ) var(--talk-w);
+    grid-template:
+      var(--bar-h) minmax(0, 1fr) var(--status-h) / var(--rail-w) var(--list-w) minmax(0, 1fr) var(--side-w)
+      var(--talk-w);
     grid-template-areas: "bar bar bar bar bar" "rail list main side talk" "status status status status status";
   }
   .app.talking.no-side {
