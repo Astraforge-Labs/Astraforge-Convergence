@@ -55,6 +55,7 @@ EXPECTED = {
     "POST /api/plans/<id>/stop": "app.use",
     "POST /api/plans/<id>/undo": "app.use",
     "GET /api/day": "app.use",
+    "GET /api/ideas": "model.use",
     "PUT /api/day/settings": "app.use",
     "POST /api/todos": "app.use",
     "PUT /api/todos/<id>": "app.use",

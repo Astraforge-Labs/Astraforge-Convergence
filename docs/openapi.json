@@ -5342,6 +5342,37 @@
     ]
    }
   },
+  "/api/v1/ideas": {
+   "get": {
+    "operationId": "get_api_v1_ideas",
+    "tags": [
+     "ideas"
+    ],
+    "summary": "Chat ideas",
+    "description": "Permissions: model.use",
+    "x-permissions": [
+     "model.use"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   }
+  },
   "/api/v1/invitations/{id}": {
    "delete": {
     "operationId": "delete_api_v1_invitations_id",

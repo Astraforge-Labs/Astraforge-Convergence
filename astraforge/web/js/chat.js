@@ -38,13 +38,8 @@ import {chooseConnection} from "./connections.js";
 import {markdown} from "./markdown.js";
 import {choose, face, saveAs, shown, takes, upload} from "./files.js";
 
-const STARTERS = [
-  ["list-checks", "What needs me today?", "app.use"],
-  ["clock", "Which tickets are late, and who owns them?", "work.read"],
-  ["shield-alert", "What are our worst open security issues, and who owns them?", "scan.read"],
-  ["rocket", "What stands in the way of the next release?", "pipeline.read"],
-];
 let models = [],
+  ideas = [],
   conversations = [],
   folders = [],
   current = null,
@@ -482,8 +477,12 @@ function thread() {
           "div",
           {class: "thread talk-start"},
           h("p", {class: "muted"}, "Ask about what you see here, or for something else."),
-          STARTERS.filter(x => may(x[2])).map(([symbol, text]) =>
-            h("button", {type: "button", class: "btn", onclick: () => send(text)}, icon(symbol, true), text),
+          ideas.map(i =>
+            h(
+              "button",
+              {type: "button", class: "btn", onclick: () => (i.write ? write(i.write) : send(i.ask))},
+              i.label,
+            ),
           ),
         ),
   );
@@ -532,6 +531,16 @@ function atEnd(scroller) {
     scroller.addEventListener(name, stop, {once: true, passive: true});
   setTimeout(stop, 4000);
 }
+/** Puts words into the field. The first word in capitals stands for something that only the person knows, so it is selected. */
+function write(text) {
+  const box = $("#message"),
+    gap = text.match(/\b[A-Z]{4,}\b/);
+  draft = box.value = text;
+  draftRanges = [];
+  box.focus();
+  if (gap) box.setSelectionRange(gap.index, gap.index + gap[0].length);
+  measure();
+}
 function render() {
   if (where === "page" && folder && !current)
     layout({
@@ -570,13 +579,7 @@ function render() {
       box: composer(day.sentence.rule === "after" ? "Write what was said and decided" : "What do you need?"),
       again: () => open(),
       ask: text => send(text),
-      write: text => {
-        draft = text;
-        draftRanges = [];
-        $("#message").value = text;
-        $("#message").focus();
-        measure();
-      },
+      write,
       missing: noModel(),
       models: models.length,
     });
@@ -1330,7 +1333,8 @@ export async function openSide() {
     draft = "";
     draftRanges = [];
   }
-  [models, where] = [await get("/models"), "side"];
+  [models, ideas] = await Promise.all([get("/models"), get("/ideas?offset=" + offset())]);
+  where = "side";
   remember("talk", true);
   render();
   $("#message")?.focus();
@@ -1344,7 +1348,7 @@ export function closeSide(moving) {
 export async function follow() {
   if (!recall("talk", false) || !may("model.use")) return;
   if (where === "side" && !$("#talk").hidden) return;
-  models = await get("/models");
+  [models, ideas] = await Promise.all([get("/models"), get("/ideas?offset=" + offset())]);
   where = "side";
   render();
 }

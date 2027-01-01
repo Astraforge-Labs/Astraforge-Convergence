@@ -15,7 +15,7 @@ import re
 import time
 from typing import NamedTuple
 
-from . import access, home, sheets
+from . import access, home, ideas, sheets
 from .db import new_id
 from .errors import AppError, Conflict, NotFound
 from .files import search_words
@@ -742,14 +742,15 @@ class Day:
             if next_
             else f"{count(len(open_), 'thing')} on your list {'is' if len(open_) == 1 else 'are'} open."
             if open_
+            else "Nothing is urgent right now."
+            if any(c["count"] for c in cards if c["id"] not in ("totals", "summary"))
             else "Nothing waits for you right now."
         )
         return say(
             "quiet",
             hello,
             text,
-            ask("What can I do next?", "What would be the most useful thing for me to do next?"),
-            ask("What changed since yesterday?", "What changed since yesterday that I should know about?"),
+            *(ideas.ideas(when.here.toordinal()) if ai else ()),
         )
 
     def _application(self, issue: str) -> str:

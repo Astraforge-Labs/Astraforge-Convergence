@@ -30,6 +30,7 @@ from . import (
     deploy,
     github,
     home,
+    ideas,
     modules,
     monitor,
     notices,
@@ -1500,6 +1501,11 @@ def home_page(app, q):
 
 
 # The day of one person. Everything here belongs to the one who asks, and nobody else can name it
+@route("GET", "/api/ideas", "model.use")
+def chat_ideas(app, q):
+    return ideas.ideas(clock(q).here.toordinal())
+
+
 @route("GET", "/api/day", "app.use")
 def day_page(app, q):
     return app.day.page(clock(q))

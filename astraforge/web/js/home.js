@@ -655,28 +655,30 @@ function centre(day, {box, again, ask, write, missing, models}) {
   const s = day.sentence,
     id = s.about;
   const run = a =>
-    a.ask
-      ? () => ask(a.ask)
-      : a.to
-        ? () => {
-            location.hash = a.to;
-          }
-        : {
-            notes: () => (models ? write("") || $("#message").focus() : notes(id, s.title, again)),
-            nothing: async () => {
-              await post(`/events/${id}/answer`, {answer: "nothing"});
-              await again();
-            },
-            later: async () => {
-              await post(`/events/${id}/answer`, {answer: "later"});
-              await again();
-            },
-            tomorrow: async () => {
-              const {moved} = await post("/todos/tomorrow", {offset: offset()});
-              toast(`${moved} moved to tomorrow`);
-              await again();
-            },
-          }[a.do];
+    a.write
+      ? () => write(a.write)
+      : a.ask
+        ? () => ask(a.ask)
+        : a.to
+          ? () => {
+              location.hash = a.to;
+            }
+          : {
+              notes: () => (models ? write("") || $("#message").focus() : notes(id, s.title, again)),
+              nothing: async () => {
+                await post(`/events/${id}/answer`, {answer: "nothing"});
+                await again();
+              },
+              later: async () => {
+                await post(`/events/${id}/answer`, {answer: "later"});
+                await again();
+              },
+              tomorrow: async () => {
+                const {moved} = await post("/todos/tomorrow", {offset: offset()});
+                toast(`${moved} moved to tomorrow`);
+                await again();
+              },
+            }[a.do];
   return h(
     "div",
     {class: "day-centre"},
