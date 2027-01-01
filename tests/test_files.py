@@ -690,7 +690,7 @@ class ChatFilesTests(AppCase):
 
     def send(self, text, *given, model=None, chat=None):
         ids = [self.app.files.add(n, d)["id"] for n, d in given]
-        events = list(self.app.chat.send(chat or self.chat, model or self.model, text, given=ids))
+        events = list(self.app.chat.send(chat or self.chat, model or self.model, text, files=ids))
         return events, self.fake.requests[-1]["json"]["messages"]
 
     def test_a_small_file_comes_whole_and_the_message_stays_short(self):

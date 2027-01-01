@@ -939,7 +939,8 @@ function measure() {
       });
       if (run !== measureCount || !$("#room")) return;
       const share = Math.round((r.used / r.room) * 100);
-      $("#room").textContent = `About ${r.used.toLocaleString()} of ${r.room.toLocaleString()} tokens`;
+      $("#room").textContent = share < 50 ? "" : `${Math.min(share, 100)}% of the memory of this model is used`; // before that it helps nobody
+      $("#room").title = `About ${r.used.toLocaleString()} of ${r.room.toLocaleString()} tokens`;
       if ($("#meter")) {
         $("#percent").textContent = share + "%";
         $("#meter").style.setProperty("--value", Math.min(share, 100) + "%");

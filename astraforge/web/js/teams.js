@@ -225,7 +225,7 @@ function teamView() {
       manage
         ? h(
             "label",
-            {class: "check-row pad"},
+            {class: "check-row pad stay"},
             totals,
             h(
               "span",

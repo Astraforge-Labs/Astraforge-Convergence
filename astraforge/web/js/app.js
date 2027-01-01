@@ -193,6 +193,7 @@ let open = [],
   shared = false,
   pinned = [],
   bell;
+const FIRST = ["home", "orchestrator", "calendar", "files", "talk"]; // what people open most, where only one row has room
 const roomy = matchMedia("(min-width:1241px)");
 /** The menu: groups that open and close, or only the icons. On a smaller window always one row of places. */
 function rail() {
@@ -242,7 +243,11 @@ function rail() {
         icon("panel-left"),
       )
     : null;
-  if (!wide) return $("#rail").replaceChildren(...open.map(one), ...(size ? [size] : []));
+  if (!wide) {
+    const order = s => (FIRST.includes(s[0]) ? FIRST.indexOf(s[0]) : FIRST.length);
+    const shown = roomy.matches ? open : [...open].sort((a, b) => order(a) - order(b));
+    return $("#rail").replaceChildren(...shown.map(one), ...(size ? [size] : []));
+  }
   const link = ([, label, to]) => h("a", {href: "#" + to, "data-to": to, hidden: to === "talk" && !talks}, label); // Astra Talk is there for whoever uses it
   const watches = shared && may("evidence.export") && !may("work.edit") && !may("code.read"); // an auditor needs what was decided, not the tools. The pages stay open to them
   const group = ([id, label, symbol, places]) => {
