@@ -613,7 +613,12 @@ class Plans:
             or said.strange
             and not a.own
             and not all(
-                said.names(s["item"]) or (s.get("item") or {}).get("id") in created for s in steps if not s["quiet"]
+                said.names(s["item"])
+                or (s.get("item") or {}).get("id") in created
+                or creates(s)
+                and orders.in_own_words(said, s)
+                for s in steps
+                if not s["quiet"]
             )
             for _, a, steps in groups
         ):
