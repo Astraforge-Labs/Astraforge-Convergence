@@ -689,7 +689,7 @@ function rulesView() {
       field(
         "The most that anyone may let the AI do by itself",
         level,
-        "Each person chooses a level up to this one in Settings, General. In each level the AI has only the rights of the person who asks.",
+        "Each person chooses a level up to this one in Settings, Your day. In each level the AI has only the rights of the person who asks.",
       ),
       h(
         "ul",

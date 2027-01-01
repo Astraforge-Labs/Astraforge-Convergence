@@ -338,15 +338,16 @@ class LookTests(AskCase):
     def test_only_complete_lines_are_looks(self):
         look = {"kind_of_line": "LOOK"}
         self.assertEqual(
-            wanted('LOOK {"what":"tickets"}\nLOOK {"what":"issues"}'),
+            wanted('LOOK {"what":"tickets"}\nLOOK {"what":"issues"}')[0],
             [{"what": "tickets", **look}, {"what": "issues", **look}],
         )
-        self.assertEqual(wanted('I will look.\n  LOOK {"what":"tickets"}'), [{"what": "tickets", **look}])
+        self.assertEqual(wanted('I will look.\n  LOOK {"what":"tickets"}')[0], [{"what": "tickets", **look}])
         self.assertEqual(
-            (wanted("LOOK [1]"), wanted("LOOK {broken}"), wanted("Please LOOK at {this}")), ([], [look], [])
+            (wanted("LOOK [1]")[0], wanted("LOOK {broken}")[0], wanted("Please LOOK at {this}")[0]), ([], [look], [])
         )
-        self.assertEqual(len(wanted('LOOK {"what":"tickets"}\n' * 9)), 3)
+        self.assertEqual(len(wanted('LOOK {"what":"tickets"}\n' * 9)[0]), 3)
         self.assertEqual(numbers("a [1], b [2, 3] and [x] [12345]"), {1, 2, 3})
+        self.assertEqual(wanted('LOOK {"what":"tickets"}\n' * 9, 6)[1], 3)  # the model hears of the rest
 
 
 class AnswerTests(AskCase):
@@ -1027,9 +1028,9 @@ class AnswerTests(AskCase):
         self.assertEqual(answer["content"], "All done looking.")
 
     def test_help_alias_for_data_keeps_normal_batch_limit(self):
-        reply = "\n".join('LOOK {"what": "help", "about": "my_list", "limit": %d}' % n for n in range(6))
+        reply = "\n".join('LOOK {"what": "help", "about": "my_list", "limit": %d}' % n for n in range(9))
         events, answer = self.ask(reply, "Done looking.")
-        self.assertEqual(len([e for e in events if e["type"] == "look"]), 3)
+        self.assertEqual(len([e for e in events if e["type"] == "look"]), 6)
 
     def test_repeated_help_is_bounded(self):
         lookup = 'LOOK {"what": "help", "about": "ticket.create"}'

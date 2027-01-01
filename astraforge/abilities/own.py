@@ -600,7 +600,7 @@ def day_settings(d: Draft, q: dict) -> None:
     if "level" in wanted and wanted["level"] not in LEVELS:
         raise AppError(f"level is one of {', '.join(LEVELS)}.")
     if "level" in wanted and LEVELS.index(wanted["level"]) > LEVELS.index(old["level"]):
-        raise AppError("Only the person lets the AI do more by itself, in Settings, General.")
+        raise AppError("Only the person lets the AI do more by itself, in Settings, Your day.")
     new = {**old, **wanted}
     show = lambda k, v: f"{int(v):02}:00" if k in ("from", "to") else NAMES[v] if k == "level" else "on" if v else "off"
     shown = [[DAY[k], show(k, old[k]), show(k, new[k])] for k in wanted if new[k] != old[k]]

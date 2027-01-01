@@ -54,7 +54,7 @@ ASKS = {
     "model": "This model has to ask before each change.",
 }
 LOOKS = {
-    "person": "You let the AI only look, in Settings, General. It changes nothing.",
+    "person": "You let the AI only look, in Settings, Your day. It changes nothing.",
     "organization": "Your organization lets the AI only look. It changes nothing.",
     "model": "This model may only look. Choose another model, or make the change yourself.",
 }

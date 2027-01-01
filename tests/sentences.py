@@ -340,6 +340,7 @@ INTENTS = (
     {
         "do": {"do": "ticket.delete", "items": ["PAY-6", "PAY-7", "PAY-8"]},
         "state": "waiting",
+        "alone": False,  # only the messages before would say which ones
         "says": (
             "these three are junk, clean up",
             "the last three tickets were a test, get rid of them",

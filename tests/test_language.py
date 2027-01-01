@@ -9,6 +9,8 @@ import datetime
 import json
 
 from astraforge import access
+from astraforge.errors import AppError
+from tests import test_ask
 from tests.sentences import INTENTS
 from tests.test_answers import AnswerCase, look
 from tests.test_orders import do
@@ -196,3 +198,57 @@ class _TakenBack:
             for plan in case.app.plans.recent():
                 if plan["can_undo"]:
                     case.app.plans.undo(plan["id"])
+
+
+class NamesTests(AnswerCase):
+    def test_a_tool_has_many_names(self):
+        from astraforge.connector import named_in
+
+        for text, tools in (
+            ("connect slack and azure devops", ["azure-devops", "slack"]),
+            ("we use Azure", ["azure"]),
+            ("Microsoft Entra ID please", ["entra-id"]),
+            ("entra, okta and sailpoint", ["entra-id", "okta", "sailpoint-isc"]),
+            ("jira service management", ["jira-service-management"]),
+            ("jira", ["jira"]),
+            ("the slackers of github-like tools", []),
+            ("", []),
+        ):
+            with self.subTest(text):
+                self.assertEqual(sorted(i["id"] for i in named_in(text)), tools)
+
+    def test_settings_of_an_older_version_stay_strict(self):
+        """Whoever had turned on a yes before every change keeps that, as a person and as an organization."""
+        with access.acting_as(self.lea):
+            with self.app.db.write() as db:
+                db.execute(
+                    "INSERT INTO person_settings VALUES(?,?)", (self.lea.id, json.dumps({"ask": True, "to": 17}))
+                )
+            settings = self.app.day.settings()
+            self.assertEqual((settings["level"], settings["to"], "ask" in settings), ("ask", 17, False))
+            page = self.call(self.lea, "GET", "/api/day")["settings"]
+            self.assertEqual((page["level"], page["most"]), ("ask", "normal" if self.app.db.shared else "auto"))
+        with access.acting_as(access.SYSTEM):
+            self.app.db.set_setting("ai_policy", json.dumps({"ask_all": True}))
+            self.assertEqual(self.app.models.control.policy()["level"], "ask")
+            with self.assertRaises(AppError):
+                self.app.models.control.set_policy({**self.app.models.control.policy(), "level": "everything"})
+
+    def test_a_request_that_was_cut_off_can_go_on(self):
+        """Nobody had made a list, and the model had no answers left. The button Continue is there all the same."""
+        replies = [
+            (200, test_ask.openai_reply(do("list.add", text="Poster"))),
+            (429, {"error": {"code": "rate_limit"}}, {"Retry-After": "60"}),
+        ]
+        self.online(lambda r: replies.pop(0))
+        self.ask(text="a poster and a mail for the launch, both on my list")
+        found = self.objective()
+        self.assertEqual((found["complete"], found["halted"], found["items"][0]["done"]), (False, False, 1))
+        self.net = self.online(lambda r: (200, test_ask.openai_reply(self.say.pop(0) if self.say else "Done.")))
+        events, _ = self.press(
+            "continue", do("list.add", text="Poster"), do("list.add", text="Mail"), "Both are there."
+        )
+        self.assertEqual([p["title"] for p in self.plans(events)], ["Add 1 task to your own list"])
+        rows = self.app.db.rows("SELECT text FROM todos WHERE text IN ('Poster','Mail') ORDER BY text")
+        self.assertEqual([r["text"] for r in rows], ["Mail", "Poster"])
+        self.assertTrue(self.objective()["complete"])

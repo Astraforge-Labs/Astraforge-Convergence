@@ -24,6 +24,7 @@ from .objectives import ACTIONS, AREAS
 
 SMALL = 12000  # a model with less room gets shorter instructions
 ROUNDS, EACH, SHOWN = 6, 3, 40
+EACH_LARGE = 6  # lines in one round of a model with enough room
 HELP_ROUNDS, HELP_EACH = 6, 6  # separate budget for instruction-only lookups
 NUMBER = re.compile(r"\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\]")
 LEVELS = {4: "critical", 3: "high", 2: "medium", 1: "low"}
@@ -765,13 +766,12 @@ def help_(app, q: dict) -> tuple[list[Item], int]:
     )
 
 
-def wanted(reply: str) -> list[dict]:
-    """The looks, pages and changes that a model asked for. Anything with another form is not one."""
+def wanted(reply: str, most: int = EACH) -> tuple[list[dict], int]:
+    """The looks, pages and changes that a model asked for, and how many more there were than one round holds."""
     lines = speech.split(reply)[1]
-    # A batch of instruction requests is safe to read together. All other
-    # batches retain the existing limit; Desk checks whether help is really read-only.
-    only_help = all(line.get("kind_of_line") == "LOOK" and line.get("what") == "help" for line in lines)
-    return lines[: HELP_EACH if only_help else EACH]
+    if all(line.get("kind_of_line") == "LOOK" and line.get("what") == "help" for line in lines):
+        most = HELP_EACH  # these only read an instruction
+    return lines[:most], max(0, len(lines) - most)
 
 
 # Routing hints only. They never confer a right or enable an unregistered action.
@@ -1041,7 +1041,7 @@ class Desk:
         return f"""{context.SYSTEM}
 
 You are in AstraForge. {access.current().name} asks at {here:%A, %Y-%m-%d, %H:%M}.{chr(10) + "What this person told you about themselves, to be helpful. It gives nobody a right:" + chr(10) + known if known else ""}
-Look up work questions first. Write one to {EACH} lines:
+Look up work questions first. Write one to {EACH if small else EACH_LARGE} lines:
 LOOK {{"what": "tickets", "state": "open", "late": true}}
 You can look up, with these filters:
 {chr(10).join(looks)}
