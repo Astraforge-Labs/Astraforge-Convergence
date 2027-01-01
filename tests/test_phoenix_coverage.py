@@ -3,9 +3,10 @@
 
 This is an inventory gate, not evidence that a classified action works.
 """
+
 import csv
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 from astraforge import server
 
@@ -27,7 +28,10 @@ class PhoenixCoverageTests(unittest.TestCase):
                     continue  # optional module physically removed
                 self.assertIn(name, routes, "Remove or update the stale inventory entry")
                 self.assertEqual(set(row["Right it needs"].split(" + ")), set(routes[name].permissions))
-                self.assertIn(row["AI today and target"], {"To build", "Works today", "Person presses", "Part of a screen", "Secure box"})
+                self.assertIn(
+                    row["AI today and target"],
+                    {"To build", "Works today", "Person presses", "Part of a screen", "Secure box"},
+                )
                 self.assertIn(row["Built?"], {"Yes", "No", "Not needed", "Partial"})
                 if row["AI today and target"] not in {"Works today", "Part of a screen"}:
                     self.assertTrue(row["Build item"].strip(), "An outstanding action needs a work item")
@@ -35,6 +39,7 @@ class PhoenixCoverageTests(unittest.TestCase):
 
     def test_a_new_unclassified_mutation_fails_the_inventory(self):
         from astraforge.routing import Route
+
         route = Route("POST", "/api/phoenix-unclassified-test", ("app.use",), lambda app, q: {})
         server.ROUTES.append(route)
         try:

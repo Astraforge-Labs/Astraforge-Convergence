@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Astra Deploy: builds pipeline files from a small typed model."""
+
 from __future__ import annotations
 
 import re
@@ -19,15 +20,32 @@ ACTIONS = {
 }
 STAGES = ("build", "test", "scan", "approve", "deploy")
 STACKS = {
-    "python": {"name": "Python", "version": "3.13", "output": "dist",
-               "build": ["python -m pip install build", "python -m build"],
-               "test": ["python -m pip install pytest -r requirements.txt", "python -m pytest"],
-               "scan": ["python -m pip install pip-audit", "python -m pip_audit -r requirements.txt"]},
-    "node": {"name": "Node.js", "version": "24", "output": "dist",
-             "build": ["npm ci", "npm run build"], "test": ["npm ci", "npm test"], "scan": ["npm audit --audit-level=high"]},
-    "dotnet": {"name": ".NET", "version": "10.0.x", "output": "publish",
-               "build": ["dotnet publish --configuration Release --output publish"], "test": ["dotnet test"],
-               "scan": ["dotnet restore -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high -warnaserror:NU1903 -warnaserror:NU1904"]},
+    "python": {
+        "name": "Python",
+        "version": "3.13",
+        "output": "dist",
+        "build": ["python -m pip install build", "python -m build"],
+        "test": ["python -m pip install pytest -r requirements.txt", "python -m pytest"],
+        "scan": ["python -m pip install pip-audit", "python -m pip_audit -r requirements.txt"],
+    },
+    "node": {
+        "name": "Node.js",
+        "version": "24",
+        "output": "dist",
+        "build": ["npm ci", "npm run build"],
+        "test": ["npm ci", "npm test"],
+        "scan": ["npm audit --audit-level=high"],
+    },
+    "dotnet": {
+        "name": ".NET",
+        "version": "10.0.x",
+        "output": "publish",
+        "build": ["dotnet publish --configuration Release --output publish"],
+        "test": ["dotnet test"],
+        "scan": [
+            "dotnet restore -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=high -warnaserror:NU1903 -warnaserror:NU1904"
+        ],
+    },
 }
 
 
@@ -56,17 +74,36 @@ def build(target: str, stack: str, stages: list[str], branch: str, deploy_comman
         raise AppError("Approve only works together with Deploy.")
     command = _command(deploy_command) if "deploy" in chosen else ""
     lines = (_github if target == "github" else _azure)(STACKS[stack], stack, chosen, branch, command)
-    return {"path": ".github/workflows/release.yml" if target == "github" else "azure-pipelines.yml",
-            "lines": [{"text": text, "stage": stage} for text, stage in lines],
-            "text": "\n".join(text for text, _ in lines) + "\n",
-            "notes": (["Approval is not active until you add reviewers to the production environment in "
-                       + ("GitHub: Settings, Environments." if target == "github" else "Azure DevOps: Pipelines, Environments.")]
-                      if "approve" in chosen else [])}
+    return {
+        "path": ".github/workflows/release.yml" if target == "github" else "azure-pipelines.yml",
+        "lines": [{"text": text, "stage": stage} for text, stage in lines],
+        "text": "\n".join(text for text, _ in lines) + "\n",
+        "notes": (
+            [
+                "Approval is not active until you add reviewers to the production environment in "
+                + (
+                    "GitHub: Settings, Environments."
+                    if target == "github"
+                    else "Azure DevOps: Pipelines, Environments."
+                )
+            ]
+            if "approve" in chosen
+            else []
+        ),
+    }
 
 
 def _github(stack: dict, key: str, stages: list[str], branch: str, command: str) -> list[tuple[str, str]]:
-    out = [("name: Release", ""), ("on:", ""), ("  push:", ""), (f"    branches: [{_quote(branch)}]", ""),
-           ("  workflow_dispatch:", ""), ("permissions:", ""), ("  contents: read", ""), ("jobs:", "")]
+    out = [
+        ("name: Release", ""),
+        ("on:", ""),
+        ("  push:", ""),
+        (f"    branches: [{_quote(branch)}]", ""),
+        ("  workflow_dispatch:", ""),
+        ("permissions:", ""),
+        ("  contents: read", ""),
+        ("jobs:", ""),
+    ]
     previous = ""
     for stage in stages:
         if stage == "approve":
@@ -105,8 +142,19 @@ def _github(stack: dict, key: str, stages: list[str], branch: str, command: str)
 
 
 def _azure(stack: dict, key: str, stages: list[str], branch: str, command: str) -> list[tuple[str, str]]:
-    setup = {"python": ("UsePythonVersion@0", "versionSpec"), "node": ("UseNode@1", "version"), "dotnet": ("UseDotNet@2", "version")}[key]
-    out = [("trigger:", ""), ("  branches:", ""), (f"    include: [{_quote(branch)}]", ""), ("pool:", ""), ("  vmImage: windows-latest", ""), ("stages:", "")]
+    setup = {
+        "python": ("UsePythonVersion@0", "versionSpec"),
+        "node": ("UseNode@1", "version"),
+        "dotnet": ("UseDotNet@2", "version"),
+    }[key]
+    out = [
+        ("trigger:", ""),
+        ("  branches:", ""),
+        (f"    include: [{_quote(branch)}]", ""),
+        ("pool:", ""),
+        ("  vmImage: windows-latest", ""),
+        ("stages:", ""),
+    ]
     for stage in stages:
         if stage == "approve":
             continue
@@ -116,8 +164,16 @@ def _azure(stack: dict, key: str, stages: list[str], branch: str, command: str) 
         if stage == "deploy":
             add("      - deployment: deploy")
             add("        environment: production", "approve" if "approve" in stages else stage)
-            for text in ("        strategy:", "          runOnce:", "            deploy:", "              steps:", "                - checkout: self",
-                         "                - download: current", "                  artifact: package", f"                - pwsh: {_quote(command)}"):
+            for text in (
+                "        strategy:",
+                "          runOnce:",
+                "            deploy:",
+                "              steps:",
+                "                - checkout: self",
+                "                - download: current",
+                "                  artifact: package",
+                f"                - pwsh: {_quote(command)}",
+            ):
                 add(text)
             continue
         add(f"      - job: {stage}")
@@ -139,6 +195,15 @@ def starters() -> list[dict]:
         if path.is_file():
             text = path.read_text(encoding="utf-8")
             group = path.relative_to(STARTERS).parts[0]
-            result.append({"id": path.relative_to(STARTERS).as_posix(), "group": group, "name": path.name, "text": text,
-                           "about": next((l.lstrip("#/ ").strip() for l in text.splitlines() if l.startswith(("#", "//"))), "")})
+            result.append(
+                {
+                    "id": path.relative_to(STARTERS).as_posix(),
+                    "group": group,
+                    "name": path.name,
+                    "text": text,
+                    "about": next(
+                        (l.lstrip("#/ ").strip() for l in text.splitlines() if l.startswith(("#", "//"))), ""
+                    ),
+                }
+            )
     return result

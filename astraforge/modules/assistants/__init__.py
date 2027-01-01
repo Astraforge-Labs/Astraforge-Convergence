@@ -2,14 +2,15 @@
 """AstraForge for other AI assistants, through the Model Context Protocol. They look things up and prepare changes, with the rights of the person
 whose token they use. They never say yes: a person does that in AstraForge.
 """
+
 from __future__ import annotations
 
 from ...errors import AppError
 from ...history import log
 from ...routing import Routes
+from ...stdio import talk as listen
 from ...web import Response
 from .. import Command, Module, Tab
-from ...stdio import talk as listen
 from .protocol import Assistants
 
 routes = Routes()
@@ -38,7 +39,17 @@ def save(app, q):
 
 
 module = Module(
-    id="assistants", name="Other AI assistants", about="Lets assistants such as Claude, ChatGPT or an editor look things up here and prepare changes.",
-    start=Assistants, routes=routes, events={"assistant.looked": "Another assistant looked something up", "assistants.level": "Changed what other assistants may see"},
+    id="assistants",
+    name="Other AI assistants",
+    about="Lets assistants such as Claude, ChatGPT or an editor look things up here and prepare changes.",
+    start=Assistants,
+    routes=routes,
+    events={
+        "assistant.looked": "Another assistant looked something up",
+        "assistants.level": "Changed what other assistants may see",
+    },
     tab=Tab("Other assistants", "settings", after="tokens,day"),
-    commands=(Command("mcp", "answer an AI assistant on this computer (personal edition)", (), lambda: listen("/api/mcp")),))
+    commands=(
+        Command("mcp", "answer an AI assistant on this computer (personal edition)", (), lambda: listen("/api/mcp")),
+    ),
+)

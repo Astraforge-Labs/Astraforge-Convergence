@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """One request in each line of the input, one answer in each line of the output. For a program on the same computer that starts AstraForge itself."""
+
 from __future__ import annotations
 
 import json
@@ -15,9 +16,10 @@ def talk(path: str) -> int:
         print(f"On a server, use the address {path} with a token instead.", file=sys.stderr)
         return 1
     from .server import App, dispatch
+
     out, sys.stdout = sys.stdout, sys.stderr  # nothing else may write into the conversation
     app = App()
-    fail = lambda number, code, text: {"jsonrpc": "2.0", "id": number, "error": {"code": code, "message": text}}  # noqa: E731
+    fail = lambda number, code, text: {"jsonrpc": "2.0", "id": number, "error": {"code": code, "message": text}}
     try:
         for line in sys.stdin:
             if not line.strip():

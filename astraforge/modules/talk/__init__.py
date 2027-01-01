@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Astra Talk: messages between people, in groups, and beside a ticket, a release or an issue. Off until the company turns it on."""
+
 from __future__ import annotations
 
 from ... import access
@@ -88,7 +89,12 @@ def file(app, q, id):
 @routes("GET", "/api/talk-settings", "app.use")
 def settings(app, q):
     service, me = app.part("talk"), access.current()
-    return {"out": me.id in service._out(), "able": service.able(me), "on": service.settings()["on"], **(service.show_settings() if me.can("app.manage") else {})}
+    return {
+        "out": me.id in service._out(),
+        "able": service.able(me),
+        "on": service.settings()["on"],
+        **(service.show_settings() if me.can("app.manage") else {}),
+    }
 
 
 @routes("PUT", "/api/talk-settings", "app.manage")
@@ -97,5 +103,14 @@ def save_settings(app, q):
 
 
 module = Module(
-    id="talk", name="Astra Talk", about="Messages between people, in groups, and beside a ticket, a release or an issue. Off until the company turns it on.",
-    start=Talk, routes=routes, events={"talk.changed": "Changed Astra Talk"}, page=Page("Astra Talk", "message-square", "app.use", after="files", group="insights", style="page.css", server=True), tab=Tab("Astra Talk", "settings", after="day,tokens", server=True))
+    id="talk",
+    name="Astra Talk",
+    about="Messages between people, in groups, and beside a ticket, a release or an issue. Off until the company turns it on.",
+    start=Talk,
+    routes=routes,
+    events={"talk.changed": "Changed Astra Talk"},
+    page=Page(
+        "Astra Talk", "message-square", "app.use", after="files", group="insights", style="page.css", server=True
+    ),
+    tab=Tab("Astra Talk", "settings", after="day,tokens", server=True),
+)

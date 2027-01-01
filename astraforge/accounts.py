@@ -3,6 +3,7 @@
 
 Company sign-in replaces this for most people. Local accounts stay for setup and emergencies.
 """
+
 from __future__ import annotations
 
 import base64
@@ -34,20 +35,32 @@ SESSION, IDLE, ENROLMENT, RESET, STEP = 8 * 3600, 30 * 60, 15 * 60, 24 * 3600, 3
 WINDOW, PER_PAIR, PER_CLIENT, PER_LOGIN = 15 * 60, 5, 50, 30
 
 
-COMMON = re.compile("administrator|admin|welcome|letmein|iloveyou|login|secret|master|access|monkey|dragon|football|baseball|princess|sunshine|superman|batman|michael|jordan|hello|charlie|shadow|qazwsx|asdf|zxcv|summer|winter|spring|autumn|company|changeme|default|trustno1|whatever|starwars|computer|internet|january|february|march|april|june|july|august|september|october|november|december|[0-9]+")
+COMMON = re.compile(
+    "administrator|admin|welcome|letmein|iloveyou|login|secret|master|access|monkey|dragon|football|baseball|princess|sunshine|superman|batman|michael|jordan|hello|charlie|shadow|qazwsx|asdf|zxcv|summer|winter|spring|autumn|company|changeme|default|trustno1|whatever|starwars|computer|internet|january|february|march|april|june|july|august|september|october|november|december|[0-9]+"
+)
 
 
 def _simple(plain: str, password: str) -> bool:
     """Series, repeats, and one well-known word with some numbers. These fill the lists that attackers try first."""
     steps = [ord(b) - ord(a) for a, b in zip(password, password[1:])]
     series = sum(a == b and abs(a) <= 1 for a, b in zip(steps, steps[1:]))
-    repeated = any(password == (password[:n] * len(password))[:len(password)] for n in range(1, 7))
-    return repeated or series >= len(password) // 2 or plain.isascii() and len(plain) == len(password.strip()) and len(COMMON.sub("", plain)) < 4
+    repeated = any(password == (password[:n] * len(password))[: len(password)] for n in range(1, 7))
+    return (
+        repeated
+        or series >= len(password) // 2
+        or plain.isascii()
+        and len(plain) == len(password.strip())
+        and len(COMMON.sub("", plain)) < 4
+    )
 
 
 @cache
 def _known() -> frozenset[str]:
-    return frozenset(line for line in (Path(__file__).parent / "leaked.txt").read_text(encoding="utf-8").splitlines() if not line.startswith("#"))
+    return frozenset(
+        line
+        for line in (Path(__file__).parent / "leaked.txt").read_text(encoding="utf-8").splitlines()
+        if not line.startswith("#")
+    )
 
 
 def leaked(password: str, env=os.environ) -> bool:
@@ -60,7 +73,9 @@ def leaked(password: str, env=os.environ) -> bool:
         return True
     if not (path := env.get("ASTRAFORGE_LEAKED")):
         return False
-    wanted = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper().encode()  # the form of that list, not a protection
+    wanted = (
+        hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper().encode()
+    )  # the form of that list, not a protection
     try:
         with open(path, "rb") as file:
             low, high = 0, file.seek(0, os.SEEK_END)
@@ -83,13 +98,27 @@ def leaked(password: str, env=os.environ) -> bool:
 
 def device_of(agent: str) -> str:
     """A browser and a system in plain words, such as Firefox on Windows."""
-    first = lambda pairs: next((name for mark, name in pairs if mark in agent), "")  # noqa: E731
-    browser = first((("Edg", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari")))
-    system = first((("Windows", "Windows"), ("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Mac OS", "a Mac"), ("CrOS", "ChromeOS"), ("Linux", "Linux")))
+    first = lambda pairs: next((name for mark, name in pairs if mark in agent), "")
+    browser = first(
+        (("Edg", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+    )
+    system = first(
+        (
+            ("Windows", "Windows"),
+            ("Android", "Android"),
+            ("iPhone", "iPhone"),
+            ("iPad", "iPad"),
+            ("Mac OS", "a Mac"),
+            ("CrOS", "ChromeOS"),
+            ("Linux", "Linux"),
+        )
+    )
     return " on ".join(filter(None, [browser, system])) or "Another program"
 
 
-_this: ContextVar[str] = ContextVar("astraforge_session", default="")  # the session of this request, so that the list can mark it
+_this: ContextVar[str] = ContextVar(
+    "astraforge_session", default=""
+)  # the session of this request, so that the list can mark it
 
 
 class Refused(AppError):
@@ -113,7 +142,9 @@ class Accounts:
     def __init__(self, db: Database, vault: Vault, people: People, hasher: PasswordHasher | None = None):
         self.db, self.vault, self.people = db, vault, people
         self.hasher = hasher or PasswordHasher()
-        self.nobody = self.hasher.hash(secrets.token_urlsafe(16))  # compared when the account does not exist, so that both take as long
+        self.nobody = self.hasher.hash(
+            secrets.token_urlsafe(16)
+        )  # compared when the account does not exist, so that both take as long
         self.slots = threading.BoundedSemaphore(4)  # each check uses 64 MB
 
     # -- first administrator --------------------------------------------------
@@ -135,22 +166,40 @@ class Accounts:
     # -- invitations and resets -------------------------------------------------
     def begin_join(self, secret: str, password: str) -> dict:
         with access.acting_as(access.SYSTEM):
-            row = self.db.one("SELECT name,email FROM invitations WHERE secret_hash=? AND used IS NULL AND expires>?", digest(secret), time.time())
+            row = self.db.one(
+                "SELECT name,email FROM invitations WHERE secret_hash=? AND used IS NULL AND expires>?",
+                digest(secret),
+                time.time(),
+            )
         if not row:
             raise NotFound("This invitation is not valid any more. Ask for a new one.")
-        return self._begin("join", password, {"secret": secret, "name": row["name"], "email": self._login(row["email"])})
+        return self._begin(
+            "join", password, {"secret": secret, "name": row["name"], "email": self._login(row["email"])}
+        )
 
     def rescue(self, login: str) -> tuple[str, str]:
         """For whoever runs the server, when no administrator can sign in any more. Returns the name and the secret of a reset link."""
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            person = db.execute("SELECT p.id,p.name FROM people p JOIN credentials c ON c.person_id=p.id WHERE c.login=? AND p.status='active'", (str(login).strip().lower(),)).fetchone()
+            person = db.execute(
+                "SELECT p.id,p.name FROM people p JOIN credentials c ON c.person_id=p.id WHERE c.login=? AND p.status='active'",
+                (str(login).strip().lower(),),
+            ).fetchone()
             if not person:
                 raise NotFound("No active person signs in here with that address and a password.")
             secret = secrets.token_urlsafe(32)
-            db.execute("INSERT INTO memberships VALUES(?,?,'access_admin','manual',NULL,?) ON CONFLICT(person_id,team_id,role_id) DO UPDATE SET ends=NULL", (person["id"], access.EVERYWHERE, time.time()))
+            db.execute(
+                "INSERT INTO memberships VALUES(?,?,'access_admin','manual',NULL,?) ON CONFLICT(person_id,team_id,role_id) DO UPDATE SET ends=NULL",
+                (person["id"], access.EVERYWHERE, time.time()),
+            )
             db.execute("DELETE FROM resets WHERE person_id=?", (person["id"],))
             db.execute("INSERT INTO resets VALUES(?,?,?)", (digest(secret), person["id"], time.time() + RESET))
-            log(db, "account.rescued", person["name"], "on the server itself, without a second person", item=person["id"])
+            log(
+                db,
+                "account.rescued",
+                person["name"],
+                "on the server itself, without a second person",
+                item=person["id"],
+            )
         return person["name"], secret
 
     def _private(self, person: str) -> list[str]:
@@ -170,7 +219,14 @@ class Accounts:
         strong = self.people.strong(set().union(*holder.rights.values()) if holder and holder.rights else ())
         private = self._private(person)
         if (strong or private) and self.people.second:  # whoever holds the link can sign in as this person
-            waits = self.people.second.need("person.reset", access.EVERYWHERE, person, f"Reset the sign-in of {row['name']}", ["Whoever has the link can sign in as this person", *strong, *private], {})
+            waits = self.people.second.need(
+                "person.reset",
+                access.EVERYWHERE,
+                person,
+                f"Reset the sign-in of {row['name']}",
+                ["Whoever has the link can sign in as this person", *strong, *private],
+                {},
+            )
             if waits:
                 return waits
         with access.acting_as(access.SYSTEM):
@@ -185,8 +241,12 @@ class Accounts:
 
     def begin_reset(self, secret: str, password: str) -> dict:
         with access.acting_as(access.SYSTEM):
-            row = self.db.one("SELECT c.login,p.name FROM resets r JOIN people p ON p.id=r.person_id JOIN credentials c ON c.person_id=p.id "
-                              "WHERE r.secret_hash=? AND r.expires>? AND p.status='active'", digest(secret), time.time())
+            row = self.db.one(
+                "SELECT c.login,p.name FROM resets r JOIN people p ON p.id=r.person_id JOIN credentials c ON c.person_id=p.id "
+                "WHERE r.secret_hash=? AND r.expires>? AND p.status='active'",
+                digest(secret),
+                time.time(),
+            )
         if not row:
             raise NotFound("This link is not valid any more. Ask for a new one.")
         return self._begin("reset", password, {"secret": secret, "name": row["name"], "email": row["login"]})
@@ -205,10 +265,18 @@ class Accounts:
             raise AppError("Use at least 12 characters. A few unrelated words work well.")
         plain = re.sub(r"[^a-z0-9]", "", password.lower())
         name = re.sub(r"[^a-z0-9]", "", email.split("@")[0].lower())
-        if len(set(password)) < 5 or len(name) > 3 and name in plain or any(w in plain for w in ("password", "astraforge", "123456", "qwerty")) or _simple(plain, password):
+        if (
+            len(set(password)) < 5
+            or len(name) > 3
+            and name in plain
+            or any(w in plain for w in ("password", "astraforge", "123456", "qwerty"))
+            or _simple(plain, password)
+        ):
             raise AppError("That password is too easy to guess. Use a few unrelated words.")
         if leaked(password):
-            raise AppError("That password stands in a published list of stolen ones, so attackers try it first. Use a few unrelated words.")
+            raise AppError(
+                "That password stands in a published list of stolen ones, so attackers try it first. Use a few unrelated words."
+            )
         with self.slots:
             return self.hasher.hash(password)
 
@@ -216,20 +284,31 @@ class Accounts:
         if not str(data["name"] or "").strip() or "@" not in data["email"]:
             raise AppError("Enter your name and email address.")
         ticket, secret = secrets.token_urlsafe(32), secrets.token_bytes(20)
-        data |= {"kind": kind, "password": self._new_password(password, data["email"]), "secret_key": base64.b32encode(secret).decode()}
+        data |= {
+            "kind": kind,
+            "password": self._new_password(password, data["email"]),
+            "secret_key": base64.b32encode(secret).decode(),
+        }
         with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("INSERT INTO enrolments VALUES(?,?)", (digest(ticket), time.time() + ENROLMENT))
         self.vault.put(data, "enrol-" + digest(ticket))
         label = quote(f"AstraForge:{data['email']}")
-        return {"ticket": ticket, "email": data["email"], "key": data["secret_key"],
-                "link": f"otpauth://totp/{label}?" + urlencode({"secret": data["secret_key"], "issuer": "AstraForge", "digits": 6, "period": STEP})}
+        return {
+            "ticket": ticket,
+            "email": data["email"],
+            "key": data["secret_key"],
+            "link": f"otpauth://totp/{label}?"
+            + urlencode({"secret": data["secret_key"], "issuer": "AstraForge", "digits": 6, "period": STEP}),
+        }
 
     def finish(self, ticket: str, code: str, client: str) -> tuple[str, list[str]]:
         """Checks the first code, then makes the account. Returns a session and the recovery codes, which are shown once."""
         reference = "enrol-" + digest(ticket)
         self._limit(reference, client)
         with access.acting_as(access.SYSTEM):
-            alive = self.db.one("SELECT 1 AS ok FROM enrolments WHERE ticket_hash=? AND expires>?", digest(ticket), time.time())
+            alive = self.db.one(
+                "SELECT 1 AS ok FROM enrolments WHERE ticket_hash=? AND expires>?", digest(ticket), time.time()
+            )
         data = self.vault.get(reference) if alive else {}
         if not data:
             raise NotFound("This step took too long. Start again.")
@@ -242,7 +321,11 @@ class Accounts:
             if not db.execute("DELETE FROM enrolments WHERE ticket_hash=?", (digest(ticket),)).rowcount:
                 raise Conflict("This was already finished. Sign in.")
         self.vault.drop(reference)
-        person = {"setup": self._make_admin, "join": lambda d: self.people.accept(d["secret"]), "reset": self._use_reset}[data["kind"]](data)
+        person = {
+            "setup": self._make_admin,
+            "join": lambda d: self.people.accept(d["secret"]),
+            "reset": self._use_reset,
+        }[data["kind"]](data)
         codes = ["-".join(re.findall("....", secrets.token_hex(6))) for _ in range(10)]
         seed = self.vault.put({"totp": data["secret_key"]}, "totp-" + person)
         now = time.time()
@@ -250,14 +333,24 @@ class Accounts:
             db.execute("DELETE FROM credentials WHERE person_id=?", (person,))
             db.execute("DELETE FROM recovery_codes WHERE person_id=?", (person,))
             db.execute("DELETE FROM sessions WHERE person_id=?", (person,))
-            db.execute("INSERT INTO credentials(person_id,login,password,totp_ref,totp_last,changed) VALUES(?,?,?,?,?,?)", (person, data["email"], data["password"], seed, step, now))
-            db.executemany("INSERT INTO recovery_codes VALUES(?,?,NULL)", [(person, digest(c.replace("-", ""))) for c in codes])
+            db.execute(
+                "INSERT INTO credentials(person_id,login,password,totp_ref,totp_last,changed) VALUES(?,?,?,?,?,?)",
+                (person, data["email"], data["password"], seed, step, now),
+            )
+            db.executemany(
+                "INSERT INTO recovery_codes VALUES(?,?,NULL)", [(person, digest(c.replace("-", ""))) for c in codes]
+            )
         self.note(person, {"setup": "account.setup", "join": "account.joined", "reset": "account.reset"}[data["kind"]])
         return self.session(person), codes
 
     def _make_admin(self, data: dict) -> str:
-        with access.acting_as(access.SYSTEM), self.db.write() as db:  # the code works once, also when used twice at the same moment
-            if not db.execute("DELETE FROM settings WHERE key='setup_code' AND value=?", (digest(data["code"]),)).rowcount:
+        with (
+            access.acting_as(access.SYSTEM),
+            self.db.write() as db,
+        ):  # the code works once, also when used twice at the same moment
+            if not db.execute(
+                "DELETE FROM settings WHERE key='setup_code' AND value=?", (digest(data["code"]),)
+            ).rowcount:
                 raise Conflict("The setup was already finished. Sign in.")
         with access.acting_as(access.SETUP):
             person = self.people.add_person(data["name"], data["email"])
@@ -266,7 +359,10 @@ class Accounts:
 
     def _use_reset(self, data: dict) -> str:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            row = db.execute("DELETE FROM resets WHERE secret_hash=? AND expires>? RETURNING person_id", (digest(data["secret"]), time.time())).fetchone()
+            row = db.execute(
+                "DELETE FROM resets WHERE secret_hash=? AND expires>? RETURNING person_id",
+                (digest(data["secret"]), time.time()),
+            ).fetchone()
         if not row:
             raise NotFound("This link is not valid any more. Ask for a new one.")
         return row["person_id"]
@@ -276,7 +372,9 @@ class Accounts:
         login = str(login or "").strip().lower()[:254]
         self._limit(login, client)
         with access.acting_as(access.SYSTEM):
-            row = self.db.one("SELECT c.*,p.status FROM credentials c JOIN people p ON p.id=c.person_id WHERE c.login=?", login)
+            row = self.db.one(
+                "SELECT c.*,p.status FROM credentials c JOIN people p ON p.id=c.person_id WHERE c.login=?", login
+            )
         right = self._password_is(row["password"] if row else self.nobody, password)
         if not (row and right and row["status"] == "active" and self._second_factor(row, str(code or ""))):
             self._failed(login, client)
@@ -286,7 +384,10 @@ class Accounts:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("DELETE FROM attempts WHERE login=? AND client=?", (digest(login), client))
             if self.hasher.check_needs_rehash(row["password"]):
-                db.execute("UPDATE credentials SET password=? WHERE person_id=?", (self.hasher.hash(password), row["person_id"]))
+                db.execute(
+                    "UPDATE credentials SET password=? WHERE person_id=?",
+                    (self.hasher.hash(password), row["person_id"]),
+                )
         self.end(old_session)
         self.note(row["person_id"], "account.signed_in")
         return self.session(row["person_id"])
@@ -316,15 +417,39 @@ class Accounts:
                 if step is None:
                     return False
                 with self.db.write() as db:
-                    return db.execute("UPDATE credentials SET totp_last=? WHERE person_id=? AND totp_last<?", (step, row["person_id"], step)).rowcount == 1
+                    return (
+                        db.execute(
+                            "UPDATE credentials SET totp_last=? WHERE person_id=? AND totp_last<?",
+                            (step, row["person_id"], step),
+                        ).rowcount
+                        == 1
+                    )
             with self.db.write() as db:
-                return db.execute("UPDATE recovery_codes SET used=? WHERE person_id=? AND code_hash=? AND used IS NULL", (time.time(), row["person_id"], digest(plain))).rowcount == 1
+                return (
+                    db.execute(
+                        "UPDATE recovery_codes SET used=? WHERE person_id=? AND code_hash=? AND used IS NULL",
+                        (time.time(), row["person_id"], digest(plain)),
+                    ).rowcount
+                    == 1
+                )
 
     def _limit(self, login: str, client: str) -> None:
         with access.acting_as(access.SYSTEM):
-            rows = self.db.rows("SELECT login,client FROM attempts WHERE time>? AND (login=? OR client=?) LIMIT 500", time.time() - WINDOW, digest(login), client)
-        same_login, same_client = [r for r in rows if r["login"] == digest(login)], [r for r in rows if r["client"] == client]
-        if len([r for r in same_login if r["client"] == client]) >= PER_PAIR or len(same_login) >= PER_LOGIN or len(same_client) >= PER_CLIENT:
+            rows = self.db.rows(
+                "SELECT login,client FROM attempts WHERE time>? AND (login=? OR client=?) LIMIT 500",
+                time.time() - WINDOW,
+                digest(login),
+                client,
+            )
+        same_login, same_client = (
+            [r for r in rows if r["login"] == digest(login)],
+            [r for r in rows if r["client"] == client],
+        )
+        if (
+            len([r for r in same_login if r["client"] == client]) >= PER_PAIR
+            or len(same_login) >= PER_LOGIN
+            or len(same_client) >= PER_CLIENT
+        ):
             raise TooMany("Too many attempts. Wait 15 minutes and try again.")
 
     def _failed(self, login: str, client: str) -> None:
@@ -341,7 +466,10 @@ class Accounts:
     def session(self, person: str, provider: str | None = None) -> str:
         token, now = secrets.token_urlsafe(32), time.time()
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            db.execute("INSERT INTO sessions(token_hash,person_id,created,seen,expires,provider_id,id) VALUES(?,?,?,?,?,?,?)", (digest(token), person, now, now, now + SESSION, provider, new_id()))
+            db.execute(
+                "INSERT INTO sessions(token_hash,person_id,created,seen,expires,provider_id,id) VALUES(?,?,?,?,?,?,?)",
+                (digest(token), person, now, now, now + SESSION, provider, new_id()),
+            )
         return token
 
     def who(self, token: str | None, agent: str = "", touch: bool = True) -> access.Actor | None:
@@ -351,13 +479,21 @@ class Accounts:
             return None
         now = time.time()
         with access.acting_as(access.SYSTEM):
-            row = self.db.one("SELECT person_id,seen,id,device FROM sessions WHERE token_hash=? AND expires>? AND seen>?", digest(token), now, now - IDLE)
+            row = self.db.one(
+                "SELECT person_id,seen,id,device FROM sessions WHERE token_hash=? AND expires>? AND seen>?",
+                digest(token),
+                now,
+                now - IDLE,
+            )
             if not row:
                 return None
             _this.set(row["id"])
             if touch and (row["seen"] < now - 60 or not row["device"]):
                 with self.db.write() as db:
-                    db.execute("UPDATE sessions SET seen=?,device=?,id=? WHERE token_hash=?", (now, row["device"] or device_of(agent), row["id"] or new_id(), digest(token)))
+                    db.execute(
+                        "UPDATE sessions SET seen=?,device=?,id=? WHERE token_hash=?",
+                        (now, row["device"] or device_of(agent), row["id"] or new_id(), digest(token)),
+                    )
         return self.people.actor(row["person_id"])
 
     def end(self, token: str | None) -> dict | None:
@@ -365,7 +501,9 @@ class Accounts:
         if not token:
             return None
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            row = db.execute("DELETE FROM sessions WHERE token_hash=? RETURNING person_id,provider_id", (digest(token),)).fetchone()
+            row = db.execute(
+                "DELETE FROM sessions WHERE token_hash=? RETURNING person_id,provider_id", (digest(token),)
+            ).fetchone()
         return row and {"person": row["person_id"], "provider": row["provider_id"]}
 
     def end_all(self, person: str) -> None:
@@ -377,14 +515,27 @@ class Accounts:
         person = access.current().id
         row = self.db.one("SELECT login,changed FROM credentials WHERE person_id=?", person)
         left = self.db.one("SELECT count(*) AS n FROM recovery_codes WHERE person_id=? AND used IS NULL", person)["n"]
-        rows = self.db.rows("SELECT id,device,created,seen FROM sessions WHERE person_id=? AND expires>? AND seen>? ORDER BY seen DESC", person, time.time(), time.time() - IDLE)
+        rows = self.db.rows(
+            "SELECT id,device,created,seen FROM sessions WHERE person_id=? AND expires>? AND seen>? ORDER BY seen DESC",
+            person,
+            time.time(),
+            time.time() - IDLE,
+        )
         active = [{**r, "this": r["id"] == _this.get()} for r in rows]
-        return {"login": row and row["login"], "changed": row and row["changed"], "recovery_codes": left, "sessions": active}
+        return {
+            "login": row and row["login"],
+            "changed": row and row["changed"],
+            "recovery_codes": left,
+            "sessions": active,
+        }
 
     def end_one(self, session: str) -> None:
         """One of the own devices, such as one that was left behind."""
         with self.db.write() as db:
-            row = db.execute("DELETE FROM sessions WHERE id=? AND person_id=? AND id<>'' RETURNING device", (session, access.current().id)).fetchone()
+            row = db.execute(
+                "DELETE FROM sessions WHERE id=? AND person_id=? AND id<>'' RETURNING device",
+                (session, access.current().id),
+            ).fetchone()
         if not row:
             raise NotFound("That sign-in has ended already.")
         self.note(access.current().id, "account.signed_out", row["device"])

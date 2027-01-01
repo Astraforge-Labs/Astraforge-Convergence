@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Gives each test its own PostgreSQL database, with an owner and a limited app account."""
+
 from __future__ import annotations
 
 import atexit
@@ -21,7 +22,9 @@ def _admin(statement: str) -> None:
 
 def _prepare() -> None:
     for name in (OWNER, APP):
-        _admin(f"DO $$ BEGIN CREATE ROLE {name} LOGIN PASSWORD '{PASSWORD}'; EXCEPTION WHEN duplicate_object THEN NULL; END $$")
+        _admin(
+            f"DO $$ BEGIN CREATE ROLE {name} LOGIN PASSWORD '{PASSWORD}'; EXCEPTION WHEN duplicate_object THEN NULL; END $$"
+        )
     atexit.register(lambda: [_admin(f"DROP DATABASE IF EXISTS {n} WITH (FORCE)") for n in _made])
 
 
@@ -44,4 +47,7 @@ def new_database() -> tuple[str, str]:
     name = "af_test_" + uuid.uuid4().hex[:12]
     _admin(f"CREATE DATABASE {name} OWNER {OWNER}")
     _made.append(name)
-    return tuple(make_conninfo(os.environ["ASTRAFORGE_TEST_PG"], user=user, password=PASSWORD, dbname=name) for user in (OWNER, APP))
+    return tuple(
+        make_conninfo(os.environ["ASTRAFORGE_TEST_PG"], user=user, password=PASSWORD, dbname=name)
+        for user in (OWNER, APP)
+    )

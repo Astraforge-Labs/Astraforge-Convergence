@@ -75,6 +75,7 @@ class JobTests(AppCase):
     def test_a_service_failure_is_tried_again_with_growing_waits_then_listed(self):
         def fail(payload, job):
             raise ServiceError("The service is down.")
+
         self.jobs.handlers["work"] = fail
         job, waits = self.jobs.add("work", {}), []
         for _ in range(jobs.ATTEMPTS):
@@ -101,6 +102,7 @@ class JobTests(AppCase):
 
         def crash(payload, job):
             raise RuntimeError("key=abc")
+
         self.jobs.handlers |= {"refuse": refuse, "crash": crash, "missing": missing}
         third = self.jobs.add("missing", {})
         self.next()
@@ -135,7 +137,10 @@ class JobTests(AppCase):
     def test_a_person_sees_only_their_own_jobs_and_acts_with_their_own_rights(self):
         asha = Actor("asha", "Asha", {"t": frozenset({"scan.run"})})
         self.jobs.person = {"asha": asha}.get
-        self.jobs.handlers["who"] = lambda payload, job: {"id": access.current().id, "may": access.current().can("work.edit")}
+        self.jobs.handlers["who"] = lambda payload, job: {
+            "id": access.current().id,
+            "may": access.current().can("work.edit"),
+        }
         with access.acting_as(asha):
             job = self.jobs.add("who", {})
         with self.assertRaises(NotFound):
@@ -151,7 +156,10 @@ class JobTests(AppCase):
     def test_a_repeated_scan_job_stores_one_scan(self):
         self.app.github.commit = lambda *args: {"sha": "a" * 40}
         connection = self.app.connectors.save("github", "", {"token": "t"})["id"]
-        with patch("astraforge.cops.zip_files", return_value=[("a.py", b"x = eval(y)\n")]), patch("astraforge.cops.check_dependencies", return_value=[]):
+        with (
+            patch("astraforge.cops.zip_files", return_value=[("a.py", b"x = eval(y)\n")]),
+            patch("astraforge.cops.check_dependencies", return_value=[]),
+        ):
             self.app.github.archive = lambda *args: b""
             for _ in range(2):
                 self.app.jobs.handlers["scan"]({"connection": connection, "repo": "o/r", "branch": "main"}, "job-1")

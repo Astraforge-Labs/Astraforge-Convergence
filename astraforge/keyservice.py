@@ -4,6 +4,7 @@
 Only the small data keys go there to be wrapped and unwrapped. An unwrapped data key is kept in memory for a short
 time, so that a short outage of the service does not stop AstraForge.
 """
+
 from __future__ import annotations
 
 import base64
@@ -22,7 +23,9 @@ from .errors import AppError, ServiceError
 from .keys import KeyProblem
 
 CACHE, NAMES_FOR, KEPT = 300, 300, 2000
-DOWN = "The key service did not answer, so saved keys cannot be used right now. It is tried again with the next request."
+DOWN = (
+    "The key service did not answer, so saved keys cannot be used right now. It is tried again with the next request."
+)
 
 
 def _b64(data: bytes) -> str:
@@ -46,7 +49,14 @@ class AzureKeyVault:
 
     def _ask(self, path: str = "", data: dict | None = None) -> dict:
         try:
-            return net.request_json(f"{self.key}{path}?api-version={self.VERSION}", data=data, headers=self.identity.header(), timeout=10, allow_private=True, **({"method": "POST"} if data is not None else {}))
+            return net.request_json(
+                f"{self.key}{path}?api-version={self.VERSION}",
+                data=data,
+                headers=self.identity.header(),
+                timeout=10,
+                allow_private=True,
+                **({"method": "POST"} if data is not None else {}),
+            )
         except ServiceError as exc:
             if exc.upstream_status in (401, 403):
                 self.identity.ends = 0  # so the next try gets a new token
@@ -57,7 +67,11 @@ class AzureKeyVault:
 
     def wrap(self, version: str, data: bytes, bound: bytes) -> bytes:
         # RSA-OAEP cannot carry the place of the secret, so its hash goes in front of the key.
-        return _raw(self._ask(f"/{version}/wrapkey", {"alg": "RSA-OAEP-256", "value": _b64(hashlib.sha256(bound).digest() + data)})["value"])
+        return _raw(
+            self._ask(
+                f"/{version}/wrapkey", {"alg": "RSA-OAEP-256", "value": _b64(hashlib.sha256(bound).digest() + data)}
+            )["value"]
+        )
 
     def unwrap(self, version: str, data: bytes, bound: bytes) -> bytes:
         plain = _raw(self._ask(f"/{version}/unwrapkey", {"alg": "RSA-OAEP-256", "value": _b64(data)})["value"])
@@ -90,19 +104,39 @@ class HashiCorpVault:
                     self.token, self.ends = env["VAULT_TOKEN"], time.time() + 3600
                 else:
                     if env.get("VAULT_ROLE_ID"):
-                        path, body = "approle", {"role_id": env["VAULT_ROLE_ID"], "secret_id": env.get("VAULT_SECRET_ID", "")}
+                        path, body = (
+                            "approle",
+                            {"role_id": env["VAULT_ROLE_ID"], "secret_id": env.get("VAULT_SECRET_ID", "")},
+                        )
                     elif env.get("VAULT_KUBERNETES_ROLE"):
-                        path, body = "kubernetes", {"role": env["VAULT_KUBERNETES_ROLE"], "jwt": Path("/var/run/secrets/kubernetes.io/serviceaccount/token").read_text(encoding="utf-8")}
+                        path, body = (
+                            "kubernetes",
+                            {
+                                "role": env["VAULT_KUBERNETES_ROLE"],
+                                "jwt": Path("/var/run/secrets/kubernetes.io/serviceaccount/token").read_text(
+                                    encoding="utf-8"
+                                ),
+                            },
+                        )
                     else:
-                        raise KeyProblem("Set VAULT_ROLE_ID and VAULT_SECRET_ID, VAULT_KUBERNETES_ROLE, or VAULT_TOKEN.")
-                    found = net.request_json(f"{self.base}/auth/{path}/login", data=body, timeout=10, allow_private=True)["auth"]
-                    self.token, self.ends = found["client_token"], time.time() + max(120, found.get("lease_duration") or 0)
+                        raise KeyProblem(
+                            "Set VAULT_ROLE_ID and VAULT_SECRET_ID, VAULT_KUBERNETES_ROLE, or VAULT_TOKEN."
+                        )
+                    found = net.request_json(
+                        f"{self.base}/auth/{path}/login", data=body, timeout=10, allow_private=True
+                    )["auth"]
+                    self.token, self.ends = (
+                        found["client_token"],
+                        time.time() + max(120, found.get("lease_duration") or 0),
+                    )
         space = env.get("VAULT_NAMESPACE")
         return {"X-Vault-Token": self.token, **({"X-Vault-Namespace": space} if space else {})}
 
     def _ask(self, path: str, data: dict | None = None) -> dict:
         try:
-            return net.request_json(f"{self.base}/{self.mount}/{path}", data=data, headers=self._header(), timeout=10, allow_private=True).get("data", {})
+            return net.request_json(
+                f"{self.base}/{self.mount}/{path}", data=data, headers=self._header(), timeout=10, allow_private=True
+            ).get("data", {})
         except ServiceError as exc:
             if exc.upstream_status in (401, 403):
                 self.ends = 0  # the token may have ended early, so the next try signs in again
@@ -112,11 +146,23 @@ class HashiCorpVault:
         return str(self._ask("keys/" + self.name)["latest_version"])
 
     def wrap(self, version: str, data: bytes, bound: bytes) -> bytes:
-        found = self._ask("encrypt/" + self.name, {"plaintext": base64.b64encode(data).decode(), "associated_data": base64.b64encode(bound).decode(), "key_version": int(version)})
+        found = self._ask(
+            "encrypt/" + self.name,
+            {
+                "plaintext": base64.b64encode(data).decode(),
+                "associated_data": base64.b64encode(bound).decode(),
+                "key_version": int(version),
+            },
+        )
         return found["ciphertext"].encode()
 
     def unwrap(self, version: str, data: bytes, bound: bytes) -> bytes:
-        return base64.b64decode(self._ask("decrypt/" + self.name, {"ciphertext": data.decode(), "associated_data": base64.b64encode(bound).decode()})["plaintext"])
+        return base64.b64decode(
+            self._ask(
+                "decrypt/" + self.name,
+                {"ciphertext": data.decode(), "associated_data": base64.b64encode(bound).decode()},
+            )["plaintext"]
+        )
 
     def rotate(self) -> None:
         self._ask(f"keys/{self.name}/rotate", {})
@@ -138,7 +184,11 @@ class RemoteKeys:
                 self.problem = None
                 return result
             except (KeyProblem, KeyError, ValueError, TypeError) as exc:
-                raise exc if isinstance(exc, KeyProblem) else KeyProblem("The key service sent an answer that makes no sense.") from None
+                raise (
+                    exc
+                    if isinstance(exc, KeyProblem)
+                    else KeyProblem("The key service sent an answer that makes no sense.")
+                ) from None
             except AppError as exc:
                 if attempt:
                     self.problem = (time.time(), str(exc))
@@ -163,7 +213,9 @@ class RemoteKeys:
     def unwrap(self, name: str, data: bytes, bound: bytes) -> bytes:
         if not name.startswith(self.service.prefix):
             if not self.older:
-                raise KeyProblem("This key was saved with a key file. Set ASTRAFORGE_KEY_FILE until everything is sealed again.")
+                raise KeyProblem(
+                    "This key was saved with a key file. Set ASTRAFORGE_KEY_FILE until everything is sealed again."
+                )
             return self.older.unwrap(name, data, bound)
         with self.lock:
             found = self.kept.get(self._place(data, bound))

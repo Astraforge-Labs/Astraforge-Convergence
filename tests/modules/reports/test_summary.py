@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The summary for those who lead: totals only, with the time before, once a week."""
+
 from tests.modules import need
+
 need("reports")
 
 import datetime
@@ -17,7 +19,10 @@ from tests.test_people import PeopleCase
 class SummaryTests(PeopleCase):
     def setUp(self):
         super().setUp()
-        self.boss, self.dev = self.person("Boss", ("executive", EVERYWHERE)), self.person("Dev", ("tech_lead", self.red))
+        self.boss, self.dev = (
+            self.person("Boss", ("executive", EVERYWHERE)),
+            self.person("Dev", ("tech_lead", self.red)),
+        )
         for n in range(3):
             self.person(f"R{n}", ("developer", self.red))
         self.few = self.person("Solo", ("tech_lead", self.blue))
@@ -31,10 +36,16 @@ class SummaryTests(PeopleCase):
     def test_totals_only_and_small_teams_stay_hidden(self):
         found = self.call(self.boss, "GET", "/api/summary")
         lines = {x["id"]: x for x in found["lines"]}
-        self.assertEqual((lines["added"]["value"], lines["added"]["note"], found["hidden"]), (3, "3 more than in the 7 days before", 1))
+        self.assertEqual(
+            (lines["added"]["value"], lines["added"]["note"], found["hidden"]),
+            (3, "3 more than in the 7 days before", 1),
+        )
         self.assertNotIn("word", json.dumps(found))
         home = self.call(self.boss, "GET", "/api/home")["cards"]
-        self.assertEqual({i["text"]: "Fewer than" in i["note"] for c in home if c["id"] == "totals" for i in c["items"]}, {"Red": False, "Blue": self.app.db.shared} if self.app.db.shared else {"Red": False, "Blue": False})
+        self.assertEqual(
+            {i["text"]: "Fewer than" in i["note"] for c in home if c["id"] == "totals" for i in c["items"]},
+            {"Red": False, "Blue": self.app.db.shared} if self.app.db.shared else {"Red": False, "Blue": False},
+        )
         self.assertEqual([c["id"] for c in home if c["id"] == "summary"], ["summary"])
         self.assertNotIn("summary", [c["id"] for c in self.call(self.dev, "GET", "/api/home")["cards"]])
 
@@ -52,7 +63,12 @@ class SummaryTests(PeopleCase):
 
             def weekday(self):
                 return 0
-        with patch.object(module, "datetime", type("d", (), {"datetime": Monday, "timedelta": datetime.timedelta, "timezone": datetime.timezone})):
+
+        with patch.object(
+            module,
+            "datetime",
+            type("d", (), {"datetime": Monday, "timedelta": datetime.timedelta, "UTC": datetime.UTC}),
+        ):
             told = [self.app.part("reports").summary.look() for _ in range(2)]
         self.assertEqual(told, [1, 0])
         notice = next(n for n in self.call(self.boss, "GET", "/api/notifications")["items"] if n["kind"] == "summary")

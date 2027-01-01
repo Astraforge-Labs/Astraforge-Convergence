@@ -4,6 +4,7 @@
 Follows OpenAI's published flow: https://developers.openai.com/siwc/token-sharing-open-source/sign-in
 The person signs in on OpenAI's page. This app never sees their password.
 """
+
 from __future__ import annotations
 
 import base64
@@ -79,10 +80,25 @@ class ChatGPTSignIn:
         with self.lock:
             now = time.time()
             self.pending = {k: v for k, v in self.pending.items() if v["expires"] > now}
-            self.pending[state] = {"verifier": verifier, "nonce": nonce, "redirect": redirect, "client": client, "expires": now + 600}
-        query = {"client_id": client, "ext_agent_host_id": host, "response_type": "code", "redirect_uri": redirect,
-                 "scope": SCOPES, "resource": RESOURCE, "state": state, "nonce": nonce, "code_challenge_method": "S256",
-                 "code_challenge": _b64(hashlib.sha256(verifier.encode()).digest())}
+            self.pending[state] = {
+                "verifier": verifier,
+                "nonce": nonce,
+                "redirect": redirect,
+                "client": client,
+                "expires": now + 600,
+            }
+        query = {
+            "client_id": client,
+            "ext_agent_host_id": host,
+            "response_type": "code",
+            "redirect_uri": redirect,
+            "scope": SCOPES,
+            "resource": RESOURCE,
+            "state": state,
+            "nonce": nonce,
+            "code_challenge_method": "S256",
+            "code_challenge": _b64(hashlib.sha256(verifier.encode()).digest()),
+        }
         if client == "dynamic_agent_client":
             query["agent_name_hint"] = "AstraForge"
         return AUTHORIZE + "?" + urlencode(query)
@@ -97,14 +113,28 @@ class ChatGPTSignIn:
         client = query.get("client_id") or attempt["client"]
         if client == "dynamic_agent_client" or attempt["client"] not in ("dynamic_agent_client", client):
             raise AppError("OpenAI did not return a valid registration. Start again.")
-        tokens = net.request_json(TOKEN, form=urlencode({
-            "grant_type": "authorization_code", "client_id": client, "code": query.get("code", ""),
-            "code_verifier": attempt["verifier"], "redirect_uri": attempt["redirect"], "resource": RESOURCE}))
+        tokens = net.request_json(
+            TOKEN,
+            form=urlencode(
+                {
+                    "grant_type": "authorization_code",
+                    "client_id": client,
+                    "code": query.get("code", ""),
+                    "code_verifier": attempt["verifier"],
+                    "redirect_uri": attempt["redirect"],
+                    "resource": RESOURCE,
+                }
+            ),
+        )
         config = net.request_json(DISCOVERY)
         claims = verify_rs256(tokens.get("id_token", ""), net.request_json(config["jwks_uri"]).get("keys", []))
         audience = claims.get("aud")
-        if (claims.get("iss") != ISSUER or client not in ([audience] if isinstance(audience, str) else audience or [])
-                or claims.get("exp", 0) < time.time() or not hmac.compare_digest(str(claims.get("nonce")), attempt["nonce"])):
+        if (
+            claims.get("iss") != ISSUER
+            or client not in ([audience] if isinstance(audience, str) else audience or [])
+            or claims.get("exp", 0) < time.time()
+            or not hmac.compare_digest(str(claims.get("nonce")), attempt["nonce"])
+        ):
             raise AppError("The sign-in reply did not match this request. Start again.")
         if PLAN_SCOPE not in str(tokens.get("scope", "")).split():
             raise AppError("You signed in, but did not allow AstraForge to use your ChatGPT plan.")
@@ -114,9 +144,15 @@ class ChatGPTSignIn:
 
     def _save(self, tokens: dict, client: str) -> None:
         old = self.vault.get(REF)
-        self.vault.put({"client_id": client, "access": tokens["access_token"],
-                        "refresh": tokens.get("refresh_token") or old.get("refresh", ""),
-                        "expires": time.time() + int(tokens.get("expires_in", 3600))}, REF)
+        self.vault.put(
+            {
+                "client_id": client,
+                "access": tokens["access_token"],
+                "refresh": tokens.get("refresh_token") or old.get("refresh", ""),
+                "expires": time.time() + int(tokens.get("expires_in", 3600)),
+            },
+            REF,
+        )
 
     def connected(self) -> bool:
         return bool(self.vault.get(REF).get("access"))
@@ -127,8 +163,17 @@ class ChatGPTSignIn:
             if not saved.get("access"):
                 raise AppError("Sign in with ChatGPT in Models first.")
             if saved["expires"] - 120 < time.time():
-                tokens = net.request_json(TOKEN, form=urlencode({"grant_type": "refresh_token", "client_id": saved["client_id"],
-                                                                 "refresh_token": saved["refresh"], "resource": RESOURCE}))
+                tokens = net.request_json(
+                    TOKEN,
+                    form=urlencode(
+                        {
+                            "grant_type": "refresh_token",
+                            "client_id": saved["client_id"],
+                            "refresh_token": saved["refresh"],
+                            "resource": RESOURCE,
+                        }
+                    ),
+                )
                 self._save(tokens, saved["client_id"])
                 saved = self.vault.get(REF)
             return saved["access"]
@@ -138,8 +183,12 @@ class ChatGPTSignIn:
         if saved.get("refresh"):
             endpoint = net.request_json(DISCOVERY).get("revocation_endpoint")
             if endpoint:
-                net.request_json(endpoint, form=urlencode({"token": saved["refresh"], "token_type_hint": "refresh_token",
-                                                           "client_id": saved["client_id"]}))
+                net.request_json(
+                    endpoint,
+                    form=urlencode(
+                        {"token": saved["refresh"], "token_type_hint": "refresh_token", "client_id": saved["client_id"]}
+                    ),
+                )
         self.vault.put({"client_id": saved.get("client_id", "")}, REF)
         with self.db.write() as db:
             log(db, "chatgpt.signed_out", "ChatGPT plan")

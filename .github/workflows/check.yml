@@ -8,6 +8,18 @@ on:
 permissions:
   contents: read
 jobs:
+  # One layout for everyone, so that a change shows only what it changes.
+  style:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install --user ruff==0.16.9
+      - run: python3 -m ruff check .
+      - run: python3 -m ruff format --check .
+      - run: npx --yes prettier@3.10.3 --check "astraforge/**/*.{js,css}" "editors/**/*.{js,css}"
   personal:
     strategy:
       fail-fast: false

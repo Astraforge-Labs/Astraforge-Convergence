@@ -4,6 +4,7 @@
 Each secret is encrypted with its own data key (AES-256-GCM). A master key, which never enters the database,
 encrypts the data keys. A copy of the database alone therefore reveals nothing.
 """
+
 from __future__ import annotations
 
 import base64
@@ -58,14 +59,18 @@ class FileKeys:
     @staticmethod
     def create(path: Path) -> None:
         if path.exists():
-            raise KeyProblem(f"{path} already exists. Losing a master key loses every saved key, so it is never replaced.")
+            raise KeyProblem(
+                f"{path} already exists. Losing a master key loses every saved key, so it is never replaced."
+            )
         path.parent.mkdir(parents=True, exist_ok=True)
         name = secrets.token_hex(6)
         FileKeys._write(path, {name: secrets.token_bytes(32)}, name)
 
     @staticmethod
     def _write(path: Path, keys: dict[str, bytes], active: str) -> None:
-        text = json.dumps({"active": active, "keys": {n: base64.b64encode(k).decode() for n, k in keys.items()}}, indent=1)
+        text = json.dumps(
+            {"active": active, "keys": {n: base64.b64encode(k).decode() for n, k in keys.items()}}, indent=1
+        )
         handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=path.name)  # created for this account only
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as file:
@@ -85,7 +90,9 @@ class FileKeys:
                 if stamp == self.stamp:
                     return
                 if sys.platform != "win32" and info.st_mode & (stat.S_IRWXG | stat.S_IRWXO):
-                    raise KeyProblem(f"Other accounts can read {self.path}. Allow only the AstraForge account, for example with chmod 600.")
+                    raise KeyProblem(
+                        f"Other accounts can read {self.path}. Allow only the AstraForge account, for example with chmod 600."
+                    )
                 found = json.loads(self.path.read_text(encoding="utf-8"))
                 keys = {n: base64.b64decode(k, validate=True) for n, k in found["keys"].items()}
                 if found["active"] not in keys or any(len(k) != 32 for k in keys.values()):
@@ -142,8 +149,17 @@ class Envelope:
     def seal(self, ref: str, data: bytes) -> bytes:
         name, key = self.master.active(), secrets.token_bytes(32)
         wrapped = self.master.wrap(name, key, self._bound(ref, name))
-        return b"E" + json.dumps({"v": FORMAT, "master": name, "key": base64.b64encode(wrapped).decode(),
-                                  "data": base64.b64encode(encrypt(key, data, self._bound(ref, name))).decode()}).encode()
+        return (
+            b"E"
+            + json.dumps(
+                {
+                    "v": FORMAT,
+                    "master": name,
+                    "key": base64.b64encode(wrapped).decode(),
+                    "data": base64.b64encode(encrypt(key, data, self._bound(ref, name))).decode(),
+                }
+            ).encode()
+        )
 
     def open(self, ref: str, blob: bytes) -> bytes:
         if blob[:1] != b"E":
@@ -153,7 +169,11 @@ class Envelope:
             if box["v"] != FORMAT:
                 raise ValueError
             bound = self._bound(ref, box["master"])
-            return decrypt(self.master.unwrap(box["master"], base64.b64decode(box["key"]), bound), base64.b64decode(box["data"]), bound)
+            return decrypt(
+                self.master.unwrap(box["master"], base64.b64decode(box["key"]), bound),
+                base64.b64decode(box["data"]),
+                bound,
+            )
         except (ValueError, KeyError, TypeError):
             raise KeyProblem("A saved key is damaged.") from None
 
@@ -164,7 +184,15 @@ class Envelope:
     def file_key(self, ref: str) -> str:
         """A new data key for one file, wrapped with the master key."""
         name = self.master.active()
-        return json.dumps({"v": FORMAT, "master": name, "key": base64.b64encode(self.master.wrap(name, secrets.token_bytes(32), self._bound(ref, name))).decode()})
+        return json.dumps(
+            {
+                "v": FORMAT,
+                "master": name,
+                "key": base64.b64encode(
+                    self.master.wrap(name, secrets.token_bytes(32), self._bound(ref, name))
+                ).decode(),
+            }
+        )
 
     def _file_key(self, ref: str, header: str) -> bytes:
         try:
@@ -186,7 +214,15 @@ class Envelope:
         name = self.master.active()
         if json.loads(header)["master"] == name:
             return None
-        return json.dumps({"v": FORMAT, "master": name, "key": base64.b64encode(self.master.wrap(name, self._file_key(ref, header), self._bound(ref, name))).decode()})
+        return json.dumps(
+            {
+                "v": FORMAT,
+                "master": name,
+                "key": base64.b64encode(
+                    self.master.wrap(name, self._file_key(ref, header), self._bound(ref, name))
+                ).decode(),
+            }
+        )
 
     @staticmethod
     def _bound(ref: str, master: str) -> bytes:

@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """API requests: a method, a path, the permissions it needs, and the function that answers."""
+
 from __future__ import annotations
 
 import re
-from typing import Callable, NamedTuple
+from collections.abc import Callable
+from typing import NamedTuple
 
 
 class Route(NamedTuple):
@@ -22,7 +24,9 @@ class Routes(list):
 
     def __call__(self, method: str, path: str, *permissions: str):
         """Every permission named here is needed. Checks for one team belong in the service, which knows the record."""
+
         def add(function):
             self.append(Route(method, path, permissions, function))
             return function
+
         return add

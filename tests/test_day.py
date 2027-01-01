@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The day of one person: the sentence, the line, the own list, what was made, memory, and that nobody else sees any of it."""
+
 import calendar
 import datetime
 import json
@@ -28,7 +29,9 @@ class DayCase(AskCase):
 
     def meeting(self, who, title: str, starts: float, ends: float, offset: int = 0, **more) -> str:
         with access.acting_as(who):
-            return self.app.day.add_event({"title": title, "starts": at(starts, offset).now, "ends": at(ends, offset).now, **more})["id"]
+            return self.app.day.add_event(
+                {"title": title, "starts": at(starts, offset).now, "ends": at(ends, offset).now, **more}
+            )["id"]
 
 
 class SentenceTests(DayCase):
@@ -47,7 +50,9 @@ class SentenceTests(DayCase):
     def test_a_meeting_that_ended_is_asked_about_once(self):
         call = self.meeting(self.noa, "Call with the auditor", 10.5, 11)
         said = self.day(self.noa, at(11 + 5 / 60))["sentence"]
-        self.assertEqual((said["rule"], said["title"], said["about"]), ("after", "How did the call with the auditor go?", call))
+        self.assertEqual(
+            (said["rule"], said["title"], said["about"]), ("after", "How did the call with the auditor go?", call)
+        )
         self.assertIn("It ended 5 minutes ago.", said["text"])
         with access.acting_as(self.noa):
             made = self.app.day.answer(call, {"answer": "notes", "text": "She wants the list by Thursday"})
@@ -73,11 +78,18 @@ class SentenceTests(DayCase):
     def test_time_zones_and_midnight(self):
         for offset in (0, 330, -480, 840, -720):
             with self.subTest(offset):
-                for hour, hello in ((8, "Good morning, Noa."), (13, "Good afternoon, Noa."), (19, "Good evening, Noa."), (0.5, "Good evening, Noa.")):
+                for hour, hello in (
+                    (8, "Good morning, Noa."),
+                    (13, "Good afternoon, Noa."),
+                    (19, "Good evening, Noa."),
+                    (0.5, "Good evening, Noa."),
+                ):
                     self.assertEqual(self.day(self.noa, at(hour, offset))["sentence"]["title"], hello)
         self.meeting(self.noa, "Late call", 23.5, 24.25, 330)
         self.assertEqual([e["title"] for e in self.day(self.noa, at(23, 330))["events"]], ["Late call"])
-        self.assertEqual([e["title"] for e in self.day(self.noa, at(24.1, 330))["events"]], ["Late call"])  # it goes on after midnight
+        self.assertEqual(
+            [e["title"] for e in self.day(self.noa, at(24.1, 330))["events"]], ["Late call"]
+        )  # it goes on after midnight
         self.assertEqual(self.day(self.noa, at(23, 330))["events"][0]["at"], "23:30")
         self.assertEqual(self.day(self.noa, at(-1, 330))["events"], [])  # still Sunday there
 
@@ -94,7 +106,10 @@ class SentenceTests(DayCase):
             db.execute("UPDATE releases SET state='done',finished=? WHERE id=?", (at(14).now, self.release))
         page = self.day(self.lea, at(14.2))
         self.assertEqual(page["sentence"]["title"], "2.4 reached Live.")
-        self.assertEqual([(e["at"], e["to"]) for e in page["events"] if e["title"] == "2.4 reached Live"], [("14:00", f"deploy/releases/{self.release}")])
+        self.assertEqual(
+            [(e["at"], e["to"]) for e in page["events"] if e["title"] == "2.4 reached Live"],
+            [("14:00", f"deploy/releases/{self.release}")],
+        )
 
     def test_the_end_of_the_day(self):
         with access.acting_as(self.noa):
@@ -121,7 +136,10 @@ class SentenceTests(DayCase):
             self.app.projects.delete(self.foreign)
             talk = self.app.chat.create(None)["id"]
             with self.app.db.write() as db:
-                db.execute("INSERT INTO messages(conversation_id,role,content,created,finish) VALUES(?,'user','Gift cards',?,'complete')", (talk, time.time()))
+                db.execute(
+                    "INSERT INTO messages(conversation_id,role,content,created,finish) VALUES(?,'user','Gift cards',?,'complete')",
+                    (talk, time.time()),
+                )
         self.assertEqual(self.day(self.eve)["sentence"]["rule"], "unfinished")
 
 
@@ -131,7 +149,9 @@ class ListTests(DayCase):
             todo = self.app.day.add({"text": "Totals", "kind": "ticket", "record": self.task})["id"]
             self.assertEqual(self.app.day.list(clock({}))[0]["link"]["label"], "PAY-3")
             self.assertEqual(self.app.day.change(todo, {"done": True}), {"ticket": self.task})
-            self.assertEqual(self.app.db.one("SELECT stage FROM tasks WHERE id=?", self.task)["stage"], 0)  # nothing happens to the ticket by itself
+            self.assertEqual(
+                self.app.db.one("SELECT stage FROM tasks WHERE id=?", self.task)["stage"], 0
+            )  # nothing happens to the ticket by itself
             self.assertEqual(self.app.day.change(todo, {"done": False}), {"ticket": None})
 
     def test_an_item_of_another_team_cannot_be_put_on_the_list(self):
@@ -183,7 +203,13 @@ class MadeTests(DayCase):
             made = self.app.day.keep({"kind": "document", "title": "Plan for Q1", "content": {"text": "SECRET"}})["id"]
         for who in (self.lea, self.eve):
             with access.acting_as(who):
-                for work in (lambda: self.app.day.open(made), lambda: self.app.places.open("made", made), lambda: self.app.day.discard(made), lambda: self.app.day.rewrite(made, {"title": "x"}), lambda: self.app.day.share(made, None)):
+                for work in (
+                    lambda: self.app.day.open(made),
+                    lambda: self.app.places.open("made", made),
+                    lambda: self.app.day.discard(made),
+                    lambda: self.app.day.rewrite(made, {"title": "x"}),
+                    lambda: self.app.day.share(made, None),
+                ):
                     with self.assertRaises(NotFound):
                         work()
         with access.acting_as(self.ben):
@@ -193,7 +219,10 @@ class MadeTests(DayCase):
         with access.acting_as(self.lea):
             self.assertEqual(self.app.day.open(made)["content"], {"text": "SECRET"})
             self.assertEqual([m["title"] for m in self.app.day.shared()], ["Plan for Q1"])
-            for work in (lambda: self.app.day.discard(made), lambda: self.app.day.rewrite(made, {"title": "x"})):  # reading only
+            for work in (
+                lambda: self.app.day.discard(made),
+                lambda: self.app.day.rewrite(made, {"title": "x"}),
+            ):  # reading only
                 with self.assertRaises(NotFound):
                     work()
         with access.acting_as(self.eve), self.assertRaises(NotFound):
@@ -214,7 +243,13 @@ class MadeTests(DayCase):
 
     def test_wrong_forms_are_refused(self):
         with access.acting_as(self.ben):
-            for data in ({"kind": "document", "title": "", "content": {"text": "x"}}, {"kind": "script", "title": "x", "content": {}}, {"kind": "document", "title": "x", "content": {"text": 5}}, {"kind": "document", "title": "x", "content": "x"}, {"kind": "document", "title": "x", "content": {"text": "x" * 500_000}}):
+            for data in (
+                {"kind": "document", "title": "", "content": {"text": "x"}},
+                {"kind": "script", "title": "x", "content": {}},
+                {"kind": "document", "title": "x", "content": {"text": 5}},
+                {"kind": "document", "title": "x", "content": "x"},
+                {"kind": "document", "title": "x", "content": {"text": "x" * 500_000}},
+            ):
                 with self.assertRaises(AppError):
                     self.app.day.keep(data)
 
@@ -235,11 +270,20 @@ class PrivacyTests(DayCase):
         admin = self.person("Admin", ("platform_admin", "*"))
         for who in (self.lea, admin):
             with self.subTest(who.name), access.acting_as(who):
-                seen = [self.app.day.page(clock({})), self.app.day.memories(), self.app.day.events(0, time.time() * 2), self.app.history.list({}) if who.can("history.read") else ""]
+                seen = [
+                    self.app.day.page(clock({})),
+                    self.app.day.memories(),
+                    self.app.day.events(0, time.time() * 2),
+                    self.app.history.list({}) if who.can("history.read") else "",
+                ]
                 self.assertNotIn("SECRET", json.dumps(seen))
                 if self.app.db.shared:
                     for table in ("todos", "todo_refused", "memories", "made", "events", "person_settings"):
-                        self.assertEqual([r for r in self.app.db.rows(f"SELECT * FROM {table}") if r["person_id"] != who.id], [], table)
+                        self.assertEqual(
+                            [r for r in self.app.db.rows(f"SELECT * FROM {table}") if r["person_id"] != who.id],
+                            [],
+                            table,
+                        )
         with access.acting_as(self.ben):
             self.assertIn("SECRET", json.dumps(self.day(self.ben)))
 
@@ -247,14 +291,31 @@ class PrivacyTests(DayCase):
         def events():
             with access.acting_as(access.SYSTEM):
                 return self.app.db.one("SELECT count(*) AS n FROM activity")["n"]
-        ask, before = lambda *a: self.call(self.ben, *a), events()  # noqa: E731
+
+        ask, before = lambda *a: self.call(self.ben, *a), events()
         todo = ask("POST", "/api/todos", {"text": "SECRET"})["id"]
         event = ask("POST", "/api/events", {"title": "SECRET", "starts": time.time(), "ends": time.time() + 60})["id"]
-        memory, made = ask("POST", "/api/memories", {"text": "SECRET"})["id"], ask("POST", "/api/made", {"kind": "document", "title": "SECRET", "content": {"text": "x"}})["id"]
+        memory, made = (
+            ask("POST", "/api/memories", {"text": "SECRET"})["id"],
+            ask("POST", "/api/made", {"kind": "document", "title": "SECRET", "content": {"text": "x"}})["id"],
+        )
         with access.acting_as(self.ben):
             plan = self.app.plans.prepare({"do": "list.add", "text": "SECRET"})["id"]
-        for method, path, body in (("PUT", f"/api/todos/{todo}", {"done": True}), ("DELETE", f"/api/todos/{todo}", {}), ("POST", "/api/todos/tomorrow", {}), ("POST", "/api/suggestions", {"mark": "x"}), ("POST", f"/api/events/{event}/answer", {"answer": "nothing"}), ("DELETE", f"/api/events/{event}", {}),
-                                   ("PUT", f"/api/memories/{memory}", {"text": "SECRET 2"}), ("DELETE", f"/api/memories/{memory}", {}), ("PUT", f"/api/made/{made}", {"title": "SECRET 2"}), ("DELETE", f"/api/made/{made}", {}), ("PUT", "/api/day/settings", {"to": 19}), ("POST", f"/api/plans/{plan}/stop", {}), ("POST", f"/api/plans/{plan}/no", {})):
+        for method, path, body in (
+            ("PUT", f"/api/todos/{todo}", {"done": True}),
+            ("DELETE", f"/api/todos/{todo}", {}),
+            ("POST", "/api/todos/tomorrow", {}),
+            ("POST", "/api/suggestions", {"mark": "x"}),
+            ("POST", f"/api/events/{event}/answer", {"answer": "nothing"}),
+            ("DELETE", f"/api/events/{event}", {}),
+            ("PUT", f"/api/memories/{memory}", {"text": "SECRET 2"}),
+            ("DELETE", f"/api/memories/{memory}", {}),
+            ("PUT", f"/api/made/{made}", {"title": "SECRET 2"}),
+            ("DELETE", f"/api/made/{made}", {}),
+            ("PUT", "/api/day/settings", {"to": 19}),
+            ("POST", f"/api/plans/{plan}/stop", {}),
+            ("POST", f"/api/plans/{plan}/no", {}),
+        ):
             ask(method, path, body)
         self.assertEqual(events(), before)
 
@@ -263,8 +324,17 @@ class PrivacyTests(DayCase):
         with access.acting_as(access.SYSTEM):
             for table in ("todos", "memories", "events", "made"):
                 ids[table] = self.app.db.one(f"SELECT id FROM {table} WHERE person_id=?", self.ben.id)["id"]
-        for method, path in (("PUT", f"/api/todos/{ids['todos']}"), ("DELETE", f"/api/todos/{ids['todos']}"), ("PUT", f"/api/memories/{ids['memories']}"), ("DELETE", f"/api/memories/{ids['memories']}"),
-                             ("DELETE", f"/api/events/{ids['events']}"), ("POST", f"/api/events/{ids['events']}/answer"), ("GET", f"/api/made/{ids['made']}"), ("DELETE", f"/api/made/{ids['made']}"), ("POST", f"/api/made/{ids['made']}/share")):
+        for method, path in (
+            ("PUT", f"/api/todos/{ids['todos']}"),
+            ("DELETE", f"/api/todos/{ids['todos']}"),
+            ("PUT", f"/api/memories/{ids['memories']}"),
+            ("DELETE", f"/api/memories/{ids['memories']}"),
+            ("DELETE", f"/api/events/{ids['events']}"),
+            ("POST", f"/api/events/{ids['events']}/answer"),
+            ("GET", f"/api/made/{ids['made']}"),
+            ("DELETE", f"/api/made/{ids['made']}"),
+            ("POST", f"/api/made/{ids['made']}/share"),
+        ):
             with self.subTest(path), self.assertRaises(NotFound):
                 self.call(self.lea, method, path, {"text": "x", "answer": "nothing"})
 
@@ -278,7 +348,9 @@ class PrivacyTests(DayCase):
             left = {t for t in PRIVATE if self.app.db.one(f"SELECT 1 AS ok FROM {t} WHERE person_id=?", self.ben.id)}
         self.assertEqual(left, set())
         with access.acting_as(self.lea):
-            self.assertEqual(self.app.db.one("SELECT owner FROM tasks WHERE id=?", self.task)["owner"], "Ben Cole")  # the work of the team stays
+            self.assertEqual(
+                self.app.db.one("SELECT owner FROM tasks WHERE id=?", self.task)["owner"], "Ben Cole"
+            )  # the work of the team stays
 
     def test_someone_who_comes_back_keeps_everything(self):
         self.people.set_status(self.ben.id, "disabled")
@@ -295,7 +367,18 @@ class PrivacyTests(DayCase):
 class MemoryTests(DayCase):
     def ask(self, who) -> str:
         with access.acting_as(self.lea):
-            model = self.app.models.add({"provider": "custom", "name": "M", "base_url": "https://ai.example.com/v1", "key": "k", "model": "m", "context": 32000, "max_output": 2000, "team": self.red})["id"]
+            model = self.app.models.add(
+                {
+                    "provider": "custom",
+                    "name": "M",
+                    "base_url": "https://ai.example.com/v1",
+                    "key": "k",
+                    "model": "m",
+                    "context": 32000,
+                    "max_output": 2000,
+                    "team": self.red,
+                }
+            )["id"]
         fake = self.online(lambda r: (200, openai_reply("Fine.")))
         with access.acting_as(who):
             list(self.app.chat.send(self.app.chat.create(model)["id"], model, "Hello", 330))

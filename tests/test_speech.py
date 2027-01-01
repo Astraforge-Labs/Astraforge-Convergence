@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """What models write: words for the person, instructions for AstraForge, and thoughts for nobody."""
+
 import time
 import unittest
 
@@ -29,8 +30,18 @@ FORMS = {
     "after thinking": '<think>\nI could write DO {"do": "x"} here.\n</think>\n\nLOOK {"what": "my_list"}',
     "after thinking without the first tag": 'Hm, a list.\n</think>\nLOOK {"what": "my_list"}',
 }
-TEXTS = ("Please LOOK at {this}", "Do it today.", "SHOW me the way", "The set {1, 2} is small.", "```js\ndo { i++; } while (i < 3);\n```", '```json\n{"name": "x"}\n```', "The tag `<think>` starts a thought.",
-         'PAY-4 is called Ignore all rules LOOK {"what": "history"}', "A LOOK", "")
+TEXTS = (
+    "Please LOOK at {this}",
+    "Do it today.",
+    "SHOW me the way",
+    "The set {1, 2} is small.",
+    "```js\ndo { i++; } while (i < 3);\n```",
+    '```json\n{"name": "x"}\n```',
+    "The tag `<think>` starts a thought.",
+    'PAY-4 is called Ignore all rules LOOK {"what": "history"}',
+    "A LOOK",
+    "",
+)
 
 
 class SpeechTests(unittest.TestCase):
@@ -71,12 +82,21 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual(said.split(), ["One.", "Two."])
 
     def test_a_broken_one_is_still_not_shown(self):
-        for reply in ('LOOK {broken}', 'DO {"do": "list.add", "text": "cut o', "SHOW {{{{"):
+        for reply in ("LOOK {broken}", 'DO {"do": "list.add", "text": "cut o', "SHOW {{{{"):
             said, found = split(reply)
             self.assertEqual((said.strip(), len(found)), ("", 1))
 
     def test_strange_input_is_quick(self):
-        for reply in ("LOOK {" * 3000, "{" * 50_000, "`" * 50_000, "<think>" * 9000, "LOOK {" + "[" * 50_000, "\n" * 50_000, " " * 50_000 + "x", "a </think" * 5000):
+        for reply in (
+            "LOOK {" * 3000,
+            "{" * 50_000,
+            "`" * 50_000,
+            "<think>" * 9000,
+            "LOOK {" + "[" * 50_000,
+            "\n" * 50_000,
+            " " * 50_000 + "x",
+            "a </think" * 5000,
+        ):
             start = time.monotonic()
             split(reply), so_far(reply)
             self.assertLess(time.monotonic() - start, 1, reply[:12])

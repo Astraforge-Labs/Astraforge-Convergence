@@ -5,6 +5,7 @@ Cells are data only: no formulas, commands, links or instructions are executed.
 The existing reader preserves row numbers and replaces literal pipe characters
 in Excel cells before separating columns. CSV uses Python's CSV parser.
 """
+
 from __future__ import annotations
 
 import csv
@@ -24,14 +25,31 @@ OWNER = {"owner", "assignee", "assigned to"}
 DUE = {"due", "due date", "deadline", "end date"}
 AREA = {"area", "category", "component"}
 DONE = {"done", "works", "passed", "complete", "completed", "closed", "success"}
-LEVELS = {"must": 3, "high": 3, "urgent": 4, "critical": 4, "normal": 2, "medium": 2,
-          "good to have": 2, "if you mention it": 1, "low": 1}
+LEVELS = {
+    "must": 3,
+    "high": 3,
+    "urgent": 4,
+    "critical": 4,
+    "normal": 2,
+    "medium": 2,
+    "good to have": 2,
+    "if you mention it": 1,
+    "low": 1,
+}
 
 
 def _header(cells: list[str]) -> dict[str, int] | None:
     names = [re.sub(r"\s+", " ", c.strip().casefold()) for c in cells]
     found = {}
-    for key, aliases in (("title", TITLE), ("description", DESCRIPTION), ("status", STATUS), ("priority", PRIORITY), ("owner", OWNER), ("due", DUE), ("area", AREA)):
+    for key, aliases in (
+        ("title", TITLE),
+        ("description", DESCRIPTION),
+        ("status", STATUS),
+        ("priority", PRIORITY),
+        ("owner", OWNER),
+        ("due", DUE),
+        ("area", AREA),
+    ):
         places = [i for i, name in enumerate(names) if name in aliases]
         if len(places) > 1:
             raise AppError("The checklist has ambiguous columns. Choose one header per field.")
@@ -65,7 +83,11 @@ def _date(value: str, excel: bool = False) -> tuple[str | None, str]:
             except ValueError:
                 pass
         if choices:
-            return choices[0], (f"Ambiguous date {value}: chose {choices[0]} (day/month/year); alternatively {choices[1]}. Review before confirming." if len(choices) > 1 else "")
+            return choices[0], (
+                f"Ambiguous date {value}: chose {choices[0]} (day/month/year); alternatively {choices[1]}. Review before confirming."
+                if len(choices) > 1
+                else ""
+            )
     return None, f"Unrecognized due date {value!r}; left unset. Review before confirming."
 
 
@@ -77,24 +99,40 @@ def _rows(entries: Iterable[tuple[str, list[str]]], excel: bool = False) -> list
         if columns is None:
             columns = _header(cells)
             continue
+
         def cell(key):
             n = columns.get(key, -1)
             return cells[n].strip() if 0 <= n < len(cells) else ""
+
         title, status = cell("title"), cell("status")
         if not title:
             raise AppError(f"The checklist has a populated row without a task title ({source}).")
         if status.casefold() in DONE:
             continue
-        description = "\n".join([f"Source: {source}", *([f"Expected or description: {cell('description')}"] if cell("description") else []),
-                                 *([f"Original status: {status}"] if status else []),
-                                 *([f"Original priority: {cell('priority')}"] if cell("priority") else []),
-                                 *([f"Area: {cell('area')}"] if cell("area") else []),
-                                 *([f"Full title: {title}"] if len(title) > 240 else [])])
+        description = "\n".join(
+            [
+                f"Source: {source}",
+                *([f"Expected or description: {cell('description')}"] if cell("description") else []),
+                *([f"Original status: {status}"] if status else []),
+                *([f"Original priority: {cell('priority')}"] if cell("priority") else []),
+                *([f"Area: {cell('area')}"] if cell("area") else []),
+                *([f"Full title: {title}"] if len(title) > 240 else []),
+            ]
+        )
         due, note = _date(cell("due"), excel)
         if note:
             description += "\n" + note
-        result.append({"source": source, "title": title[:240], "description": description[:20000],
-                       "priority": LEVELS.get(cell("priority").casefold(), 2), "owner": cell("owner"), "due": due, "date_note": note})
+        result.append(
+            {
+                "source": source,
+                "title": title[:240],
+                "description": description[:20000],
+                "priority": LEVELS.get(cell("priority").casefold(), 2),
+                "owner": cell("owner"),
+                "due": due,
+                "date_note": note,
+            }
+        )
         if len(result) > LIMIT:
             raise AppError(f"Import at most {LIMIT} open checklist rows at a time.")
     if columns is None:
@@ -108,7 +146,7 @@ def read_xlsx(text: str) -> list[dict]:
         if line.startswith("## Sheet: "):
             if entries:
                 tables.extend(_rows(entries, excel=True))
-            sheet = line[len("## Sheet: "):]
+            sheet = line[len("## Sheet: ") :]
             entries = []
             if sheet.endswith(" (hidden)"):
                 sheet = ""
@@ -144,8 +182,14 @@ def schedule(tickets: list[dict], start: str, end: str, sprint_days: int = 7) ->
     weekdays = [date for date in dates if date.weekday() < 5]
     if not weekdays:
         raise AppError("Choose a schedule with at least one business day.")
-    sprints = [{"name": f"Sprint {i // sprint_days + 1}", "starts": str(dates[i]),
-                "ends": str(dates[min(i + sprint_days - 1, len(dates) - 1)])} for i in range(0, len(dates), sprint_days)]
+    sprints = [
+        {
+            "name": f"Sprint {i // sprint_days + 1}",
+            "starts": str(dates[i]),
+            "ends": str(dates[min(i + sprint_days - 1, len(dates) - 1)]),
+        }
+        for i in range(0, len(dates), sprint_days)
+    ]
     if len(sprints) > 50:
         raise AppError("A checklist can create at most 50 sprints.")
     for i, ticket in enumerate(tickets):

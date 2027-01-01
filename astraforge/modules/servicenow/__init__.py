@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """ServiceNow: a release can wait for a change request, and an emergency or a failed release can open an incident."""
+
 from __future__ import annotations
 
 from ...routing import Routes
@@ -9,11 +10,14 @@ from .outside import Outside
 
 routes = Routes()
 # "IF NOT EXISTS" and "IF EXISTS", because early copies made these tables in the core.
-TABLES = Change("""
+TABLES = Change(
+    """
 CREATE TABLE IF NOT EXISTS outside_changes(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, release_id TEXT NOT NULL REFERENCES releases(id) ON DELETE CASCADE, connection_id TEXT NOT NULL, number TEXT NOT NULL, title TEXT NOT NULL, url TEXT NOT NULL,
   approval TEXT NOT NULL, checked REAL NOT NULL, UNIQUE(release_id, number));
-""", "DROP POLICY IF EXISTS own ON outside_changes;" + rule("outside_changes", TEAM))
+""",
+    "DROP POLICY IF EXISTS own ON outside_changes;" + rule("outside_changes", TEAM),
+)
 
 
 def start(app) -> Outside:
@@ -33,5 +37,13 @@ def prepare_outside(app, q, id):
 
 
 module = Module(
-    id="servicenow", name="ServiceNow", about="Change requests that hold back a release, and incidents.",
-    start=start, routes=routes, changes=(TABLES,), moves=("outside_changes",), events={"release.linked": "Linked a change request"}, release="release.js")
+    id="servicenow",
+    name="ServiceNow",
+    about="Change requests that hold back a release, and incidents.",
+    start=start,
+    routes=routes,
+    changes=(TABLES,),
+    moves=("outside_changes",),
+    events={"release.linked": "Linked a change request"},
+    release="release.js",
+)

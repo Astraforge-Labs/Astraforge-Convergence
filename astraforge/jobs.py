@@ -4,6 +4,7 @@
 A worker holds a job for a short time and keeps renewing it. If the worker dies, the time runs out and another
 worker takes the job. So a job can start twice, and every handler must be safe to repeat.
 """
+
 from __future__ import annotations
 
 import json
@@ -11,9 +12,9 @@ import random
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
-from typing import Callable
 
 from . import access, monitor
 from .db import Database, new_id
@@ -43,8 +44,20 @@ class Jobs:
             raise ValueError(f"No handler for {kind}")
         job, now = new_id(), time.time()
         with nullcontext(db) if db else self.db.write() as db:
-            added = db.execute("INSERT INTO jobs(id,kind,payload,person_id,needed,once,run_after,created,trace) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-                               (job, kind, json.dumps(payload), access.current().id, " ".join(access.needed()), once, now + delay, now, monitor.trace())).rowcount
+            added = db.execute(
+                "INSERT INTO jobs(id,kind,payload,person_id,needed,once,run_after,created,trace) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                (
+                    job,
+                    kind,
+                    json.dumps(payload),
+                    access.current().id,
+                    " ".join(access.needed()),
+                    once,
+                    now + delay,
+                    now,
+                    monitor.trace(),
+                ),
+            ).rowcount
         self.added.set()
         return job if added else None
 
@@ -53,15 +66,24 @@ class Jobs:
         row = self.db.one("SELECT status,result,error FROM jobs WHERE id=? AND person_id=?", job, access.current().id)
         if not row:
             raise NotFound("That job no longer exists.")
-        return {"status": row["status"], "result": json.loads(row["result"]) if row["result"] else None, "error": row["error"]}
+        return {
+            "status": row["status"],
+            "result": json.loads(row["result"]) if row["result"] else None,
+            "error": row["error"],
+        }
 
     def dead(self) -> list[dict]:
         with access.acting_as(access.SYSTEM):  # the route needs app.manage; the list shows no content
-            return self.db.rows("SELECT id,kind,error,attempts,created,finished FROM jobs WHERE status='dead' ORDER BY finished DESC LIMIT 200")
+            return self.db.rows(
+                "SELECT id,kind,error,attempts,created,finished FROM jobs WHERE status='dead' ORDER BY finished DESC LIMIT 200"
+            )
 
     def retry(self, job: str) -> None:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            row = db.execute("UPDATE jobs SET status='waiting',attempts=0,run_after=?,error=NULL WHERE id=? AND status='dead' RETURNING kind", (time.time(), job)).fetchone()
+            row = db.execute(
+                "UPDATE jobs SET status='waiting',attempts=0,run_after=?,error=NULL WHERE id=? AND status='dead' RETURNING kind",
+                (time.time(), job),
+            ).fetchone()
             if not row:
                 raise NotFound("That job is not on the list any more.")
         with self.db.write() as db:
@@ -77,14 +99,23 @@ class Jobs:
     def claim(self) -> dict | None:
         now, holder = time.time(), new_id()
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            row = db.execute(f"""SELECT * FROM jobs WHERE (status='waiting' AND run_after<=?) OR (status='running' AND held_until<?)
-                                 ORDER BY run_after, created LIMIT 1{self.db.skip_locked}""", (now, now)).fetchone()
+            row = db.execute(
+                f"""SELECT * FROM jobs WHERE (status='waiting' AND run_after<=?) OR (status='running' AND held_until<?)
+                                 ORDER BY run_after, created LIMIT 1{self.db.skip_locked}""",
+                (now, now),
+            ).fetchone()
             if not row:
                 return None
             if row["attempts"] >= ATTEMPTS:  # it took its worker down every time
-                db.execute("UPDATE jobs SET status='dead',error=?,finished=?,holder=NULL WHERE id=?", ("The worker stopped each time it ran this.", now, row["id"]))
+                db.execute(
+                    "UPDATE jobs SET status='dead',error=?,finished=?,holder=NULL WHERE id=?",
+                    ("The worker stopped each time it ran this.", now, row["id"]),
+                )
                 return None
-            db.execute("UPDATE jobs SET status='running',attempts=attempts+1,holder=?,held_until=? WHERE id=?", (holder, now + HOLD, row["id"]))
+            db.execute(
+                "UPDATE jobs SET status='running',attempts=attempts+1,holder=?,held_until=? WHERE id=?",
+                (holder, now + HOLD, row["id"]),
+            )
             return {**dict(row), "holder": holder, "attempts": row["attempts"] + 1}
 
     def run(self, job: dict) -> None:
@@ -93,8 +124,17 @@ class Jobs:
             started = time.monotonic()
             result = self._run(job)
             seconds = time.monotonic() - started
-            monitor.measures.took("astraforge_job_seconds", "Time that jobs took", seconds, kind=job["kind"], result=result)
-            monitor.event("job", "info" if result == "done" else "warning", kind=job["kind"], result=result, attempts=job["attempts"], seconds=round(seconds, 3))
+            monitor.measures.took(
+                "astraforge_job_seconds", "Time that jobs took", seconds, kind=job["kind"], result=result
+            )
+            monitor.event(
+                "job",
+                "info" if result == "done" else "warning",
+                kind=job["kind"],
+                result=result,
+                attempts=job["attempts"],
+                seconds=round(seconds, 3),
+            )
 
     def _run(self, job: dict) -> str:
         person = access.SYSTEM if job["person_id"] == access.SYSTEM.id else self.person(job["person_id"])
@@ -102,7 +142,9 @@ class Jobs:
             with self._held(job):
                 if person is None:
                     raise AppError("The person who started this no longer has access.")
-                if job["kind"] not in self.handlers:  # a module was left out. Its work can be started again when it is back
+                if (
+                    job["kind"] not in self.handlers
+                ):  # a module was left out. Its work can be started again when it is back
                     raise AppError("The part of AstraForge that does this is not in this copy.")
                 with access.acting_as(person, tuple(job["needed"].split())):
                     for permission in access.needed():
@@ -130,13 +172,18 @@ class Jobs:
             return "dead"
         wait = min(10 * 4 ** (job["attempts"] - 1), 3600) * random.uniform(0.8, 1.2)
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            db.execute("UPDATE jobs SET status='waiting',run_after=?,error=?,holder=NULL WHERE id=? AND holder=?", (time.time() + wait, error[:500], job["id"], job["holder"]))
+            db.execute(
+                "UPDATE jobs SET status='waiting',run_after=?,error=?,holder=NULL WHERE id=? AND holder=?",
+                (time.time() + wait, error[:500], job["id"], job["holder"]),
+            )
         return "again"
 
     def _finish(self, job: dict, status: str, result: str | None = None, error: str | None = None) -> None:
         with access.acting_as(access.SYSTEM), self.db.write() as db:
-            db.execute("UPDATE jobs SET status=?,result=?,error=?,finished=?,holder=NULL WHERE id=? AND holder=?",
-                       (status, result, error and error[:500], time.time(), job["id"], job["holder"]))
+            db.execute(
+                "UPDATE jobs SET status=?,result=?,error=?,finished=?,holder=NULL WHERE id=? AND holder=?",
+                (status, result, error and error[:500], time.time(), job["id"], job["holder"]),
+            )
 
     @contextmanager
     def _held(self, job: dict):
@@ -147,10 +194,14 @@ class Jobs:
             while not stop.wait(HOLD / 4):
                 try:
                     with access.acting_as(access.SYSTEM), self.db.write() as db:
-                        if not db.execute("UPDATE jobs SET held_until=? WHERE id=? AND holder=?", (time.time() + HOLD, job["id"], job["holder"])).rowcount:
+                        if not db.execute(
+                            "UPDATE jobs SET held_until=? WHERE id=? AND holder=?",
+                            (time.time() + HOLD, job["id"], job["holder"]),
+                        ).rowcount:
                             return
                 except Exception:
                     continue  # the database may be back before the hold ends
+
         keeper = threading.Thread(target=renew, daemon=True)
         keeper.start()
         try:
@@ -165,7 +216,13 @@ class Jobs:
 
 
 class Worker:
-    def __init__(self, jobs: Jobs, count: int = 2, allowed: Callable[[], bool] = lambda: True, beat: Callable[[], None] = lambda: None):
+    def __init__(
+        self,
+        jobs: Jobs,
+        count: int = 2,
+        allowed: Callable[[], bool] = lambda: True,
+        beat: Callable[[], None] = lambda: None,
+    ):
         """`allowed` says whether this server may work now. `beat` tells the others that it runs."""
         self.jobs, self.allowed, self.beat, self.stopping = jobs, allowed, beat, threading.Event()
         self.threads = [threading.Thread(target=self._loop, args=(n == 0,), daemon=True) for n in range(count)]

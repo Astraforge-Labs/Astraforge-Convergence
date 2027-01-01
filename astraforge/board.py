@@ -3,6 +3,7 @@
 
 Every state belongs to one of four fixed categories. Reports count categories, so renaming a state changes no report.
 """
+
 from __future__ import annotations
 
 import datetime
@@ -12,14 +13,28 @@ import re
 from .errors import AppError, Conflict
 
 CATEGORIES = ("Proposed", "In progress", "Resolved", "Completed")
-TYPES = {"epic": 0, "feature": 1, "story": 2, "task": 3, "bug": 3, "finding": 3}  # a parent must stand on a higher level
+TYPES = {
+    "epic": 0,
+    "feature": 1,
+    "story": 2,
+    "task": 3,
+    "bug": 3,
+    "finding": 3,
+}  # a parent must stand on a higher level
 KINDS = ("text", "number", "date", "choice", "checkbox")
 OWN = ("description", "owner", "points", "due")  # built-in fields that a state can require
 CARD = ("type", "priority", "owner", "points", "due", "links", "parent")
 START = {
     "version": 0,
-    "states": [{"id": f"s{i}", "name": name, "category": i, "limit": None} for i, name in enumerate(("Backlog", "In progress", "Review", "Done"))],
-    "moves": None, "types": ["story", "task", "bug"], "fields": [], "required": {}, "card": ["type", "priority", "owner", "points", "due", "links"],
+    "states": [
+        {"id": f"s{i}", "name": name, "category": i, "limit": None}
+        for i, name in enumerate(("Backlog", "In progress", "Review", "Done"))
+    ],
+    "moves": None,
+    "types": ["story", "task", "bug"],
+    "fields": [],
+    "required": {},
+    "card": ["type", "priority", "owner", "points", "due", "links"],
 }
 
 
@@ -57,10 +72,21 @@ def check(data: dict, old: dict) -> dict:
     for state in given:
         category = state.get("category")
         limit = state.get("limit")
-        if category not in (0, 1, 2, 3) or limit not in (None, "", 0) and not (str(limit).isdigit() and int(limit) <= 999):
+        if (
+            category not in (0, 1, 2, 3)
+            or limit not in (None, "", 0)
+            and not (str(limit).isdigit() and int(limit) <= 999)
+        ):
             raise AppError("Each state needs a category, and a limit is a number up to 999.")
         used_now = {s["id"] for s in states}
-        states.append({"id": _id(state.get("id"), "s", used_now | (known - {state.get("id")})), "name": _name(state.get("name"), "state"), "category": category, "limit": int(limit) if limit else None})
+        states.append(
+            {
+                "id": _id(state.get("id"), "s", used_now | (known - {state.get("id")})),
+                "name": _name(state.get("name"), "state"),
+                "category": category,
+                "limit": int(limit) if limit else None,
+            }
+        )
     names = [s["name"].lower() for s in states]
     if len(set(names)) != len(names):
         raise AppError("Two states have the same name.")
@@ -73,10 +99,21 @@ def check(data: dict, old: dict) -> dict:
     fields, used = [], set()
     for field in (data.get("fields") or [])[:40]:
         kind = field.get("kind")
-        choices = [c for c in dict.fromkeys(" ".join(str(c).split())[:60] for c in field.get("choices") or []) if c][:50] if kind == "choice" else []
+        choices = (
+            [c for c in dict.fromkeys(" ".join(str(c).split())[:60] for c in field.get("choices") or []) if c][:50]
+            if kind == "choice"
+            else []
+        )
         if kind not in KINDS or kind == "choice" and not choices:
             raise AppError("Each field needs a kind, and a choice needs its values.")
-        fields.append({"id": _id(field.get("id"), "f", used), "name": _name(field.get("name"), "field"), "kind": kind, "choices": choices})
+        fields.append(
+            {
+                "id": _id(field.get("id"), "f", used),
+                "name": _name(field.get("name"), "field"),
+                "kind": kind,
+                "choices": choices,
+            }
+        )
     if len({f["name"].lower() for f in fields}) != len(fields):
         raise AppError("Two fields have the same name.")
 
@@ -87,9 +124,23 @@ def check(data: dict, old: dict) -> dict:
     types = [t for t in TYPES if t in (data.get("types") or old["types"])]
     if not types:
         raise AppError("Choose at least one type of item.")
-    return {"version": old["version"] + 1, "states": states, "moves": moves, "types": types, "fields": fields,
-            "required": {s: [f for f in wanted if f in names_ok] for s, wanted in (data.get("required") or {}).items() if s in ids and wanted},
-            "card": [c for c in (data.get("card") if data.get("card") is not None else old["card"]) if c in CARD or c in {f["id"] for f in fields}]}
+    return {
+        "version": old["version"] + 1,
+        "states": states,
+        "moves": moves,
+        "types": types,
+        "fields": fields,
+        "required": {
+            s: [f for f in wanted if f in names_ok]
+            for s, wanted in (data.get("required") or {}).items()
+            if s in ids and wanted
+        },
+        "card": [
+            c
+            for c in (data.get("card") if data.get("card") is not None else old["card"])
+            if c in CARD or c in {f["id"] for f in fields}
+        ],
+    }
 
 
 def state_of(design: dict, state: str, stage: int) -> dict:
@@ -97,7 +148,9 @@ def state_of(design: dict, state: str, stage: int) -> dict:
     for found in design["states"]:
         if found["id"] == state and found["category"] == stage:
             return found
-    same = [s for s in design["states"] if s["category"] == stage] or [s for s in design["states"] if s["category"] <= stage][-1:]
+    same = [s for s in design["states"] if s["category"] == stage] or [
+        s for s in design["states"] if s["category"] <= stage
+    ][-1:]
     return same[0]
 
 
@@ -132,9 +185,15 @@ def values(design: dict, given: dict, old: dict | None = None) -> dict:
 def missing(design: dict, state: dict, ticket: dict, fields: dict) -> list[str]:
     """Names of the fields that this state needs and that are empty."""
     names = {f["id"]: f["name"] for f in design["fields"]} | {o: o.capitalize() for o in OWN}
-    return [names[f] for f in design["required"].get(state["id"], []) if not (fields.get(f) if f not in OWN else ticket[f])]
+    return [
+        names[f] for f in design["required"].get(state["id"], []) if not (fields.get(f) if f not in OWN else ticket[f])
+    ]
 
 
 def allowed(design: dict, start: dict, target: dict) -> None:
-    if start["id"] != target["id"] and design["moves"] is not None and target["id"] not in design["moves"].get(start["id"], []):
+    if (
+        start["id"] != target["id"]
+        and design["moves"] is not None
+        and target["id"] not in design["moves"].get(start["id"], [])
+    ):
         raise Conflict(f"This board does not allow a move from {start['name']} to {target['name']}.")

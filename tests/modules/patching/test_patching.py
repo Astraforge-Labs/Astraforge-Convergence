@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Patching. deps.dev, osv.dev, endoflife.date, CISA and the code host are stand-ins, so this says nothing about the real services."""
+
 import datetime
 import json
 import os
@@ -22,8 +23,17 @@ from tests.test_coding import CodeCase  # noqa: E402
 
 NOW = datetime.date(2027, 3, 10)
 KITS_AT = Path(service.__file__).parent / "kits"
-REPORT = {"system": "ubuntu", "version": "22.04", "label": "Ubuntu 22.04 LTS", "restart": True, "software": [{"product": "postgresql", "version": "12.4"}, {"product": "<script>", "version": "1"}],
-          "updates": [{"name": "openssl", "now": "3.0.2-0ubuntu1", "to": "3.0.2-0ubuntu1.18", "security": True}, {"name": "vim<b>", "now": "8.2", "to": "8.3", "security": False}]}
+REPORT = {
+    "system": "ubuntu",
+    "version": "22.04",
+    "label": "Ubuntu 22.04 LTS",
+    "restart": True,
+    "software": [{"product": "postgresql", "version": "12.4"}, {"product": "<script>", "version": "1"}],
+    "updates": [
+        {"name": "openssl", "now": "3.0.2-0ubuntu1", "to": "3.0.2-0ubuntu1.18", "security": True},
+        {"name": "vim<b>", "now": "8.2", "to": "8.3", "security": False},
+    ],
+}
 
 
 def out(**given):
@@ -32,29 +42,85 @@ def out(**given):
 
 class RecommendTests(unittest.TestCase):
     def test_the_newest_of_the_same_line_that_is_a_few_days_old(self):
-        versions = out(all={"2.1.0": "2026-01-01", "2.3.0": "2027-01-01", "2.4.0": "2027-03-09", "2.3.9": "2027-02-01", "2.9.0rc1": "2027-01-01", "3.0.0": "2027-02-02", "2.3.5": "2027-01-15"}, bad=("2.3.9",))
-        self.assertEqual(sources.recommend("2.1.0", versions, NOW), {"better": "2.3.5", "better_date": "2027-01-15", "newest": "3.0.0", "newest_date": "2027-02-02"})
+        versions = out(
+            all={
+                "2.1.0": "2026-01-01",
+                "2.3.0": "2027-01-01",
+                "2.4.0": "2027-03-09",
+                "2.3.9": "2027-02-01",
+                "2.9.0rc1": "2027-01-01",
+                "3.0.0": "2027-02-02",
+                "2.3.5": "2027-01-15",
+            },
+            bad=("2.3.9",),
+        )
+        self.assertEqual(
+            sources.recommend("2.1.0", versions, NOW),
+            {"better": "2.3.5", "better_date": "2027-01-15", "newest": "3.0.0", "newest_date": "2027-02-02"},
+        )
         self.assertEqual(sources.recommend("3.0.0", versions, NOW)["better"], "")
-        self.assertEqual(sources.recommend("0.4.1", out(all={"0.4.3": "2026-01-01", "0.5.0": "2026-01-01"}), NOW)["better"], "0.4.3")
-        self.assertEqual(sources.recommend("v1.2.0", out(all={"v1.10.0": "2026-01-01", "v1.9.0": "2026-01-01"}), NOW)["better"], "v1.10.0")
+        self.assertEqual(
+            sources.recommend("0.4.1", out(all={"0.4.3": "2026-01-01", "0.5.0": "2026-01-01"}), NOW)["better"], "0.4.3"
+        )
+        self.assertEqual(
+            sources.recommend("v1.2.0", out(all={"v1.10.0": "2026-01-01", "v1.9.0": "2026-01-01"}), NOW)["better"],
+            "v1.10.0",
+        )
         self.assertEqual(sources.recommend("latest", versions, NOW)["better"], "")
 
     def test_libraries_from_each_kind_of_file(self):
-        files = {"requirements.txt": "Flask_Cors==3.0.1\nrequests>=2\n# x==1\nuvicorn[standard]==0.20.0 ; python_version>'3'\n", "web/package.json": json.dumps({"dependencies": {"react": "^18.0.0", "left": "1.0.0"}, "devDependencies": {"vite": "~5.0.0"}}),
-                 "web/package-lock.json": json.dumps({"packages": {"node_modules/react": {"version": "18.2.0"}, "node_modules/deep": {"version": "1.0.0"}}}), "go.mod": "module x\nrequire (\n\tgithub.com/a/b v1.2.3\n\tgolang.org/x/net v0.1.0 // indirect\n)\n",
-                 "app/App.csproj": '<PackageReference Include="Newtonsoft.Json" Version="12.0.1" />', "pom.xml": "<dependency><groupId>org.a</groupId><artifactId>b</artifactId><version>1.2</version></dependency>", "bad/package.json": "{", "x.py": "a==1"}
-        self.assertEqual({(i["ecosystem"], i["name"], i["version"]) for i in sources.libraries(files)}, {("PyPI", "flask-cors", "3.0.1"), ("PyPI", "uvicorn", "0.20.0"), ("npm", "react", "18.2.0"), ("npm", "left", "1.0.0"), ("Go", "github.com/a/b", "v1.2.3"),
-                                                                                                     ("NuGet", "newtonsoft.json", "12.0.1"), ("Maven", "org.a:b", "1.2")})
+        files = {
+            "requirements.txt": "Flask_Cors==3.0.1\nrequests>=2\n# x==1\nuvicorn[standard]==0.20.0 ; python_version>'3'\n",
+            "web/package.json": json.dumps(
+                {"dependencies": {"react": "^18.0.0", "left": "1.0.0"}, "devDependencies": {"vite": "~5.0.0"}}
+            ),
+            "web/package-lock.json": json.dumps(
+                {"packages": {"node_modules/react": {"version": "18.2.0"}, "node_modules/deep": {"version": "1.0.0"}}}
+            ),
+            "go.mod": "module x\nrequire (\n\tgithub.com/a/b v1.2.3\n\tgolang.org/x/net v0.1.0 // indirect\n)\n",
+            "app/App.csproj": '<PackageReference Include="Newtonsoft.Json" Version="12.0.1" />',
+            "pom.xml": "<dependency><groupId>org.a</groupId><artifactId>b</artifactId><version>1.2</version></dependency>",
+            "bad/package.json": "{",
+            "x.py": "a==1",
+        }
+        self.assertEqual(
+            {(i["ecosystem"], i["name"], i["version"]) for i in sources.libraries(files)},
+            {
+                ("PyPI", "flask-cors", "3.0.1"),
+                ("PyPI", "uvicorn", "0.20.0"),
+                ("npm", "react", "18.2.0"),
+                ("npm", "left", "1.0.0"),
+                ("Go", "github.com/a/b", "v1.2.3"),
+                ("NuGet", "newtonsoft.json", "12.0.1"),
+                ("Maven", "org.a:b", "1.2"),
+            },
+        )
 
 
 class PatchCase(CodeCase):
     def setUp(self):
         super().setUp()
         self.patching = self.app.part("patching")
-        self.remote.files = {"requirements.txt": "flask==2.1.0\nrequests==2.30.0\n", "package.json": '{"dependencies": {"react": "18.0.0"}}'}
+        self.remote.files = {
+            "requirements.txt": "flask==2.1.0\nrequests==2.30.0\n",
+            "package.json": '{"dependencies": {"react": "18.0.0"}}',
+        }
         self.down, self.outside = set(), []
-        self.attacked = [{"cveID": f"CVE-2020-{n:04}", "vulnerabilityName": "Old", "dateAdded": "2021-01-01", "dueDate": "2021-02-01", "knownRansomwareCampaignUse": "Unknown"} for n in range(1000, 1120)]
-        self.releases = {"flask": {"2.1.0": "2022-01-01", "2.3.3": "2023-08-01", "3.0.0": "2024-01-01"}, "requests": {"2.30.0": "2023-05-01"}, "react": {"18.0.0": "2022-03-01", "18.3.1": "2024-04-01"}}
+        self.attacked = [
+            {
+                "cveID": f"CVE-2020-{n:04}",
+                "vulnerabilityName": "Old",
+                "dateAdded": "2021-01-01",
+                "dueDate": "2021-02-01",
+                "knownRansomwareCampaignUse": "Unknown",
+            }
+            for n in range(1000, 1120)
+        ]
+        self.releases = {
+            "flask": {"2.1.0": "2022-01-01", "2.3.3": "2023-08-01", "3.0.0": "2024-01-01"},
+            "requests": {"2.30.0": "2023-05-01"},
+            "react": {"18.0.0": "2022-03-01", "18.3.1": "2024-04-01"},
+        }
 
     def answer(self, r):
         path = unquote(r["path"])
@@ -64,13 +130,60 @@ class PatchCase(CodeCase):
                 return 503, {}
         if r["host"] == "api.deps.dev":
             found = self.releases.get(path.rsplit("/", 1)[-1])
-            return (200, {"versions": [{"versionKey": {"version": v}, "publishedAt": at + "T00:00:00Z"} for v, at in found.items()]}) if found else (404, {})
+            return (
+                (
+                    200,
+                    {
+                        "versions": [
+                            {"versionKey": {"version": v}, "publishedAt": at + "T00:00:00Z"} for v, at in found.items()
+                        ]
+                    },
+                )
+                if found
+                else (404, {})
+            )
         if path.endswith("/querybatch"):
-            return 200, {"results": [{"vulns": [{"id": "GHSA-1"}]} if q["package"]["name"] == "flask" else {} for q in r["json"]["queries"]]}
+            return 200, {
+                "results": [
+                    {"vulns": [{"id": "GHSA-1"}]} if q["package"]["name"] == "flask" else {}
+                    for q in r["json"]["queries"]
+                ]
+            }
         if "/vulns/" in path:
-            return 200, {"id": "GHSA-1", "aliases": ["CVE-2023-30861"], "summary": "Session cookie leak", "modified": "2023-05-02T00:00:00Z", "affected": [{"package": {"name": "Flask"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.2.5"}]}]}]}
+            return 200, {
+                "id": "GHSA-1",
+                "aliases": ["CVE-2023-30861"],
+                "summary": "Session cookie leak",
+                "modified": "2023-05-02T00:00:00Z",
+                "affected": [
+                    {
+                        "package": {"name": "Flask"},
+                        "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.2.5"}]}],
+                    }
+                ],
+            }
         if r["host"] == "endoflife.date":
-            return 200, {"result": {"releases": [{"name": "22.04", "isEol": False, "eolFrom": "2027-04-01", "latest": {"name": "22.04.5", "date": "2024-09-01"}}] if "ubuntu" in path else [{"name": "12", "isEol": True, "eolFrom": "2024-11-14", "latest": {"name": "12.22", "date": "2024-11-14"}}]}}
+            return 200, {
+                "result": {
+                    "releases": [
+                        {
+                            "name": "22.04",
+                            "isEol": False,
+                            "eolFrom": "2027-04-01",
+                            "latest": {"name": "22.04.5", "date": "2024-09-01"},
+                        }
+                    ]
+                    if "ubuntu" in path
+                    else [
+                        {
+                            "name": "12",
+                            "isEol": True,
+                            "eolFrom": "2024-11-14",
+                            "latest": {"name": "12.22", "date": "2024-11-14"},
+                        }
+                    ]
+                }
+            }
         if r["host"] == "www.cisa.gov":
             return 200, {"vulnerabilities": self.attacked}
         return super().answer(r)
@@ -88,10 +201,16 @@ class LibraryTests(PatchCase):
     def test_a_repository_is_read_and_each_library_gets_a_word(self):
         self.watch()
         found = self.names(self.lea, all=True)
-        self.assertEqual({n: (i["state"], i["better"], i["newest"]) for n, i in found.items()}, {"flask": ("weak", "2.3.3", "3.0.0"), "requests": ("current", "", ""), "react": ("update", "18.3.1", "")})
+        self.assertEqual(
+            {n: (i["state"], i["better"], i["newest"]) for n, i in found.items()},
+            {"flask": ("weak", "2.3.3", "3.0.0"), "requests": ("current", "", ""), "react": ("update", "18.3.1", "")},
+        )
         self.assertEqual(set(self.names(self.lea)), {"flask", "react"})
         one = self.call(self.lea, "GET", "/api/patching/items/" + found["flask"]["id"])
-        self.assertEqual((one["fixed"], one["about"][0]["cves"], one["about"][0]["date"], one["editable"]), (True, ["CVE-2023-30861"], "2023-05-02", True))
+        self.assertEqual(
+            (one["fixed"], one["about"][0]["cves"], one["about"][0]["date"], one["editable"]),
+            (True, ["CVE-2023-30861"], "2023-05-02", True),
+        )
         self.assertIn("not a proof", one["unsure"])
         sent = json.dumps(self.outside)
         for word in ("o/r", "Payments", "requirements"):
@@ -100,7 +219,15 @@ class LibraryTests(PatchCase):
     def test_attackers_use_it(self):
         self.watch()
         with access.acting_as(access.SYSTEM):
-            self.attacked.append({"cveID": "CVE-2023-30861", "vulnerabilityName": "Flask", "dateAdded": "2027-01-02", "dueDate": "2027-01-23", "knownRansomwareCampaignUse": "Known"})
+            self.attacked.append(
+                {
+                    "cveID": "CVE-2023-30861",
+                    "vulnerabilityName": "Flask",
+                    "dateAdded": "2027-01-02",
+                    "dueDate": "2027-01-23",
+                    "knownRansomwareCampaignUse": "Known",
+                }
+            )
             self.patching.read_attacks()
             self.patching.read_attacks()
         self.assertEqual(self.names(self.ben)["flask"]["state"], "attacked")
@@ -117,7 +244,14 @@ class LibraryTests(PatchCase):
         self.assertEqual(self.names(self.lea)["flask"]["id"], before)  # a link stays
 
     def test_issues_of_astra_cops_that_attackers_use(self):
-        self.attacked.append({"cveID": "CVE-2026-1111", "vulnerabilityName": "OpenSSL", "dateAdded": "2026-12-20", "dueDate": "2027-01-10"})
+        self.attacked.append(
+            {
+                "cveID": "CVE-2026-1111",
+                "vulnerabilityName": "OpenSSL",
+                "dateAdded": "2026-12-20",
+                "dueDate": "2027-01-10",
+            }
+        )
         with access.acting_as(access.SYSTEM):
             self.patching.read_attacks()
         self.assertEqual([i["id"] for i in self.call(self.lea, "GET", "/api/patching")["issues"]], [self.issue])
@@ -142,14 +276,21 @@ class LibraryTests(PatchCase):
             db.execute("DELETE FROM memberships WHERE person_id=?", (self.ben.id,))
         with access.acting_as(access.SYSTEM):
             self.patching.run(place)
-        self.assertIn("may not read this code any more", self.call(self.lea, "GET", "/api/patching")["places"][0]["error"])
+        self.assertIn(
+            "may not read this code any more", self.call(self.lea, "GET", "/api/patching")["places"][0]["error"]
+        )
 
     def test_another_team_sees_and_changes_nothing(self):
         place = self.watch()
         item = self.names(self.lea)["flask"]["id"]
         page = self.call(self.eve, "GET", "/api/patching")
         self.assertEqual((page["items"], page["places"], page["machines"]), ([], [], []))
-        for method, path in (("GET", f"/api/patching/items/{item}"), ("POST", f"/api/patching/items/{item}/plan"), ("POST", f"/api/patching/places/{place}/look"), ("DELETE", f"/api/patching/places/{place}")):
+        for method, path in (
+            ("GET", f"/api/patching/items/{item}"),
+            ("POST", f"/api/patching/items/{item}/plan"),
+            ("POST", f"/api/patching/places/{place}/look"),
+            ("DELETE", f"/api/patching/places/{place}"),
+        ):
             with self.subTest(path), self.assertRaises(NotFound):
                 self.call(self.eve, method, path)
 
@@ -157,10 +298,15 @@ class LibraryTests(PatchCase):
         self.watch()
         item = self.names(self.ben)["flask"]["id"]
         plan = self.call(self.ben, "POST", f"/api/patching/items/{item}/plan", {"what": "update"})
-        self.assertEqual([x["text"] for x in plan["changes"][0]["diff"] if x["kind"] in "+-"], ["flask==2.1.0", "flask==2.3.3"])
+        self.assertEqual(
+            [x["text"] for x in plan["changes"][0]["diff"] if x["kind"] in "+-"], ["flask==2.1.0", "flask==2.3.3"]
+        )
         self.yes(self.ben, plan)
         with access.acting_as(self.ben):
-            self.assertEqual(self.app.github.open_file(self.code, "o/r", "main", "requirements.txt")["content"], "flask==2.3.3\nrequests==2.30.0\n")
+            self.assertEqual(
+                self.app.github.open_file(self.code, "o/r", "main", "requirements.txt")["content"],
+                "flask==2.3.3\nrequests==2.30.0\n",
+            )
         with self.assertRaisesRegex(AppError, "needs the tool"):  # package.json needs its lock file
             self.do(self.ben, {"do": "patch.update", "items": ["patch:" + self.names(self.ben)["react"]["id"]]})
         self.remote.files["requirements.txt"] = "flask==2.1.0 --hash=sha256:aa\n"
@@ -169,7 +315,10 @@ class LibraryTests(PatchCase):
 
     def test_a_ticket_tells_where_how_and_when(self):
         self.watch()
-        plan = self.do(self.ben, {"do": "patch.ticket", "items": ["patch:" + self.names(self.ben)["flask"]["id"]], "project": "Payments"})
+        plan = self.do(
+            self.ben,
+            {"do": "patch.ticket", "items": ["patch:" + self.names(self.ben)["flask"]["id"]], "project": "Payments"},
+        )
         self.yes(self.ben, plan)
         with access.acting_as(self.ben):
             row = self.app.db.one("SELECT title,description,priority FROM tasks WHERE title LIKE 'Update flask%'")
@@ -180,7 +329,10 @@ class LibraryTests(PatchCase):
     def test_the_ai_finds_them(self):
         self.watch()
         self.ask(self.ben, 'LOOK {"what": "patches", "urgent": true}', "Update flask first [1].")
-        self.assertIn("flask 2.1.0 in o/r | Known weakness | recommended 2.3.3 of 2023-08-01", self.asked[-1]["messages"][-1]["content"])
+        self.assertIn(
+            "flask 2.1.0 in o/r | Known weakness | recommended 2.3.3 of 2023-08-01",
+            self.asked[-1]["messages"][-1]["content"],
+        )
 
     def test_a_good_day(self):
         with access.acting_as(self.lea):
@@ -188,10 +340,19 @@ class LibraryTests(PatchCase):
             said = self.patching.when(self.red, False)
             self.assertRegex(said, r"^From (Monday|Tuesday|Wednesday|Thursday), ")
             now = time.time()
-            self.app.releases.freeze({"name": "Year end", "starts": str(service.today()), "ends": str(tomorrow + datetime.timedelta(days=20))}) if hasattr(self.app.releases, "freeze") else None
+            self.app.releases.freeze(
+                {
+                    "name": "Year end",
+                    "starts": str(service.today()),
+                    "ends": str(tomorrow + datetime.timedelta(days=20)),
+                }
+            ) if hasattr(self.app.releases, "freeze") else None
             with self.app.db.write() as db:
                 db.execute("DELETE FROM freezes")
-                db.execute("INSERT INTO freezes(id,team_id,name,starts,ends,person) VALUES(?,?,?,?,?,?)", ("f" * 32, self.red, "Year end", now - 100, now + 20 * 86400, "Lea"))
+                db.execute(
+                    "INSERT INTO freezes(id,team_id,name,starts,ends,person) VALUES(?,?,?,?,?,?)",
+                    ("f" * 32, self.red, "Year end", now - 100, now + 20 * 86400, "Lea"),
+                )
             self.assertIn("after the freeze Year end", self.patching.when(self.red, False))
             self.assertIn("emergency release", self.patching.when(self.red, True))
 
@@ -202,14 +363,30 @@ class MachineTests(PatchCase):
 
     def test_a_machine_reports_with_its_own_key(self):
         made, other = self.machine(), self.machine("db-1")
-        send = lambda key, to=made: self.app.hooks["patching"](to["id"], json.dumps(REPORT).encode(), {"x-astraforge-key": key})  # noqa: E731
-        self.assertEqual([send("wrong"), send(""), send(other["key"]), send(made["key"]), self.app.hooks["patching"]("0" * 32, b"{}", {"x-astraforge-key": made["key"]})], [False, False, False, True, False])
+        send = lambda key, to=made: self.app.hooks["patching"](
+            to["id"], json.dumps(REPORT).encode(), {"x-astraforge-key": key}
+        )
+        self.assertEqual(
+            [
+                send("wrong"),
+                send(""),
+                send(other["key"]),
+                send(made["key"]),
+                self.app.hooks["patching"]("0" * 32, b"{}", {"x-astraforge-key": made["key"]}),
+            ],
+            [False, False, False, True, False],
+        )
         self.work(self.lea)
         page = self.call(self.lea, "GET", "/api/patching")
         one = next(m for m in page["machines"] if m["name"] == "web-1")
-        self.assertEqual((one["system"], one["waiting"], one["security"], one["restart"]), ("Ubuntu 22.04 LTS", 2, 1, True))
+        self.assertEqual(
+            (one["system"], one["waiting"], one["security"], one["restart"]), ("Ubuntu 22.04 LTS", 2, 1, True)
+        )
         found = self.names(self.lea, all=True)
-        self.assertEqual({n: i["state"] for n, i in found.items()}, {"openssl": "weak", "vimb": "update", "postgresql": "ended", "Ubuntu 22.04 LTS": "update"})
+        self.assertEqual(
+            {n: i["state"] for n, i in found.items()},
+            {"openssl": "weak", "vimb": "update", "postgresql": "ended", "Ubuntu 22.04 LTS": "update"},
+        )
         self.assertEqual(found["postgresql"]["ends"], "2024-11-14")
         with access.acting_as(access.SYSTEM):
             self.assertNotIn(made["key"], json.dumps(self.app.db.rows("SELECT * FROM patch_machines"), default=str))
@@ -219,7 +396,15 @@ class MachineTests(PatchCase):
         for body in (b"", b"[]", b"{}", b"\xff", b'{"system": "x"}', b'{"system": 5, "updates": "x"}', b"[" * 100_000):
             with self.subTest(body[:20]):
                 self.assertFalse(self.app.hooks["patching"](made["id"], body, {"x-astraforge-key": made["key"]}))
-        self.assertTrue(self.app.hooks["patching"](made["id"], json.dumps({"system": "x", "updates": [5, None, {"name": ""}, {"name": "a" * 9000}], "software": [1]}).encode(), {"x-astraforge-key": made["key"]}))
+        self.assertTrue(
+            self.app.hooks["patching"](
+                made["id"],
+                json.dumps(
+                    {"system": "x", "updates": [5, None, {"name": ""}, {"name": "a" * 9000}], "software": [1]}
+                ).encode(),
+                {"x-astraforge-key": made["key"]},
+            )
+        )
         self.assertLessEqual(max(len(n) for n in self.names(self.lea, all=True)), 200)
 
     def test_a_report_from_a_file(self):
@@ -232,24 +417,39 @@ class MachineTests(PatchCase):
             self.call(self.eve, "POST", f"/api/patching/machines/{made['id']}/report", {"text": json.dumps(REPORT)})
         self.call(self.lea, "DELETE", "/api/patching/machines/" + made["id"])
         self.assertEqual(self.names(self.lea, all=True), {})
-        self.assertFalse(self.app.hooks["patching"](made["id"], json.dumps(REPORT).encode(), {"x-astraforge-key": made["key"]}))
+        self.assertFalse(
+            self.app.hooks["patching"](made["id"], json.dumps(REPORT).encode(), {"x-astraforge-key": made["key"]})
+        )
 
     @unittest.skipUnless(os.name == "posix" and Path("/etc/os-release").exists(), "needs Linux")
     def test_the_script_for_linux_makes_a_report_that_fits(self):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "report.json"
-            subprocess.run(["sh", str(KITS_AT / "report-linux.sh"), "file", str(file)], check=True, capture_output=True, timeout=120)
+            subprocess.run(
+                ["sh", str(KITS_AT / "report-linux.sh"), "file", str(file)],
+                check=True,
+                capture_output=True,
+                timeout=120,
+            )
             text = file.read_text(encoding="utf-8")
         data = json.loads(text)
         self.assertEqual(set(data), {"system", "version", "label", "restart", "software", "updates"})
         self.call(self.lea, "POST", f"/api/patching/machines/{self.machine()['id']}/report", {"text": text})
-        done = subprocess.run(["sh", str(KITS_AT / "report-linux.sh"), "http://x.example.com/a", "/dev/null"], capture_output=True, text=True, timeout=120)
+        done = subprocess.run(
+            ["sh", str(KITS_AT / "report-linux.sh"), "http://x.example.com/a", "/dev/null"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
         self.assertEqual((done.returncode, "https" in done.stderr), (2, True))
 
     def test_the_scripts_only_read(self):
         for name in KITS:
             text = self.call(self.lea, "GET", "/api/patching/kits/" + name)["text"]
-            self.assertNotRegex(text, r"(?m)^(?!\s*#).*\b(apt-get install|dnf (install|upgrade|update)\b|yum update|\.Install\(|Install-WindowsUpdate|zypper (up|patch)|shutdown|Restart-Computer)")
+            self.assertNotRegex(
+                text,
+                r"(?m)^(?!\s*#).*\b(apt-get install|dnf (install|upgrade|update)\b|yum update|\.Install\(|Install-WindowsUpdate|zypper (up|patch)|shutdown|Restart-Computer)",
+            )
         for name in ("../page.js", "mac"):
             with self.assertRaises(NotFound):
                 self.call(self.lea, "GET", "/api/patching/kits/" + name)
@@ -261,18 +461,33 @@ class OwnTests(PatchCase):
         super().setUp()
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import ed25519
+
         self.key = ed25519.Ed25519PrivateKey.generate()
         public = self.key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
         self.enterContext(patch.dict(os.environ, {"ASTRAFORGE_RELEASE_KEYS": public}))
         self.app.db.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.served = {}
         self.publish("9.0.0", b"wheel")
-        self.admin = access.Actor("admin", "Ada", {access.EVERYWHERE: frozenset({"app.use", "app.system", "scan.read"})})
+        self.admin = access.Actor(
+            "admin", "Ada", {access.EVERYWHERE: frozenset({"app.use", "app.system", "scan.read"})}
+        )
 
     def publish(self, version, data, sign=None):
         import hashlib
-        listed = json.dumps({"version": version, "files": {"astraforge.whl": hashlib.sha256(b"wheel").hexdigest()}, "security": True, "notes": "Repairs"}).encode()
-        self.served = {"release.json": listed, "release.json.sig": (sign or self.key.sign(listed).hex()).encode(), "astraforge.whl": data}
+
+        listed = json.dumps(
+            {
+                "version": version,
+                "files": {"astraforge.whl": hashlib.sha256(b"wheel").hexdigest()},
+                "security": True,
+                "notes": "Repairs",
+            }
+        ).encode()
+        self.served = {
+            "release.json": listed,
+            "release.json.sig": (sign or self.key.sign(listed).hex()).encode(),
+            "astraforge.whl": data,
+        }
 
     def answer(self, r):
         if r["host"] == "releases.example.com":
@@ -289,7 +504,9 @@ class OwnTests(PatchCase):
         self.call(self.admin, "PUT", "/api/patching/own", {"address": "https://releases.example.com/astraforge/"})
         self.assertTrue(self.step("find")["known"]["newer"])
         made = self.step("fetch")
-        self.assertEqual({p.name for p in Path(made["folder"]).iterdir()}, {"release.json", "release.json.sig", "astraforge.whl"})
+        self.assertEqual(
+            {p.name for p in Path(made["folder"]).iterdir()}, {"release.json", "release.json.sig", "astraforge.whl"}
+        )
         self.assertEqual(self.call(self.admin, "GET", "/api/patching")["own"]["ready"], "9.0.0")
         self.publish("9.0.1", b"other")
         with self.assertRaisesRegex(AppError, "was changed"):

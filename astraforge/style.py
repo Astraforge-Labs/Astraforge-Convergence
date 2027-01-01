@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """How the app looks for everyone who has not chosen something else."""
+
 import json
 
 BRAND, OLD_BRAND = "#ff9a3c", "#0e6170"

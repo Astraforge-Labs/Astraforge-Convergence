@@ -3,6 +3,7 @@
 
 Anchors, tags, merge keys and nested one-line maps are refused, because a wrong guess would be worse than an error.
 """
+
 from __future__ import annotations
 
 import json
@@ -10,7 +11,9 @@ import re
 
 from .errors import AppError
 
-KEY = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#&*!|>%@`"'\[\]{},?:-][^#]*?|[-?:][^\s#][^#]*?)\s*:(?:\s+(.*))?$""")
+KEY = re.compile(
+    r"""("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#&*!|>%@`"'\[\]{},?:-][^#]*?|[-?:][^\s#][^#]*?)\s*:(?:\s+(.*))?$"""
+)
 ITEM = r""""(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s,\[\]{}"'&*!:#][^,\[\]{}"':#]*"""
 FLOW = re.compile(rf"\[\s*(?:{ITEM})(?:\s*,\s*(?:{ITEM}))*\s*,?\s*\]")
 MAX_LINES, MAX_DEPTH = 20000, 20
@@ -102,7 +105,11 @@ class Reader:
             self.at += 1
             if rest and not rest.startswith("#"):
                 found[key] = self.scalar(rest, indent)
-            elif self.more() and (self.indent() > indent or self.indent() == indent and re.match(r"-(\s|$)", self.lines[self.at][1].strip())):
+            elif self.more() and (
+                self.indent() > indent
+                or self.indent() == indent
+                and re.match(r"-(\s|$)", self.lines[self.at][1].strip())
+            ):
                 found[key] = self.block(self.indent(), depth + 1)
             else:
                 found[key] = None
@@ -121,10 +128,17 @@ class Reader:
             return re.sub(r"(?<!\n)\n(?!\n)", " ", body) if style[1] == ">" else body
         value = self.value(text)
         if isinstance(value, str) and text[0] not in "\"'":
-            while self.at < len(self.lines) and self.lines[self.at][1].strip() and self.indent() > indent and not self.lines[self.at][1].strip().startswith("#"):
+            while (
+                self.at < len(self.lines)
+                and self.lines[self.at][1].strip()
+                and self.indent() > indent
+                and not self.lines[self.at][1].strip().startswith("#")
+            ):
                 if KEY.match(self.lines[self.at][1].strip()):
                     self.fail("is indented in a way that does not fit")
-                value += " " + re.split(r"\s#", self.lines[self.at][1].strip())[0]  # plain text that goes on in the next line
+                value += (
+                    " " + re.split(r"\s#", self.lines[self.at][1].strip())[0]
+                )  # plain text that goes on in the next line
                 self.at += 1
         return value
 
@@ -149,4 +163,6 @@ class Reader:
             return text
         if text.lower() in ("", "~", "null"):
             return None
-        return {"true": True, "false": False}.get(text.lower(), text)  # numbers stay text, because versions and codes look like numbers
+        return {"true": True, "false": False}.get(
+            text.lower(), text
+        )  # numbers stay text, because versions and codes look like numbers

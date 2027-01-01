@@ -9,7 +9,10 @@ def sample(case):
     """A person without rights is what both are about. The one who asks is the person of the personal edition, who needs no second one."""
     s, someone = case.app.part("cases"), case.app.people.everyone()[0]["id"]
     with access.acting_as(access.LOCAL_PERSON):
-        return {"case": s.cases.ask({**CASE, "people": [someone]})["id"], "hold": s.holds.start({"kind": "person", "target": someone, "reason": "SECRET reason"})["id"]}
+        return {
+            "case": s.cases.ask({**CASE, "people": [someone]})["id"],
+            "hold": s.holds.start({"kind": "person", "target": someone, "reason": "SECRET reason"})["id"],
+        }
 
 
 def changes(do):
@@ -28,6 +31,17 @@ def changes(do):
 
 
 facts = Facts(
-    routes={"GET /api/cases": "case.manage", "POST /api/cases": "case.manage", "POST /api/cases/<id>/search": "case.manage", "POST /api/cases/<id>/read": "case.manage", "POST /api/cases/<id>/export": "case.manage", "POST /api/cases/<id>/end": "case.manage",
-            "POST /api/holds": "case.manage", "POST /api/holds/<id>/end": "case.manage"},
-    ids={"cases": "case", "holds": "hold"}, sample=sample, changes=changes)
+    routes={
+        "GET /api/cases": "case.manage",
+        "POST /api/cases": "case.manage",
+        "POST /api/cases/<id>/search": "case.manage",
+        "POST /api/cases/<id>/read": "case.manage",
+        "POST /api/cases/<id>/export": "case.manage",
+        "POST /api/cases/<id>/end": "case.manage",
+        "POST /api/holds": "case.manage",
+        "POST /api/holds/<id>/end": "case.manage",
+    },
+    ids={"cases": "case", "holds": "hold"},
+    sample=sample,
+    changes=changes,
+)

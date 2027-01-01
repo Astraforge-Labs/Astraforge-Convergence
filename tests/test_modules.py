@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Parts that can be left out: what keeps the core and the modules apart, and what happens when one is missing."""
+
 import ast
 import json
 import os
@@ -45,11 +46,17 @@ class BorderTests(unittest.TestCase):
                 for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                     if isinstance(node, ast.ImportFrom) and node.level == depth + 1 and node.module:
                         self.assertIn(node.module.split(".")[0], m.needs, path)
-                    if isinstance(node, ast.ImportFrom) and node.level:  # also those inside a function, which would fail only when it runs
+                    if (
+                        isinstance(node, ast.ImportFrom) and node.level
+                    ):  # also those inside a function, which would fail only when it runs
                         base = path.parents[node.level - 1].joinpath(*(node.module or "").split("."))
                         self.assertTrue(base.is_dir() or base.with_suffix(".py").is_file(), f"{path}:{node.lineno}")
                     if isinstance(node, ast.ImportFrom) and node.level == depth + 2:
-                        self.assertNotIn(node.module, ("server", "teamserver", "postgres"), f"{path}: these start the app or need packages")
+                        self.assertNotIn(
+                            node.module,
+                            ("server", "teamserver", "postgres"),
+                            f"{path}: these start the app or need packages",
+                        )
 
     def test_the_menu_names_real_things(self):
         icons = (CODE / "web" / "icons.svg").read_text(encoding="utf-8")
@@ -62,13 +69,24 @@ class BorderTests(unittest.TestCase):
                 self.assertIn(m.tab.permission, {"", *access.PERMISSIONS})
             for place, script in (("release", m.release), ("connection", m.connection)):
                 if script:
-                    self.assertRegex(web.static(f"/modules/{m.id}/{script}").body.decode(), rf"export (async )?function {place}\(")
+                    self.assertRegex(
+                        web.static(f"/modules/{m.id}/{script}").body.decode(), rf"export (async )?function {place}\("
+                    )
             if m.page:
                 self.assertIn(f'id="i-{m.page.icon}"', icons)
                 self.assertLessEqual(set(m.page.permission.split(" ")), access.PERMISSIONS.keys())
 
     def test_only_files_for_the_browser_are_served(self):
-        for path in ("/modules/reports/measures.py", "/modules/reports/../measures.py", "/modules/reports/web/page.js", "/modules/nothing/page.js", "/modules/../server.py", "/modules/reports/%2e%2e/measures.py", "/modules/__init__.py", "/modules/reports/"):
+        for path in (
+            "/modules/reports/measures.py",
+            "/modules/reports/../measures.py",
+            "/modules/reports/web/page.js",
+            "/modules/nothing/page.js",
+            "/modules/../server.py",
+            "/modules/reports/%2e%2e/measures.py",
+            "/modules/__init__.py",
+            "/modules/reports/",
+        ):
             with self.subTest(path), self.assertRaises(NotFound):
                 web.static(path)
 
@@ -78,7 +96,13 @@ class ChoiceTests(unittest.TestCase):
         """What `active` answers for a folder with these modules."""
         modules.active.cache_clear()
         self.addCleanup(modules.active.cache_clear)
-        with patch.object(modules, "names", lambda: sorted(found)), patch.object(modules, "import_module", lambda name: type("Package", (), {"module": found[name.rsplit(".", 1)[1]]})), patch.dict(os.environ, {"ASTRAFORGE_WITHOUT": off}):
+        with (
+            patch.object(modules, "names", lambda: sorted(found)),
+            patch.object(
+                modules, "import_module", lambda name: type("Package", (), {"module": found[name.rsplit(".", 1)[1]]})
+            ),
+            patch.dict(os.environ, {"ASTRAFORGE_WITHOUT": off}),
+        ):
             return [m.id for m in modules.active()]
 
     def test_each_module_comes_after_what_it_needs(self):
@@ -89,18 +113,29 @@ class ChoiceTests(unittest.TestCase):
 
     def test_mistakes_stop_the_start(self):
         a, b = made("alpha", needs=("beta",)), made("beta")
-        for found, off, message in (({"alpha": a, "beta": b}, "beta", "alpha needs beta"), ({"beta": b}, "reprots", "unknown module: reprots"), ({"other": b}, "", "must have the id other"),
-                                    ({"alpha": a, "beta": made("beta", needs=("alpha",))}, "", "need each other")):
+        for found, off, message in (
+            ({"alpha": a, "beta": b}, "beta", "alpha needs beta"),
+            ({"beta": b}, "reprots", "unknown module: reprots"),
+            ({"other": b}, "", "must have the id other"),
+            ({"alpha": a, "beta": made("beta", needs=("alpha",))}, "", "need each other"),
+        ):
             with self.subTest(message), self.assertRaisesRegex(SystemExit, message):
                 self.active(found, off)
 
     def test_two_owners_for_one_name_stop_the_start(self):
         routes = Routes()
         routes("GET", "/api/things/<thing>", "app.use")(lambda app, q, thing: {})
-        for wrong in (made("alpha", routes=routes), made("alpha", events={"taken": "x"}), made("alpha", switch=("taken", "x", "x"))):
+        for wrong in (
+            made("alpha", routes=routes),
+            made("alpha", events={"taken": "x"}),
+            made("alpha", switch=("taken", "x", "x")),
+        ):
             core = Routes()
             core("GET", "/api/things/<id>", "app.use")(lambda app, q, id: {})
-            with patch.object(modules, "active", lambda wrong=wrong: (wrong,)), self.assertRaisesRegex(SystemExit, "names that are taken"):
+            with (
+                patch.object(modules, "active", lambda wrong=wrong: (wrong,)),
+                self.assertRaisesRegex(SystemExit, "names that are taken"),
+            ):
                 modules.join(core, {"taken": "x"}, {"taken": ("x", "x")})
 
 
@@ -118,18 +153,23 @@ class TableTests(unittest.TestCase):
         if not data.shared:
             return db.Database(self.folder)
         from astraforge.postgres import PostgresDatabase
+
         return PostgresDatabase(self.address, self.owner, self.folder, size=2)
 
     def open(self):
         if os.environ.get("ASTRAFORGE_TEST_PG"):
             from tests.pg import new_database
+
             self.owner, self.address = new_database()
             from astraforge.postgres import PostgresDatabase
+
             return PostgresDatabase(self.address, self.owner, self.folder, size=2)
         return open_database(self.folder)
 
     def test_a_module_has_its_own_tables_and_steps(self):
-        first = Change("CREATE TABLE notes(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, size REAL);", rule("notes", TEAM))
+        first = Change(
+            "CREATE TABLE notes(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, size REAL);", rule("notes", TEAM)
+        )
         second = Change("ALTER TABLE notes ADD COLUMN title TEXT NOT NULL DEFAULT '';")
         with self.with_steps(first):
             data = self.open()
@@ -142,8 +182,16 @@ class TableTests(unittest.TestCase):
             data = self.again(data)
             self.addCleanup(data.close)
             with access.acting_as(access.SYSTEM):
-                self.assertEqual(data.rows("SELECT * FROM notes"), [{"id": "n", "team_id": "red", "size": 1.5, "title": ""}])
-            self.assertEqual([(r["module"], r["number"]) for r in data.rows("SELECT module,number FROM module_versions ORDER BY number")], [("notes", 1), ("notes", 2)])
+                self.assertEqual(
+                    data.rows("SELECT * FROM notes"), [{"id": "n", "team_id": "red", "size": 1.5, "title": ""}]
+                )
+            self.assertEqual(
+                [
+                    (r["module"], r["number"])
+                    for r in data.rows("SELECT module,number FROM module_versions ORDER BY number")
+                ],
+                [("notes", 1), ("notes", 2)],
+            )
             if data.shared:
                 with access.acting_as(access.Actor("x", "X", {"blue": frozenset(access.PERMISSIONS)})):
                     self.assertEqual(data.rows("SELECT * FROM notes"), [])
@@ -154,7 +202,10 @@ class TableTests(unittest.TestCase):
         with patch.object(modules, "active", lambda: ()):
             data = self.open()
             data.close()
-        with self.with_steps(Change("CREATE TABLE notes(id TEXT PRIMARY KEY); INSERT INTO nowhere VALUES(1);")), self.assertRaises(Exception):
+        with (
+            self.with_steps(Change("CREATE TABLE notes(id TEXT PRIMARY KEY); INSERT INTO nowhere VALUES(1);")),
+            self.assertRaises(Exception),
+        ):
             self.again(data)
         with self.with_steps(Change("CREATE TABLE notes(id TEXT PRIMARY KEY);")):
             data = self.again(data)
@@ -164,9 +215,13 @@ class TableTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_the_app_account_waits_for_the_owner(self):
         from astraforge.postgres import PostgresDatabase
+
         with patch.object(modules, "active", lambda: ()):
             self.open().close()
-        with self.with_steps(Change("CREATE TABLE notes(id TEXT PRIMARY KEY);")), self.assertRaisesRegex(SystemExit, "server update"):
+        with (
+            self.with_steps(Change("CREATE TABLE notes(id TEXT PRIMARY KEY);")),
+            self.assertRaisesRegex(SystemExit, "server update"),
+        ):
             PostgresDatabase(self.address, None, self.folder, size=2)
 
 
@@ -174,13 +229,35 @@ class HookTests(AppCase):
     @unittest.skipUnless(find_spec("argon2") and find_spec("waitress"), "needs the server packages")
     def test_a_message_reaches_only_a_name_that_is_there(self):
         from astraforge.teamserver import Settings, TeamGate
+
         self.app.add_team_services("https://a.example.com")
         gate, got = TeamGate(self.app, Settings("https://a.example.com")), []
         self.app.hooks["mine"] = lambda id, raw, headers: got.append((id, raw)) or headers.get("x-key") == "right"
 
         def send(path, key="right"):
-            return web.respond(self.app, gate, web.Request("POST", path, "", {"host": "a.example.com", "content-length": "2", "x-key": key}, lambda n: b"{}", "198.51.100.1")).status
-        self.assertEqual([send("/hooks/mine/7"), send("/hooks/mine/7", "wrong"), send("/hooks/other/7"), send("/hooks/mine/7/8"), send("/hooks/mine")], [200, 401, 404, 404, 404])
+            return web.respond(
+                self.app,
+                gate,
+                web.Request(
+                    "POST",
+                    path,
+                    "",
+                    {"host": "a.example.com", "content-length": "2", "x-key": key},
+                    lambda n: b"{}",
+                    "198.51.100.1",
+                ),
+            ).status
+
+        self.assertEqual(
+            [
+                send("/hooks/mine/7"),
+                send("/hooks/mine/7", "wrong"),
+                send("/hooks/other/7"),
+                send("/hooks/mine/7/8"),
+                send("/hooks/mine"),
+            ],
+            [200, 401, 404, 404, 404],
+        )
         self.assertEqual(got, [("7", b"{}")] * 2)
 
     def test_the_core_tells_and_does_not_mind_who_listens(self):
@@ -207,6 +284,7 @@ class HookTests(AppCase):
     def test_what_happens_to_a_ticket_is_told_inside_the_same_write(self):
         def call(method, path, **body):
             return server.dispatch(self.app, access.LOCAL_PERSON, method, path, body)
+
         seen = []
         self.app.projects.listeners.append(lambda db, task, event, more: seen.append((event, more)))
         project = call("POST", "/api/projects", name="P", code="PAY")["id"]
@@ -215,14 +293,19 @@ class HookTests(AppCase):
         call("POST", f"/api/tasks/{task}/comments", text="Hello")
         with access.acting_as(access.LOCAL_PERSON):
             self.app.tickets.record("personal", "PAY-1", "pull", "https://x.example/1", "PR 1", "open")
-        self.assertEqual(seen, [("added", {}), ("moved", {}), ("commented", {}), ("linked", {"label": "PR 1", "status": "open"})])
+        self.assertEqual(
+            seen, [("added", {}), ("moved", {}), ("commented", {}), ("linked", {"label": "PR 1", "status": "open"})]
+        )
 
         def refuse(*_):
             raise Conflict("Not today.")
+
         self.app.projects.listeners.append(refuse)
         with self.assertRaisesRegex(Conflict, "Not today"):
             call("POST", f"/api/tasks/{task}/move", stage=2)
-        self.assertEqual(self.app.db.one("SELECT stage FROM tasks WHERE id=?", task)["stage"], 1)  # nothing is half done
+        self.assertEqual(
+            self.app.db.one("SELECT stage FROM tasks WHERE id=?", task)["stage"], 1
+        )  # nothing is half done
 
     def test_the_page_learns_which_modules_are_here(self):
         shown = server.dispatch(self.app, access.LOCAL_PERSON, "GET", "/api/status", {})["modules"]
@@ -262,7 +345,14 @@ class Small(unittest.TestCase):
     def run_small(self, folder: Path, code: str = SMALL, **more):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
             kept = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAFORGE_")}
-            return subprocess.run([sys.executable, "-W", "ignore", "-c", code, data], cwd=folder, env={**kept, "PYTHONPATH": str(folder), "PYTHONIOENCODING": "utf-8", **more}, capture_output=True, text=True, timeout=120)
+            return subprocess.run(
+                [sys.executable, "-W", "ignore", "-c", code, data],
+                cwd=folder,
+                env={**kept, "PYTHONPATH": str(folder), "PYTHONIOENCODING": "utf-8", **more},
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
 
 
 class WithoutTests(Small):
@@ -273,10 +363,21 @@ class WithoutTests(Small):
     @unittest.skipUnless(find_spec("psycopg"), "needs the server packages")
     def test_the_settings_file_of_a_server_counts(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as conf:
-            (Path(conf) / "astraforge.env").write_text(f"ASTRAFORGE_WITHOUT={','.join(modules.names())}\n", encoding="utf-8")
+            (Path(conf) / "astraforge.env").write_text(
+                f"ASTRAFORGE_WITHOUT={','.join(modules.names())}\n", encoding="utf-8"
+            )
             kept = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAFORGE_")}
-            done = subprocess.run([sys.executable, "-m", "astraforge", "--config", conf, "modules"], cwd=ROOT, env=kept, capture_output=True, text=True, timeout=60)
-        self.assertEqual([line.split()[1] for line in done.stdout.splitlines()], ["off"] * len(modules.names()), done.stderr)
+            done = subprocess.run(
+                [sys.executable, "-m", "astraforge", "--config", conf, "modules"],
+                cwd=ROOT,
+                env=kept,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+        self.assertEqual(
+            [line.split()[1] for line in done.stdout.splitlines()], ["off"] * len(modules.names()), done.stderr
+        )
 
     def test_the_app_works_without_any_single_module(self):
         """A module may need another one only when it says so."""

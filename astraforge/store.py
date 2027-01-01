@@ -14,6 +14,7 @@ ASTRAFORGE_FILES names the place:
 In the server edition the content is encrypted before it goes to a folder, S3 or Azure, each file with an own key, and the master
 key protects these keys. ASTRAFORGE_FILES_SEALED=no turns this off, for a company whose bucket scans what lies in it.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -52,7 +53,9 @@ class Folder:
     def __init__(self, address: str, env):
         self.root = Path(address)
         if not self.root.is_absolute():
-            raise SystemExit("ASTRAFORGE_FILES needs the full path of the folder, such as folder:/var/lib/astraforge/files")
+            raise SystemExit(
+                "ASTRAFORGE_FILES needs the full path of the folder, such as folder:/var/lib/astraforge/files"
+            )
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     def _place(self, key: str) -> Path:
@@ -83,7 +86,14 @@ class Service:
     def __init__(self, address: str, env):
         parts = urlsplit(address)
         own = parts.hostname in ("localhost", "127.0.0.1")
-        if parts.scheme != "https" and not (own and parts.scheme == "http") or not parts.hostname or parts.query or parts.fragment or parts.username:
+        if (
+            parts.scheme != "https"
+            and not (own and parts.scheme == "http")
+            or not parts.hostname
+            or parts.query
+            or parts.fragment
+            or parts.username
+        ):
             raise SystemExit("ASTRAFORGE_FILES needs a full address that starts with https://")
         self.base, self.env = address.rstrip("/"), env
 
@@ -92,8 +102,19 @@ class Service:
             raise AppError("That file does not exist.")
         address = f"{self.base}/{key}"
         for again in (True, False):
-            headers = {"Accept": "*/*", **({"Content-Type": "application/octet-stream"} if method == "PUT" else {}), **self.headers(method, address, body)}
-            with net.open_url(address, method=method, headers=headers, body=body or (b"" if method == "PUT" else None), timeout=60, allow_private=True) as reply:
+            headers = {
+                "Accept": "*/*",
+                **({"Content-Type": "application/octet-stream"} if method == "PUT" else {}),
+                **self.headers(method, address, body),
+            }
+            with net.open_url(
+                address,
+                method=method,
+                headers=headers,
+                body=body or (b"" if method == "PUT" else None),
+                timeout=60,
+                allow_private=True,
+            ) as reply:
                 if reply.status in good:
                     return net.read_limited(reply, MOST + 1024) if method == "GET" else b""
                 said = reply.read(2000)
@@ -122,33 +143,63 @@ class Bucket(Service):
 
     def __init__(self, address: str, env):
         super().__init__(address, env)
-        self.region, self.keys, self.ends, self.lock = env.get("AWS_REGION") or env.get("AWS_DEFAULT_REGION") or "us-east-1", None, 0.0, threading.Lock()
+        self.region, self.keys, self.ends, self.lock = (
+            env.get("AWS_REGION") or env.get("AWS_DEFAULT_REGION") or "us-east-1",
+            None,
+            0.0,
+            threading.Lock(),
+        )
 
     def _keys(self) -> dict:
         """From the environment, or from the role of the container, which changes them every few hours."""
         env = self.env
         if env.get("AWS_ACCESS_KEY_ID"):
-            return {"id": env["AWS_ACCESS_KEY_ID"], "secret": env.get("AWS_SECRET_ACCESS_KEY", ""), "token": env.get("AWS_SESSION_TOKEN", "")}
+            return {
+                "id": env["AWS_ACCESS_KEY_ID"],
+                "secret": env.get("AWS_SECRET_ACCESS_KEY", ""),
+                "token": env.get("AWS_SESSION_TOKEN", ""),
+            }
         with self.lock:
             if not self.keys or self.ends < time.time() + 300:
                 given = self._role()
-                self.keys, self.ends = {"id": given["AccessKeyId"], "secret": given["SecretAccessKey"], "token": given.get("Token", "")}, time.time() + 3600
+                self.keys, self.ends = (
+                    {"id": given["AccessKeyId"], "secret": given["SecretAccessKey"], "token": given.get("Token", "")},
+                    time.time() + 3600,
+                )
                 try:
                     import datetime
-                    self.ends = datetime.datetime.fromisoformat(str(given["Expiration"]).replace("Z", "+00:00")).timestamp()
+
+                    self.ends = datetime.datetime.fromisoformat(
+                        str(given["Expiration"]).replace("Z", "+00:00")
+                    ).timestamp()
                 except (KeyError, ValueError):
                     pass
             return self.keys
 
     def _role(self) -> dict:
-        full, short = self.env.get("AWS_CONTAINER_CREDENTIALS_FULL_URI"), self.env.get("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI")
+        full, short = (
+            self.env.get("AWS_CONTAINER_CREDENTIALS_FULL_URI"),
+            self.env.get("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"),
+        )
         parts = urlsplit(full or "http://169.254.170.2" + (short or ""))
-        if not (full or short) or parts.scheme != "http" or parts.hostname not in ("169.254.170.2", "169.254.170.23", "127.0.0.1", "localhost"):
-            raise ServiceError("This server has no key and no role for the bucket. Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or give the container a role.")
+        if (
+            not (full or short)
+            or parts.scheme != "http"
+            or parts.hostname not in ("169.254.170.2", "169.254.170.23", "127.0.0.1", "localhost")
+        ):
+            raise ServiceError(
+                "This server has no key and no role for the bucket. Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or give the container a role."
+            )
         file, headers = self.env.get("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"), {}
-        if token := Path(file).read_text(encoding="utf-8").strip() if file else self.env.get("AWS_CONTAINER_AUTHORIZATION_TOKEN", ""):
+        if (
+            token := Path(file).read_text(encoding="utf-8").strip()
+            if file
+            else self.env.get("AWS_CONTAINER_AUTHORIZATION_TOKEN", "")
+        ):
             headers["Authorization"] = token
-        link = http.client.HTTPConnection(parts.hostname, parts.port or 80, timeout=5)  # only these addresses, which `net` refuses for everything else
+        link = http.client.HTTPConnection(
+            parts.hostname, parts.port or 80, timeout=5
+        )  # only these addresses, which `net` refuses for everything else
         try:
             link.request("GET", (parts.path or "/") + ("?" + parts.query if parts.query else ""), headers=headers)
             reply = link.getresponse()
@@ -166,15 +217,40 @@ class Bucket(Service):
 
     def headers(self, method: str, address: str, body: bytes) -> dict:
         keys, parts, now = self._keys(), urlsplit(address), time.gmtime()
-        moment, day, content = time.strftime("%Y%m%dT%H%M%SZ", now), time.strftime("%Y%m%d", now), hashlib.sha256(body).hexdigest()
-        signed = {"host": parts.netloc, "x-amz-content-sha256": content, "x-amz-date": moment, **({"x-amz-security-token": keys["token"]} if keys["token"] else {})}
+        moment, day, content = (
+            time.strftime("%Y%m%dT%H%M%SZ", now),
+            time.strftime("%Y%m%d", now),
+            hashlib.sha256(body).hexdigest(),
+        )
+        signed = {
+            "host": parts.netloc,
+            "x-amz-content-sha256": content,
+            "x-amz-date": moment,
+            **({"x-amz-security-token": keys["token"]} if keys["token"] else {}),
+        }
         names, scope = ";".join(sorted(signed)), f"{day}/{self.region}/s3/aws4_request"
-        request = "\n".join([method, quote(parts.path or "/", safe="/-_.~%"), "", *(f"{k}:{signed[k]}" for k in sorted(signed)), "", names, content])
-        text, key = "\n".join(["AWS4-HMAC-SHA256", moment, scope, hashlib.sha256(request.encode()).hexdigest()]), ("AWS4" + keys["secret"]).encode()
+        request = "\n".join(
+            [
+                method,
+                quote(parts.path or "/", safe="/-_.~%"),
+                "",
+                *(f"{k}:{signed[k]}" for k in sorted(signed)),
+                "",
+                names,
+                content,
+            ]
+        )
+        text, key = (
+            "\n".join(["AWS4-HMAC-SHA256", moment, scope, hashlib.sha256(request.encode()).hexdigest()]),
+            ("AWS4" + keys["secret"]).encode(),
+        )
         for step in (day, self.region, "s3", "aws4_request"):
             key = hmac.new(key, step.encode(), hashlib.sha256).digest()
         signature = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()
-        return {**{k: v for k, v in signed.items() if k != "host"}, "Authorization": f"AWS4-HMAC-SHA256 Credential={keys['id']}/{scope}, SignedHeaders={names}, Signature={signature}"}
+        return {
+            **{k: v for k, v in signed.items() if k != "host"},
+            "Authorization": f"AWS4-HMAC-SHA256 Credential={keys['id']}/{scope}, SignedHeaders={names}, Signature={signature}",
+        }
 
     def put(self, key: str, data: bytes) -> None:
         self.ask("PUT", key, data)
@@ -198,7 +274,12 @@ class Blob(Service):
         self.identity.ends = 0
 
     def headers(self, method: str, address: str, body: bytes) -> dict:
-        return {**self.identity.header(), "x-ms-version": "2023-11-03", "x-ms-date": time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime()), **({"x-ms-blob-type": "BlockBlob"} if method == "PUT" else {})}
+        return {
+            **self.identity.header(),
+            "x-ms-version": "2023-11-03",
+            "x-ms-date": time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime()),
+            **({"x-ms-blob-type": "BlockBlob"} if method == "PUT" else {}),
+        }
 
     def put(self, key: str, data: bytes) -> None:
         self.ask("PUT", key, data, good=(201,))
@@ -215,7 +296,9 @@ def open_place(address: str, env=os.environ):
         return Inside()
     kind, _, rest = address.partition(":")
     if kind not in PLACES or not rest:
-        raise SystemExit("ASTRAFORGE_FILES starts with folder: or s3: or azure:. Leave it empty to keep files in the database.")
+        raise SystemExit(
+            "ASTRAFORGE_FILES starts with folder: or s3: or azure:. Leave it empty to keep files in the database."
+        )
     return PLACES[kind](rest, env)
 
 
@@ -234,23 +317,28 @@ class Scanner:
 
     def check(self, data: bytes) -> None:
         try:
-            with (socket.create_connection(self.target, 10) if self.target else socket.socket(socket.AF_UNIX)) as link:
+            with socket.create_connection(self.target, 10) if self.target else socket.socket(socket.AF_UNIX) as link:
                 link.settimeout(60)
                 if self.path:
                     link.connect(self.path)
                 link.sendall(b"zINSTREAM\0")
                 for at in range(0, len(data), 65536):
-                    piece = data[at:at + 65536]
+                    piece = data[at : at + 65536]
                     link.sendall(struct.pack(">I", len(piece)) + piece)
                 link.sendall(struct.pack(">I", 0))
                 reply = b""
                 while not reply.endswith(b"\0") and len(reply) < 4096 and (more := link.recv(4096)):
                     reply += more
         except OSError:
-            raise ServiceError("The scanner for malware does not answer, so no file is taken now. Tell your administrator.") from None
+            raise ServiceError(
+                "The scanner for malware does not answer, so no file is taken now. Tell your administrator."
+            ) from None
         text = reply.rstrip(b"\0\n").decode("utf-8", "replace")
         if text.endswith(" FOUND"):
-            raise AppError("This file was refused. The scanner found malware in it: " + re.sub(r"[^\w .:/-]", "", text.removeprefix("stream: ").removesuffix(" FOUND"))[:100])
+            raise AppError(
+                "This file was refused. The scanner found malware in it: "
+                + re.sub(r"[^\w .:/-]", "", text.removeprefix("stream: ").removesuffix(" FOUND"))[:100]
+            )
         if text != "stream: OK":
             raise ServiceError("The scanner for malware could not check this file, so it was not taken.")
 
@@ -260,12 +348,19 @@ class Store:
     """Puts content away and brings it back. Whoever asks has checked before that this person may have the file."""
 
     def __init__(self, db: Database, jobs=None, env=os.environ, seals=None):
-        self.seals = seals if hasattr(seals, "seal_file") and env.get("ASTRAFORGE_FILES_SEALED", "").lower() not in ("no", "0", "false", "off") else None
+        self.seals = (
+            seals
+            if hasattr(seals, "seal_file")
+            and env.get("ASTRAFORGE_FILES_SEALED", "").lower() not in ("no", "0", "false", "off")
+            else None
+        )
         self.opens = seals if hasattr(seals, "open_file") else None
         self.db, self.place = db, open_place(env.get("ASTRAFORGE_FILES", ""), env)
         before = open_place(env.get("ASTRAFORGE_FILES_BEFORE", ""), env)
         if before.name == self.place.name != "database":
-            raise SystemExit("ASTRAFORGE_FILES and ASTRAFORGE_FILES_BEFORE name two places of the same kind. Move the files into the database first, and then on.")
+            raise SystemExit(
+                "ASTRAFORGE_FILES and ASTRAFORGE_FILES_BEFORE name two places of the same kind. Move the files into the database first, and then on."
+            )
         self.places = {before.name: before, "database": Inside(), self.place.name: self.place}
         self.scanner = Scanner(env["ASTRAFORGE_SCANNER"]) if env.get("ASTRAFORGE_SCANNER") else None
         if jobs:
@@ -290,7 +385,18 @@ class Store:
         with access.acting_as(access.SYSTEM):
             header = self._key(key)
             with self.db.write() as db:
-                db.execute("INSERT INTO stored(id,place,size,sha256,data,created,sealed) VALUES(?,?,?,?,?,?,?)", (key, self.place.name, len(data), hashlib.sha256(data).hexdigest(), None if self.outside else data, time.time(), header))
+                db.execute(
+                    "INSERT INTO stored(id,place,size,sha256,data,created,sealed) VALUES(?,?,?,?,?,?,?)",
+                    (
+                        key,
+                        self.place.name,
+                        len(data),
+                        hashlib.sha256(data).hexdigest(),
+                        None if self.outside else data,
+                        time.time(),
+                        header,
+                    ),
+                )
             if self.outside:
                 self._reach(lambda: self.place.put(key, self._shut(key, header, data)))
         return key
@@ -322,7 +428,18 @@ class Store:
     def bring(self, db, key: str, data: bytes, created: float) -> None:
         """Content that keeps its name, when a personal edition moves in. The caller holds the write and works as the system."""
         header = self._key(key)
-        db.execute("INSERT INTO stored(id,place,size,sha256,data,created,sealed) VALUES(?,?,?,?,?,?,?)", (key, self.place.name, len(data), hashlib.sha256(data).hexdigest(), None if self.outside else data, created, header))
+        db.execute(
+            "INSERT INTO stored(id,place,size,sha256,data,created,sealed) VALUES(?,?,?,?,?,?,?)",
+            (
+                key,
+                self.place.name,
+                len(data),
+                hashlib.sha256(data).hexdigest(),
+                None if self.outside else data,
+                created,
+                header,
+            ),
+        )
         if self.outside:
             self._reach(lambda: self.place.put(key, self._shut(key, header, data)))
 
@@ -334,15 +451,23 @@ class Store:
             raise ServiceError("This file lies in a place that is not set up any more. Ask your administrator.")
         else:
             data = self._reach(lambda: self.places[row["place"]].get(key))
-        whole = lambda found: len(found) == row["size"] and hmac.compare_digest(hashlib.sha256(found).hexdigest(), row["sha256"])  # noqa: E731
-        if row["sealed"] and not (row["sealed"].startswith("?") and whole(data)):  # with the mark, the open content may still lie there
+        whole = lambda found: (
+            len(found) == row["size"] and hmac.compare_digest(hashlib.sha256(found).hexdigest(), row["sha256"])
+        )
+        if row["sealed"] and not (
+            row["sealed"].startswith("?") and whole(data)
+        ):  # with the mark, the open content may still lie there
             if not self.opens:
-                raise ServiceError("This file is encrypted, and this server has no master key for it. Ask your administrator.")
+                raise ServiceError(
+                    "This file is encrypted, and this server has no master key for it. Ask your administrator."
+                )
             try:
                 data = self.opens.open_file("file:" + key, row["sealed"].lstrip("?"), data)
             except Exception as exc:
                 print(f"Files: {key}: {type(exc).__name__}: {exc}", flush=True)  # our own words, see keys.py
-                raise AppError("This file was changed outside of AstraForge, or its key is missing, so it is not given out.") from None
+                raise AppError(
+                    "This file was changed outside of AstraForge, or its key is missing, so it is not given out."
+                ) from None
         if not whole(data):
             raise AppError("This file was changed outside of AstraForge, so it is not given out.")
         return data
@@ -352,7 +477,10 @@ class Store:
         gone = 0
         with access.acting_as(access.SYSTEM):
             for key in keys:
-                row = self.db.one("SELECT place FROM stored s WHERE id=? AND NOT EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=s.id)", key)  # a legal hold keeps it
+                row = self.db.one(
+                    "SELECT place FROM stored s WHERE id=? AND NOT EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=s.id)",
+                    key,
+                )  # a legal hold keeps it
                 if not row:
                     continue
                 try:
@@ -368,7 +496,10 @@ class Store:
     def clean(self, now: float | None = None) -> dict:
         """Removes content that belongs to no file, no ticket and nothing in the bin."""
         with access.acting_as(access.SYSTEM):
-            rows = self.db.rows("SELECT s.id FROM stored s WHERE s.created<? AND NOT EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM talk_files t WHERE t.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM shelf_items i WHERE i.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM shelf_versions v WHERE v.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM files f WHERE f.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM attachments a WHERE a.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM bin b WHERE b.data LIKE '%' || s.id || '%')", (now or time.time()) - LEFT)
+            rows = self.db.rows(
+                "SELECT s.id FROM stored s WHERE s.created<? AND NOT EXISTS(SELECT 1 FROM held_copies h WHERE h.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM talk_files t WHERE t.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM shelf_items i WHERE i.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM shelf_versions v WHERE v.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM files f WHERE f.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM attachments a WHERE a.stored_id=s.id) AND NOT EXISTS(SELECT 1 FROM bin b WHERE b.data LIKE '%' || s.id || '%')",
+                (now or time.time()) - LEFT,
+            )
         return {"removed": self.drop([r["id"] for r in rows])}
 
     def move(self, say=print) -> int:
@@ -376,22 +507,33 @@ class Store:
         moved = 0
         with access.acting_as(access.SYSTEM):
             again = self.seals is not None and self.outside  # what lies here without a seal gets one
-            for row in self.db.rows("SELECT id,place,sealed FROM stored WHERE place<>? OR ?=1 AND (sealed='' OR substr(sealed,1,1)='?') ORDER BY created", self.place.name, int(again)):
+            for row in self.db.rows(
+                "SELECT id,place,sealed FROM stored WHERE place<>? OR ?=1 AND (sealed='' OR substr(sealed,1,1)='?') ORDER BY created",
+                self.place.name,
+                int(again),
+            ):
                 key, header = row["id"], row["sealed"]
                 data = self.get(key)
                 if row["place"] != self.place.name:
                     header = self._key(key)
                     if self.outside:
-                        self._reach(lambda key=key, header=header, data=data: self.place.put(key, self._shut(key, header, data)))
+                        self._reach(
+                            lambda key=key, header=header, data=data: self.place.put(key, self._shut(key, header, data))
+                        )
                     with self.db.write() as db:
-                        db.execute("UPDATE stored SET place=?,data=?,sealed=? WHERE id=?", (self.place.name, None if self.outside else data, header, key))
+                        db.execute(
+                            "UPDATE stored SET place=?,data=?,sealed=? WHERE id=?",
+                            (self.place.name, None if self.outside else data, header, key),
+                        )
                     if row["place"] != "database":
                         self.places[row["place"]].drop(key)
                 else:  # the mark comes first, so that a stop in the middle leaves a file that can be read
                     header = header or "?" + self._key(key)
                     with self.db.write() as db:
                         db.execute("UPDATE stored SET sealed=? WHERE id=?", (header, key))
-                    self._reach(lambda key=key, header=header, data=data: self.place.put(key, self._shut(key, header, data)))
+                    self._reach(
+                        lambda key=key, header=header, data=data: self.place.put(key, self._shut(key, header, data))
+                    )
                     with self.db.write() as db:
                         db.execute("UPDATE stored SET sealed=? WHERE id=?", (header.lstrip("?"), key))
                 moved += 1

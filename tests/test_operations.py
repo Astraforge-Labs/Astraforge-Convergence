@@ -23,9 +23,11 @@ class ReleaseTests(AppCase):
         release = Release(self.app.db, name)
         worker = Worker(self.app.jobs, 1, release.active, release.beat)
         worker.start()
-        end = time.monotonic() + (30 if until else seconds)  # a slow computer may take longer, and a job that must run gets that time
+        end = time.monotonic() + (
+            30 if until else seconds
+        )  # a slow computer may take longer, and a job that must run gets that time
         while time.monotonic() < end and not (until and until()):
-            time.sleep(.05)
+            time.sleep(0.05)
         worker.stop(5)
 
     def test_only_the_active_release_runs_jobs(self):
@@ -58,7 +60,9 @@ class ReleaseTests(AppCase):
         app.jobs.add("bad", {})
         app.jobs.run(app.jobs.claim())
         with app.db.write() as db:
-            db.execute("INSERT INTO connections(id,connector,name,config,created,team_id,status) VALUES('c','github','x','{}',1,'personal','failing')")
+            db.execute(
+                "INSERT INTO connections(id,connector,name,config,created,team_id,status) VALUES('c','github','x','{}',1,'personal','failing')"
+            )
         app.release.started = time.time()
         with patch("astraforge.release.time.time", return_value=time.time() + 3 * 86400):
             found = system(app)
@@ -81,6 +85,7 @@ class LogTests(AppCase):
     @unittest.skipUnless(find_spec("argon2") and find_spec("waitress"), "needs the server packages")
     def test_a_request_can_be_followed_into_its_job_without_private_text(self):
         from astraforge.teamserver import Application, Settings, TeamGate
+
         app = self.app
         app.add_team_services("https://a.example.com")
         team = app.people.add_team("Payments", None)["id"]
@@ -92,19 +97,37 @@ class LogTests(AppCase):
 
         def ask(method, path, body=None, trace="", token=""):
             raw, seen = json.dumps(body or {}).encode(), []
-            env = {"REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": "", "REMOTE_ADDR": "198.51.100.7", "HTTP_HOST": "a.example.com", "HTTP_ORIGIN": "https://a.example.com", "CONTENT_TYPE": "application/json",
-                   "CONTENT_LENGTH": str(len(raw)), "HTTP_COOKIE": f"__Host-astraforge={session}", "HTTP_TRACEPARENT": trace, "wsgi.input": io.BytesIO(raw), **({"HTTP_AUTHORIZATION": token} if token else {})}
+            env = {
+                "REQUEST_METHOD": method,
+                "PATH_INFO": path,
+                "QUERY_STRING": "",
+                "REMOTE_ADDR": "198.51.100.7",
+                "HTTP_HOST": "a.example.com",
+                "HTTP_ORIGIN": "https://a.example.com",
+                "CONTENT_TYPE": "application/json",
+                "CONTENT_LENGTH": str(len(raw)),
+                "HTTP_COOKIE": f"__Host-astraforge={session}",
+                "HTTP_TRACEPARENT": trace,
+                "wsgi.input": io.BytesIO(raw),
+                **({"HTTP_AUTHORIZATION": token} if token else {}),
+            }
             if path == "/metrics":
                 env.pop("HTTP_COOKIE")
             parts = server(env, lambda status, headers: seen.append(status))
             body = b"".join(parts)
             getattr(parts, "close", lambda: None)()
             return int(seen[0].split()[0]), body
+
         trace = "ab" * 16
         with self.lines() as lines:
             app.jobs.handlers["scan"] = lambda payload, job: (_ for _ in ()).throw(ServiceError("planted words", 404))
             with patch.object(type(app.db), "shared", True):
-                status, reply = ask("POST", "/api/scans", {"connection": "planted words", "repo": "sk-planted-key", "branch": "main"}, f"00-{trace}-{'cd' * 8}-01")
+                status, reply = ask(
+                    "POST",
+                    "/api/scans",
+                    {"connection": "planted words", "repo": "sk-planted-key", "branch": "main"},
+                    f"00-{trace}-{'cd' * 8}-01",
+                )
             self.assertEqual(status, 200, reply)
             while job := app.jobs.claim():
                 app.jobs.run(job)
@@ -113,7 +136,10 @@ class LogTests(AppCase):
             ask("GET", f"/api/projects/{asha}planted")
             ask("POST", "/api/tasks/x/move", {"stage": "sk-planted-key"})
         same = [line for line in lines if line["trace_id"] == trace]
-        self.assertEqual([(line["event"], line.get("kind") or line.get("route")) for line in same], [("request", "/api/scans"), ("job", "scan")])
+        self.assertEqual(
+            [(line["event"], line.get("kind") or line.get("route")) for line in same],
+            [("request", "/api/scans"), ("job", "scan")],
+        )
         self.assertIn("/api/projects/<id>", {line.get("route") for line in lines})
         self.assertTrue(any(line["event"] == "error" and line["error"] == "ZeroDivisionError" for line in lines))
         for private in (*PRIVATE, asha, session):
@@ -125,7 +151,9 @@ class LogTests(AppCase):
         self.assertEqual(status, 200)
         for line in text.decode().splitlines():
             self.assertRegex(line, r"^(# (HELP|TYPE) \w+ .+|\w+(\{(\w+=\"[^\"]*\",?)+\})? [-+0-9.e]+)$")
-        self.assertRegex(text.decode(), r'astraforge_request_seconds_count\{method="POST",route="/api/scans",status="200"\} 1')
+        self.assertRegex(
+            text.decode(), r'astraforge_request_seconds_count\{method="POST",route="/api/scans",status="200"\} 1'
+        )
         self.assertIn("astraforge_job_seconds_bucket", text.decode())
         for private in (*PRIVATE, asha):
             self.assertNotIn(private, text.decode())

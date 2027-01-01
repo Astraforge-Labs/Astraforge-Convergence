@@ -53,6 +53,7 @@ This is a whole module: a page where each team keeps notes. The tests of AstraFo
 
 ```python
 """Notes: short texts that a team shares."""
+
 import time
 
 from ... import access
@@ -72,7 +73,9 @@ class Notes:
 
     def list(self):
         where, teams = access.only("work.read")  # only the teams where this person may read work
-        return self.db.rows(f"SELECT id,text,person,created FROM notes WHERE {where} ORDER BY created DESC LIMIT 100", *teams)
+        return self.db.rows(
+            f"SELECT id,text,person,created FROM notes WHERE {where} ORDER BY created DESC LIMIT 100", *teams
+        )
 
     def add(self, data):
         text = str(data.get("text") or "").strip()[:2000]
@@ -96,11 +99,20 @@ def add_note(app, q):
 
 
 module = Module(
-    id="notes", name="Notes", about="Short texts that a team shares.",
-    start=lambda app: Notes(app.db), routes=routes,
-    changes=(Change("CREATE TABLE notes(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, text TEXT NOT NULL, person TEXT NOT NULL, created REAL NOT NULL);", rule("notes", TEAM)),),
+    id="notes",
+    name="Notes",
+    about="Short texts that a team shares.",
+    start=lambda app: Notes(app.db),
+    routes=routes,
+    changes=(
+        Change(
+            "CREATE TABLE notes(id TEXT PRIMARY KEY, team_id TEXT NOT NULL, text TEXT NOT NULL, person TEXT NOT NULL, created REAL NOT NULL);",
+            rule("notes", TEAM),
+        ),
+    ),
     events={"note.added": "Added a note"},
-    page=Page("Notes", "file-text", "work.read", after="orchestrator"))
+    page=Page("Notes", "file-text", "work.read", after="orchestrator"),
+)
 ```
 
 `astraforge/modules/notes/web/page.js`

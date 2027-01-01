@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """From feedback to a tested change with an AI model, and people in between. Off unless ASTRAFORGE_IMPROVE=on."""
+
 from __future__ import annotations
 
 from ...routing import Routes
@@ -10,12 +11,15 @@ from .engine import Improve, on
 routes = Routes()
 ALL = "current_setting('app.teams', true)='*'"  # only administrators of the whole organization
 # "IF NOT EXISTS" and "IF EXISTS", because early copies made these tables in the core.
-TABLES = Change("""
+TABLES = Change(
+    """
 CREATE TABLE IF NOT EXISTS feedback_sorting(feedback_id TEXT PRIMARY KEY REFERENCES feedback(id) ON DELETE CASCADE, area TEXT NOT NULL, size TEXT NOT NULL, same_as TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS improvements(
   id TEXT PRIMARY KEY, title TEXT NOT NULL, feedback TEXT NOT NULL, spec TEXT NOT NULL, written TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'draft', approved TEXT NOT NULL DEFAULT '', approver TEXT NOT NULL DEFAULT '',
   files TEXT NOT NULL DEFAULT '[]', change TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '', reviews TEXT NOT NULL DEFAULT '[]', created REAL NOT NULL);
-""", "".join(f"DROP POLICY IF EXISTS own ON {t};" + rule(t, ALL) for t in ("feedback_sorting", "improvements")))
+""",
+    "".join(f"DROP POLICY IF EXISTS own ON {t};" + rule(t, ALL) for t in ("feedback_sorting", "improvements")),
+)
 
 
 def start(app) -> Improve:
@@ -24,6 +28,7 @@ def start(app) -> Improve:
 
 def test_change(change, result) -> int:
     from .builder import command
+
     return command(change, result)
 
 
@@ -105,8 +110,33 @@ def improve_patch(app, q, id):
 
 
 module = Module(
-    id="improve", name="Improve", about="From feedback to a reviewed change with an AI model. Off unless ASTRAFORGE_IMPROVE=on.",
-    start=start, routes=routes, changes=(TABLES,), ready=on,
-    events={"improve.limit": "Set the limit for improvements", "improve.sorted": "Sorted feedback", "improve.schedule": "Changed the schedule for improvements", "improve.ideas": "Collected ideas for the security lab", "improve.drafted": "Started a specification", "improve.changed": "Changed a specification", "improve.approved": "Approved a specification", "improve.built": "Built a change", "improve.tested": "Added a test result", "improve.reviewed": "Reviewed a change", "improve.removed": "Removed an improvement"},
+    id="improve",
+    name="Improve",
+    about="From feedback to a reviewed change with an AI model. Off unless ASTRAFORGE_IMPROVE=on.",
+    start=start,
+    routes=routes,
+    changes=(TABLES,),
+    ready=on,
+    events={
+        "improve.limit": "Set the limit for improvements",
+        "improve.sorted": "Sorted feedback",
+        "improve.schedule": "Changed the schedule for improvements",
+        "improve.ideas": "Collected ideas for the security lab",
+        "improve.drafted": "Started a specification",
+        "improve.changed": "Changed a specification",
+        "improve.approved": "Approved a specification",
+        "improve.built": "Built a change",
+        "improve.tested": "Added a test result",
+        "improve.reviewed": "Reviewed a change",
+        "improve.removed": "Removed an improvement",
+    },
     tab=Tab("Improve", "settings", after="updates", permission="app.system"),
-    commands=(Command("improve", "test a change from the improvement page, without network and keys", ("change", "result"), test_change),))
+    commands=(
+        Command(
+            "improve",
+            "test a change from the improvement page, without network and keys",
+            ("change", "result"),
+            test_change,
+        ),
+    ),
+)

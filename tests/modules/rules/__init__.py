@@ -19,5 +19,14 @@ def changes(do):
 
 
 facts = Facts(
-    routes={"GET /api/projects/<id>/rules": "work.read", "POST /api/projects/<id>/rules": "work.manage", "PUT /api/rules/<id>": "work.manage", "DELETE /api/rules/<id>": "work.manage"},
-    ids={"rules": "rule"}, tables=("rules", "rule_runs"), sample=sample, changes=changes)
+    routes={
+        "GET /api/projects/<id>/rules": "work.read",
+        "POST /api/projects/<id>/rules": "work.manage",
+        "PUT /api/rules/<id>": "work.manage",
+        "DELETE /api/rules/<id>": "work.manage",
+    },
+    ids={"rules": "rule"},
+    tables=("rules", "rule_runs"),
+    sample=sample,
+    changes=changes,
+)

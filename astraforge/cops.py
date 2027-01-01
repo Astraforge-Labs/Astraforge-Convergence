@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Astra Cops: scans, findings and before/after branch comparison."""
+
 from __future__ import annotations
 
 import hashlib
@@ -8,8 +9,8 @@ import json
 import re
 import time
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 from urllib.parse import quote
 
 from . import access, net
@@ -41,19 +42,42 @@ def scan_text(path: str, text: str) -> list[dict]:
             context = " ".join(line.split())
             if rule.type == "Secret":  # nothing derived from the secret is stored
                 context = " ".join(rule.pattern.sub("(hidden)", line).split())
-            same = COMMENT.sub("", context)  # a line with an ignore comment is still the same finding, and not a fixed one
+            same = COMMENT.sub(
+                "", context
+            )  # a line with an ignore comment is still the same finding, and not a fixed one
             count = counts[(rule.id, same)] = counts.get((rule.id, same), 0) + 1
             notes = [IGNORE.search(line), IGNORE.search(lines[index - 1]) if index else None]
-            found.append(_finding(rule.id, rule.type, rule.severity, rule.title, rule.advice, path, index + 1,
-                                  context[:300], f"{same}#{count}",
-                                  any(n and n[1] == rule.id for n in notes)))
+            found.append(
+                _finding(
+                    rule.id,
+                    rule.type,
+                    rule.severity,
+                    rule.title,
+                    rule.advice,
+                    path,
+                    index + 1,
+                    context[:300],
+                    f"{same}#{count}",
+                    any(n and n[1] == rule.id for n in notes),
+                )
+            )
     return found
 
 
 def _finding(rule, type, severity, title, advice, path, line, context, identity, suppressed=False) -> dict:
     mark = hashlib.sha256(f"{rule}\0{identity}".encode()).hexdigest()[:32]
-    return {"rule": rule, "type": type, "severity": severity, "title": title, "advice": advice, "path": path, "line": line,
-            "context": context, "fingerprint": mark, "suppressed": suppressed}
+    return {
+        "rule": rule,
+        "type": type,
+        "severity": severity,
+        "title": title,
+        "advice": advice,
+        "path": path,
+        "line": line,
+        "context": context,
+        "fingerprint": mark,
+        "suppressed": suppressed,
+    }
 
 
 def dependencies(path: str, text: str) -> list[tuple[str, str, str, int]]:
@@ -67,8 +91,13 @@ def dependencies(path: str, text: str) -> list[tuple[str, str, str, int]]:
         return found
     if name == "package-lock.json":
         packages = json.loads(text).get("packages", {})
-        return sorted({("npm", (v.get("name") or k.rsplit("node_modules/", 1)[-1]), v["version"], 1)
-                       for k, v in packages.items() if k and "version" in v and not v.get("link")})
+        return sorted(
+            {
+                ("npm", (v.get("name") or k.rsplit("node_modules/", 1)[-1]), v["version"], 1)
+                for k, v in packages.items()
+                if k and "version" in v and not v.get("link")
+            }
+        )
     return []
 
 
@@ -80,9 +109,12 @@ def check_dependencies(items: list[tuple[str, tuple[str, str, str, int]]]) -> li
     """Sends package names and versions, and nothing else, to osv.dev."""
     found, records = [], {}
     for start in range(0, len(items), 500):
-        part = items[start:start + 500]
-        reply = net.request_json(f"{OSV}/querybatch", data={"queries": [
-            {"package": {"ecosystem": e, "name": n}, "version": v} for _, (e, n, v, _) in part]}, timeout=60)
+        part = items[start : start + 500]
+        reply = net.request_json(
+            f"{OSV}/querybatch",
+            data={"queries": [{"package": {"ecosystem": e, "name": n}, "version": v} for _, (e, n, v, _) in part]},
+            timeout=60,
+        )
         results = reply.get("results", [])
         if len(results) != len(part) or any(r.get("next_page_token") for r in results if r):
             raise AppError("The dependency service returned an incomplete answer.")
@@ -96,11 +128,30 @@ def check_dependencies(items: list[tuple[str, tuple[str, str, str, int]]]) -> li
         if detail.get("withdrawn"):
             continue
         for path, ecosystem, name, version, line in places:
-            fixed = sorted({e["fixed"] for a in detail.get("affected", []) if a.get("package", {}).get("name", "").lower() == name
-                            for r in a.get("ranges", []) if r.get("type") != "GIT" for e in r.get("events", []) if "fixed" in e})
-            found.append(_finding(vuln, "Dependency", _severity(detail), f"{name} {version}: {(detail.get('summary') or vuln)[:160]}",
-                                  f"Fixed in {', '.join(fixed)}." if fixed else "No fixed version is listed yet.",
-                                  path, line, f"{name}=={version}", f"{ecosystem}|{name}|{vuln}"))
+            fixed = sorted(
+                {
+                    e["fixed"]
+                    for a in detail.get("affected", [])
+                    if a.get("package", {}).get("name", "").lower() == name
+                    for r in a.get("ranges", [])
+                    if r.get("type") != "GIT"
+                    for e in r.get("events", [])
+                    if "fixed" in e
+                }
+            )
+            found.append(
+                _finding(
+                    vuln,
+                    "Dependency",
+                    _severity(detail),
+                    f"{name} {version}: {(detail.get('summary') or vuln)[:160]}",
+                    f"Fixed in {', '.join(fixed)}." if fixed else "No fixed version is listed yet.",
+                    path,
+                    line,
+                    f"{name}=={version}",
+                    f"{ecosystem}|{name}|{vuln}",
+                )
+            )
     return found
 
 
@@ -186,19 +237,46 @@ def read_sarif(text: str) -> dict:
                 level = result.get("level") or rule.get("defaultConfiguration", {}).get("level", "warning")
                 severity = {"error": HIGH, "warning": MEDIUM}.get(level, LOW)
                 if score:
-                    severity = CRITICAL if float(score) >= 9 else HIGH if float(score) >= 7 else MEDIUM if float(score) >= 4 else LOW
+                    severity = (
+                        CRITICAL
+                        if float(score) >= 9
+                        else HIGH
+                        if float(score) >= 7
+                        else MEDIUM
+                        if float(score) >= 4
+                        else LOW
+                    )
                 message = result.get("message", {}).get("text", rule_id)
                 partial = result.get("partialFingerprints") or {}
-                identity = json.dumps(partial, sort_keys=True) if partial else " ".join(
-                    (region.get("snippet", {}).get("text") or message).split())
+                identity = (
+                    json.dumps(partial, sort_keys=True)
+                    if partial
+                    else " ".join((region.get("snippet", {}).get("text") or message).split())
+                )
                 seen[(rule_id, path, identity)] = count = seen.get((rule_id, path, identity), 0) + 1
                 paths.add(path)
-                findings.append(_finding(f"{driver['name']}:{rule_id}", "Imported", severity,
-                                         (rule.get("shortDescription", {}).get("text") or message)[:200], message[:500], path[:400],
-                                         int(region.get("startLine", 0)), "", f"{identity}#{count}", bool(result.get("suppressions"))))
+                findings.append(
+                    _finding(
+                        f"{driver['name']}:{rule_id}",
+                        "Imported",
+                        severity,
+                        (rule.get("shortDescription", {}).get("text") or message)[:200],
+                        message[:500],
+                        path[:400],
+                        int(region.get("startLine", 0)),
+                        "",
+                        f"{identity}#{count}",
+                        bool(result.get("suppressions")),
+                    )
+                )
     except (ValueError, KeyError, TypeError, AttributeError, IndexError):
         raise AppError("This is not a SARIF 2.1.0 file.") from None
-    return {"findings": findings, "problems": problems, "paths": sorted(paths), "checks": "sarif:" + ", ".join(sorted(tools))}
+    return {
+        "findings": findings,
+        "problems": problems,
+        "paths": sorted(paths),
+        "checks": "sarif:" + ", ".join(sorted(tools)),
+    }
 
 
 # -- comparing ------------------------------------------------------------------
@@ -218,9 +296,18 @@ def compare(before: dict, after: dict) -> dict:
     """Classifies every finding. Anything uncertain is never called fixed."""
     old_tools, new_tools = tools_of(before["checks"]), tools_of(after["checks"])
     if set(old_tools) != set(new_tools):
-        return {"complete": False, "reasons": ["The two scans used different checks. Scan both branches again."], "items": [], "totals": {}}
+        return {
+            "complete": False,
+            "reasons": ["The two scans used different checks. Scan both branches again."],
+            "items": [],
+            "totals": {},
+        }
     reasons = [f"Before: {p}" for p in before["problems"]] + [f"After: {p}" for p in after["problems"]]
-    reasons += [f"{n} changed from version {v or 'unknown'} to {new_tools[n] or 'unknown'}, so a missing finding may only be a changed check." for n, v in old_tools.items() if new_tools[n] != v]
+    reasons += [
+        f"{n} changed from version {v or 'unknown'} to {new_tools[n] or 'unknown'}, so a missing finding may only be a changed check."
+        for n, v in old_tools.items()
+        if new_tools[n] != v
+    ]
     imported = before["checks"].startswith("sarif:")
     after_paths = set(after["paths"])
     left = list(after["findings"])
@@ -263,7 +350,11 @@ def _pair(old: dict, new: dict) -> dict | None:
         return None
     if new["suppressed"]:
         return {"result": "suppressed", "before": old, "after": new}
-    return {"result": "new" if old["suppressed"] else "open", "before": None if old["suppressed"] else old, "after": new}
+    return {
+        "result": "new" if old["suppressed"] else "open",
+        "before": None if old["suppressed"] else old,
+        "after": new,
+    }
 
 
 # -- stored scans -------------------------------------------------------------------
@@ -277,48 +368,110 @@ class Cops:
             if db.execute("SELECT 1 FROM scans WHERE id=?", (scan,)).fetchone():
                 return scan  # a repeated job
             before: dict[str, str] = {}
-            for row in db.execute("SELECT checks FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 10", (team, repo, branch)).fetchall():
+            for row in db.execute(
+                "SELECT checks FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 10",
+                (team, repo, branch),
+            ).fetchall():
                 before = {**tools_of(row["checks"]), **before}  # the newest version of each scanner wins
-            db.execute("INSERT INTO scans(id,repo,branch,commit_id,checks,status,problems,paths,created,team_id,application_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (
-                scan, repo, branch, commit, result["checks"], "incomplete" if result["problems"] else "complete",
-                json.dumps(result["problems"][:50]), json.dumps(result["paths"]), time.time(), team, owner and owner["id"]))
-            db.executemany("""INSERT INTO findings(scan_id,fingerprint,rule,type,severity,title,advice,path,line,context,suppressed)
+            db.execute(
+                "INSERT INTO scans(id,repo,branch,commit_id,checks,status,problems,paths,created,team_id,application_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    scan,
+                    repo,
+                    branch,
+                    commit,
+                    result["checks"],
+                    "incomplete" if result["problems"] else "complete",
+                    json.dumps(result["problems"][:50]),
+                    json.dumps(result["paths"]),
+                    time.time(),
+                    team,
+                    owner and owner["id"],
+                ),
+            )
+            db.executemany(
+                """INSERT INTO findings(scan_id,fingerprint,rule,type,severity,title,advice,path,line,context,suppressed)
                               VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
-                           [(scan, f["fingerprint"], f["rule"], f["type"], f["severity"], f["title"], f["advice"], f["path"], f["line"],
-                             f["context"], int(f["suppressed"])) for f in result["findings"]])
-            old = db.execute("SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10", (team, repo, branch)).fetchall()
+                [
+                    (
+                        scan,
+                        f["fingerprint"],
+                        f["rule"],
+                        f["type"],
+                        f["severity"],
+                        f["title"],
+                        f["advice"],
+                        f["path"],
+                        f["line"],
+                        f["context"],
+                        int(f["suppressed"]),
+                    )
+                    for f in result["findings"]
+                ],
+            )
+            old = db.execute(
+                "SELECT id FROM scans WHERE team_id=? AND repo=? AND branch=? ORDER BY created DESC LIMIT 1000000 OFFSET 10",
+                (team, repo, branch),
+            ).fetchall()
             db.executemany("DELETE FROM scans WHERE id=?", [(r["id"],) for r in old])
             self.issues.update(db, team, repo, branch, scan, result, owner, before)
             with self.db.everything(db):
                 self.issues.notices.closed.cover(db, team, repo, scan)
             log(db, "scan.saved", f"{repo} {branch}", f"{len(result['findings'])} findings", team)
-        self.github.tickets.record(team, branch, "scan", f"cops/findings/{quote(repo, safe='')}/{quote(branch, safe='')}", f"Scan of {branch}", f"{len(result['findings'])} findings")
+        self.github.tickets.record(
+            team,
+            branch,
+            "scan",
+            f"cops/findings/{quote(repo, safe='')}/{quote(branch, safe='')}",
+            f"Scan of {branch}",
+            f"{len(result['findings'])} findings",
+        )
         return scan
 
     def scan(self, connection: str, repo: str, branch: str, scan: str | None = None) -> str:
         """With `scan` the result gets that id, so that a repeated job stores it once."""
         team = self.github.connectors.get(connection)["team_id"]
         commit = self.github.commit(connection, repo, branch)["sha"]
-        return self._store(repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True), team, scan)
+        return self._store(
+            repo, branch, commit, scan_files(zip_files(self.github.archive(connection, repo, commit)), True), team, scan
+        )
 
     def import_sarif(self, repo: str, branch: str, text: str, team: str | None = None, commit: str = "") -> str:
         from .readers import read
+
         repo, branch = repo.strip()[:200], branch.strip()[:200]
         if not repo or not branch:
             raise AppError("Enter a repository and a branch name for these results.")
         result, team = read(text), access.team_for_new("scan.run", team)
-        last = self.db.one("SELECT id,commit_id FROM scans WHERE team_id=? AND repo=? AND branch=? AND checks=? ORDER BY created DESC LIMIT 1", team, repo, branch, result["checks"])
-        if last and commit in ("", last["commit_id"]):  # the same file again changes nothing. A warning that was only switched off, or another commit, is something new
-            kept = sorted((r["fingerprint"], r["path"], bool(r["suppressed"])) for r in self.db.rows("SELECT fingerprint,path,suppressed FROM findings WHERE scan_id=?", last["id"]))
-            if kept == sorted((f["fingerprint"], f["path"], bool(f["suppressed"])) for f in result["findings"]) and not result["problems"]:
+        last = self.db.one(
+            "SELECT id,commit_id FROM scans WHERE team_id=? AND repo=? AND branch=? AND checks=? ORDER BY created DESC LIMIT 1",
+            team,
+            repo,
+            branch,
+            result["checks"],
+        )
+        if (
+            last and commit in ("", last["commit_id"])
+        ):  # the same file again changes nothing. A warning that was only switched off, or another commit, is something new
+            kept = sorted(
+                (r["fingerprint"], r["path"], bool(r["suppressed"]))
+                for r in self.db.rows("SELECT fingerprint,path,suppressed FROM findings WHERE scan_id=?", last["id"])
+            )
+            if (
+                kept == sorted((f["fingerprint"], f["path"], bool(f["suppressed"])) for f in result["findings"])
+                and not result["problems"]
+            ):
                 return last["id"]
         return self._store(repo, branch, commit, result, team)
 
     def scans(self) -> list[dict]:
         where, teams = access.only("scan.read", "s.team_id")
-        rows = self.db.rows(f"""SELECT s.id,s.team_id AS team,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,s.application_id AS application,
+        rows = self.db.rows(
+            f"""SELECT s.id,s.team_id AS team,s.repo,s.branch,s.commit_id,s.checks,s.status,s.created,s.application_id AS application,
             (SELECT count(*) FROM findings f WHERE f.scan_id=s.id AND f.suppressed=0) AS findings
-            FROM scans s WHERE {where} ORDER BY s.created DESC""", *teams)
+            FROM scans s WHERE {where} ORDER BY s.created DESC""",
+            *teams,
+        )
         return rows
 
     def load(self, scan_id: str) -> dict:
@@ -334,8 +487,22 @@ class Cops:
         if (old["team_id"], old["repo"]) != (new["team_id"], new["repo"]):
             raise AppError("Choose two scans of the same repository.")
         result = compare(old, new)
-        head = lambda s: {"id": s["id"], "branch": s["branch"], "commit": s["commit_id"], "files": len(s["paths"]), "created": s["created"]}
-        return {**result, "before": head(old), "after": head(new), "repo": old["repo"], "checks": old["checks"], "checks_after": new["checks"], "team": old["team_id"]}
+        head = lambda s: {
+            "id": s["id"],
+            "branch": s["branch"],
+            "commit": s["commit_id"],
+            "files": len(s["paths"]),
+            "created": s["created"],
+        }
+        return {
+            **result,
+            "before": head(old),
+            "after": head(new),
+            "repo": old["repo"],
+            "checks": old["checks"],
+            "checks_after": new["checks"],
+            "team": old["team_id"],
+        }
 
 
 def scan_folder_command(folder: Path, fail_on: str, online: bool) -> int:

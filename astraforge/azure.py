@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """How AstraForge signs in to Azure without a password: with the identity of the server itself. The key vault and the place for files use it."""
+
 from __future__ import annotations
 
 import http.client
@@ -35,15 +36,32 @@ class AzureIdentity:
         if tenant and (env.get("AZURE_CLIENT_SECRET") or env.get("AZURE_FEDERATED_TOKEN_FILE")):
             form = {"grant_type": "client_credentials", "client_id": client, "scope": self.RESOURCE + "/.default"}
             if env.get("AZURE_FEDERATED_TOKEN_FILE"):
-                form |= {"client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", "client_assertion": Path(env["AZURE_FEDERATED_TOKEN_FILE"]).read_text(encoding="utf-8").strip()}
+                form |= {
+                    "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+                    "client_assertion": Path(env["AZURE_FEDERATED_TOKEN_FILE"]).read_text(encoding="utf-8").strip(),
+                }
             else:
                 form["client_secret"] = env["AZURE_CLIENT_SECRET"]
-            return net.request_json(f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token", form=urlencode(form), timeout=10)
+            return net.request_json(
+                f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token", form=urlencode(form), timeout=10
+            )
         query = {"resource": self.RESOURCE, **({"client_id": client} if client else {})}
         if env.get("IDENTITY_ENDPOINT"):  # Container Apps and App Service
             parts = urlsplit(env["IDENTITY_ENDPOINT"])
-            return self._local(parts.hostname, parts.port or 80, parts.path, {**query, "api-version": "2019-08-01"}, {"X-IDENTITY-HEADER": env.get("IDENTITY_HEADER", "")})
-        return self._local("169.254.169.254", 80, "/metadata/identity/oauth2/token", {**query, "api-version": "2018-02-01"}, {"Metadata": "true"})  # a virtual machine
+            return self._local(
+                parts.hostname,
+                parts.port or 80,
+                parts.path,
+                {**query, "api-version": "2019-08-01"},
+                {"X-IDENTITY-HEADER": env.get("IDENTITY_HEADER", "")},
+            )
+        return self._local(
+            "169.254.169.254",
+            80,
+            "/metadata/identity/oauth2/token",
+            {**query, "api-version": "2018-02-01"},
+            {"Metadata": "true"},
+        )  # a virtual machine
 
     @staticmethod
     def _local(host: str, port: int, path: str, query: dict, headers: dict) -> dict:

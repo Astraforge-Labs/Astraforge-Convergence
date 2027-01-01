@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Whoever asks another team sees the own request and nothing of the work there."""
+
 from tests.modules import need
+
 need("requests")
 
 import json
@@ -15,19 +17,50 @@ from tests.test_people import PeopleCase
 class Desk(PeopleCase):
     def setUp(self):
         super().setUp()
-        self.owner, self.agent = self.person("Olga", ("team_owner", self.red)), self.person("Hugo", ("support", self.red))
-        self.carl, self.dev = self.person("Carl", ("executive", self.blue)), self.person("Dev", ("developer", self.blue))
+        self.owner, self.agent = (
+            self.person("Olga", ("team_owner", self.red)),
+            self.person("Hugo", ("support", self.red)),
+        )
+        self.carl, self.dev = (
+            self.person("Carl", ("executive", self.blue)),
+            self.person("Dev", ("developer", self.blue)),
+        )
         self.project = self.call(self.owner, "POST", "/api/projects", {"name": "Help", "code": "HLP"})["id"]
-        self.desk = self.call(self.owner, "POST", "/api/request-desks", {"project": self.project, "name": "IT support", "about": "Laptops", "forms": [{"name": "Broken", "asks": ["Which device?"]}, {"name": "Something else"}]})["id"]
+        self.desk = self.call(
+            self.owner,
+            "POST",
+            "/api/request-desks",
+            {
+                "project": self.project,
+                "name": "IT support",
+                "about": "Laptops",
+                "forms": [{"name": "Broken", "asks": ["Which device?"]}, {"name": "Something else"}],
+            },
+        )["id"]
 
     def ask(self, who=None, **more):
-        return self.call(who or self.dev, "POST", f"/api/requests/{self.desk}", {"kind": "Broken", "title": "No picture", "text": "It is dark.", "answers": {"Which device?": "Screen 4", "Other": "x"}, **more})["id"]
+        return self.call(
+            who or self.dev,
+            "POST",
+            f"/api/requests/{self.desk}",
+            {
+                "kind": "Broken",
+                "title": "No picture",
+                "text": "It is dark.",
+                "answers": {"Which device?": "Screen 4", "Other": "x"},
+                **more,
+            },
+        )["id"]
 
     def told(self, who):
         return [(n["kind"], n["title"], n["note"]) for n in self.call(who, "GET", "/api/notifications")["items"]]
 
     def task(self, request):
-        return self.app.db.one("SELECT t.* FROM tasks t JOIN requests r ON r.task_id=t.id WHERE r.id=?", request) if not self.app.db.shared else self.whole("SELECT t.* FROM tasks t JOIN requests r ON r.task_id=t.id WHERE r.id=?", request)
+        return (
+            self.app.db.one("SELECT t.* FROM tasks t JOIN requests r ON r.task_id=t.id WHERE r.id=?", request)
+            if not self.app.db.shared
+            else self.whole("SELECT t.* FROM tasks t JOIN requests r ON r.task_id=t.id WHERE r.id=?", request)
+        )
 
     def whole(self, query, *values):
         with access.acting_as(access.SYSTEM):
@@ -38,7 +71,15 @@ class RequestTests(Desk):
     def test_a_request_becomes_a_ticket_and_the_two_sides_see_different_things(self):
         request = self.ask()
         task = self.task(request)
-        self.assertEqual((task["title"], "Broken, asked by Dev" in task["description"], "Which device? Screen 4" in task["description"], "Other" in task["description"]), ("No picture", True, True, False))
+        self.assertEqual(
+            (
+                task["title"],
+                "Broken, asked by Dev" in task["description"],
+                "Which device? Screen 4" in task["description"],
+                "Other" in task["description"],
+            ),
+            ("No picture", True, True, False),
+        )
         self.assertIn(("waiting", "Request: No picture", ""), self.told(self.agent))
         self.call(self.agent, "POST", f"/api/tasks/{task['id']}/comments", {"text": "He breaks everything"})
         mine = self.call(self.dev, "GET", f"/api/requests/{request}")
@@ -84,7 +125,12 @@ class RequestTests(Desk):
             with self.assertRaises(error):
                 self.call(who, "PUT", f"/api/request-desks/{self.desk}", {"name": "Mine"})
         with self.assertRaises(NotFound):
-            self.call(self.person("Tim", ("tech_lead", self.blue)), "POST", "/api/request-desks", {"project": self.project, "name": "Mine"})
+            self.call(
+                self.person("Tim", ("tech_lead", self.blue)),
+                "POST",
+                "/api/request-desks",
+                {"project": self.project, "name": "Mine"},
+            )
         self.call(self.owner, "PUT", f"/api/request-desks/{self.desk}", {"name": "IT support", "open": False})
         self.assertEqual(self.call(self.dev, "GET", "/api/requests")["desks"], [])
         with self.assertRaises(NotFound):
@@ -99,7 +145,11 @@ class RequestTests(Desk):
             self.call(self.owner, "POST", "/api/request-desks", {"project": secret, "name": "Quiet"})
 
     def test_limits_and_wrong_forms(self):
-        for body in ({"kind": "Unknown", "title": "x"}, {"kind": "Broken", "title": " "}, {"kind": ["Broken"], "title": "x"}):
+        for body in (
+            {"kind": "Unknown", "title": "x"},
+            {"kind": "Broken", "title": " "},
+            {"kind": ["Broken"], "title": "x"},
+        ):
             with self.assertRaises(AppError):
                 self.call(self.dev, "POST", f"/api/requests/{self.desk}", body)
         for forms in ([], [{"name": ""}], [{"name": "A"}, {"name": "a"}], "x", [{"name": "A", "asks": "x"}], [1]):
@@ -115,10 +165,16 @@ class RequestTests(Desk):
         if not self.app.db.shared:
             self.skipTest("alone there is no other team")
         from astraforge.abilities import Said
+
         with access.acting_as(self.dev):
             told = "\n".join(i.text for i in self.app.looks["requests"].find(self.app, {})[0])
             self.assertIn("IT support", told)
-            plan = self.app.plans.prepare({"do": "request.send", "to": "it support", "title": "New keyboard"}, {}, 0, said=Said("i need a new keyboard from it support", "i need a new keyboard from it support"))
+            plan = self.app.plans.prepare(
+                {"do": "request.send", "to": "it support", "title": "New keyboard"},
+                {},
+                0,
+                said=Said("i need a new keyboard from it support", "i need a new keyboard from it support"),
+            )
             self.assertEqual(plan["status"], "waiting")
             self.assertEqual(self.call(self.dev, "GET", "/api/requests")["own"], [])
         self.call(self.dev, "POST", f"/api/plans/{plan['id']}/yes")

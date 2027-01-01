@@ -4,6 +4,7 @@
 A formula can only calculate. It knows the functions below and other cells of the same document. Everything that could reach a file,
 a program or the network, such as WEBSERVICE, HYPERLINK or a link to another workbook, is kept as plain text.
 """
+
 from __future__ import annotations
 
 import math
@@ -12,9 +13,12 @@ import re
 from .errors import AppError
 
 SHEETS, ROWS, COLUMNS, LONGEST = 20, 5000, 60, 8000
-TOKEN = re.compile(r"""\s*(?:(?P<number>\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|"(?P<text>(?:[^"]|"")*)"
+TOKEN = re.compile(
+    r"""\s*(?:(?P<number>\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|"(?P<text>(?:[^"]|"")*)"
     |(?:(?:'(?P<quoted>(?:[^']|'')+)'|(?P<sheet>[A-Za-z_][\w.]*))!)?\$?(?P<column>[A-Za-z]{1,2})\$?(?P<row>[1-9]\d{0,4})(?![\w(])
-    |(?P<name>[A-Za-z][A-Za-z0-9.]*)|(?P<sign><>|<=|>=|[-+*/^&=<>%(),:;]))""", re.X)
+    |(?P<name>[A-Za-z][A-Za-z0-9.]*)|(?P<sign><>|<=|>=|[-+*/^&=<>%(),:;]))""",
+    re.X,
+)
 
 
 class Wrong(Exception):
@@ -44,7 +48,9 @@ def _number(value) -> float:
     if isinstance(value, (int, float)):
         return float(value)
     try:
-        return float(str(value).replace(",", "").strip().removesuffix("%")) / (100 if str(value).strip().endswith("%") else 1)
+        return float(str(value).replace(",", "").strip().removesuffix("%")) / (
+            100 if str(value).strip().endswith("%") else 1
+        )
     except ValueError:
         raise Wrong("#VALUE!") from None
 
@@ -57,7 +63,11 @@ def _numbers(values) -> list[float]:
     """In a range only numbers count. A value that stands in the formula itself has to be one."""
     out = []
     for v in values:
-        out += [float(x) for x in v if isinstance(x, (int, float)) and not isinstance(x, bool)] if isinstance(v, list) else [_number(v)]
+        out += (
+            [float(x) for x in v if isinstance(x, (int, float)) and not isinstance(x, bool)]
+            if isinstance(v, list)
+            else [_number(v)]
+        )
     return out
 
 
@@ -96,16 +106,39 @@ def _round(value, digits=0) -> float:
 
 def _sum_if(cells, rule, amounts=None):
     given = _flat([cells])
-    return sum(float(a) for v, a in zip(given, _flat([amounts]) if amounts is not None else given) if _fits(v, rule) and isinstance(a, (int, float)) and not isinstance(a, bool))
+    return sum(
+        float(a)
+        for v, a in zip(given, _flat([amounts]) if amounts is not None else given)
+        if _fits(v, rule) and isinstance(a, (int, float)) and not isinstance(a, bool)
+    )
 
 
 FUNCTIONS = {
-    "SUM": lambda *v: sum(_numbers(v)), "AVERAGE": lambda *v: _some(_numbers(v), lambda n: sum(n) / len(n)), "MIN": lambda *v: min(_numbers(v), default=0), "MAX": lambda *v: max(_numbers(v), default=0),
-    "MEDIAN": lambda *v: _some(_numbers(v), _median), "COUNT": lambda *v: sum(isinstance(x, (int, float)) and not isinstance(x, bool) for x in _flat(v)), "COUNTA": lambda *v: sum(x not in (None, "") for x in _flat(v)),
-    "PRODUCT": lambda *v: math.prod(_numbers(v)), "ROUND": _round, "ABS": lambda v: abs(_number(v)), "SQRT": lambda v: math.sqrt(_number(v)), "INT": lambda v: math.floor(_number(v)),
-    "SUMIF": _sum_if, "COUNTIF": lambda cells, rule: sum(_fits(v, rule) for v in _flat([cells])), "AVERAGEIF": lambda cells, rule, amounts=None: _sum_if(cells, rule, amounts) / _some([1] * sum(_fits(v, rule) for v in _flat([cells])), len),
-    "AND": lambda *v: all(_number(x) for x in _flat(v)), "OR": lambda *v: any(_number(x) for x in _flat(v)), "NOT": lambda v: not _number(v),
-    "CONCATENATE": lambda *v: "".join(show(x) for x in _flat(v)), "CONCAT": lambda *v: "".join(show(x) for x in _flat(v)), "LEN": lambda v: len(show(v)), "UPPER": lambda v: show(v).upper(), "LOWER": lambda v: show(v).lower(),
+    "SUM": lambda *v: sum(_numbers(v)),
+    "AVERAGE": lambda *v: _some(_numbers(v), lambda n: sum(n) / len(n)),
+    "MIN": lambda *v: min(_numbers(v), default=0),
+    "MAX": lambda *v: max(_numbers(v), default=0),
+    "MEDIAN": lambda *v: _some(_numbers(v), _median),
+    "COUNT": lambda *v: sum(isinstance(x, (int, float)) and not isinstance(x, bool) for x in _flat(v)),
+    "COUNTA": lambda *v: sum(x not in (None, "") for x in _flat(v)),
+    "PRODUCT": lambda *v: math.prod(_numbers(v)),
+    "ROUND": _round,
+    "ABS": lambda v: abs(_number(v)),
+    "SQRT": lambda v: math.sqrt(_number(v)),
+    "INT": lambda v: math.floor(_number(v)),
+    "SUMIF": _sum_if,
+    "COUNTIF": lambda cells, rule: sum(_fits(v, rule) for v in _flat([cells])),
+    "AVERAGEIF": lambda cells, rule, amounts=None: (
+        _sum_if(cells, rule, amounts) / _some([1] * sum(_fits(v, rule) for v in _flat([cells])), len)
+    ),
+    "AND": lambda *v: all(_number(x) for x in _flat(v)),
+    "OR": lambda *v: any(_number(x) for x in _flat(v)),
+    "NOT": lambda v: not _number(v),
+    "CONCATENATE": lambda *v: "".join(show(x) for x in _flat(v)),
+    "CONCAT": lambda *v: "".join(show(x) for x in _flat(v)),
+    "LEN": lambda v: len(show(v)),
+    "UPPER": lambda v: show(v).upper(),
+    "LOWER": lambda v: show(v).lower(),
 }
 LAZY = ("IF", "IFERROR")
 
@@ -169,7 +202,14 @@ def parse(text: str, names: dict[str, int], here: int):
                     raise ValueError
                 last = (first[0], *cell(parts[place])[1:])
                 place += 1
-                out = ("range", first[0], min(first[1], last[1]), max(first[1], last[1]), min(first[2], last[2]), max(first[2], last[2]))
+                out = (
+                    "range",
+                    first[0],
+                    min(first[1], last[1]),
+                    max(first[1], last[1]),
+                    min(first[2], last[2]),
+                    max(first[2], last[2]),
+                )
             else:
                 out = ("cell", *first)
         elif p["name"]:
@@ -204,7 +244,9 @@ def parse(text: str, names: dict[str, int], here: int):
             while found := take(*signs):
                 left = (found, left, inner(depth))
             return left
+
         return work
+
     compare = chain(chain(chain(chain(chain(value, "^"), "*", "/"), "+", "-"), "&"), "=", "<>", "<", ">", "<=", ">=")
     tree = compare(0)
     if place < len(parts):
@@ -216,7 +258,12 @@ class Book:
     """Calculates the cells of one document. Each cell is worked out once."""
 
     def __init__(self, sheets: list[dict]):
-        self.sheets, self.names, self.done, self.left = sheets, {s["name"].lower(): n for n, s in enumerate(sheets)}, {}, 400_000
+        self.sheets, self.names, self.done, self.left = (
+            sheets,
+            {s["name"].lower(): n for n, s in enumerate(sheets)},
+            {},
+            400_000,
+        )
 
     def raw(self, sheet: int, row: int, col: int):
         rows = self.sheets[sheet]["rows"]
@@ -238,7 +285,13 @@ class Book:
                 raise Wrong("#DEEP!")
             found = self.work(parse(raw, self.names, sheet), depth + 1)
             found = found[0] if isinstance(found, list) and len(found) == 1 else found
-            if isinstance(found, list) or isinstance(found, float) and not math.isfinite(found) or isinstance(found, str) and len(found) > LONGEST:
+            if (
+                isinstance(found, list)
+                or isinstance(found, float)
+                and not math.isfinite(found)
+                or isinstance(found, str)
+                and len(found) > LONGEST
+            ):
                 raise Wrong("#VALUE!")
         except Wrong as exc:
             found = str(exc)
@@ -269,7 +322,11 @@ class Book:
         if kind == "range":
             _, sheet, top, bottom, left, right = tree
             rows = self.sheets[sheet]["rows"]
-            return [self.read(sheet, r, c, depth) for r in range(top, min(bottom + 1, len(rows))) for c in range(left, right + 1)]
+            return [
+                self.read(sheet, r, c, depth)
+                for r in range(top, min(bottom + 1, len(rows)))
+                for c in range(left, right + 1)
+            ]
         if kind == "call":
             if tree[1] == "IF":
                 given = tree[2]
@@ -297,7 +354,17 @@ class Book:
             a, b = _number(a), _number(b)
             if kind == "^" and (abs(b) > 1000 or a < 0 and b != int(b)):
                 raise Wrong("#NUM!")
-            return a + b if kind == "+" else a - b if kind == "-" else a * b if kind == "*" else a / b if kind == "/" else a ** b
+            return (
+                a + b
+                if kind == "+"
+                else a - b
+                if kind == "-"
+                else a * b
+                if kind == "*"
+                else a / b
+                if kind == "/"
+                else a**b
+            )
         a, b = (v.lower() if isinstance(v, str) else v for v in (a, b))
         a, b = (("" if isinstance(o, str) else 0) if v is None else v for v, o in ((a, b), (b, a)))
         if isinstance(a, str) != isinstance(b, str):
@@ -316,7 +383,9 @@ def _cell(value):
         return value if math.isfinite(value) and abs(value) < 1e300 else str(value)
     text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(value)).replace("\r\n", "\n")[:LONGEST]
     plain = text.strip()
-    if re.fullmatch(r"-?(0|[1-9]\d{0,14})(\.\d{1,10})?", plain) and len(plain) < 17:  # a number that came as text. 007 and long numbers of cards stay as they are
+    if (
+        re.fullmatch(r"-?(0|[1-9]\d{0,14})(\.\d{1,10})?", plain) and len(plain) < 17
+    ):  # a number that came as text. 007 and long numbers of cards stay as they are
         return float(plain) if "." in plain else int(plain)
     return text or None
 
@@ -339,7 +408,12 @@ def check(content: dict) -> dict:
             rows = [heads, *([r.get(k) for k in heads] for r in rows)]
         if any(not isinstance(r, list) or len(r) > COLUMNS for r in rows):
             raise AppError(f"Each row is a list of up to {COLUMNS} cells.")
-        name = " ".join(re.sub(r"[\\/?*\[\]:\x00-\x1f]", " ", str(s.get("name") or f"Sheet {n}")).split()).strip("' ")[:31].strip() or f"Sheet {n}"
+        name = (
+            " ".join(re.sub(r"[\\/?*\[\]:\x00-\x1f]", " ", str(s.get("name") or f"Sheet {n}")).split())
+            .strip("' ")[:31]
+            .strip()
+            or f"Sheet {n}"
+        )
         while name.lower() in names:
             name = f"{name[:27]} {len(names) + 1}"
         names.add(name.lower())
@@ -359,7 +433,10 @@ def check(content: dict) -> dict:
 def values(content: dict) -> list[dict]:
     """Every sheet with what its cells show."""
     book = Book(content["sheets"])
-    return [{"name": s["name"], "rows": [[book.value(n, r, c) for c in range(len(row))] for r, row in enumerate(s["rows"])]} for n, s in enumerate(content["sheets"])]
+    return [
+        {"name": s["name"], "rows": [[book.value(n, r, c) for c in range(len(row))] for r, row in enumerate(s["rows"])]}
+        for n, s in enumerate(content["sheets"])
+    ]
 
 
 def change(content: dict, cells: dict) -> dict:
@@ -384,5 +461,8 @@ def text(content: dict) -> str:
     for raw, shown in zip(content["sheets"], values(content)):
         out.append(f"## Sheet: {raw['name']}")
         for n, (a, b) in enumerate(zip(raw["rows"], shown["rows"]), 1):
-            out.append(f"{n}: " + " | ".join(" ".join(show(y).split()) + (f" ({x})" if is_formula(x) else "") for x, y in zip(a, b)))
+            out.append(
+                f"{n}: "
+                + " | ".join(" ".join(show(y).split()) + (f" ({x})" if is_formula(x) else "") for x, y in zip(a, b))
+            )
     return "\n".join(out)

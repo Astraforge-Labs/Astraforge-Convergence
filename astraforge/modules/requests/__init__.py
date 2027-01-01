@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Requests to another team, such as IT support. Whoever asks sees only the own request, and the team works on a ticket."""
+
 from __future__ import annotations
 
 from ...abilities import Ability
@@ -12,7 +13,8 @@ from .service import Requests
 
 routes = Routes()
 OWN_OR_TEAM = f"({PERSON} OR {area('work')})"
-TABLES = Change("""
+TABLES = Change(
+    """
 CREATE TABLE request_desks(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, about TEXT NOT NULL, forms TEXT NOT NULL,
   open INTEGER NOT NULL DEFAULT 1, created REAL NOT NULL);
@@ -24,7 +26,11 @@ CREATE INDEX requests_by_task ON requests(task_id);
 CREATE INDEX requests_by_desk ON requests(desk_id, state);
 CREATE TABLE request_words(id TEXT PRIMARY KEY, request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE, author TEXT NOT NULL, text TEXT NOT NULL, ours INTEGER NOT NULL, created REAL NOT NULL);
 CREATE INDEX request_words_by_request ON request_words(request_id, created);
-""", rule("request_desks", "current_setting('app.person', true)<>''") + rule("requests", OWN_OR_TEAM) + rule("request_words", "EXISTS(SELECT 1 FROM requests r WHERE r.id=request_id)"))  # the rule of the request applies inside
+""",
+    rule("request_desks", "current_setting('app.person', true)<>''")
+    + rule("requests", OWN_OR_TEAM)
+    + rule("request_words", "EXISTS(SELECT 1 FROM requests r WHERE r.id=request_id)"),
+)  # the rule of the request applies inside
 
 
 def look(app, q: dict):
@@ -33,19 +39,39 @@ def look(app, q: dict):
     words = str(q.get("text") or "").lower().split()
     own = [r for r in page["own"] if all(w in r["title"].lower() for w in words)]
     out = [Item(f"Own request to {r['desk']}: {r['title']} | {r['says']}", raw=True) for r in own[:40]]
-    return [*out, *(Item(f"Takes requests: {d['name']} | {d['about'] or 'no description'} | kinds: {', '.join(f['name'] for f in d['forms'])}", raw=True) for d in page["desks"])], len(own) + len(page["desks"])
+    return [
+        *out,
+        *(
+            Item(
+                f"Takes requests: {d['name']} | {d['about'] or 'no description'} | kinds: {', '.join(f['name'] for f in d['forms'])}",
+                raw=True,
+            )
+            for d in page["desks"]
+        ),
+    ], len(own) + len(page["desks"])
 
 
 def send(d, q: dict) -> None:
     desks, wanted = d.app.part("requests").page()["desks"], str(q.get("to") or "").strip().lower()
-    found = [x for x in desks if x["name"].lower() == wanted] or [x for x in desks if wanted and wanted in x["name"].lower()]
+    found = [x for x in desks if x["name"].lower() == wanted] or [
+        x for x in desks if wanted and wanted in x["name"].lower()
+    ]
     if len(found) != 1:
         raise AppError(f"Name one of these: {', '.join(x['name'] for x in desks) or 'nobody takes requests yet'}.")
     title, text = str(q.get("title") or "").strip()[:200], str(q.get("text") or "").strip()[:5000]
     if not title:
         raise AppError("Say in a few words what the person needs.")
-    kind = next((f["name"] for f in found[0]["forms"] if f["name"].lower() == str(q.get("kind") or "").strip().lower()), found[0]["forms"][0]["name"])
-    d.add(f"Ask {found[0]['name']}: {title}", "POST", f"/api/requests/{found[0]['id']}", {"kind": kind, "title": title, "text": text}, fields=[["Kind", kind], ["What", title], *([["Details", text]] if text else [])])
+    kind = next(
+        (f["name"] for f in found[0]["forms"] if f["name"].lower() == str(q.get("kind") or "").strip().lower()),
+        found[0]["forms"][0]["name"],
+    )
+    d.add(
+        f"Ask {found[0]['name']}: {title}",
+        "POST",
+        f"/api/requests/{found[0]['id']}",
+        {"kind": kind, "title": title, "text": text},
+        fields=[["Kind", kind], ["What", title], *([["Details", text]] if text else [])],
+    )
     d.title, d.label = f"Send a request to {found[0]['name']}", "Send it"
 
 
@@ -57,8 +83,15 @@ def start(app) -> Requests:
     if not app.db.shared:  # alone there is no other team
         return service
     app.looks["requests"] = Look("Requests", "app.use", "text. Own ones, and which teams take some", look, strange=True)
-    app.plans.abilities["request.send"] = Ability("Ask another team for something", "app.use", "to (a team from the look requests, such as IT support), title, text, kind", send, "The team can close the request again.", "The other team reads this.",
-                                                  says="ask request report need want broken help support tell send")
+    app.plans.abilities["request.send"] = Ability(
+        "Ask another team for something",
+        "app.use",
+        "to (a team from the look requests, such as IT support), title, text, kind",
+        send,
+        "The team can close the request again.",
+        "The other team reads this.",
+        says="ask request report need want broken help support tell send",
+    )
     return service
 
 
@@ -99,7 +132,24 @@ def change_desk(app, q, id):
 
 
 module = Module(
-    id="requests", name="Requests", about="Ask another team for something, such as IT support, and follow only the own request.",
-    start=start, routes=routes, changes=(TABLES,),
-    events={"request.answered": "Answered a request", "request.withdrawn": "Took a request back", "desk.saved": "Changed who takes requests"},
-    page=Page("Requests", "message-square", "app.use", after="orchestrator", group="orchestrator", style="page.css", server=True))
+    id="requests",
+    name="Requests",
+    about="Ask another team for something, such as IT support, and follow only the own request.",
+    start=start,
+    routes=routes,
+    changes=(TABLES,),
+    events={
+        "request.answered": "Answered a request",
+        "request.withdrawn": "Took a request back",
+        "desk.saved": "Changed who takes requests",
+    },
+    page=Page(
+        "Requests",
+        "message-square",
+        "app.use",
+        after="orchestrator",
+        group="orchestrator",
+        style="page.css",
+        server=True,
+    ),
+)

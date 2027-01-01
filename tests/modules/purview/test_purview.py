@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """With answers as Microsoft documents them. Nothing here was tried with a real tenant."""
+
 import json
 
 from astraforge import access
@@ -10,14 +11,23 @@ from tests.modules.purview import ID
 from tests.support import openai_reply
 from tests.test_people import PeopleCase
 
-BLOCK = [{"@odata.type": "#microsoft.graph.restrictAccessAction", "action": "restrictAccess", "restrictionAction": "block"}]
+BLOCK = [
+    {"@odata.type": "#microsoft.graph.restrictAccessAction", "action": "restrictAccess", "restrictionAction": "block"}
+]
 
 
 class PurviewTests(PeopleCase):
     def setUp(self):
         need("purview")
         super().setUp()
-        self.scopes = [{"activities": "uploadText,downloadText", "executionMode": "evaluateInline", "locations": [{"value": ID}], "policyActions": []}]
+        self.scopes = [
+            {
+                "activities": "uploadText,downloadText",
+                "executionMode": "evaluateInline",
+                "locations": [{"value": ID}],
+                "policyActions": [],
+            }
+        ]
         self.process, self.state, self.down, self.says = [], "notModified", False, "An answer."
 
         def reply(r):
@@ -31,10 +41,18 @@ class PurviewTests(PeopleCase):
                 return 200, {"value": self.scopes}, {"ETag": '"one"'}
             if r["path"].endswith("/processContent"):
                 text = json.dumps(r["json"])
-                return 200, {"protectionScopeState": self.state, "policyActions": BLOCK if any(w in text for w in self.process) else [], "processingErrors": []}
+                return 200, {
+                    "protectionScopeState": self.state,
+                    "policyActions": BLOCK if any(w in text for w in self.process) else [],
+                    "processingErrors": [],
+                }
             return 200, {"id": "7c1f8f10-cba8-4a8d-9449-db4b876d1ef7"}
+
         self.net = self.online(reply)
-        self.lea, self.ada = self.person("Lea", ("tech_lead", self.red)), self.person("Ada", ("platform_admin", EVERYWHERE))
+        self.lea, self.ada = (
+            self.person("Lea", ("tech_lead", self.red)),
+            self.person("Ada", ("platform_admin", EVERYWHERE)),
+        )
         with access.acting_as(self.lea):
             self.model = self.add_model(context=32000)
             self.chat = self.app.chat.create(self.model)["id"]
@@ -42,10 +60,14 @@ class PurviewTests(PeopleCase):
 
     def save(self, **more):
         with access.acting_as(self.ada):
-            return self.app.part("purview").save({"on": True, "tenant": ID, "client": ID, "secret": "the-secret", **more})
+            return self.app.part("purview").save(
+                {"on": True, "tenant": ID, "client": ID, "secret": "the-secret", **more}
+            )
 
     def send(self, text="Hello"):
-        return list(self.call(self.lea, "POST", f"/api/conversations/{self.chat}/send", {"model": self.model, "text": text}))
+        return list(
+            self.call(self.lea, "POST", f"/api/conversations/{self.chat}/send", {"model": self.model, "text": text})
+        )
 
     def asked(self, end):
         return [r for r in self.net.requests if r["path"].split("?")[0].endswith(end)]
@@ -53,15 +75,28 @@ class PurviewTests(PeopleCase):
     def test_question_and_answer_are_reported_in_the_documented_form(self):
         self.send("What is new?")
         question, answer = (r["json"]["contentToProcess"] for r in self.asked("/processContent"))
-        self.assertEqual((question["activityMetadata"]["activity"], question["contentEntries"][0]["content"]["data"]), ("uploadText", "What is new?"))
-        self.assertEqual((answer["activityMetadata"]["activity"], answer["contentEntries"][0]["content"]["data"]), ("downloadText", "An answer."))
+        self.assertEqual(
+            (question["activityMetadata"]["activity"], question["contentEntries"][0]["content"]["data"]),
+            ("uploadText", "What is new?"),
+        )
+        self.assertEqual(
+            (answer["activityMetadata"]["activity"], answer["contentEntries"][0]["content"]["data"]),
+            ("downloadText", "An answer."),
+        )
         self.assertEqual(question["contentEntries"][0]["correlationId"], answer["contentEntries"][0]["correlationId"])
-        self.assertEqual(question["protectedAppMetadata"]["applicationLocation"], {"@odata.type": "microsoft.graph.policyLocationApplication", "value": ID})
+        self.assertEqual(
+            question["protectedAppMetadata"]["applicationLocation"],
+            {"@odata.type": "microsoft.graph.policyLocationApplication", "value": ID},
+        )
         request = self.asked("/processContent")[0]
-        self.assertEqual((request["headers"]["If-None-Match"], request["headers"]["Authorization"]), ('"one"', "Bearer a-token"))
+        self.assertEqual(
+            (request["headers"]["If-None-Match"], request["headers"]["Authorization"]), ('"one"', "Bearer a-token")
+        )
         self.assertIn("/users/lea%40example.com?", self.asked("lea%40example.com")[0]["path"])
         self.send("And now?")
-        self.assertEqual([len(self.asked(x)) for x in ("/compute", "/token", "lea%40example.com", "/processContent")], [1, 1, 1, 4])  # the rules are kept for an hour
+        self.assertEqual(
+            [len(self.asked(x)) for x in ("/compute", "/token", "lea%40example.com", "/processContent")], [1, 1, 1, 4]
+        )  # the rules are kept for an hour
         self.state = "modified"
         self.send("Third")
         self.assertGreaterEqual(len(self.asked("/compute")), 2)
@@ -91,9 +126,15 @@ class PurviewTests(PeopleCase):
         self.assertEqual(self.send()[-1]["type"], "done")
 
     def test_only_what_a_rule_covers_leaves_the_server(self):
-        self.scopes = [{"activities": "uploadText", "executionMode": "evaluateOffline", "locations": [{"value": "another-app"}]}, {"activities": "downloadText", "executionMode": "evaluateOffline", "locations": [{"value": ID}]}]
+        self.scopes = [
+            {"activities": "uploadText", "executionMode": "evaluateOffline", "locations": [{"value": "another-app"}]},
+            {"activities": "downloadText", "executionMode": "evaluateOffline", "locations": [{"value": ID}]},
+        ]
         self.send()
-        self.assertEqual([r["json"]["contentToProcess"]["activityMetadata"]["activity"] for r in self.asked("/processContent")], ["downloadText"])
+        self.assertEqual(
+            [r["json"]["contentToProcess"]["activityMetadata"]["activity"] for r in self.asked("/processContent")],
+            ["downloadText"],
+        )
         with access.acting_as(self.lea):
             self.assertIn("is recorded", self.app.part("purview").test()["answer"])
 

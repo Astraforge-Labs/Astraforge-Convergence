@@ -7,6 +7,7 @@ from the database, so a page that asks costs no search. Short questions pass eve
 
 When a page hears nothing, because this is off or the server is away, it works as before: it is read when someone opens it.
 """
+
 from __future__ import annotations
 
 import os
@@ -16,18 +17,44 @@ from collections import deque
 
 from . import access
 
-EVERY, SETTLE, KEPT, LONG = 1.0, 1.5, 600, 20_000  # seconds between two looks, until a write is surely there, that are remembered, and rows
+EVERY, SETTLE, KEPT, LONG = (
+    1.0,
+    1.5,
+    600,
+    20_000,
+)  # seconds between two looks, until a write is surely there, that are remembered, and rows
 # the first part of an event of the history: the kind that pages know, and the right to hear of it
-KINDS = {"task": ("work", "work.read"), "project": ("work", "work.read"), "sprint": ("work", "work.read"), "comment": ("work", "work.read"), "board": ("work", "work.read"), "file": ("work", "work.read"), "work": ("work", "work.read"), "release": ("releases", "pipeline.read"), "environment": ("releases", "pipeline.read"),
-         "freeze": ("releases", "pipeline.read"), "change": ("changes", "work.read"), "issue": ("issues", "scan.read"), "exception": ("issues", "scan.read"), "scan": ("issues", "scan.read"), "shelf": ("files", "work.read"),
-         "connection": ("connections", "connection.read"), "model": ("models", "model.read"), "application": ("applications", "application.read"), "goal": ("goals", "goal.run"), "request": ("requests", "app.use")}
+KINDS = {
+    "task": ("work", "work.read"),
+    "project": ("work", "work.read"),
+    "sprint": ("work", "work.read"),
+    "comment": ("work", "work.read"),
+    "board": ("work", "work.read"),
+    "file": ("work", "work.read"),
+    "work": ("work", "work.read"),
+    "release": ("releases", "pipeline.read"),
+    "environment": ("releases", "pipeline.read"),
+    "freeze": ("releases", "pipeline.read"),
+    "change": ("changes", "work.read"),
+    "issue": ("issues", "scan.read"),
+    "exception": ("issues", "scan.read"),
+    "scan": ("issues", "scan.read"),
+    "shelf": ("files", "work.read"),
+    "connection": ("connections", "connection.read"),
+    "model": ("models", "model.read"),
+    "application": ("applications", "application.read"),
+    "goal": ("goals", "goal.run"),
+    "request": ("requests", "app.use"),
+}
 QUIET = {"model.asked", "connection.read", "history.exported"}  # these change nothing that a page shows
 
 
 class Live:
     def __init__(self, db, env=os.environ):
         self.db, self.on = db, env.get("ASTRAFORGE_LIVE", "").lower() not in ("no", "0", "false", "off")
-        self.rows: deque = deque(maxlen=LONG)  # time, kind, right, team, item, people or None for everyone in the team, who did it
+        self.rows: deque = deque(
+            maxlen=LONG
+        )  # time, kind, right, team, item, people or None for everyone in the team, who did it
         self.start_, self.until, self.lock, self.stop_ = time.time(), 0.0, threading.Lock(), threading.Event()
         self.sources: list = []  # a module may add a function that gets two moments and returns such rows
         self.running = False
@@ -54,17 +81,38 @@ class Live:
         until = (now or time.time()) - SETTLE
         since = self.until or until - 1
         with access.acting_as(access.SYSTEM):
-            found = [(r["time"], *KINDS[r["event"].split(".")[0]], r["team_id"], r["item"], None, r["person_id"]) for r in
-                     self.db.rows("SELECT time,event,team_id,item,person_id FROM activity WHERE time>? AND time<=? ORDER BY time LIMIT 5000", since, until) if r["event"].split(".")[0] in KINDS and r["event"] not in QUIET]
-            found += [(r["created"], "notices", "app.use", "", "", frozenset((r["person_id"],)), "") for r in self.db.rows("SELECT created,person_id FROM notifications WHERE created>? AND created<=? LIMIT 5000", since, until)]
+            found = [
+                (r["time"], *KINDS[r["event"].split(".")[0]], r["team_id"], r["item"], None, r["person_id"])
+                for r in self.db.rows(
+                    "SELECT time,event,team_id,item,person_id FROM activity WHERE time>? AND time<=? ORDER BY time LIMIT 5000",
+                    since,
+                    until,
+                )
+                if r["event"].split(".")[0] in KINDS and r["event"] not in QUIET
+            ]
+            found += [
+                (r["created"], "notices", "app.use", "", "", frozenset((r["person_id"],)), "")
+                for r in self.db.rows(
+                    "SELECT created,person_id FROM notifications WHERE created>? AND created<=? LIMIT 5000",
+                    since,
+                    until,
+                )
+            ]
             for source in self.sources:
                 found += source(since, until)
             items = {r[4] for r in found if r[4]}
             named: dict[str, set] = {}
-            for part in _parts(sorted(items)):  # confidential items: only the people on the list may know that something happened
-                for n in self.db.rows(f"SELECT item_id,person_id FROM named WHERE item_id IN ({','.join('?' * len(part))})", *part):  # astraforge-ignore: python-sql-text only ? marks
+            for part in _parts(
+                sorted(items)
+            ):  # confidential items: only the people on the list may know that something happened
+                for n in self.db.rows(
+                    f"SELECT item_id,person_id FROM named WHERE item_id IN ({','.join('?' * len(part))})",  # astraforge-ignore: python-sql-text only ? marks
+                    *part,
+                ):
                     named.setdefault(n["item_id"], set()).add(n["person_id"])
-        found = [(*r[:5], frozenset(named[r[4]]) if r[4] in named else r[5], r[6]) for r in sorted(found, key=lambda r: r[0])]
+        found = [
+            (*r[:5], frozenset(named[r[4]]) if r[4] in named else r[5], r[6]) for r in sorted(found, key=lambda r: r[0])
+        ]
         with self.lock:
             self.rows.extend(found)
             while self.rows and self.rows[0][0] < until - KEPT:
@@ -104,4 +152,4 @@ class Live:
 
 def _parts(items: list, size: int = 500):
     for at in range(0, len(items), size):
-        yield items[at:at + size]
+        yield items[at : at + size]

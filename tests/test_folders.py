@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Finding what was said, folders for conversations, asking a question again, and giving a copy to the team."""
+
 import json
 import unittest
 
@@ -32,9 +33,12 @@ class TalkCase(AppCase):
 
 class SearchTests(TalkCase):
     def test_words_in_a_title_and_in_what_was_said(self):
-        a, b = self.talk("Plan the garden"), self.talk("Hello", "The rent of the flat is 900 euros and it goes up in May. " * 5)
+        a, b = (
+            self.talk("Plan the garden"),
+            self.talk("Hello", "The rent of the flat is 900 euros and it goes up in May. " * 5),
+        )
         self.app.chat.rename(a, "Garden 100%")
-        find = lambda text: [(c["id"], c["found"]) for c in self.ask("GET", "/api/conversations", {"text": text})]  # noqa: E731
+        find = lambda text: [(c["id"], c["found"]) for c in self.ask("GET", "/api/conversations", {"text": text})]
         self.assertEqual(find("100%"), [(a, "")])
         self.assertEqual(find("RENT flat")[0][0], b)
         self.assertIn("rent of the flat", find("rent flat")[0][1])
@@ -51,7 +55,12 @@ class SearchTests(TalkCase):
     def test_the_ai_looks_into_earlier_chats(self):
         old = self.talk("My landlord is Mr. Brown, and the rent is 900")
         now = self.app.chat.create(self.model)["id"]
-        said = self.say(now, "Who is my landlord? We spoke about it", 'LOOK {"what": "my_chats", "text": "landlord"}', "Mr. Brown [1].")
+        said = self.say(
+            now,
+            "Who is my landlord? We spoke about it",
+            'LOOK {"what": "my_chats", "text": "landlord"}',
+            "Mr. Brown [1].",
+        )
         self.assertIn("Mr. Brown", said[-1]["content"])
         self.assertIn("Earlier chats: 1 found", said[-1]["content"], "the present conversation is not one of them")
         said = self.say(now, "Show me that one", 'LOOK {"what": "my_chats", "item": 1}', "Here.")
@@ -65,7 +74,9 @@ class AgainTests(TalkCase):
         second = [m for m in self.app.chat.get(chat)["messages"] if m["content"] == "Two"][0]["id"]
         sent = self.say(chat, "Another two", "Better.", instead=second)
         self.assertEqual([m["content"] for m in sent[1:]], ["One", "Fine.", "Another two"])
-        self.assertEqual([m["content"] for m in self.app.chat.get(chat)["messages"]], ["One", "Fine.", "Another two", "Better."])
+        self.assertEqual(
+            [m["content"] for m in self.app.chat.get(chat)["messages"]], ["One", "Fine.", "Another two", "Better."]
+        )
 
     def test_nothing_is_lost_when_the_model_refuses(self):
         chat = self.talk("One")
@@ -104,7 +115,9 @@ class FolderTests(TalkCase):
         sent = self.say(inside, "When does the van come?")
         self.assertIn("Answer like a pirate.", sent[0]["content"])
         self.assertIn("The van comes on 3 June.", sent[-1]["content"])
-        self.assertEqual(self.app.chat.get(inside)["messages"][0]["files"], [], "the message itself did not bring the file")
+        self.assertEqual(
+            self.app.chat.get(inside)["messages"][0]["files"], [], "the message itself did not bring the file"
+        )
         sent = self.say(self.app.chat.create(self.model)["id"], "When does the van come?")
         self.assertNotIn("pirate", json.dumps(sent))
         self.assertNotIn("3 June", json.dumps(sent))
@@ -116,11 +129,21 @@ class FolderTests(TalkCase):
         file = self.app.files.add("a.txt", b"x")["id"]
         self.ask("PUT", "/api/my-files/" + file, {"folder": folder})
         self.ask("PUT", "/api/conversations/" + chat, {"folder": folder, "pinned": True})
-        self.assertEqual({k: self.app.chat.list()[0][k] for k in ("folder_id", "pinned", "title")}, {"folder_id": folder, "pinned": 1, "title": "Hi"})
+        self.assertEqual(
+            {k: self.app.chat.list()[0][k] for k in ("folder_id", "pinned", "title")},
+            {"folder_id": folder, "pinned": 1, "title": "Hi"},
+        )
         self.assertEqual([f["name"] for f in self.ask("GET", "/api/folders")[0]["files"]], ["a.txt"])
         self.ask("PUT", "/api/folders/" + folder, {"name": "B"})
         self.ask("DELETE", "/api/folders/" + folder)
-        self.assertEqual((self.app.chat.list()[0]["folder_id"], self.app.files.get(file)["folder_id"], self.ask("GET", "/api/folders")), (None, None, []))
+        self.assertEqual(
+            (
+                self.app.chat.list()[0]["folder_id"],
+                self.app.files.get(file)["folder_id"],
+                self.ask("GET", "/api/folders"),
+            ),
+            (None, None, []),
+        )
 
     def test_limits(self):
         with self.assertRaisesRegex(AppError, "Enter a name"):
@@ -129,10 +152,16 @@ class FolderTests(TalkCase):
             self.app.chat.save_folder({"name": "A", "instructions": "x" * 6001})
         folder = self.app.chat.save_folder({"name": "A"})["id"]
         with self.app.db.write() as db:
-            db.executemany("INSERT INTO files(id,person_id,name,type,size,stored_id,folder_id,created) VALUES(?,'local','x','text/plain',1,'',?,1)", [(f"{n:032x}", folder) for n in range(40)])
+            db.executemany(
+                "INSERT INTO files(id,person_id,name,type,size,stored_id,folder_id,created) VALUES(?,'local','x','text/plain',1,'',?,1)",
+                [(f"{n:032x}", folder) for n in range(40)],
+            )
         with self.assertRaisesRegex(AppError, "up to 40 files"):
             self.ask("PUT", "/api/my-files/" + self.app.files.add("a.txt", b"x")["id"], {"folder": folder})
-        for path, body in (("/api/conversations/" + self.talk("x"), {"folder": "0" * 32}), ("/api/my-files/" + f"{1:032x}", {"folder": "0" * 32})):
+        for path, body in (
+            ("/api/conversations/" + self.talk("x"), {"folder": "0" * 32}),
+            ("/api/my-files/" + f"{1:032x}", {"folder": "0" * 32}),
+        ):
             with self.assertRaises(NotFound):
                 self.ask("PUT", path, body)
 

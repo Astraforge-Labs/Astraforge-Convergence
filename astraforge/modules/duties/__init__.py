@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Duties that come back, steps for joiners and leavers, and audits: who does what until when, and the proof that it was done."""
+
 from __future__ import annotations
 
 from ...ask import Item, Look
@@ -12,7 +13,8 @@ from .lists import Lists
 
 routes = Routes()
 OWNER = f"({TEAM} OR owner_id=current_setting('app.person', true))"
-TABLES = Change("""
+TABLES = Change(
+    """
 CREATE TABLE duties(
   id TEXT PRIMARY KEY, team_id TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL, every INTEGER NOT NULL, next TEXT NOT NULL, owner_id TEXT NOT NULL, owner TEXT NOT NULL,
   told TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
@@ -35,7 +37,13 @@ CREATE TABLE audit_items(
   result TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
 CREATE INDEX audit_items_by_audit ON audit_items(audit_id, created);
 CREATE INDEX audit_items_by_owner ON audit_items(owner_id, answered);
-""", rule("duties", OWNER) + rule("duty_done", "EXISTS(SELECT 1 FROM duties d WHERE d.id=duty_id)") + "".join(rule(t, TEAM) for t in ("step_plans", "step_lists", "audits")) + rule("steps", OWNER) + rule("audit_items", OWNER))
+""",
+    rule("duties", OWNER)
+    + rule("duty_done", "EXISTS(SELECT 1 FROM duties d WHERE d.id=duty_id)")
+    + "".join(rule(t, TEAM) for t in ("step_plans", "step_lists", "audits"))
+    + rule("steps", OWNER)
+    + rule("audit_items", OWNER),
+)
 
 
 class Service:
@@ -45,16 +53,38 @@ class Service:
 
 def card(add, person) -> None:
     """Own duties, steps and questions stand together. The rows belong to the person, so no team is asked."""
-    add("duties", "Duties and questions for you", "app.use", "d.team_id", """SELECT * FROM (
+    add(
+        "duties",
+        "Duties and questions for you",
+        "app.use",
+        "d.team_id",
+        """SELECT * FROM (
         SELECT id,title,next AS due,'duties' AS place,'' AS note,team_id FROM duties WHERE owner_id='{me}' AND next<>'' AND next<='{soon}'
         UNION ALL SELECT id,title,due,'duties',about,team_id FROM steps WHERE owner_id='{me}' AND done IS NULL
-        UNION ALL SELECT id,title,'','duties',audit,team_id FROM audit_items WHERE owner_id='{me}' AND answered IS NULL AND kind='question') d WHERE ({{where}} OR 1=1) ORDER BY due LIMIT 200""".format(**Duties.mine(person)),
-        lambda r: {"text": r["title"], "note": r["note"], "due": r["due"], "late": bool(r["due"]) and r["due"] < Duties.today(), "to": r["place"]}, "", to="duties")
+        UNION ALL SELECT id,title,'','duties',audit,team_id FROM audit_items WHERE owner_id='{me}' AND answered IS NULL AND kind='question') d WHERE ({{where}} OR 1=1) ORDER BY due LIMIT 200""".format(
+            **Duties.mine(person)
+        ),
+        lambda r: {
+            "text": r["title"],
+            "note": r["note"],
+            "due": r["due"],
+            "late": bool(r["due"]) and r["due"] < Duties.today(),
+            "to": r["place"],
+        },
+        "",
+        to="duties",
+    )
 
 
 def look(app, q: dict):
     page = app.part("duties").duties.page()
-    out = [Item(f"{'Own duty' if d['own'] else 'Duty of ' + d['owner']}: {d['title']} | due {d['next'] or 'no date'}{', late' if d['late'] else ''}{' | last done ' + d['last'] if d['last'] else ''}", raw=True) for d in page["duties"]]
+    out = [
+        Item(
+            f"{'Own duty' if d['own'] else 'Duty of ' + d['owner']}: {d['title']} | due {d['next'] or 'no date'}{', late' if d['late'] else ''}{' | last done ' + d['last'] if d['last'] else ''}",
+            raw=True,
+        )
+        for d in page["duties"]
+    ]
     return out[:60], len(out)
 
 
@@ -65,7 +95,9 @@ def start(app) -> Service:
         app.looks["duties"] = Look("Duties", "app.use", "no filters", look)
     app.records["duties"] = service.duties.record
     app.listen("access.reviewed", service.duties.reviewed)
-    app.jobs.handlers["duties.arrived"] = lambda payload, job: service.lists.arrived(payload["kind"], payload["name"])  # a job, so that a mistake in the steps never stops the directory
+    app.jobs.handlers["duties.arrived"] = lambda payload, job: service.lists.arrived(
+        payload["kind"], payload["name"]
+    )  # a job, so that a mistake in the steps never stops the directory
     for event, kind in (("person.joined", "joiner"), ("person.left", "leaver")):
         app.listen(event, lambda who, kind=kind: app.jobs.add("duties.arrived", {"kind": kind, "name": who}))
     app.jobs.every("duties.look", 3600, lambda payload, job: {"told": service.duties.look() + service.lists.look()})
@@ -193,8 +225,28 @@ def result(app, q, id):
 
 
 module = Module(
-    id="duties", name="Duties", about="Duties that come back, steps for joiners and leavers, and audits with their questions and answers.", needs=("requests",),
-    start=start, routes=routes, changes=(TABLES,),
-    events={"duty.saved": "Changed a duty", "duty.removed": "Removed a duty", "duty.done": "Did a duty", "steps.plan": "Changed steps for joiners or leavers", "steps.started": "Started steps for a person", "steps.removed": "Removed steps for a person",
-            "step.done": "Did a step", "audit.added": "Started an audit", "audit.asked": "Asked in an audit", "audit.sampled": "Took a sample", "audit.answered": "Answered in an audit", "audit.result": "Wrote a result in an audit", "audit.finished": "Finished an audit", "audit.exported": "Exported an audit"},
-    page=Page("Duties and audits", "list-checks", "app.use", after="evidence", style="page.css", server=True))
+    id="duties",
+    name="Duties",
+    about="Duties that come back, steps for joiners and leavers, and audits with their questions and answers.",
+    needs=("requests",),
+    start=start,
+    routes=routes,
+    changes=(TABLES,),
+    events={
+        "duty.saved": "Changed a duty",
+        "duty.removed": "Removed a duty",
+        "duty.done": "Did a duty",
+        "steps.plan": "Changed steps for joiners or leavers",
+        "steps.started": "Started steps for a person",
+        "steps.removed": "Removed steps for a person",
+        "step.done": "Did a step",
+        "audit.added": "Started an audit",
+        "audit.asked": "Asked in an audit",
+        "audit.sampled": "Took a sample",
+        "audit.answered": "Answered in an audit",
+        "audit.result": "Wrote a result in an audit",
+        "audit.finished": "Finished an audit",
+        "audit.exported": "Exported an audit",
+    },
+    page=Page("Duties and audits", "list-checks", "app.use", after="evidence", style="page.css", server=True),
+)

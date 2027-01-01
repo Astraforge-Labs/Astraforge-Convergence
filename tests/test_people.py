@@ -38,7 +38,18 @@ CAN = {  # the reviewed table: what each role may do, beyond opening the app and
 }
 
 # Read before anyone has signed in, or only by services for administrators. They hold no work and no readable key.
-OPEN_TABLES = {"ai_limits", "api_clients", "guests", "identities", "identity_providers", "invitations", "memberships", "role_mappings", "scim_members", "scim_users"}
+OPEN_TABLES = {
+    "ai_limits",
+    "api_clients",
+    "guests",
+    "identities",
+    "identity_providers",
+    "invitations",
+    "memberships",
+    "role_mappings",
+    "scim_members",
+    "scim_users",
+}
 
 
 class PeopleCase(AppCase):
@@ -92,7 +103,12 @@ class RoleTests(PeopleCase):
         lead, other = self.person("Lead", ("tech_lead", self.red)), self.person("New")
         with access.acting_as(lead):
             self.people.give(other.id, "developer", self.red)
-            for role, team, error in (("platform_admin", self.red, Forbidden), ("app_lead", self.red, Forbidden), ("developer", self.blue, NotFound), ("developer", EVERYWHERE, NotFound)):
+            for role, team, error in (
+                ("platform_admin", self.red, Forbidden),
+                ("app_lead", self.red, Forbidden),
+                ("developer", self.blue, NotFound),
+                ("developer", EVERYWHERE, NotFound),
+            ):
                 with self.subTest(f"{role} {team}"), self.assertRaises(error):
                     self.people.give(other.id, role, team)
                 with self.subTest(f"invite {role} {team}"), self.assertRaises(error):
@@ -117,13 +133,25 @@ class RoleTests(PeopleCase):
         self.people.remove_role(role)
 
     def test_why_someone_has_access(self):
-        who = self.person("Asha", ("developer", self.red), ("champion", self.red), ("appsec_lead", EVERYWHERE), ("developer", self.blue))
-        self.assertEqual({(r["role"], r["everywhere"]) for r in self.people.why(who.id, "scan.run", self.red)}, {("Developer", False), ("Security champion", False), ("AppSec lead", True)})
+        who = self.person(
+            "Asha",
+            ("developer", self.red),
+            ("champion", self.red),
+            ("appsec_lead", EVERYWHERE),
+            ("developer", self.blue),
+        )
+        self.assertEqual(
+            {(r["role"], r["everywhere"]) for r in self.people.why(who.id, "scan.run", self.red)},
+            {("Developer", False), ("Security champion", False), ("AppSec lead", True)},
+        )
         self.assertEqual(self.people.why(who.id, "pipeline.run", self.red), [])
 
     def test_the_last_administrator_stays(self):
         first = self.person("One", ("platform_admin", EVERYWHERE))
-        for attempt in (lambda: self.people.take(first.id, "platform_admin", EVERYWHERE), lambda: self.people.set_status(first.id, "disabled")):
+        for attempt in (
+            lambda: self.people.take(first.id, "platform_admin", EVERYWHERE),
+            lambda: self.people.set_status(first.id, "disabled"),
+        ):
             with self.assertRaisesRegex(Conflict, "last platform administrator"):
                 attempt()
         self.person("Two", ("platform_admin", EVERYWHERE))
@@ -135,7 +163,9 @@ class RoleTests(PeopleCase):
             one, two = (self.people.invite("New", "new@example.com", "developer", self.red)["secret"] for _ in range(2))
         self.assertNotIn(one, json.dumps(self.app.db.rows("SELECT * FROM invitations")))
         who = self.people.actor(self.people.accept(one))
-        self.assertEqual((who.name, who.can("code.edit", self.red), who.can("code.edit", self.blue)), ("New", True, False))
+        self.assertEqual(
+            (who.name, who.can("code.edit", self.red), who.can("code.edit", self.blue)), ("New", True, False)
+        )
         for bad in (one, "guess", ""):
             with self.assertRaises(NotFound):
                 self.people.accept(bad)
@@ -174,19 +204,50 @@ class SeparationTests(PeopleCase):
             app.tickets.record(self.red, "SP-1", "run", "https://ci/SECRET", "SECRET run")
             app.notices.save_settings({"zone": "SECRET"})
             app.notices.save_channel(self.project, {"kind": "slack", "url": "https://hooks.slack.com/SECRET"})
-            self.view = app.projects.save_view(self.project, {"name": "SECRET view", "shared": True, "settings": {}})["id"]
+            self.view = app.projects.save_view(self.project, {"name": "SECRET view", "shared": True, "settings": {}})[
+                "id"
+            ]
             self.sprint = app.planning.add(self.project, {"name": "SECRET sprint"})["id"]
-            self.need = app.planning.wait_for(self.task, app.projects.add_task(self.project, {"title": "SECRET other"})["id"])["id"]
+            self.need = app.planning.wait_for(
+                self.task, app.projects.add_task(self.project, {"title": "SECRET other"})["id"]
+            )["id"]
             with app.db.write() as db:
                 app.notices.tell(db, app.projects._task(db, self.task), "due", {self.asha.id})
             self.shop = app.applications.save({"name": "SECRET shop", "repositories": "SECRET/shop"})["id"]
             self.model = self.add_model(name="SECRET model")
             self.connection = app.connectors.save("github", "SECRET connection", {"token": "t"})["id"]
-            self.scan = app.cops.import_sarif("SECRET/repo", "main", json.dumps({"runs": [{"tool": {"driver": {"name": "T"}}, "results": [
-                {"ruleId": "R", "message": {"text": "SECRET"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "SECRET.py"}, "region": {"startLine": 1}}}]}]}]}))
+            self.scan = app.cops.import_sarif(
+                "SECRET/repo",
+                "main",
+                json.dumps(
+                    {
+                        "runs": [
+                            {
+                                "tool": {"driver": {"name": "T"}},
+                                "results": [
+                                    {
+                                        "ruleId": "R",
+                                        "message": {"text": "SECRET"},
+                                        "locations": [
+                                            {
+                                                "physicalLocation": {
+                                                    "artifactLocation": {"uri": "SECRET.py"},
+                                                    "region": {"startLine": 1},
+                                                }
+                                            }
+                                        ],
+                                    }
+                                ],
+                            }
+                        ]
+                    }
+                ),
+            )
             self.chat = app.chat.create(self.model)["id"]
             self.own_folder = app.chat.save_folder({"name": "SECRET folder", "instructions": "SECRET words"})["id"]
-            self.own_note = app.day.keep({"kind": "document", "title": "SECRET note", "content": {"text": "SECRET words"}})["id"]
+            self.own_note = app.day.keep(
+                {"kind": "document", "title": "SECRET note", "content": {"text": "SECRET words"}}
+            )["id"]
             self.own_file = app.files.add("SECRET own.txt", b"SECRET words", self.chat)["id"]
             app.chat.rename(self.chat, "SECRET talk")
             app.github.save_draft(self.connection, "o/r", "main", "SECRET.py", "x", None, "a" * 40)
@@ -194,13 +255,29 @@ class SeparationTests(PeopleCase):
             app.jobs.handlers["noop"] = lambda payload, job: None
             self.job = app.jobs.add("noop", {"name": "SECRET"})
             self.issue = app.db.one("SELECT id FROM issues")["id"]
-            self.wish = app.issues.ask(self.issue, "SECRET reason", str(datetime.date.today() + datetime.timedelta(days=5)))["id"]
+            self.wish = app.issues.ask(
+                self.issue, "SECRET reason", str(datetime.date.today() + datetime.timedelta(days=5))
+            )["id"]
             app.issues.deadlines(self.red, {"4": 1, "3": 2, "2": 3, "1": 4})
-            self.change = app.reviews.ask({"kind": "access", "repo": "SECRET/repo", "commit": "c" * 40, "title": "SECRET change", "note": "SECRET"})["id"]
-            self.run_id = app.quality.add({"repo": "SECRET/repo", "commit": "c" * 40, "text": "<t><testcase name='SP-1 SECRET'/></t>"})["id"]
+            self.change = app.reviews.ask(
+                {
+                    "kind": "access",
+                    "repo": "SECRET/repo",
+                    "commit": "c" * 40,
+                    "title": "SECRET change",
+                    "note": "SECRET",
+                }
+            )["id"]
+            self.run_id = app.quality.add(
+                {"repo": "SECRET/repo", "commit": "c" * 40, "text": "<t><testcase name='SP-1 SECRET'/></t>"}
+            )["id"]
             self.place = app.releases.save_place({"name": "SECRET place", "repo": "SECRET/repo"})["id"]
-            self.freeze = app.releases.freeze({"name": "SECRET freeze", "starts": "2026-01-01", "ends": "2026-12-31"})["id"]
-            self.release = app.releases.ask({"environment": self.place, "version": "SECRET 1", "commit": "c" * 40})["id"]
+            self.freeze = app.releases.freeze({"name": "SECRET freeze", "starts": "2026-01-01", "ends": "2026-12-31"})[
+                "id"
+            ]
+            self.release = app.releases.ask({"environment": self.place, "version": "SECRET 1", "commit": "c" * 40})[
+                "id"
+            ]
             self.idea = app.feedback.add({"kind": "idea", "title": "SECRET idea"})["id"]
             with app.db.write() as db:
                 db.execute("UPDATE feedback SET hidden=1")
@@ -226,7 +303,7 @@ class SeparationTests(PeopleCase):
 
     def test_looking_at_one_team_limits_what_is_seen_and_where_new_records_go(self):
         both = self.person("Cy", ("tech_lead", self.red), ("tech_lead", self.blue))
-        ask = lambda who, team, *rest: server.dispatch(self.app, who, *rest, team=team)  # noqa: E731
+        ask = lambda who, team, *rest: server.dispatch(self.app, who, *rest, team=team)
         made = ask(both, self.blue, "POST", "/api/projects", {"name": "Blue plan"})["id"]
         self.assertEqual([p["name"] for p in ask(both, self.blue, "GET", "/api/projects", {})], ["Blue plan"])
         self.assertEqual(len(ask(both, None, "GET", "/api/projects", {})), 2)
@@ -242,39 +319,96 @@ class SeparationTests(PeopleCase):
             ask(everywhere, None, "POST", "/api/projects", {"name": "x", "team": "missing"})
         ask(everywhere, self.blue, "POST", "/api/projects", {"name": "Ada plan"})
         self.assertEqual(len(ask(self.ben, None, "GET", "/api/projects", {})), 2)
-        self.assertEqual(len(ask(everywhere, self.blue, "GET", "/api/people", {})), 4)  # organization screens are not limited
+        self.assertEqual(
+            len(ask(everywhere, self.blue, "GET", "/api/people", {})), 4
+        )  # organization screens are not limited
 
     def test_lists_of_the_other_team_are_empty(self):
-        for path in ("/api/projects", "/api/models", "/api/connections", "/api/scans", "/api/conversations", "/api/history", "/api/applications"):
+        for path in (
+            "/api/projects",
+            "/api/models",
+            "/api/connections",
+            "/api/scans",
+            "/api/conversations",
+            "/api/history",
+            "/api/applications",
+        ):
             self.assertTrue(self.call(self.asha, "GET", path), path)
             self.assertNotIn("SECRET", json.dumps(self.call(self.ben, "GET", path)), path)
 
     def test_every_route_with_the_other_teams_record_says_not_found(self):
-        code = {"connection": self.connection, "repo": "o/r", "branch": "main", "path": "SECRET.py", "content": "y", "original": None, "commit": "a" * 40, "workflow": 1, "title": "T"}
+        code = {
+            "connection": self.connection,
+            "repo": "o/r",
+            "branch": "main",
+            "path": "SECRET.py",
+            "content": "y",
+            "original": None,
+            "commit": "a" * 40,
+            "workflow": 1,
+            "title": "T",
+        }
         attempts = [
-            ("GET PUT DELETE", f"/api/applications/{self.shop}", {"name": "x"}), ("POST", "/api/projects", {"name": "x", "application": self.shop}),
-            *(("PUT DELETE GET", f"/api/projects/{self.project}", {"name": "x"}),), ("POST", f"/api/projects/{self.project}/tasks", {"title": "x"}),
-            ("POST", f"/api/projects/{self.project}/import", {"items": [{"title": "x"}]}), ("POST", f"/api/projects/{self.project}/assist", {"question": "x"}),
-            ("PUT DELETE", f"/api/tasks/{self.task}", {"title": "x", "version": 1}), ("POST", f"/api/tasks/{self.task}/move", {"stage": 1}),
-            ("POST", f"/api/tasks/{self.task}/links", {"kind": "branch"}), ("DELETE", f"/api/models/{self.model}", {}), ("PUT", f"/api/models/{self.model}", {}),
-            ("POST", f"/api/models/{self.model}/test", {}), ("POST", "/api/models/discover", {"provider": "openai", "same_key_as": self.model}),
-            ("GET PUT DELETE", f"/api/conversations/{self.chat}", {"title": "x"}), ("POST", "/api/room", {"conversation": self.chat, "model": self.model}),
-            ("DELETE", f"/api/connections/{self.connection}", {}), ("POST", f"/api/connections/{self.connection}/test", {}),
-            ("POST", f"/api/connections/{self.connection}/read", {"operation": "repos"}), ("POST", f"/api/connections/{self.connection}/prepare", {"operation": "create_issue"}),
-            ("GET", f"/api/scans/{self.scan}", {}), ("POST", "/api/scans/compare", {"before": self.scan, "after": self.scan}), ("GET", f"/api/jobs/{self.job}", {}),
-            ("GET", f"/api/teams/{self.red}/members", {}), ("POST", f"/api/teams/{self.red}/members", {"person": self.ben.id, "role": "developer"}),
-            ("DELETE", f"/api/teams/{self.red}/members/{self.asha.id}/developer", {}), ("POST", f"/api/teams/{self.red}/invitations", {"name": "x", "email": "x@example.com", "role": "developer"}),
-            ("GET", f"/api/teams/{self.red}/invitations", {}), ("DELETE", f"/api/invitations/{self.invitation}", {}),
+            ("GET PUT DELETE", f"/api/applications/{self.shop}", {"name": "x"}),
+            ("POST", "/api/projects", {"name": "x", "application": self.shop}),
+            *(("PUT DELETE GET", f"/api/projects/{self.project}", {"name": "x"}),),
+            ("POST", f"/api/projects/{self.project}/tasks", {"title": "x"}),
+            ("POST", f"/api/projects/{self.project}/import", {"items": [{"title": "x"}]}),
+            ("POST", f"/api/projects/{self.project}/assist", {"question": "x"}),
+            ("PUT DELETE", f"/api/tasks/{self.task}", {"title": "x", "version": 1}),
+            ("POST", f"/api/tasks/{self.task}/move", {"stage": 1}),
+            ("POST", f"/api/tasks/{self.task}/links", {"kind": "branch"}),
+            ("DELETE", f"/api/models/{self.model}", {}),
+            ("PUT", f"/api/models/{self.model}", {}),
+            ("POST", f"/api/models/{self.model}/test", {}),
+            ("POST", "/api/models/discover", {"provider": "openai", "same_key_as": self.model}),
+            ("GET PUT DELETE", f"/api/conversations/{self.chat}", {"title": "x"}),
+            ("POST", "/api/room", {"conversation": self.chat, "model": self.model}),
+            ("DELETE", f"/api/connections/{self.connection}", {}),
+            ("POST", f"/api/connections/{self.connection}/test", {}),
+            ("POST", f"/api/connections/{self.connection}/read", {"operation": "repos"}),
+            ("POST", f"/api/connections/{self.connection}/prepare", {"operation": "create_issue"}),
+            ("GET", f"/api/scans/{self.scan}", {}),
+            ("POST", "/api/scans/compare", {"before": self.scan, "after": self.scan}),
+            ("GET", f"/api/jobs/{self.job}", {}),
+            ("GET", f"/api/teams/{self.red}/members", {}),
+            ("POST", f"/api/teams/{self.red}/members", {"person": self.ben.id, "role": "developer"}),
+            ("DELETE", f"/api/teams/{self.red}/members/{self.asha.id}/developer", {}),
+            (
+                "POST",
+                f"/api/teams/{self.red}/invitations",
+                {"name": "x", "email": "x@example.com", "role": "developer"},
+            ),
+            ("GET", f"/api/teams/{self.red}/invitations", {}),
+            ("DELETE", f"/api/invitations/{self.invitation}", {}),
             ("GET", f"/api/teams/{self.red}/why", {"person": self.asha.id, "permission": "app.use"}),
             *(("POST", f"/api/code/{name}", code) for name in ("branches", "tree", "checks", "save", "add")),
-            ("POST", "/api/deploy/runs", code), ("POST", "/api/deploy/prepare", code),
+            ("POST", "/api/deploy/runs", code),
+            ("POST", "/api/deploy/prepare", code),
         ]
         for methods, path, body in attempts:
             for method in methods.split():
                 with self.subTest(f"{method} {path}"):
                     with self.assertRaises(NotFound) as other:
                         self.call(self.ben, method, path, body)
-                    missing = re.sub("|".join((self.invitation, self.shop, self.project, self.task, self.model, self.chat, self.connection, self.scan, self.job, self.red)), "0" * 32, json.dumps([path, body]))
+                    missing = re.sub(
+                        "|".join(
+                            (
+                                self.invitation,
+                                self.shop,
+                                self.project,
+                                self.task,
+                                self.model,
+                                self.chat,
+                                self.connection,
+                                self.scan,
+                                self.job,
+                                self.red,
+                            )
+                        ),
+                        "0" * 32,
+                        json.dumps([path, body]),
+                    )
                     with self.assertRaises(NotFound) as nothing:
                         self.call(self.ben, method, *json.loads(missing))
                     self.assertEqual(str(other.exception), str(nothing.exception))  # no hint that the record exists
@@ -282,15 +416,35 @@ class SeparationTests(PeopleCase):
             self.call(self.ben, "POST", f"/api/approvals/{self.ticket}/confirm")
         self.assertEqual(self.call(self.ben, "POST", "/api/code/review", code), [])
         with self.assertRaises(NotFound):
-            list(self.call(self.ben, "POST", f"/api/conversations/{self.chat}/send", {"model": self.model, "text": "x"}))
+            list(
+                self.call(self.ben, "POST", f"/api/conversations/{self.chat}/send", {"model": self.model, "text": "x"})
+            )
         self.assertIn("SECRET", json.dumps(self.call(self.asha, "GET", f"/api/projects/{self.project}")))
 
     def test_a_right_in_one_team_does_not_count_in_another(self):
         cara = self.person("Cara", ("manager", self.red), ("cloud_reviewer", self.red), ("tech_lead", self.blue))
         self.assertTrue(self.call(cara, "GET", f"/api/projects/{self.project}"))
-        for method, path, body in (("PUT", f"/api/projects/{self.project}", {"name": "x"}), ("DELETE", f"/api/projects/{self.project}", {}), ("DELETE", f"/api/tasks/{self.task}", {}),
-                                   ("POST", f"/api/tasks/{self.task}/move", {"stage": 1}), ("DELETE", f"/api/connections/{self.connection}", {}), ("DELETE", f"/api/models/{self.model}", {}),
-                                   ("POST", "/api/code/save", {"connection": self.connection, "repo": "o/r", "branch": "main", "path": "a", "content": "y", "original": None, "commit": "a" * 40})):
+        for method, path, body in (
+            ("PUT", f"/api/projects/{self.project}", {"name": "x"}),
+            ("DELETE", f"/api/projects/{self.project}", {}),
+            ("DELETE", f"/api/tasks/{self.task}", {}),
+            ("POST", f"/api/tasks/{self.task}/move", {"stage": 1}),
+            ("DELETE", f"/api/connections/{self.connection}", {}),
+            ("DELETE", f"/api/models/{self.model}", {}),
+            (
+                "POST",
+                "/api/code/save",
+                {
+                    "connection": self.connection,
+                    "repo": "o/r",
+                    "branch": "main",
+                    "path": "a",
+                    "content": "y",
+                    "original": None,
+                    "commit": "a" * 40,
+                },
+            ),
+        ):
             with self.subTest(path), self.assertRaises(Forbidden):
                 self.call(cara, method, path, body)
 
@@ -298,20 +452,68 @@ class SeparationTests(PeopleCase):
         dan = self.person("Dan", ("tech_lead", self.red))
         self.assertIn("SECRET plan", json.dumps(self.call(dan, "GET", "/api/projects")))
         self.assertEqual(self.call(dan, "GET", "/api/conversations"), [])
-        self.assertEqual(self.call(dan, "POST", "/api/code/review", {"connection": self.connection, "repo": "o/r", "branch": "main"}), [])
+        self.assertEqual(
+            self.call(
+                dan, "POST", "/api/code/review", {"connection": self.connection, "repo": "o/r", "branch": "main"}
+            ),
+            [],
+        )
         with self.assertRaises(Conflict):
             self.call(dan, "POST", f"/api/approvals/{self.ticket}/confirm")
 
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_every_table_with_an_owner_has_a_row_rule(self):
-        open_tables = {r["relname"] for r in self.app.db.rows("""SELECT DISTINCT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_namespace n ON n.oid=c.relnamespace
-            WHERE n.nspname='public' AND c.relkind='r' AND NOT c.relrowsecurity AND a.attname IN ('person_id','team_id','project_id','task_id','secret_ref')""")}
+        open_tables = {
+            r["relname"]
+            for r in self.app.db.rows("""SELECT DISTINCT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relkind='r' AND NOT c.relrowsecurity AND a.attname IN ('person_id','team_id','project_id','task_id','secret_ref')""")
+        }
         self.assertEqual(open_tables, OPEN_TABLES)
 
     @unittest.skipUnless(os.environ.get("ASTRAFORGE_TEST_PG"), "needs ASTRAFORGE_TEST_PG")
     def test_the_database_refuses_when_the_app_forgets_the_team(self):
         import psycopg
-        tables = ("applications", "application_repos", "projects", "tasks", "task_links", "task_moves", "project_views", "comments", "watchers", "attachments", "linked_work", "notifications", "notice_settings", "project_channels", "sprints", "task_needs", "repo_branches", "issues", "issue_deadlines", "exceptions", "proofs", "changes", "test_runs", "test_cases", "task_tests", "environments", "freezes", "releases", "grant_attempts", "models", "connections", "scans", "findings", "conversations", "drafts", "approvals", "jobs", *(t for f in facts() for t in f.tables))
+
+        tables = (
+            "applications",
+            "application_repos",
+            "projects",
+            "tasks",
+            "task_links",
+            "task_moves",
+            "project_views",
+            "comments",
+            "watchers",
+            "attachments",
+            "linked_work",
+            "notifications",
+            "notice_settings",
+            "project_channels",
+            "sprints",
+            "task_needs",
+            "repo_branches",
+            "issues",
+            "issue_deadlines",
+            "exceptions",
+            "proofs",
+            "changes",
+            "test_runs",
+            "test_cases",
+            "task_tests",
+            "environments",
+            "freezes",
+            "releases",
+            "grant_attempts",
+            "models",
+            "connections",
+            "scans",
+            "findings",
+            "conversations",
+            "drafts",
+            "approvals",
+            "jobs",
+            *(t for f in facts() for t in f.tables),
+        )
         for table in tables:
             with access.acting_as(self.asha):
                 self.assertTrue(self.app.db.rows(f"SELECT * FROM {table}"), table)
@@ -319,9 +521,18 @@ class SeparationTests(PeopleCase):
                 self.assertEqual(self.app.db.rows(f"SELECT * FROM {table}"), [], table)
                 with self.app.db.write() as db:
                     self.assertEqual(db.execute(f"DELETE FROM {table}").rowcount, 0, table)
-        for query in (f"INSERT INTO projects(id,name,created,team_id) VALUES('x','x',1,'{self.red}')", "INSERT INTO projects(id,name,created) VALUES('x','x',1)",
-                      f"INSERT INTO task_links VALUES('x','{self.task}','branch','x','x')", f"INSERT INTO conversations(id,title,created,updated,person_id) VALUES('x','x',1,1,'{self.asha.id}')"):
-            with self.subTest(query), access.acting_as(self.ben), self.assertRaises(psycopg.errors.InsufficientPrivilege), self.app.db.write() as db:
+        for query in (
+            f"INSERT INTO projects(id,name,created,team_id) VALUES('x','x',1,'{self.red}')",
+            "INSERT INTO projects(id,name,created) VALUES('x','x',1)",
+            f"INSERT INTO task_links VALUES('x','{self.task}','branch','x','x')",
+            f"INSERT INTO conversations(id,title,created,updated,person_id) VALUES('x','x',1,1,'{self.asha.id}')",
+        ):
+            with (
+                self.subTest(query),
+                access.acting_as(self.ben),
+                self.assertRaises(psycopg.errors.InsufficientPrivilege),
+                self.app.db.write() as db,
+            ):
                 db.execute(query)
         with access.acting_as(Actor("", "", {})):
             self.assertEqual([t for t in tables if self.app.db.rows(f"SELECT * FROM {t}")], [])

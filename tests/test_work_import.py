@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Phoenix: deterministic checklist ingestion; no model is needed to enumerate rows."""
+
 import unittest
 
 from astraforge import work_import
@@ -33,7 +34,9 @@ class TableTests(unittest.TestCase):
             work_import.read_csv("Name,Thing\nAlpha,Beta\n")
 
     def test_dates_are_normalized_without_losing_rows(self):
-        rows = work_import.read_csv("Title,Due date\nUK,31/12/2026\nUS,12/31/2026\nAmbiguous,01/02/2027\nInvalid,not a date\n")
+        rows = work_import.read_csv(
+            "Title,Due date\nUK,31/12/2026\nUS,12/31/2026\nAmbiguous,01/02/2027\nInvalid,not a date\n"
+        )
         self.assertEqual([r["due"] for r in rows], ["2026-12-31", "2026-12-31", "2027-02-01", None])
         self.assertIn("ambiguous", rows[2]["description"].lower())
         self.assertIn("2027-01-02", rows[2]["description"])

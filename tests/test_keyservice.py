@@ -15,6 +15,7 @@ from tests.support import AppCase
 
 class Azure:
     """Key Vault with real RSA keys, one for each version."""
+
     address = "azure:https://v.vault.azure.net/keys/astraforge"
 
     def __init__(self):
@@ -23,11 +24,13 @@ class Azure:
 
     def new(self):
         from cryptography.hazmat.primitives.asymmetric import rsa
+
         self.keys[f"v{len(self.keys) + 1}"] = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 
     def __call__(self, r):
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.asymmetric import padding
+
         if r["host"] == "login.microsoftonline.com":
             return 200, {"access_token": self.token, "expires_in": 3600}
         self.calls.append(r["path"])
@@ -56,10 +59,12 @@ class HashiCorp:
 
     def new(self):
         import secrets
+
         self.keys[len(self.keys) + 1] = secrets.token_bytes(32)
 
     def __call__(self, r):
         from astraforge.keys import KeyProblem, decrypt, encrypt
+
         self.calls.append(r["path"])
         if self.down:
             return 503, {}
@@ -76,10 +81,23 @@ class HashiCorp:
             return 200, {}
         bound = base64.b64decode(data["associated_data"])
         if what == "encrypt":
-            return 200, {"data": {"ciphertext": f"vault:v{data['key_version']}:" + base64.b64encode(encrypt(self.keys[data["key_version"]], base64.b64decode(data["plaintext"]), bound)).decode()}}
+            return 200, {
+                "data": {
+                    "ciphertext": f"vault:v{data['key_version']}:"
+                    + base64.b64encode(
+                        encrypt(self.keys[data["key_version"]], base64.b64decode(data["plaintext"]), bound)
+                    ).decode()
+                }
+            }
         _, version, text = data["ciphertext"].split(":")
         try:
-            return 200, {"data": {"plaintext": base64.b64encode(decrypt(self.keys[int(version[1:])], base64.b64decode(text), bound)).decode()}}
+            return 200, {
+                "data": {
+                    "plaintext": base64.b64encode(
+                        decrypt(self.keys[int(version[1:])], base64.b64decode(text), bound)
+                    ).decode()
+                }
+            }
         except KeyProblem:
             return 400, {}
 
@@ -90,10 +108,17 @@ class Cases:
     def setUp(self):
         super().setUp()
         from astraforge import keys, keyservice
+
         self.module, self.keys = keyservice, keys
         self.remote = self.service()
         self.online(self.remote)
-        env = {"AZURE_TENANT_ID": "tenant", "AZURE_CLIENT_ID": "c", "AZURE_CLIENT_SECRET": "s", "VAULT_ROLE_ID": "r", "VAULT_SECRET_ID": "s"}
+        env = {
+            "AZURE_TENANT_ID": "tenant",
+            "AZURE_CLIENT_ID": "c",
+            "AZURE_CLIENT_SECRET": "s",
+            "VAULT_ROLE_ID": "r",
+            "VAULT_SECRET_ID": "s",
+        }
         fake = patch.dict("os.environ", env)
         fake.start()
         self.addCleanup(fake.stop)
@@ -178,6 +203,7 @@ class AzureTests(Cases, AppCase):
     def test_managed_identity(self):
         import threading
         from http.server import BaseHTTPRequestHandler, HTTPServer
+
         seen = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -191,11 +217,18 @@ class AzureTests(Cases, AppCase):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
         local = HTTPServer(("127.0.0.1", 0), Handler)
         threading.Thread(target=local.serve_forever, daemon=True).start()
         self.addCleanup(local.server_close)
         self.addCleanup(local.shutdown)
-        identity = self.module.AzureIdentity({"IDENTITY_ENDPOINT": f"http://127.0.0.1:{local.server_port}/msi/token", "IDENTITY_HEADER": "h", "AZURE_CLIENT_ID": "id"})
+        identity = self.module.AzureIdentity(
+            {
+                "IDENTITY_ENDPOINT": f"http://127.0.0.1:{local.server_port}/msi/token",
+                "IDENTITY_HEADER": "h",
+                "AZURE_CLIENT_ID": "id",
+            }
+        )
         self.assertEqual([identity.header(), identity.header()], [{"Authorization": "Bearer from-identity"}] * 2)
         self.assertEqual(len(seen), 1)
         self.assertIn("client_id=id", seen[0][0])
@@ -211,7 +244,15 @@ class AddressTests(unittest.TestCase):
     def test_wrong_addresses(self):
         from astraforge.keys import KeyProblem
         from astraforge.keyservice import open_service
-        for address in ("x", "azure:http://v.vault.azure.net/keys/a", "azure:https://v.vault.azure.net/secrets/a", "azure:https://v.vault.azure.net/keys/a/v1", "hashicorp:http://v/transit/a", "hashicorp:https://v/transit"):
+
+        for address in (
+            "x",
+            "azure:http://v.vault.azure.net/keys/a",
+            "azure:https://v.vault.azure.net/secrets/a",
+            "azure:https://v.vault.azure.net/keys/a/v1",
+            "hashicorp:http://v/transit/a",
+            "hashicorp:https://v/transit",
+        ):
             with self.subTest(address), self.assertRaises(KeyProblem):
                 open_service(address)
 

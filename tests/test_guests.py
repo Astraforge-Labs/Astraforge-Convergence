@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Roles for one project, and managers who see only totals."""
+
 import time
 
 from astraforge import access
@@ -14,10 +15,18 @@ class GuestTests(PeopleCase):
         super().setUp()
         if not self.app.db.shared:
             self.skipTest("The personal edition has one person.")
-        self.lea, self.dev, self.gil = self.person("Lea", ("tech_lead", self.red)), self.person("Dev", ("developer", self.red)), self.person("Gil")
+        self.lea, self.dev, self.gil = (
+            self.person("Lea", ("tech_lead", self.red)),
+            self.person("Dev", ("developer", self.red)),
+            self.person("Gil"),
+        )
         with access.acting_as(self.lea):
-            self.pay, self.other = (self.app.projects.create({"name": n, "team": self.red})["id"] for n in ("Pay", "Other"))
-            self.task, self.hidden = (self.app.projects.add_task(p, {"title": f"Ticket of {p[:4]}"})["id"] for p in (self.pay, self.other))
+            self.pay, self.other = (
+                self.app.projects.create({"name": n, "team": self.red})["id"] for n in ("Pay", "Other")
+            )
+            self.task, self.hidden = (
+                self.app.projects.add_task(p, {"title": f"Ticket of {p[:4]}"})["id"] for p in (self.pay, self.other)
+            )
 
     def ask(self, who, method, path, body=None):
         return self.call(self.people.actor(who.id), method, path, body)
@@ -32,11 +41,27 @@ class GuestTests(PeopleCase):
         self.assertEqual(self.ask(self.gil, "GET", f"/api/tasks/{self.task}")["id"], self.task)
         made = self.ask(self.gil, "POST", f"/api/projects/{self.pay}/tasks", {"title": "From outside"})["id"]
         self.ask(self.gil, "POST", f"/api/tasks/{made}/comments", {"text": "@Lea please look"})
-        for method, path in (("GET", f"/api/projects/{self.other}"), ("GET", f"/api/tasks/{self.hidden}"), ("POST", f"/api/projects/{self.other}/tasks")):
+        for method, path in (
+            ("GET", f"/api/projects/{self.other}"),
+            ("GET", f"/api/tasks/{self.hidden}"),
+            ("POST", f"/api/projects/{self.other}/tasks"),
+        ):
             with self.assertRaises(NotFound):
                 self.ask(self.gil, method, path, {"title": "x"})
-        with access.acting_as(self.people.actor(self.gil.id)):  # the database itself shows nothing else, whatever a check in the app forgets
-            for table in ("scans", "issues", "releases", "connections", "models", "applications", "shelves", "test_runs", "changes"):
+        with access.acting_as(
+            self.people.actor(self.gil.id)
+        ):  # the database itself shows nothing else, whatever a check in the app forgets
+            for table in (
+                "scans",
+                "issues",
+                "releases",
+                "connections",
+                "models",
+                "applications",
+                "shelves",
+                "test_runs",
+                "changes",
+            ):
                 self.assertEqual(self.app.db.rows(f"SELECT 1 AS x FROM {table}"), [], table)
             self.assertEqual({r["id"] for r in self.app.db.rows("SELECT id FROM projects")}, {self.pay})
         with self.assertRaises((Forbidden, NotFound)):
@@ -46,7 +71,15 @@ class GuestTests(PeopleCase):
         may = {"see": (0, 0), "comment": (1, 0), "work": (1, 1), "lead": (1, 1)}
         for level, (comment, change) in may.items():
             self.join(level)
-            for able, method, path, body in ((comment, "POST", f"/api/tasks/{self.task}/comments", {"text": "Hi"}), (change, "PUT", f"/api/tasks/{self.task}", {"title": "New", "version": self.ask(self.lea, "GET", f"/api/tasks/{self.task}")["version"]})):
+            for able, method, path, body in (
+                (comment, "POST", f"/api/tasks/{self.task}/comments", {"text": "Hi"}),
+                (
+                    change,
+                    "PUT",
+                    f"/api/tasks/{self.task}",
+                    {"title": "New", "version": self.ask(self.lea, "GET", f"/api/tasks/{self.task}")["version"]},
+                ),
+            ):
                 if able:
                     self.ask(self.gil, method, path, body)
                 else:
@@ -80,7 +113,10 @@ class GuestTests(PeopleCase):
             if any(r.path == path for r in ROUTES):
                 with self.assertRaisesRegex(Forbidden, "one project", msg=path):
                     self.ask(self.gil, "GET", path)
-        self.assertFalse({"requests", "mailbox", "goals", "talk"} & {m["id"] for m in self.ask(self.gil, "GET", "/api/status")["modules"]})
+        self.assertFalse(
+            {"requests", "mailbox", "goals", "talk"}
+            & {m["id"] for m in self.ask(self.gil, "GET", "/api/status")["modules"]}
+        )
 
     def test_it_ends(self):
         with self.assertRaises(AppError):
@@ -89,7 +125,9 @@ class GuestTests(PeopleCase):
         with access.acting_as(access.SYSTEM), self.app.db.write() as db:
             db.execute("UPDATE guests SET ends=?", (time.time() - 1,))
         self.assertFalse(self.people.actor(self.gil.id).can("app.use"))
-        with access.acting_as(access.Actor(self.gil.id, "Gil", {}, {self.red: frozenset({"work.read"})})):  # an old session cannot read either
+        with access.acting_as(
+            access.Actor(self.gil.id, "Gil", {}, {self.red: frozenset({"work.read"})})
+        ):  # an old session cannot read either
             self.assertEqual(self.app.db.rows("SELECT id FROM projects"), [])
         self.join()
         self.ask(self.lea, "DELETE", f"/api/projects/{self.pay}/guests/{self.gil.id}")
@@ -105,7 +143,10 @@ class GuestTests(PeopleCase):
         with self.assertRaises(AppError):
             self.join("team.manage")
         eve = self.person("Eve", ("tech_lead", self.blue))
-        for method, path in (("GET", f"/api/projects/{self.pay}/guests"), ("DELETE", f"/api/projects/{self.pay}/guests/{self.gil.id}")):
+        for method, path in (
+            ("GET", f"/api/projects/{self.pay}/guests"),
+            ("DELETE", f"/api/projects/{self.pay}/guests/{self.gil.id}"),
+        ):
             with self.assertRaises(NotFound):
                 self.ask(eve, method, path)
 
@@ -118,7 +159,10 @@ class GuestTests(PeopleCase):
         with access.acting_as(self.lea):
             self.app.closed.set("ticket", self.task, True, [self.gil.id])
         self.assertEqual(self.ask(self.gil, "GET", f"/api/tasks/{self.task}")["id"], self.task)
-        for method, path, body in (("PUT", f"/api/closed/ticket/{self.task}", {"closed": True, "people": []}), ("POST", f"/api/projects/{self.pay}/tasks", {"title": "x", "confidential": [self.gil.id]})):
+        for method, path, body in (
+            ("PUT", f"/api/closed/ticket/{self.task}", {"closed": True, "people": []}),
+            ("POST", f"/api/projects/{self.pay}/tasks", {"title": "x", "confidential": [self.gil.id]}),
+        ):
             with self.assertRaises(Forbidden):  # and a guest hides nothing from the team
                 self.ask(self.gil, method, path, body)
 
@@ -126,10 +170,15 @@ class GuestTests(PeopleCase):
         self.join()
         for task in (self.task, self.hidden):
             self.ask(self.lea, "POST", f"/api/tasks/{task}/comments", {"text": "@Gil have a look"})
-        self.assertEqual([n["place"] for n in self.ask(self.gil, "GET", "/api/notifications")["items"]], [f"orchestrator/{self.pay}/ticket/{self.task}"])
+        self.assertEqual(
+            [n["place"] for n in self.ask(self.gil, "GET", "/api/notifications")["items"]],
+            [f"orchestrator/{self.pay}/ticket/{self.task}"],
+        )
         self.ask(self.lea, "PUT", f"/api/tasks/{self.task}", {"title": "x", "owner": "Gil", "version": 1})
         with access.acting_as(self.lea):
-            self.assertEqual(self.app.db.one("SELECT owner_id FROM tasks WHERE id=?", self.task)["owner_id"], self.gil.id)
+            self.assertEqual(
+                self.app.db.one("SELECT owner_id FROM tasks WHERE id=?", self.task)["owner_id"], self.gil.id
+            )
 
     def test_a_role_in_the_team_counts_for_each_of_its_projects(self):
         self.join()
@@ -140,15 +189,29 @@ class GuestTests(PeopleCase):
 
     def test_an_invitation_for_one_project(self):
         ada = self.person("Ada", ("platform_admin", EVERYWHERE), ("tech_lead", self.red))
-        made = self.ask(ada, "POST", f"/api/projects/{self.pay}/guests", {"name": "Pat", "email": "pat@partner.example", "level": "comment"})
+        made = self.ask(
+            ada,
+            "POST",
+            f"/api/projects/{self.pay}/guests",
+            {"name": "Pat", "email": "pat@partner.example", "level": "comment"},
+        )
         self.assertEqual(len(self.ask(self.lea, "GET", f"/api/projects/{self.pay}/guests")["waiting"]), 1)
         actor = self.people.actor(self.people.accept(made["secret"]))
-        self.assertEqual((actor.rights, actor.can("work.comment", self.red), actor.can("team.read", self.red)), ({}, True, False))
-        waits = self.ask(self.lea, "POST", f"/api/projects/{self.pay}/guests", {"name": "Quin", "email": "quin@partner.example", "level": "see"})
+        self.assertEqual(
+            (actor.rights, actor.can("work.comment", self.red), actor.can("team.read", self.red)), ({}, True, False)
+        )
+        waits = self.ask(
+            self.lea,
+            "POST",
+            f"/api/projects/{self.pay}/guests",
+            {"name": "Quin", "email": "quin@partner.example", "level": "see"},
+        )
         self.assertIn("waits", waits)  # nobody but an administrator makes accounts alone
         with access.acting_as(access.SETUP):
             self.people.take(ada.id, "tech_lead", self.red)
-        made = self.ask(ada, "POST", f"/api/second/{waits['waits']}/decide", {"yes": True})  # who agrees need not see the project
+        made = self.ask(
+            ada, "POST", f"/api/second/{waits['waits']}/decide", {"yes": True}
+        )  # who agrees need not see the project
         self.assertTrue(self.people.actor(self.people.accept(made["secret"])).can("work.read", self.red))
 
     def test_a_manager_can_be_kept_to_totals(self):
@@ -160,7 +223,10 @@ class GuestTests(PeopleCase):
         with self.assertRaises((Forbidden, NotFound)):
             self.ask(max_, "GET", f"/api/tasks/{self.task}")
         actor = self.people.actor(max_.id)
-        self.assertEqual((actor.can("report.read", self.red), [p["name"] for p in self.people.who_can("work.read", self.red)]), (True, ["Dev", "Lea"]))
+        self.assertEqual(
+            (actor.can("report.read", self.red), [p["name"] for p in self.people.who_can("work.read", self.red)]),
+            (True, ["Dev", "Lea"]),
+        )
         with access.acting_as(actor):
             self.assertEqual(self.app.db.rows("SELECT id FROM tasks"), [])
         self.assertEqual(self.ask(self.dev, "GET", f"/api/tasks/{self.task}")["id"], self.task)  # only managers
@@ -171,13 +237,22 @@ class WriteTests(PeopleCase):
         super().setUp()
         if not self.app.db.shared:
             self.skipTest("The personal edition has one person.")
-        self.lea, self.sam, self.pia = self.person("Lea", ("tech_lead", self.red)), self.person("Sam", ("appsec_lead", self.red)), self.person("Pia", ("developer", self.red))
+        self.lea, self.sam, self.pia = (
+            self.person("Lea", ("tech_lead", self.red)),
+            self.person("Sam", ("appsec_lead", self.red)),
+            self.person("Pia", ("developer", self.red)),
+        )
 
     def ask(self, who, method, path, body=None):
         return self.call(self.people.actor(who.id), method, path, body)
 
     def connect(self, who, **more):
-        return self.ask(who, "POST", "/api/connections", {"connector": "github", "name": "Code", "team": self.red, "fields": {"token": "x" * 20}, **more})
+        return self.ask(
+            who,
+            "POST",
+            "/api/connections",
+            {"connector": "github", "name": "Code", "team": self.red, "fields": {"token": "x" * 20}, **more},
+        )
 
     def state(self, connection):
         with access.acting_as(self.lea):
@@ -198,7 +273,10 @@ class WriteTests(PeopleCase):
         self.assertEqual(self.state(made["id"]), (False, ["acme/pay"]))
         self.agree(wider, False)
         self.assertEqual(self.state(made["id"]), (False, ["acme/pay"]))
-        self.assertNotIn("waits", self.ask(self.lea, "PUT", f"/api/connections/{made['id']}", {"allowed": ["acme/pay"], "name": "Same"}))
+        self.assertNotIn(
+            "waits",
+            self.ask(self.lea, "PUT", f"/api/connections/{made['id']}", {"allowed": ["acme/pay"], "name": "Same"}),
+        )
 
     def test_reading_and_own_ones_need_nobody(self):
         self.assertNotIn("waits", self.connect(self.lea, read_only=True))
@@ -212,6 +290,17 @@ class WriteTests(PeopleCase):
         self.assertEqual(self.state(made["id"]), (True, ["acme/one"]))
 
     def test_a_saved_key_never_goes_to_another_address(self):
-        made = self.ask(self.lea, "POST", "/api/connections", {"connector": "jira", "name": "Work", "team": self.red, "read_only": True, "fields": {"site": "acme", "email": "a@example.com", "token": "k"}})
+        made = self.ask(
+            self.lea,
+            "POST",
+            "/api/connections",
+            {
+                "connector": "jira",
+                "name": "Work",
+                "team": self.red,
+                "read_only": True,
+                "fields": {"site": "acme", "email": "a@example.com", "token": "k"},
+            },
+        )
         with self.assertRaisesRegex(AppError, "Only the key"):
             self.ask(self.lea, "PUT", f"/api/connections/{made['id']}", {"fields": {"site": "attacker"}})

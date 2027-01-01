@@ -13,8 +13,15 @@ class LiveTests(PeopleCase):
     def setUp(self):
         super().setUp()
         self.live = Live(self.app.db, {})
-        self.lea, self.ben, self.eve, self.boss = self.person("Lea", ("developer", self.red)), self.person("Ben", ("developer", self.red)), self.person("Eve", ("developer", self.blue)), self.person("Boss", ("executive", EVERYWHERE))
-        self.now = time.time() - 0.1  # the clock of Windows goes on in steps of 16 thousandths, so an event could fall on the same moment
+        self.lea, self.ben, self.eve, self.boss = (
+            self.person("Lea", ("developer", self.red)),
+            self.person("Ben", ("developer", self.red)),
+            self.person("Eve", ("developer", self.blue)),
+            self.person("Boss", ("executive", EVERYWHERE)),
+        )
+        self.now = (
+            time.time() - 0.1
+        )  # the clock of Windows goes on in steps of 16 thousandths, so an event could fall on the same moment
         self.live.until = self.now - 1
 
     def happens(self, event, who=None, team=None, item=""):
@@ -28,7 +35,9 @@ class LiveTests(PeopleCase):
     def test_each_person_hears_only_the_kind_and_only_with_the_right(self):
         self.happens("task.moved")
         self.live.look(time.time() + 5)
-        self.assertEqual([self.hears(p)["changed"] for p in (self.lea, self.ben, self.eve, self.boss)], [[], ["work"], [], []])  # who did it knows it already
+        self.assertEqual(
+            [self.hears(p)["changed"] for p in (self.lea, self.ben, self.eve, self.boss)], [[], ["work"], [], []]
+        )  # who did it knows it already
         self.assertNotIn("SECRET", json.dumps(self.hears(self.ben)))
 
     def test_rights_count_at_the_moment_of_the_question(self):
@@ -85,7 +94,7 @@ class LiveTests(PeopleCase):
         accounts.who(token, "Firefox/1")
         with access.acting_as(access.SYSTEM), self.app.db.write() as db:
             db.execute("UPDATE sessions SET seen=seen-1000")
-        seen = lambda: self.app_seen()  # noqa: E731
+        seen = lambda: self.app_seen()
         before = seen()
         accounts.who(token, touch=False)
         self.assertEqual(seen(), before)

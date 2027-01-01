@@ -5,6 +5,7 @@ For each item the engine remembers what both sides last agreed on. A side that d
 one side changed, the other one follows. When both changed the same field, the owner of the field wins, or a person decides.
 Its own changes come back equal to what was agreed, so there is no loop, and the order of messages does not matter.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -24,33 +25,65 @@ from .trackers import FIELD_KINDS, FIELDS, TRACKERS
 OWNERS = ("both", "here", "there", "off")
 OVERLAP, EVERY, TRIES = 300, 120, 6
 UNKNOWN = "\0unknown"  # nobody knows what both sides agreed on, so a difference is a conflict
-WAITS_THERE, WAITS_HERE = "Not under its parent here yet: ", "Not under its parent there yet."  # looked at again when the parent changes
-BOUND = ("state", "type", "parent", "sprint")  # None means: it cannot be said in the words of the other side, so it is left alone
+WAITS_THERE, WAITS_HERE = (
+    "Not under its parent here yet: ",
+    "Not under its parent there yet.",
+)  # looked at again when the parent changes
+BOUND = (
+    "state",
+    "type",
+    "parent",
+    "sprint",
+)  # None means: it cannot be said in the words of the other side, so it is left alone
 GONE = "That sync does not exist any more."
 
 
 class Syncs:
     def __init__(self, db: Database, connectors, people, jobs, projects, tickets, vault):
-        self.db, self.connectors, self.people, self.jobs, self.projects, self.tickets, self.vault = db, connectors, people, jobs, projects, tickets, vault
+        self.db, self.connectors, self.people, self.jobs, self.projects, self.tickets, self.vault = (
+            db,
+            connectors,
+            people,
+            jobs,
+            projects,
+            tickets,
+            vault,
+        )
         self.trackers = TRACKERS  # tests put their own here
         jobs.every("sync.plan", EVERY, lambda payload, job: self.plan())
         jobs.handlers["sync"] = lambda payload, job: self.run(**payload)
 
     # -- settings ------------------------------------------------------------------------
     def _row(self, sync: str) -> dict:
-        row = self.db.one("SELECT s.*,p.team_id,p.design FROM syncs s JOIN projects p ON p.id=s.project_id WHERE s.id=?", sync)
+        row = self.db.one(
+            "SELECT s.*,p.team_id,p.design FROM syncs s JOIN projects p ON p.id=s.project_id WHERE s.id=?", sync
+        )
         access.reach(row and row["team_id"], "work.read", ("work", "connection"), GONE)
         return {**row, "settings": json.loads(row["settings"])}
 
     def of(self, project: str) -> dict:
         row = self.db.one("SELECT team_id FROM projects WHERE id=?", project)
         access.reach(row and row["team_id"], "work.read", ("work",), "That project no longer exists.")
-        found = self.db.one("SELECT s.id,s.connection_id,s.kind,s.settings,s.active,s.ran,s.error,s.owner,c.name FROM syncs s LEFT JOIN connections c ON c.id=s.connection_id WHERE s.project_id=?", project)
+        found = self.db.one(
+            "SELECT s.id,s.connection_id,s.kind,s.settings,s.active,s.ran,s.error,s.owner,c.name FROM syncs s LEFT JOIN connections c ON c.id=s.connection_id WHERE s.project_id=?",
+            project,
+        )
         if not found:
             return {"sync": None, "problems": []}
-        rows = self.db.rows("SELECT i.id,i.key,i.url,i.state,i.detail,i.conflict,t.id AS task,t.number,t.title FROM sync_items i LEFT JOIN tasks t ON t.id=i.task_id WHERE i.sync_id=? AND i.state<>'ok' ORDER BY i.checked DESC LIMIT 200", found["id"])
+        rows = self.db.rows(
+            "SELECT i.id,i.key,i.url,i.state,i.detail,i.conflict,t.id AS task,t.number,t.title FROM sync_items i LEFT JOIN tasks t ON t.id=i.task_id WHERE i.sync_id=? AND i.state<>'ok' ORDER BY i.checked DESC LIMIT 200",
+            found["id"],
+        )
         total = self.db.one("SELECT count(*) AS n FROM sync_items WHERE sync_id=?", found["id"])["n"]
-        return {"sync": {**found, "settings": json.loads(found["settings"]), "active": bool(found["active"]), "items": total}, "problems": [{**r, "conflict": json.loads(r["conflict"] or "{}")} for r in rows]}
+        return {
+            "sync": {
+                **found,
+                "settings": json.loads(found["settings"]),
+                "active": bool(found["active"]),
+                "items": total,
+            },
+            "problems": [{**r, "conflict": json.loads(r["conflict"] or "{}")} for r in rows],
+        }
 
     def look(self, connection: str, project: str) -> dict:
         row = self.connectors.get(connection)
@@ -87,38 +120,108 @@ class Syncs:
         points = str(data.get("points_field") or "")[:80]
         own, fields = {f["id"]: f["kind"] for f in design["fields"]}, {}
         for there, here in list((data.get("fields") or {}).items())[:40]:
-            if not isinstance(here, dict) or here.get("here") not in own or here.get("kind") not in FIELD_KINDS or not re.fullmatch(r"[\w.]{1,150}", str(there)):
+            if (
+                not isinstance(here, dict)
+                or here.get("here") not in own
+                or here.get("kind") not in FIELD_KINDS
+                or not re.fullmatch(r"[\w.]{1,150}", str(there))
+            ):
                 raise AppError("Match each own field to a field of this board.")
             if own[here["here"]] not in (here["kind"], "text") or here["here"] in [f["here"] for f in fields.values()]:
                 raise AppError("Match fields of the same kind, and each one only once.")
             fields[str(there)] = {"here": here["here"], "kind": here["kind"]}
-        settings = {"fields": fields, "project": self._name(data.get("project")), "states": maps, "types": types, "owners": owners, "people": people, "comments": bool(data.get("comments")), "files": bool(data.get("files")), "send_new": bool(data.get("send_new")), "points_field": points}
+        settings = {
+            "fields": fields,
+            "project": self._name(data.get("project")),
+            "states": maps,
+            "types": types,
+            "owners": owners,
+            "people": people,
+            "comments": bool(data.get("comments")),
+            "files": bool(data.get("files")),
+            "send_new": bool(data.get("send_new")),
+            "points_field": points,
+        }
         self.allowed(connection, settings)
         self.connectors.shared(connection)
         if self.db.one("SELECT closed FROM projects WHERE id=?", project)["closed"]:
-            raise AppError("This project is confidential. A sync would show it to everyone who can read the project in the other tool.")
+            raise AppError(
+                "This project is confidential. A sync would show it to everyone who can read the project in the other tool."
+            )
         person, now = access.current(), time.time()
         with self.db.write() as db:
             design = board.read(db.execute("SELECT design FROM projects WHERE id=?", (project,)).fetchone()["design"])
             if not set(types.values()) <= set(design["types"]):  # items of this type could not be stored otherwise
-                design = {**design, "version": design["version"] + 1, "types": [t for t in board.TYPES if t in design["types"] or t in types.values()]}
+                design = {
+                    **design,
+                    "version": design["version"] + 1,
+                    "types": [t for t in board.TYPES if t in design["types"] or t in types.values()],
+                }
                 db.execute("UPDATE projects SET design=? WHERE id=?", (json.dumps(design), project))
-            old = db.execute("SELECT id,connection_id,settings,secret FROM syncs WHERE project_id=?", (project,)).fetchone()
-            if old and (old["connection_id"] != connection["id"] or json.loads(old["settings"])["project"] != settings["project"]) and db.execute("SELECT 1 AS ok FROM sync_items WHERE sync_id=? LIMIT 1", (old["id"],)).fetchone():
+            old = db.execute(
+                "SELECT id,connection_id,settings,secret FROM syncs WHERE project_id=?", (project,)
+            ).fetchone()
+            if (
+                old
+                and (
+                    old["connection_id"] != connection["id"]
+                    or json.loads(old["settings"])["project"] != settings["project"]
+                )
+                and db.execute("SELECT 1 AS ok FROM sync_items WHERE sync_id=? LIMIT 1", (old["id"],)).fetchone()
+            ):
                 raise Conflict("Remove this sync first if you want to connect another project.")
             sync = old["id"] if old else new_id()
             if old:
-                db.execute("UPDATE syncs SET connection_id=?,kind=?,settings=?,active=?,cursor=0,error='',owner_id=?,owner=? WHERE id=?", (connection["id"], connection["connector"], json.dumps(settings), int(data.get("active", True) is not False), person.id, person.name, sync))
+                db.execute(
+                    "UPDATE syncs SET connection_id=?,kind=?,settings=?,active=?,cursor=0,error='',owner_id=?,owner=? WHERE id=?",
+                    (
+                        connection["id"],
+                        connection["connector"],
+                        json.dumps(settings),
+                        int(data.get("active", True) is not False),
+                        person.id,
+                        person.name,
+                        sync,
+                    ),
+                )
             else:
-                db.execute("INSERT INTO syncs(id,project_id,connection_id,kind,settings,active,cursor,owner_id,owner,secret,created) VALUES(?,?,?,?,?,?,0,?,?,?,?)", (sync, project, connection["id"], connection["connector"], json.dumps(settings), 1, person.id, person.name, "", now))
-            log(db, "sync.saved", settings["project"], "on" if data.get("active", True) is not False else "off", row["team_id"], project)
+                db.execute(
+                    "INSERT INTO syncs(id,project_id,connection_id,kind,settings,active,cursor,owner_id,owner,secret,created) VALUES(?,?,?,?,?,?,0,?,?,?,?)",
+                    (
+                        sync,
+                        project,
+                        connection["id"],
+                        connection["connector"],
+                        json.dumps(settings),
+                        1,
+                        person.id,
+                        person.name,
+                        "",
+                        now,
+                    ),
+                )
+            log(
+                db,
+                "sync.saved",
+                settings["project"],
+                "on" if data.get("active", True) is not False else "off",
+                row["team_id"],
+                project,
+            )
         return {"id": sync}
 
     def allowed(self, connection: dict, settings: dict) -> None:
         """The limits of the connection, asked again at every run, because they may have changed."""
         self.connectors.within(connection, settings["project"])
-        if connection["read_only"] and (settings["send_new"] or settings["comments"] or settings["files"] or any(o in ("both", "here") for o in settings["owners"].values())):
-            raise AppError(f"{connection['name']} is for reading only. Let the other side win for every field, and turn off new tickets, comments and files.")
+        if connection["read_only"] and (
+            settings["send_new"]
+            or settings["comments"]
+            or settings["files"]
+            or any(o in ("both", "here") for o in settings["owners"].values())
+        ):
+            raise AppError(
+                f"{connection['name']} is for reading only. Let the other side win for every field, and turn off new tickets, comments and files."
+            )
 
     def remove(self, sync: str) -> None:
         """Both sides keep their items. Only the connection between them ends."""
@@ -131,7 +234,11 @@ class Syncs:
     def hook(self, sync: str) -> dict:
         """A new secret for the sender. It is shown once."""
         row, secret = self._row(sync), secrets.token_urlsafe(32)
-        kept = "vault:" + self.vault.put({"secret": secret}) if row["kind"] == "jira" else hashlib.sha256(secret.encode()).hexdigest()  # Jira signs with it, so it has to be readable
+        kept = (
+            "vault:" + self.vault.put({"secret": secret})
+            if row["kind"] == "jira"
+            else hashlib.sha256(secret.encode()).hexdigest()
+        )  # Jira signs with it, so it has to be readable
         with self.db.write() as db:
             db.execute("UPDATE syncs SET secret=? WHERE id=?", (kept, sync))
             log(db, "sync.hook", row["settings"]["project"], team=row["team_id"], item=row["project_id"])
@@ -145,9 +252,14 @@ class Syncs:
                 return False
             if row["secret"].startswith("vault:"):  # Jira signs the body
                 key = self.vault.get(row["secret"][6:]).get("secret", "")
-                good = hmac.compare_digest("sha256=" + hmac.new(key.encode(), body, hashlib.sha256).hexdigest(), headers.get("x-hub-signature", ""))
+                good = hmac.compare_digest(
+                    "sha256=" + hmac.new(key.encode(), body, hashlib.sha256).hexdigest(),
+                    headers.get("x-hub-signature", ""),
+                )
             else:  # Azure DevOps sends a header of our choice
-                good = hmac.compare_digest(hashlib.sha256(headers.get("x-astraforge-secret", "").encode()).hexdigest(), row["secret"])
+                good = hmac.compare_digest(
+                    hashlib.sha256(headers.get("x-astraforge-secret", "").encode()).hexdigest(), row["secret"]
+                )
             if good and row["active"]:
                 self.jobs.add("sync", {"sync": sync}, once=f"sync:{sync}:hook:{int(time.time() // 10)}", delay=2)
             return good
@@ -165,19 +277,37 @@ class Syncs:
             return {"job": self.jobs.add("sync", {"sync": sync}, once=f"sync:{sync}:ask:{int(time.time() // 5)}")}
 
     def _actor(self, row: dict) -> access.Actor:
-        owner = access.LOCAL_PERSON if row["owner_id"] == access.LOCAL_PERSON.id and not self.db.shared else self.people.actor(row["owner_id"])
+        owner = (
+            access.LOCAL_PERSON
+            if row["owner_id"] == access.LOCAL_PERSON.id and not self.db.shared
+            else self.people.actor(row["owner_id"])
+        )
         if not owner or not owner.can("work.edit", row["team_id"]) or not owner.can("connection.use", row["team_id"]):
-            raise AppError(f"{row['owner']} may not use this project or connection any more. Someone else has to save the sync.")
-        rights = owner.within(row["team_id"]).rights[row["team_id"]] & {"work.read", "work.edit", "connection.read", "connection.use"}
-        return access.Actor(f"sync:{row['id']}", f"Sync: {row['settings']['project']}", {row["team_id"]: frozenset(rights)})
+            raise AppError(
+                f"{row['owner']} may not use this project or connection any more. Someone else has to save the sync."
+            )
+        rights = owner.within(row["team_id"]).rights[row["team_id"]] & {
+            "work.read",
+            "work.edit",
+            "connection.read",
+            "connection.use",
+        }
+        return access.Actor(
+            f"sync:{row['id']}", f"Sync: {row['settings']['project']}", {row["team_id"]: frozenset(rights)}
+        )
 
     def run(self, sync: str) -> dict:
         with access.acting_as(access.SYSTEM):
             with self.db.write() as db:
-                until = db.execute("UPDATE syncs SET held=? WHERE id=? AND active=1 AND held<? RETURNING id", (time.time() + 600, sync, time.time())).fetchone()
+                until = db.execute(
+                    "UPDATE syncs SET held=? WHERE id=? AND active=1 AND held<? RETURNING id",
+                    (time.time() + 600, sync, time.time()),
+                ).fetchone()
             if not until:
                 return {"skipped": True}  # off, removed, or running somewhere else
-            row = self.db.one("SELECT s.*,p.team_id,p.design FROM syncs s JOIN projects p ON p.id=s.project_id WHERE s.id=?", sync)
+            row = self.db.one(
+                "SELECT s.*,p.team_id,p.design FROM syncs s JOIN projects p ON p.id=s.project_id WHERE s.id=?", sync
+            )
         row["settings"], error, count = json.loads(row["settings"]), "", {}
         try:
             self.switch.need("sync", row["team_id"])
@@ -199,15 +329,22 @@ class Syncs:
 
     def settle(self, item: str, choice: dict) -> None:
         """A person decides a conflict, field by field: here or there."""
-        found = row = self.db.one("SELECT i.*,p.team_id FROM sync_items i JOIN projects p ON p.id=i.project_id WHERE i.id=?", item)
+        found = row = self.db.one(
+            "SELECT i.*,p.team_id FROM sync_items i JOIN projects p ON p.id=i.project_id WHERE i.id=?", item
+        )
         access.reach(row and row["team_id"], "work.read", ("work",), "That conflict does not exist any more.")
         conflict, base = json.loads(found["conflict"] or "{}"), json.loads(found["base"])
         if not conflict or set(choice) != set(conflict) or any(v not in ("here", "there") for v in choice.values()):
             raise AppError("Choose a side for each field.")
         for field, side in choice.items():
-            base[field] = conflict[field]["there" if side == "here" else "here"]  # so that only the chosen side counts as changed
+            base[field] = conflict[field][
+                "there" if side == "here" else "here"
+            ]  # so that only the chosen side counts as changed
         with self.db.write() as db:
-            db.execute("UPDATE sync_items SET base=?,conflict='',state='ok',detail='',version='' WHERE id=?", (json.dumps(base), item))
+            db.execute(
+                "UPDATE sync_items SET base=?,conflict='',state='ok',detail='',version='' WHERE id=?",
+                (json.dumps(base), item),
+            )
             log(db, "sync.settled", found["key"], team=row["team_id"], item=found["task_id"] or "")
         with access.acting_as(access.SYSTEM):
             self.jobs.add("sync", {"sync": found["sync_id"]})
@@ -219,23 +356,39 @@ class _Run:
     def __init__(self, syncs: Syncs, row: dict):
         self.s, self.row, self.set, self.db = syncs, row, row["settings"], syncs.db
         self.design = board.read(row["design"])
-        self.tracker = syncs.trackers[row["kind"]](syncs.connectors, syncs.connectors.get(row["connection_id"]), self.set)
+        self.tracker = syncs.trackers[row["kind"]](
+            syncs.connectors, syncs.connectors.get(row["connection_id"]), self.set
+        )
         self.count = {"new_here": 0, "new_there": 0, "here": 0, "there": 0, "conflicts": 0, "errors": 0}
         self.team = {p["name"].lower(): p["name"] for p in syncs.people.who_can("work.read", row["team_id"])}
         self.there = {v.lower(): k for k, v in self.set["people"].items()}  # name there: name here
-        self.planning, self.dates, self.later = syncs.tickets.planning, {}, []  # items whose parent was not here yet when they came
-        self.own = {"field:" + v["here"]: k for k, v in (self.set.get("fields") or {}).items()}  # own field here: its id there
+        self.planning, self.dates, self.later = (
+            syncs.tickets.planning,
+            {},
+            [],
+        )  # items whose parent was not here yet when they came
+        self.own = {
+            "field:" + v["here"]: k for k, v in (self.set.get("fields") or {}).items()
+        }  # own field here: its id there
 
     # -- the two forms of a value ---------------------------------------------------------
     def _here(self, task: dict) -> dict:
         state = board.state_of(self.design, task["state"], task["stage"])
-        return {**{f: task[f] for f in ("title", "description", "type", "priority", "due", "points")}, "owner": task["owner"], "state": state["id"], **self._place(task), **{f: json.loads(task["fields"] or "{}").get(f[6:], "") for f in self.own}}
+        return {
+            **{f: task[f] for f in ("title", "description", "type", "priority", "due", "points")},
+            "owner": task["owner"],
+            "state": state["id"],
+            **self._place(task),
+            **{f: json.loads(task["fields"] or "{}").get(f[6:], "") for f in self.own},
+        }
 
     def _place(self, task: dict) -> dict:
         """The parent by its key there, and the sprint by its name."""
         parent, sprint = "", ""
         if task["parent_id"]:
-            row = self.db.one("SELECT key FROM sync_items WHERE sync_id=? AND task_id=?", self.row["id"], task["parent_id"])
+            row = self.db.one(
+                "SELECT key FROM sync_items WHERE sync_id=? AND task_id=?", self.row["id"], task["parent_id"]
+            )
             parent = row["key"] if row else None
         if task["sprint_id"]:
             row = self.db.one("SELECT name,state FROM sprints WHERE id=?", task["sprint_id"])
@@ -243,7 +396,11 @@ class _Run:
         return {"parent": parent, "sprint": sprint}
 
     def _above(self, key: str) -> dict | None:
-        return self.db.one("SELECT t.id,t.type FROM sync_items i JOIN tasks t ON t.id=i.task_id WHERE i.sync_id=? AND i.key=?", self.row["id"], key)
+        return self.db.one(
+            "SELECT t.id,t.type FROM sync_items i JOIN tasks t ON t.id=i.task_id WHERE i.sync_id=? AND i.key=?",
+            self.row["id"],
+            key,
+        )
 
     def _fits(self, key: str, kind: str) -> bool:
         row = self._above(key)
@@ -252,15 +409,23 @@ class _Run:
     def _read(self, item: dict) -> dict:
         """An item from outside in our own words. A state or type that nobody matched stays out."""
         found = {f: item[f] for f in ("title", "description", "priority", "due", "points")}
-        found["title"], found["description"] = " ".join(found["title"].split())[:240] or item["key"], found["description"].strip()[:20000]
+        found["title"], found["description"] = (
+            " ".join(found["title"].split())[:240] or item["key"],
+            found["description"].strip()[:20000],
+        )
         found["state"], found["type"] = self.set["states"].get(item["state"]), self.set["types"].get(item["type"])
         above, sprint = item.get("parent") or "", item.get("sprint")
         if above:
             row = self._above(above)
-            above = above if row and board.TYPES[row["type"]] < board.TYPES[found["type"] or "task"] else None  # not here yet, or on a level that a parent cannot have here
+            above = (
+                above if row and board.TYPES[row["type"]] < board.TYPES[found["type"] or "task"] else None
+            )  # not here yet, or on a level that a parent cannot have here
         if sprint:
             self.dates[" ".join(sprint["name"].split())] = sprint
-        found["parent"], found["sprint"] = above, None if sprint and sprint["over"] else " ".join(sprint["name"].split()) if sprint else ""
+        found["parent"], found["sprint"] = (
+            above,
+            None if sprint and sprint["over"] else " ".join(sprint["name"].split()) if sprint else "",
+        )
         found |= {f: (item.get("custom") or {}).get(there, "") for f, there in self.own.items()}
         name = item["owner"]
         found["owner"] = self.there.get(name.lower()) or self.there.get(item.get("owner_id", "").lower()) or name
@@ -292,7 +457,12 @@ class _Run:
         return found
 
     def _fields(self) -> list[str]:
-        return list(self.own) + [f for f in FIELDS if self.set["owners"].get(f, "off") != "off" and (f != "points" or self.set.get("points_field") or self.row["kind"] != "jira")]  # Jira has no common field for points
+        return list(self.own) + [
+            f
+            for f in FIELDS
+            if self.set["owners"].get(f, "off") != "off"
+            and (f != "points" or self.set.get("points_field") or self.row["kind"] != "jira")
+        ]  # Jira has no common field for points
 
     # -- the pass -----------------------------------------------------------------------------
     def all(self) -> dict:
@@ -327,14 +497,29 @@ class _Run:
             db.execute("UPDATE syncs SET held=? WHERE id=?", (time.time() + 600, self.row["id"]))
 
     def _changed_here(self, seen: set[str]) -> list[dict]:
-        rows = self.db.rows("SELECT i.*,t.version AS now FROM sync_items i JOIN tasks t ON t.id=i.task_id WHERE i.sync_id=? AND (i.version='' OR i.local<>t.version OR i.state='error' AND i.tries<?) AND i.state NOT IN ('gone','conflict')", self.row["id"], TRIES)
+        rows = self.db.rows(
+            "SELECT i.*,t.version AS now FROM sync_items i JOIN tasks t ON t.id=i.task_id WHERE i.sync_id=? AND (i.version='' OR i.local<>t.version OR i.state='error' AND i.tries<?) AND i.state NOT IN ('gone','conflict')",
+            self.row["id"],
+            TRIES,
+        )
         return [r for r in rows if r["remote_id"] not in seen]
 
     def _waiting(self) -> list[dict]:
         """Items whose parent was not known on the other side, and whose parent has been looked at since. Without this they would never be looked at again."""
         same = "SELECT i.*,t.version AS now FROM sync_items i JOIN tasks t ON t.id=i.task_id JOIN sync_items p ON p.sync_id=i.sync_id AND p.checked>i.checked"
-        return [*self.db.rows(f"{same} AND p.key=substr(i.detail,?) WHERE i.sync_id=? AND i.state='ok' AND i.detail LIKE ?", len(WAITS_THERE) + 1, self.row["id"], WAITS_THERE + "%"),  # astraforge-ignore: python-sql-text the added part is our own text from the line above
-                *self.db.rows(f"{same} AND p.task_id=t.parent_id WHERE i.sync_id=? AND i.state='ok' AND i.detail=?", self.row["id"], WAITS_HERE)]  # astraforge-ignore: python-sql-text the added part is our own text from the line above
+        return [
+            *self.db.rows(
+                f"{same} AND p.key=substr(i.detail,?) WHERE i.sync_id=? AND i.state='ok' AND i.detail LIKE ?",
+                len(WAITS_THERE) + 1,
+                self.row["id"],
+                WAITS_THERE + "%",
+            ),
+            *self.db.rows(
+                f"{same} AND p.task_id=t.parent_id WHERE i.sync_id=? AND i.state='ok' AND i.detail=?",
+                self.row["id"],
+                WAITS_HERE,
+            ),
+        ]
 
     def _task(self, task_id: str | None) -> dict | None:
         return self.db.one("SELECT * FROM tasks WHERE id=?", task_id) if task_id else None
@@ -368,14 +553,31 @@ class _Run:
         self.count["errors"] += 1
         if row:
             with self.db.write() as db:
-                db.execute("UPDATE sync_items SET state='error',detail=?,tries=tries+1,checked=? WHERE id=?", (str(exc)[:500], time.time(), row["id"]))
+                db.execute(
+                    "UPDATE sync_items SET state='error',detail=?,tries=tries+1,checked=? WHERE id=?",
+                    (str(exc)[:500], time.time(), row["id"]),
+                )
         else:
             with self.db.write() as db:
-                db.execute("INSERT INTO sync_items(id,sync_id,project_id,remote_id,key,url,state,detail,base,version,local,checked) VALUES(?,?,?,?,?,?,'error',?,'{}','',0,?) ON CONFLICT DO NOTHING", (new_id(), self.row["id"], self.row["project_id"], item["id"], item["key"], item["url"], str(exc)[:500], time.time()))
+                db.execute(
+                    "INSERT INTO sync_items(id,sync_id,project_id,remote_id,key,url,state,detail,base,version,local,checked) VALUES(?,?,?,?,?,?,'error',?,'{}','',0,?) ON CONFLICT DO NOTHING",
+                    (
+                        new_id(),
+                        self.row["id"],
+                        self.row["project_id"],
+                        item["id"],
+                        item["key"],
+                        item["url"],
+                        str(exc)[:500],
+                        time.time(),
+                    ),
+                )
 
     def _note(self, item: str, state: str, detail: str) -> None:
         with self.db.write() as db:
-            db.execute("UPDATE sync_items SET state=?,detail=?,checked=? WHERE id=?", (state, detail, time.time(), item))
+            db.execute(
+                "UPDATE sync_items SET state=?,detail=?,checked=? WHERE id=?", (state, detail, time.time(), item)
+            )
 
     def _merge(self, item: dict, row: dict, task: dict) -> None:
         here, there, base = self._here(task), self._read(item), json.loads(row["base"])
@@ -384,7 +586,9 @@ class _Run:
             a, b, was = here[f], there[f], base.get(f)
             if f in BOUND and (a is None or b is None) or a == b:
                 continue
-            if f not in base or f in ("parent", "sprint") and was is None:  # synced before this field was: whoever has a value keeps it
+            if (
+                f not in base or f in ("parent", "sprint") and was is None
+            ):  # synced before this field was: whoever has a value keeps it
                 was = "" if not a or not b else UNKNOWN
             if f == "owner" and a and a not in self.set["people"] and b == was:
                 continue  # nobody matched this person, so the other side cannot know them
@@ -413,12 +617,42 @@ class _Run:
                 self.count["there"] += 1
         task = self._task(task["id"])
         here, there = self._here(task), self._read(item)
-        agreed = {f: base.get(f) if f in conflict else here[f] if here[f] == there[f] else there[f] if there[f] is not None else here[f] for f in here}
+        agreed = {
+            f: base.get(f)
+            if f in conflict
+            else here[f]
+            if here[f] == there[f]
+            else there[f]
+            if there[f] is not None
+            else here[f]
+            for f in here
+        }
         self.count["conflicts"] += bool(conflict)
-        waits = "" if "parent" not in self._fields() else WAITS_THERE + item["parent"] if there["parent"] is None else WAITS_HERE if here["parent"] is None else ""
+        waits = (
+            ""
+            if "parent" not in self._fields()
+            else WAITS_THERE + item["parent"]
+            if there["parent"] is None
+            else WAITS_HERE
+            if here["parent"] is None
+            else ""
+        )
         with self.db.write() as db:
-            db.execute("UPDATE sync_items SET base=?,version=?,local=?,key=?,url=?,state=?,detail=?,conflict=?,tries=0,checked=? WHERE id=?",
-                       (json.dumps(agreed), item["version"], task["version"], item["key"], item["url"], "conflict" if conflict else "ok", "Both sides changed the same field." if conflict else waits, json.dumps(conflict) if conflict else "", time.time(), row["id"]))
+            db.execute(
+                "UPDATE sync_items SET base=?,version=?,local=?,key=?,url=?,state=?,detail=?,conflict=?,tries=0,checked=? WHERE id=?",
+                (
+                    json.dumps(agreed),
+                    item["version"],
+                    task["version"],
+                    item["key"],
+                    item["url"],
+                    "conflict" if conflict else "ok",
+                    "Both sides changed the same field." if conflict else waits,
+                    json.dumps(conflict) if conflict else "",
+                    time.time(),
+                    row["id"],
+                ),
+            )
         if self.set["comments"]:
             self._comments_in(item["id"], row["id"], task["id"])
 
@@ -426,7 +660,10 @@ class _Run:
         values = dict(values)
         state, sprint = values.pop("state", None), values.pop("sprint", None)
         if values:
-            kept = {k: task[k] for k in ("title", "description", "owner", "priority", "points", "due", "type", "version", "parent_id")}
+            kept = {
+                k: task[k]
+                for k in ("title", "description", "owner", "priority", "points", "due", "type", "version", "parent_id")
+            }
             if values.get("type") and values["type"] != task["type"]:
                 kept["parent_id"] = None
             if "parent" in values:
@@ -441,8 +678,22 @@ class _Run:
 
     def _sprint_here(self, name: str) -> str:
         """The sprint with this name. One that only exists there is made here, with its dates. Starting and closing it stays with people."""
-        row = self.db.one("SELECT id FROM sprints WHERE project_id=? AND lower(name)=? AND state<>'closed' ORDER BY created LIMIT 1", self.row["project_id"], name.lower())
-        return row["id"] if row else self.planning.add(self.row["project_id"], {"name": name, **{k: v for k, v in (self.dates.get(name) or {}).items() if k in ("goal", "starts", "ends")}})["id"]
+        row = self.db.one(
+            "SELECT id FROM sprints WHERE project_id=? AND lower(name)=? AND state<>'closed' ORDER BY created LIMIT 1",
+            self.row["project_id"],
+            name.lower(),
+        )
+        return (
+            row["id"]
+            if row
+            else self.planning.add(
+                self.row["project_id"],
+                {
+                    "name": name,
+                    **{k: v for k, v in (self.dates.get(name) or {}).items() if k in ("goal", "starts", "ends")},
+                },
+            )["id"]
+        )
 
     # -- new items ----------------------------------------------------------------------------
     def _new_here(self, item: dict) -> None:
@@ -451,9 +702,17 @@ class _Run:
         values = self._read(item)
         if values["state"] is None:
             raise AppError(f"The state {item['state']} is not matched to a state here.")
-        ours = self.db.one("SELECT t.* FROM sync_sending k JOIN tasks t ON t.id=k.task_id WHERE k.sync_id=? AND k.task_id=?", self.row["id"], item.get("mark") or "")
-        known = ours or self.db.one("SELECT * FROM tasks WHERE project_id=? AND source_url=?", self.row["project_id"], item["url"])
-        if known and self.db.one("SELECT 1 AS ok FROM sync_items WHERE sync_id=? AND task_id=?", self.row["id"], known["id"]):
+        ours = self.db.one(
+            "SELECT t.* FROM sync_sending k JOIN tasks t ON t.id=k.task_id WHERE k.sync_id=? AND k.task_id=?",
+            self.row["id"],
+            item.get("mark") or "",
+        )
+        known = ours or self.db.one(
+            "SELECT * FROM tasks WHERE project_id=? AND source_url=?", self.row["project_id"], item["url"]
+        )
+        if known and self.db.one(
+            "SELECT 1 AS ok FROM sync_items WHERE sync_id=? AND task_id=?", self.row["id"], known["id"]
+        ):
             return  # a copy that someone made there, with our mark on it
         base = values
         if known:  # we made it and the answer got lost, or it was imported before the sync began
@@ -461,11 +720,36 @@ class _Run:
             base = {f: v if v == here[f] or f == "owner" else UNKNOWN if ours else here[f] for f, v in values.items()}
         else:
             base = {**values, "parent": "", "sprint": ""}  # these two follow right after the ticket exists
-        task = known["id"] if known else self.s.projects.add_task(self.row["project_id"], {**{k: v for k, v in values.items() if k in FIELDS and k not in ("parent", "sprint")}, "fields": {f[6:]: values[f] for f in self.own}, "source_url": item["url"]})["id"]
+        task = (
+            known["id"]
+            if known
+            else self.s.projects.add_task(
+                self.row["project_id"],
+                {
+                    **{k: v for k, v in values.items() if k in FIELDS and k not in ("parent", "sprint")},
+                    "fields": {f[6:]: values[f] for f in self.own},
+                    "source_url": item["url"],
+                },
+            )["id"]
+        )
         now, link = self._task(task), new_id()
         with self.db.write() as db:
-            if not db.execute("INSERT INTO sync_items(id,sync_id,project_id,task_id,remote_id,key,url,state,detail,base,version,local,checked) VALUES(?,?,?,?,?,?,?,'ok','',?,?,?,?) ON CONFLICT DO NOTHING",
-                              (link, self.row["id"], self.row["project_id"], task, item["id"], item["key"], item["url"], json.dumps(base), "" if known else item["version"], now["version"], time.time())).rowcount:
+            if not db.execute(
+                "INSERT INTO sync_items(id,sync_id,project_id,task_id,remote_id,key,url,state,detail,base,version,local,checked) VALUES(?,?,?,?,?,?,?,'ok','',?,?,?,?) ON CONFLICT DO NOTHING",
+                (
+                    link,
+                    self.row["id"],
+                    self.row["project_id"],
+                    task,
+                    item["id"],
+                    item["key"],
+                    item["url"],
+                    json.dumps(base),
+                    "" if known else item["version"],
+                    now["version"],
+                    time.time(),
+                ),
+            ).rowcount:
                 return
         if not known:
             self.count["new_here"] += 1
@@ -483,7 +767,21 @@ class _Run:
             for m in past["moves"]:
                 a, b = (stages.get(self.set["states"].get(m[k])) for k in ("from", "to"))
                 if b and m["time"]:
-                    db.execute("INSERT INTO task_moves VALUES(?,?,?,?,?,?,?,?,?,?)", (new_id(), self.row["project_id"], task, m["time"], access.current().id, a and a["name"], b["name"], a and a["category"], b["category"], item["points"]))
+                    db.execute(
+                        "INSERT INTO task_moves VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (
+                            new_id(),
+                            self.row["project_id"],
+                            task,
+                            m["time"],
+                            access.current().id,
+                            a and a["name"],
+                            b["name"],
+                            a and a["category"],
+                            b["category"],
+                            item["points"],
+                        ),
+                    )
         if self.set["files"]:
             for file in past["files"][:50]:
                 if file["size"] <= FILE_LIMIT:
@@ -493,7 +791,11 @@ class _Run:
                         continue  # a type that is not allowed here
 
     def _send_new(self) -> None:
-        rows = self.db.rows("SELECT t.* FROM tasks t WHERE t.project_id=? AND NOT EXISTS(SELECT 1 FROM sync_items i WHERE i.sync_id=? AND i.task_id=t.id) ORDER BY t.number LIMIT 500", self.row["project_id"], self.row["id"])
+        rows = self.db.rows(
+            "SELECT t.* FROM tasks t WHERE t.project_id=? AND NOT EXISTS(SELECT 1 FROM sync_items i WHERE i.sync_id=? AND i.task_id=t.id) ORDER BY t.number LIMIT 500",
+            self.row["project_id"],
+            self.row["id"],
+        )
         for task in sorted(rows, key=lambda t: board.TYPES[t["type"]]):  # parents first
             values = self._here(task)
             words = self._send({f: values[f] for f in self._fields()}, None)
@@ -501,15 +803,35 @@ class _Run:
                 continue
             # Written down first. If the answer gets lost, the mark on the item finds it again.
             with self.db.write() as db:
-                again = not db.execute("INSERT INTO sync_sending(sync_id,project_id,task_id,created) VALUES(?,?,?,?) ON CONFLICT DO NOTHING", (self.row["id"], self.row["project_id"], task["id"], time.time())).rowcount
+                again = not db.execute(
+                    "INSERT INTO sync_sending(sync_id,project_id,task_id,created) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+                    (self.row["id"], self.row["project_id"], task["id"], time.time()),
+                ).rowcount
             made = self.tracker.find_mark(task["id"]) if again else None
             item = made or self.tracker.get(self.tracker.create(words, task["id"]))
             if not item:
                 raise ServiceError("The new item could not be read back.")
             with self.db.write() as db:
-                db.execute("UPDATE sync_sending SET remote_id=? WHERE sync_id=? AND task_id=?", (item["id"], self.row["id"], task["id"]))
-                db.execute("INSERT INTO sync_items(id,sync_id,project_id,task_id,remote_id,key,url,state,detail,base,version,local,checked) VALUES(?,?,?,?,?,?,?,'ok','',?,?,?,?) ON CONFLICT DO NOTHING",
-                           (new_id(), self.row["id"], self.row["project_id"], task["id"], item["id"], item["key"], item["url"], json.dumps({**values, **{k: v for k, v in self._read(item).items() if v is not None}}), item["version"], task["version"], time.time()))
+                db.execute(
+                    "UPDATE sync_sending SET remote_id=? WHERE sync_id=? AND task_id=?",
+                    (item["id"], self.row["id"], task["id"]),
+                )
+                db.execute(
+                    "INSERT INTO sync_items(id,sync_id,project_id,task_id,remote_id,key,url,state,detail,base,version,local,checked) VALUES(?,?,?,?,?,?,?,'ok','',?,?,?,?) ON CONFLICT DO NOTHING",
+                    (
+                        new_id(),
+                        self.row["id"],
+                        self.row["project_id"],
+                        task["id"],
+                        item["id"],
+                        item["key"],
+                        item["url"],
+                        json.dumps({**values, **{k: v for k, v in self._read(item).items() if v is not None}}),
+                        item["version"],
+                        task["version"],
+                        time.time(),
+                    ),
+                )
                 db.execute("UPDATE tasks SET source_url=? WHERE id=? AND source_url IS NULL", (item["url"], task["id"]))
             self.count["new_there"] += 1
 
@@ -523,16 +845,42 @@ class _Run:
             sent = ours and self.db.one("SELECT id FROM comments WHERE task_id=? AND id LIKE ?", task, ours[1] + "%")
             comment = sent["id"] if sent else new_id()
             with self.db.write() as db:
-                if db.execute("INSERT INTO sync_comments VALUES(?,?,?,?) ON CONFLICT DO NOTHING", (link, self.row["project_id"], c["id"], comment)).rowcount and not sent:
-                    db.execute("INSERT INTO comments(id,task_id,project_id,person_id,author,text,created) VALUES(?,?,?,?,?,?,?)", (comment, task, self.row["project_id"], access.current().id, c["author"][:120], c["text"][:20000], c["time"]))
+                if (
+                    db.execute(
+                        "INSERT INTO sync_comments VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+                        (link, self.row["project_id"], c["id"], comment),
+                    ).rowcount
+                    and not sent
+                ):
+                    db.execute(
+                        "INSERT INTO comments(id,task_id,project_id,person_id,author,text,created) VALUES(?,?,?,?,?,?,?)",
+                        (
+                            comment,
+                            task,
+                            self.row["project_id"],
+                            access.current().id,
+                            c["author"][:120],
+                            c["text"][:20000],
+                            c["time"],
+                        ),
+                    )
 
     def _comments_out(self) -> None:
-        rows = self.db.rows("""SELECT c.id,c.text,c.author,i.id AS item,i.remote_id FROM comments c JOIN sync_items i ON i.task_id=c.task_id AND i.sync_id=?
-            WHERE c.person_id<>? AND i.state<>'gone' AND NOT EXISTS(SELECT 1 FROM sync_comments k WHERE k.comment_id=c.id) ORDER BY c.created LIMIT 500""", self.row["id"], access.current().id)
+        rows = self.db.rows(
+            """SELECT c.id,c.text,c.author,i.id AS item,i.remote_id FROM comments c JOIN sync_items i ON i.task_id=c.task_id AND i.sync_id=?
+            WHERE c.person_id<>? AND i.state<>'gone' AND NOT EXISTS(SELECT 1 FROM sync_comments k WHERE k.comment_id=c.id) ORDER BY c.created LIMIT 500""",
+            self.row["id"],
+            access.current().id,
+        )
         for c in rows:
-            text = f"{c['author']}: {c['text']}\n[{c['id'][:12]}]"  # the last line finds it again if the answer gets lost
-            sent = next((x["id"] for x in self.tracker.comments(c["remote_id"]) if f"[{c['id'][:12]}]" in x["text"]), None) or self.tracker.comment(c["remote_id"], text)
+            text = (
+                f"{c['author']}: {c['text']}\n[{c['id'][:12]}]"  # the last line finds it again if the answer gets lost
+            )
+            sent = next(
+                (x["id"] for x in self.tracker.comments(c["remote_id"]) if f"[{c['id'][:12]}]" in x["text"]), None
+            ) or self.tracker.comment(c["remote_id"], text)
             with self.db.write() as db:
-                db.execute("INSERT INTO sync_comments VALUES(?,?,?,?) ON CONFLICT DO NOTHING", (c["item"], self.row["project_id"], sent, c["id"]))
-
-
+                db.execute(
+                    "INSERT INTO sync_comments VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+                    (c["item"], self.row["project_id"], sent, c["id"]),
+                )
