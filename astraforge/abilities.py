@@ -65,6 +65,7 @@ class Said:
         self.typed = None  # same-length typed-only request, with pasted parts blanked
         self.conversation = None
         self.offset = 0
+        self.undo_previous = False
         self.resuming = False
         self.opened = ""  # the item that is open beside the chat
         self.count, self.done = 0, set()  # changes without a yes in this answer, and what they were
@@ -1305,195 +1306,305 @@ class Plans:
 
     def _protected(self, step, said):
         item, names = self._target_names(step)
-        exclusion = re.search(r"\b(?:but\s+keep|except|excluding|leave|keep|do not(?!\s+need\b)|don't(?!\s+need\b)|never|without changing|not)\b", said.request.casefold())
+        exclusion = re.search(r"\b(?:but\s+keep|except|excluding|without changing|(?:do not|don't|never)\s+(?:delete|remove|close|change|move|erase|trash))\b", said.request.casefold())
         if exclusion and item and any(self._mentions(said.request[exclusion.start():], n) for n in names):
             raise Conflict("This action contradicts an explicitly protected item: " + step["text"] + ". No changes were prepared.")
         return exclusion
 
+    @staticmethod
+    def _plain_order(text: str) -> bool:
+        return bool(re.fullmatch(r"\s*(?:(?:please|ok(?:ay)?|hey|thanks|thank you|now)[\s,.!]+)*(?:please|ok(?:ay)?|hey|thanks|thank you|now)?\s*[.!]?\s*", text, re.I))
+
+    @staticmethod
+    def _clauses(said: Said) -> list[Said]:
+        """Split only at clause boundaries. Keep the original typed offsets.
+        The whole request is tried first, so values and precise compound
+        forms are not accidentally split. Every remaining clause must match.
+        """
+        from copy import copy
+        request = said.request
+        typed = said.typed if said.typed is not None else request
+        result, end = [], 0
+        boundaries = re.finditer(r"[,;\n]|[.!?](?=\s|$)|\s+(?:and|then)\s+(?=(?:delete|remove|close|move|assign|change|set|rename|add|make|cancel|edit|give|tick|mark)\b)", request, re.I)
+        for m in [*boundaries, None]:
+            last = m.start() if m else len(request)
+            if request[end:last].strip():
+                part = copy(said)
+                part.request, part.typed = request[end:last], typed[end:last]
+                result.append(part)
+            if m:
+                end = m.end()
+        return result
+
     def _scope(self, name: str, step: dict, said: Said, created: set) -> str | None:
-        """Conservatively bind existing-record mutations to the user's operation and target."""
-        from .objectives import creates
-        if creates(step):
-            return None
+        """Accept a complete positive order, not a matching substring.
+        The real target and every changed field are checked against it.
+        Unknown grammar or unconsumed words require review.
+        """
         item, names = self._target_names(step)
         request = said.request.casefold()
         typed = said.typed.casefold() if said.typed is not None else request
-        if len(typed) != len(request):
-            return "Review the source and exact operation first."
-        # Never let an explicit exclusion become a target merely by mentioning its name.
-        exclusion = self._protected(step, said)
-        if exclusion:
-            request = request[:exclusion.start()]
-            typed = typed[:exclusion.start()]
-        verbs = {
-            "list.remove": "delete|remove|erase|trash|drop|bin|cancel",
-            "ticket.delete": "delete|remove|erase|trash|drop|bin", "project.delete": "delete|remove|erase",
-            "calendar.remove": "delete|remove|cancel|trash", "made.remove": "delete|remove|trash",
-            "memory.remove": "forget|delete|remove", "sprint.remove": "delete|remove|cancel",
-            "list.done": "tick(?: off)?|mark|complete|finish|close",
-            "list.change": "move|change|update|edit|rename|reschedule|set|mark|tick(?: off)?",
-            "ticket.move": "move|close|finish|complete|resolve|reopen|mark|put|set",
-            "ticket.close": "close|finish|complete|resolve|mark",
-            "ticket.change": "add a due date to|change|update|assign|reassign|unassign|edit|rename|set|mark|make",
-            "ticket.plan": "plan|schedule|put|move|add",
-            "ticket.comment": "add a comment to|write a comment on|comment(?: on)?",
-            "ticket.wait": "make|let",
-            "calendar.change": "move|change|reschedule|shift|postpone|rename|edit|update|set",
-            "document.change": "change|edit|rewrite|update|rename|shorten|extend",
-            "sheet.change": "change|edit|update|rename|set",
-            "memory.change": "change|update|edit|remember", "sprint.change": "change|rename|move|update|edit|set",
-        }.get(name)
-        if not item or not verbs:
-            return "Review the proposed operation and its exact targets first."
-        # A completion declaration can name a personal to-do by a unique
-        # partial title. Independently resolve it over the person's own list.
-        if name == "list.done" and item["kind"] == "todo":
-            declaration = re.fullmatch(r"\s*(?:the\s+)?(.+?)\s+is\s+(?:done|finished|complete)[.!]?\s*", request)
-            if declaration and re.search(r"\bis\s+(?:done|finished|complete)\b", typed):
-                phrase = declaration[1].strip(" \"'“”")
-                rows = self.db.rows("SELECT id,text FROM todos WHERE person_id=?", access.current().id)
-                exact = [r for r in rows if r["text"].casefold() == phrase.casefold()]
-                fits = exact or [r for r in rows if self._mentions(r["text"], phrase)]
-                if len(fits) == 1 and fits[0]["id"] == item["id"]:
-                    return None
-                return "Review which personal to-do is complete."
-        # A clause beginning with an allowed operation is the only positive authority.
-        # A name in a destination, new value, or unrelated clause cannot name the target.
-        # A narrowly defined first-person request may refer back to the
-        # unique item in the same sentence. Neither the model nor history
-        # may invent the antecedent.
-        if name == "list.remove" and item["kind"] == "todo":
-            need = re.fullmatch(r"\s*i (?:don't|do not) need (.+?) any ?more,?\s+delete it[.!]?", request)
-            if need and re.search(r"\bdelete it\b", typed) and any(self._mentions(need[1], n) and need[1].strip() == n.casefold() and self._unique_name(item, n) for n in names):
-                return None
-        all_verbs = r"create|add|make|start|delete|remove|move|assign|change|update|close|schedule|keep|edit|rename|set|mark|tick|forget|cancel"
-        separator = re.compile(r"[;\n]|(?:,\s*|\b(?:and|then)\s+)(?=(?:" + all_verbs + r")\b)")
-        starts, end = [], 0
-        for sep in separator.finditer(request):
-            starts.append((end, sep.start()))
-            end = sep.end()
-        starts.append((end, len(request)))
-        for a, b in starts:
-            clause = request[a:b]
-            # The complete operation must have been typed, not pasted. The
-            # target/value may be pasted, so compare the exact operation span.
-            m = re.match(r"\s*(?:(?:please|can you|could you|would you|i want you to|and|then)\s+)*(?P<verb>" + verbs + r")\b\s*(?P<tail>.*)", clause)
-            if not m or typed[a+m.start("verb"):a+m.end("verb")] != m["verb"]:
-                continue
-            typed_clause = typed[a:b]
-            tail = m["tail"]
-            subject = re.split(r"\s+(?:to|into|with|as|from|in|under|for|so that|that|wait for)\s+|\s+and give\b", tail, maxsplit=1)[0]
-            if name == "ticket.wait":
-                subject = re.split(r"\s+waits? for\s+", tail, maxsplit=1)[0]
+        refusal = "Review the exact operation and items: the whole request is not a clear order."
+        if not item or len(typed) != len(request):
+            return refusal
 
-            # Remove only leading type/determiner words and trailing politeness.
-            # Titles containing these words also get a chance to match verbatim.
-            clean = lambda v: " ".join(v.strip(" \"'“”.,!?").split())
-            target = clean(subject)
-            plain = re.sub(r"^(?:(?:the|my|this|a|an|ticket|task|to-do|todo|calendar|event|meeting|document|project|sprint|memory|named|called)\s+)+", "", target)
-            targets = {clean(t) for t in re.split(r"\s+and\s+|,", target) + re.split(r"\s+and\s+|,", plain)}
-            targets |= {re.sub(r"\s+(?:please|now|todo|to-do|task)$", "", t) for t in targets}
-            # Values such as 'urgent' may follow a ticket key without 'to'.
-            if name == "ticket.change":
-                targets |= {t.split()[0] for t in targets if re.match(r"^[a-z][a-z0-9]*-\d+\b", t)}
-            named = any(clean(n.casefold()) in targets and self._unique_name(item, n) for n in names)
-            if name in ("document.change", "sheet.change"):
-                suffix = re.search(r"\bin (?:the |my )?(.+)$", tail)
-                if suffix and any(clean(n.casefold()) == clean(suffix[1]) and self._unique_name(item, n) for n in names):
-                    named = True
-                if name == "sheet.change" and not named and said.conversation:
-                    sheets_here = self.db.rows("SELECT id,content FROM made WHERE person_id=? AND conversation_id=? AND kind='sheet' AND shared=0", access.current().id, said.conversation)
-                    if len(sheets_here) == 1 and sheets_here[0]["id"] == item["id"]:
-                        # A row label in the one sheet made in this chat can
-                        # identify it, not a model-supplied earlier reference.
-                        old_sheet = json.loads(sheets_here[0]["content"])
-                        rows = [row for tab in old_sheet["sheets"] for row in tab["rows"] if row and isinstance(row[0], str)]
-                        labels = [r[0] for r in rows if self._mentions(subject, r[0])]
-                        named = len(labels) == 1
-            # A singular, explicit filter can identify exactly one target,
-            # but a group request still needs a review of all selected records.
-            if item["kind"] == "ticket" and target in {"my late ticket", "the late ticket"}:
-                matches, total = self.app.looks["tickets"].find(self.app, {"late": True, "mine": target.startswith("my "), "most": 2})
-                named = total == 1 and len(matches) == 1 and matches[0].id == item["id"]
-            opened = item["id"] == said.opened and target in {"this", "it", "this one", "this ticket", "this task", "this event", "this document", "this project", "this to-do"}
-            own_created = item["id"] in created and name == "ticket.move" and bool(re.search(r"\b(?:tasks?|tickets?)\b", subject))
-            if not (named or opened or own_created or step.get("already")):
-                continue
-            if name in ("ticket.move", "ticket.close"):
-                state = next((f[2] for f in step["fields"] if f[0] == "State"), "")
-                synonyms = {"Backlog": ("to do", "backlog", "reopen"), "Done": ("done", "closed", "close", "finish", "complete"), "In progress": ("in progress", "inprogress"), "Review": ("review", "resolved")}
-                destination = tail[len(subject):] if len(tail) > len(subject) else ""
-                expression = clause[:m.start("tail")] + " " + destination
-                if not any(self._mentions(expression, word) for word in (str(state), *synonyms.get(state, ())) if word):
-                    continue
-            if name == "list.change":
-                body = step["request"][2]
-                if "done" in body and not re.search(r"\b(?:done|tick|complete|finish|reopen|open|mark)\b", clause):
-                    continue
-                if "text" in body and not self._mentions(clause, body["text"]):
-                    continue
-                if "due" in body and not re.search(r"\b(?:due|move|reschedule|until|tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", clause):
-                    continue
-            if name == "ticket.comment":
-                content = step["request"][2]["text"]
-                if not self._mentions(clause, content.strip().rstrip(".!?")):
-                    continue
-            if name == "ticket.wait":
-                destination = re.search(r"\bwaits? for (.+)$", tail)
-                other = self.app.places.open("ticket", step["request"][2]["other"])
-                if not re.search(r"\bwaits? for\b", typed_clause) or not destination or not any(clean(n.casefold()) == clean(destination[1]) and self._unique_name(other, n) for n in (other["label"], other["title"])):
-                    continue
-            if name == "ticket.plan":
-                sprint = next((f[2] for f in step["fields"] if f[0] == "Sprint"), "")
-                if not sprint or not self._mentions(tail[len(subject):], sprint):
-                    continue
-            if name in ("calendar.change", "sprint.change", "memory.change"):
-                # Additional fields are scope too; do not allow a title change
-                # to silently invite people, alter location or rewrite unrelated data.
-                if any(field not in ("When", "Starts", "Ends") and not self._mentions(clause, str(value))
-                       for field, _, value in step["fields"]):
-                    continue
-            if name == "ticket.change":
-                for field, _, value in step["fields"]:
-                    if field == "Owner":
-                        if not re.search(r"\b(?:assign|reassign|unassign|owner|give)\b", typed_clause):
-                            break
-                        owner = re.search(r"(?:\b(?:assign|reassign|give)\b.*?\bto|\bowner\b\s*(?:to|as)?)\s+(.+?)(?:\s+and\b|$)", clause)
-                        if owner:
-                            wanted = clean(owner[1])
-                            people = [p["name"] for p in self.app.people.who_can("work.read", item["team"])]
-                            fits = [p for p in people if p.casefold() == wanted] or [p for p in people if wanted in p.casefold().split() or p.casefold().startswith(wanted)]
-                            if len(set(fits)) == 1 and fits[0] == value:
-                                continue
-                        if not self._mentions(clause, str(value)):
-                            break
-                    elif field == "Due":
-                        if not re.search(r"\bdue\b", typed_clause):
-                            break
-                        if self._mentions(clause, str(value)):
-                            continue
-                        today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=said.offset)).date()
-                        weekday = re.search(r"\b(?:next )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", clause)
-                        if weekday:
-                            days = ("monday","tuesday","wednesday","thursday","friday","saturday","sunday")
-                            delta = (days.index(weekday[1])-today.weekday())%7
-                            if weekday[0].startswith("next ") and not delta:
-                                delta = 7
-                            if str(value) == (today + datetime.timedelta(days=delta)).isoformat():
-                                continue
-                        elif re.search(r"\b(?:tomorrow|today)\b", clause):
-                            if str(value) == (today+datetime.timedelta(days=int("tomorrow" in clause))).isoformat():
-                                continue
-                        elif re.match(r"\s*(?:please )?add a due date to\b", clause):
-                            continue
-                        break
-                    elif not self._mentions(clause, str(value)):
-                        break
-                else:
+        def clean(value):
+            value = value.strip().rstrip(".!?").strip()
+            return " ".join(value.strip("\"'“”‘’").split())
+
+        def subject(value):
+            value = clean(value)
+            value = re.sub(r"\s+(?:please|now|todo|to-do|task)$", "", value)
+            return clean(re.sub(r"^(?:(?:the|my|a|an|ticket|task|to-do|todo|calendar|event|meeting|document|project|memory|named|called)\s+)+", "", value))
+
+        def named(value, *, partial=False):
+            value = clean(value)
+            choices = {value, subject(value)}
+            if item["id"] == said.opened and choices & {"this", "it", "this one", "this ticket", "this task", "this event", "this document", "this project", "this to-do"}:
+                return True
+            if any(clean(n.casefold()) in choices and self._unique_name(item, n) for n in names):
+                return True
+            if item["kind"] == "todo" and partial:
+                rows = self.db.rows("SELECT id,text FROM todos WHERE person_id=?", access.current().id)
+                # A whole explicit target list is accepted only if each
+                # component independently resolves to one real to-do.
+                ids = []
+                for v in re.split(r"\s+and\s+", value):
+                    v = subject(v)
+                    exact = [r for r in rows if clean(r["text"].casefold()) == v]
+                    fits = exact or [r for r in rows if self._mentions(r["text"], v)]
+                    if len(fits) != 1:
+                        return False
+                    ids.append(fits[0]["id"])
+                return item["id"] in ids
+            if item["kind"] == "ticket" and value in {"my late ticket", "the late ticket"}:
+                matches, total = self.app.looks["tickets"].find(self.app, {"late": True, "mine": value.startswith("my "), "most": 2})
+                return total == 1 and len(matches) == 1 and matches[0].id == item["id"]
+            return False
+
+        # Strip only literal politeness, never arbitrary introductions.
+        lead = re.match(r"\s*(?:(?:please|ok(?:ay)?|hey|thanks|thank you|can you|could you|would you|i want you to|and|then)\b[\s,]*)*", request)
+        start = lead.end()
+        finish = len(request)
+        trailing = re.search(r"(?:[\s,]+(?:please|now|thanks))+\s*[.!?]?\s*$", request[start:])
+        if not trailing and name not in ("document.change", "ticket.comment", "sheet.change"):
+            trailing = re.search(r"[\s,]+thank you\s*[.!?]?\s*$", request[start:])
+        if trailing:
+            finish = start+trailing.start()
+        order = request[start:finish].strip().rstrip(".!?").rstrip()
+        auth = typed[start:finish]
+
+        def form(pattern):
+            match = re.fullmatch(pattern, order)
+            if not match:
+                return None
+            # Every syntactic operation marker is typed. Values may be pasted.
+            for k in ("op", "verb", "marker"):
+                if k in match.groupdict() and match[k] is not None and auth[match.start(k):match.end(k)] != match[k]:
                     return None
-                continue
-            return None
-        return "Review the exact operation and items: the request does not clearly name these targets."
+            return match
+
+        def correct_value(value, actual):
+            return clean(value) == clean(str(actual).casefold())
+
+        def owner(value, actual):
+            wanted = clean(value)
+            people = [p["name"] for p in self.app.people.who_can("work.read", item["team"])]
+            fits = [p for p in people if p.casefold() == wanted] or [p for p in people if wanted in p.casefold().split() or p.casefold().startswith(wanted)]
+            return len(set(fits)) == 1 and fits[0] == actual
+
+        def due(value, actual):
+            value = clean(value)
+            today = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=said.offset)).date()
+            weekdays = ("monday","tuesday","wednesday","thursday","friday","saturday","sunday")
+            m = re.fullmatch(r"(next )?(" + "|".join(weekdays) + ")", value)
+            if m:
+                delta = (weekdays.index(m[2])-today.weekday())%7
+                return str(actual) == (today+datetime.timedelta(days=delta or (7 if m[1] else 0))).isoformat()
+            if value in ("today", "tomorrow"):
+                return str(actual) == (today+datetime.timedelta(days=int(value == "tomorrow"))).isoformat()
+            for pattern in ("%Y-%m-%d", "%d %B %Y", "%d %b %Y", "%d %B", "%d %b"):
+                try:
+                    if "%Y" in pattern:
+                        date = datetime.datetime.strptime(value, pattern).date()
+                    else:
+                        date = datetime.datetime.strptime(value+" "+str(today.year), pattern+" %Y").date()
+                        if date < today:
+                            date = date.replace(year=today.year+1)
+                    return str(actual) == date.isoformat()
+                except ValueError:
+                    pass
+            return False
+
+        fields = {f[0]: f[2] for f in step["fields"]}
+        removals = {"list.remove": "delete|remove|erase|trash|drop|bin|cancel|get rid of",
+                    "ticket.delete": "delete|remove|erase|trash|drop|bin|get rid of",
+                    "project.delete": "delete|remove|erase|get rid of",
+                    "calendar.remove": "delete|remove|cancel|trash|get rid of",
+                    "made.remove": "delete|remove|trash|get rid of",
+                    "memory.remove": "forget|delete|remove", "sprint.remove": "delete|remove|cancel"}
+        if name in removals:
+            m = form(r"(?P<op>"+removals[name]+r")\s+(?P<target>.+)")
+            if m:
+                target = m["target"]
+                # Source is a literal type-specific qualifier, not free prose.
+                suffix = {"list.remove":r"\s+from (?:my|the) (?:list|to-dos|todos|to-do list)$",
+                          "calendar.remove":r"\s+from (?:my|the) calendar$"}.get(name)
+                if suffix:
+                    target = re.sub(suffix, "", target)
+                keep = re.fullmatch(r"(.+?)\s+but keep\s+(.+)", target)
+                if keep:
+                    # A protected item constraint is a positive, resolvable
+                    # part of this request. No arbitrary tail is discarded.
+                    if name != "list.remove":
+                        return refusal
+                    candidates = self.db.rows("SELECT text FROM todos WHERE person_id=?", access.current().id)
+                    if sum(clean(r["text"].casefold()) == subject(keep[2]) for r in candidates) != 1:
+                        return refusal
+                    target = keep[1]
+                if named(target):
+                    return None
+            if name == "list.remove":
+                m = form(r"i (?:don't|do not) need (?P<target>.+?) any ?more,?\s+(?P<op>delete it)")
+                if m and named(m["target"]):
+                    return None
+            return refusal
+
+        if name == "list.done":
+            m = form(r"(?P<op>tick(?: off)?|mark|complete|finish|close)\s+(?P<target>.+?)(?:\s+(?:as )?done)?")
+            if m and named(m["target"], partial=True):
+                return None
+            m = form(r"(?:the\s+)?(?P<target>.+?)\s+(?P<op>is (?:done|finished|complete))")
+            if m and named(m["target"], partial=True):
+                return None
+            return refusal
+
+        if name in ("ticket.move", "ticket.close"):
+            synonyms = {"Backlog": ("to do","backlog","reopen"), "Done": ("done","closed","close","finish","complete"), "In progress": ("in progress","inprogress"), "Review": ("review","resolved")}
+            state = fields.get("State","")
+            allowed = {str(state).casefold(), *synonyms.get(state, ())}
+            m = form(r"(?P<op>close|finish|complete|resolve|reopen)\s+(?P<target>.+)")
+            if m and named(m["target"]) and (m["op"] in allowed or (m["op"]=="resolve" and state=="Done")):
+                return None
+            m = form(r"(?P<op>move|put|set|mark)\s+(?P<target>.+?)\s+(?:to|into|as)\s+(?P<value>.+)")
+            if m and clean(m["value"]) in allowed and (named(m["target"]) or step.get("already") and re.fullmatch(r"\d+ tickets?", m["target"])):
+                return None
+            # These records did not exist before the original objective.
+            # Its explicit split may delegate selecting among newly made tickets.
+            if item["id"] in created and re.search(r"\b(?:move|put) some tasks? to\s*(?:in progress|inprogress|to do|backlog)\b", order) and state in ("In progress","Backlog"):
+                return None
+            return refusal
+
+        if name == "ticket.change":
+            m = form(r"(?P<op>assign|reassign|give)\s+(?P<target>.+?)\s+to\s+(?P<value>.+)")
+            if m and named(m["target"]) and set(fields)=={"Owner"} and owner(m["value"],fields["Owner"]):
+                return None
+            m = form(r"(?P<op>set the due date of)\s+(?P<target>.+?)\s+to\s+(?P<value>.+)")
+            if not m:
+                m = form(r"(?P<op>make|set|change)\s+(?P<target>.+?)\s+(?P<marker>due)(?:\s+to)?\s+(?P<value>.+)")
+            if m and named(m["target"]) and set(fields)=={"Due"} and due(m["value"],fields["Due"]):
+                return None
+            m = form(r"(?P<op>add a due date to)\s+(?P<target>.+?)(?:\s+and\s+(?P<marker>give it to)\s+(?P<value>.+))?")
+            if m and named(m["target"]) and set(fields)<= {"Due","Owner"} and "Due" in fields and (("Owner" not in fields and not m["marker"]) or ("Owner" in fields and m["marker"] and owner(m["value"],fields["Owner"]))):
+                return None
+            m = form(r"(?P<op>rename)\s+(?P<target>.+?)\s+to\s+(?P<value>.+)")
+            if m and named(m["target"]) and set(fields)=={"Title"} and correct_value(m["value"],fields["Title"]):
+                return None
+            m = form(r"(?P<op>set|make|mark)\s+(?P<target>.+?)\s+(?:to\s+)?(?P<value>low|normal|high|urgent)(?: priority)?")
+            if m and named(m["target"]) and set(fields)=={"Priority"} and correct_value(m["value"],fields["Priority"]):
+                return None
+            m = form(r"(?P<op>change|set|update)\s+(?P<target>.+?)\s+(?P<marker>owner|title|priority|points|type|description)\s+(?:to|as)\s+(?P<value>.+)")
+            if m and named(m["target"]) and set(fields)=={m["marker"].capitalize()}:
+                value = step["request"][2]["description"] if m["marker"]=="description" else fields[m["marker"].capitalize()]
+                if (owner(m["value"],value) if m["marker"]=="owner" else correct_value(m["value"],value)):
+                    return None
+            return refusal
+
+        if name == "ticket.comment":
+            m = form(r"(?P<op>add a comment to|write a comment on|comment on)\s+(?P<target>.+?)(?::\s*|\s+that\s+)(?P<value>.+)")
+            if m and named(m["target"]) and correct_value(m["value"], step["request"][2]["text"]):
+                return None
+            return refusal
+        if name == "ticket.wait":
+            m = form(r"(?P<op>make|let)\s+(?P<target>.+?)\s+(?P<marker>waits? for)\s+(?P<value>.+)")
+            if m and named(m["target"]):
+                other = self.app.places.open("ticket",step["request"][2]["other"])
+                if any(correct_value(m["value"],n) and self._unique_name(other,n) for n in (other["label"],other["title"])):
+                    return None
+            return refusal
+        if name == "ticket.plan":
+            m = form(r"(?P<op>plan|schedule|put|move|add)\s+(?P<target>.+?)\s+(?:into|to|in)\s+(?P<value>.+)")
+            if m and named(m["target"]) and fields.get("Sprint") and correct_value(m["value"],fields["Sprint"]):
+                return None
+            return refusal
+        if name == "calendar.change":
+            m = form(r"(?P<op>move|change|reschedule|shift|postpone)\s+(?P<target>.+?)\s+to\s+(?P<value>.+)")
+            if m and named(m["target"]) and set(fields)=={"When"}:
+                clock = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?",m["value"])
+                if clock:
+                    hour,minute = int(clock[1]),int(clock[2] or 0)
+                    if clock[3] and 1<=hour<=12:
+                        hour = hour%12+12*int(clock[3]=="pm")
+                    actual = datetime.datetime.fromtimestamp(step["request"][2]["starts"],datetime.timezone.utc)+datetime.timedelta(minutes=said.offset)
+                    old = step["back"][2]
+                    body = step["request"][2]
+                    old_start = datetime.datetime.fromtimestamp(old["starts"],datetime.timezone.utc)+datetime.timedelta(minutes=said.offset)
+                    # Moving to a time alone preserves the day and duration.
+                    old_end = old.get("ends",old["starts"])
+                    if ((hour,minute)==(actual.hour,actual.minute) and actual.date()==old_start.date()
+                            and body.get("ends",old_end)-body["starts"]==old_end-old["starts"]):
+                        return None
+            m = form(r"(?P<op>rename|change)\s+(?P<target>.+?)\s+to\s+(?P<value>.+)")
+            if m and named(m["target"]) and set(fields)=={"Title"} and correct_value(m["value"],fields["Title"]):
+                return None
+            return refusal
+        if name in ("list.change","memory.change","sprint.change"):
+            m = form(r"(?P<op>rename|change|edit|update|set)\s+(?P<target>.+?)\s+to\s+(?P<value>.+)")
+            if m:
+                target = m["target"]
+                if name=="sprint.change" and " in " in target:
+                    target, project = target.rsplit(" in ",1)
+                    row = self.db.one("SELECT p.code,p.name FROM sprints s JOIN projects p ON p.id=s.project_id WHERE s.id=?",item["id"])
+                    if not row or project not in (row["code"].casefold(),row["name"].casefold()):
+                        return refusal
+                allowed = {"list.change":"Text","memory.change":"Text","sprint.change":"Name"}[name]
+                if named(target) and set(fields)=={allowed} and correct_value(m["value"],fields[allowed]):
+                    return None
+            return refusal
+        if name == "document.change":
+            old = self.app.day.open(item["id"])["content"]["text"]
+            new = step["request"][2]["content"]["text"]
+            if fields:  # No unrequested title change alongside contents.
+                return refusal
+            m = form(r"(?P<op>change|replace)\s+(?P<before>.+?)\s+to\s+(?P<after>.+?)\s+in\s+(?P<target>.+)")
+            if m and named(m["target"]):
+                matches = list(re.finditer(re.escape(m["before"]),old,re.I))
+                if len(matches)==1:
+                    p = matches[0]
+                    if new.startswith(old[:p.start()]) and new.endswith(old[p.end():]) and new[p.start():len(new)-len(old[p.end():]) if old[p.end():] else len(new)].casefold()==m["after"]:
+                        return None
+            m = form(r"(?P<op>change|edit)\s+(?P<target>.+?)\s+so that it ends with\s+(?P<value>.+)")
+            if m and named(m["target"]) and new.startswith(old):
+                if clean(new[len(old):].lstrip(" ,\n").casefold())==clean(m["value"]):
+                    return None
+            return refusal
+        if name == "sheet.change" and said.conversation and not fields:
+            # A uniquely identified row in this conversation's sheet, and
+            # one explicit added row. Formula updates may accompany row insertion.
+            m = form(r"(?P<op>change)\s+(?P<target>.+?)\s+to\s+(?P<value>\d+(?:\.\d+)?)\s+and\s+(?P<marker>add a row for)\s+(?P<label>.+?),\s*(?P<amount>\d+(?:\.\d+)?)")
+            here = self.db.rows("SELECT id,content FROM made WHERE person_id=? AND conversation_id=? AND kind='sheet' AND shared=0", access.current().id, said.conversation)
+            if m and len(here)==1 and here[0]["id"]==item["id"]:
+                previous = json.loads(here[0]["content"])["sheets"]
+                changed = step["request"][2]["content"]["sheets"]
+                if len(previous)==len(changed)==1:
+                    old_rows,new_rows = previous[0]["rows"],changed[0]["rows"]
+                    rows = [i for i,r in enumerate(old_rows) if r and isinstance(r[0],str) and clean(r[0].casefold())==subject(m["target"])]
+                    if len(rows)==1 and len(new_rows)==len(old_rows)+1 and len(new_rows[-1])==2 and correct_value(subject(m["label"]),new_rows[-1][0]) and float(m["amount"])==new_rows[-1][1]:
+                        i=rows[0]
+                        if len(new_rows[i])==len(old_rows[i])==2 and new_rows[i][0]==old_rows[i][0] and float(m["value"])==new_rows[i][1] and all(a==b or j==i or (len(a)==len(b) and all(x==y or isinstance(x,str) and re.fullmatch(r"=SUM\([A-Z]+\d+:[A-Z]+\d+\)",x,re.I) and isinstance(y,str) and y.casefold()==(x[:-1]+",B"+str(len(new_rows))+")").casefold() for x,y in zip(a,b))) for j,(a,b) in enumerate(zip(old_rows,new_rows))):
+                            return None
+            return refusal
+        return refusal
 
     def _why(self, name: str, ability: Ability | None, draft: Draft, said: Said | None, *, groups=None, batch=False) -> str | None:
         """One decision for single and compound plans. None is direct permission."""
@@ -1534,6 +1645,14 @@ class Plans:
             created = created_tickets(prior)
         if draft.conversation or batch:
             permitted = {(i["area"], i["action"]) for i in kinds(authority)}
+            existing_steps = [(action, s) for action, _, steps in groups for s in steps if not creation(s) and not s["quiet"]]
+            if existing_steps:
+                full = all(self._scope(action, s, said, created) is None for action,s in existing_steps)
+                if not full:
+                    parts = [p for p in self._clauses(said) if not self._plain_order(p.request)]
+                    matches = [[self._scope(action, s, p, created) is None for action,s in existing_steps] for p in parts]
+                    if not matches or not all(any(row) for row in matches) or not all(any(row[i] for row in matches) for i in range(len(existing_steps))):
+                        return "Review the exact items: not every clause is a clear order for the proposed changes."
             for action, a, steps in groups:
                 for step in steps:
                     # A newly created parent and its children have no existing target.
@@ -1563,9 +1682,7 @@ class Plans:
                         if batch and ((category(step), step_action(step)) not in permitted or not step["back"]):
                             return "Review all proposed creations first."
                         continue
-                    why = self._scope(action, step, said, created)
-                    if why:
-                        return why
+                    # Existing-record scope was checked across the whole message above.
             if not said.request.strip():
                 return "No direct instruction from the person. Review the proposed changes first."
         if said.resuming:
@@ -1574,9 +1691,9 @@ class Plans:
                 return "This is outside the reversible work specified by the original request."
         if said.looked and any(not said.wants(a.says) or said.strange and not a.own and not all(said.names(s["item"]) or (s.get("item") or {}).get("id") in created for s in steps if not s["quiet"]) for _, a, steps in groups):
             # Scope above already validates named existing records in live chat.
-            if not (draft.conversation and existing and not any(creates(s) for s in shown) and all(self._scope(action, s, said, created) is None for action, _, steps in groups for s in steps)):
+            if not (draft.conversation and existing and not any(creates(s) for s in shown) ):
                 return "The AI has read text that other people wrote, so look at this first."
-        if any(n.endswith((".delete", ".remove")) and not said.wants(a.says) for n, a, _ in groups) or not all(said.knows(t) for t in draft.new):
+        if (not (draft.conversation and existing) and any(n.endswith((".delete", ".remove")) and not said.wants(a.says) for n, a, _ in groups)) or not all(said.knows(t) for t in draft.new):
             return "This did not come up in the chat, so look at it first."
         return None
 

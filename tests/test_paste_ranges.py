@@ -9,7 +9,7 @@ from pathlib import Path
 class PasteRangesTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node is not installed")
     def test_paste_ranges_survive_edits_and_unicode(self):
-        source = (Path(__file__).resolve().parents[1] / "astraforge/web/js/paste.js").read_text()
+        source = (Path(__file__).resolve().parents[1] / "astraforge/web/js/paste.js").read_text(encoding="utf-8")
         script = source + """
 import assert from 'node:assert/strict';
 assert.deepEqual(replaceRanges([],6,6,5,true), [[6,11]]);
@@ -31,4 +31,4 @@ box.dispatchEvent(paste);
 assert.equal(box.value,'close PAY-1');
 assert.deepEqual(saved,[[6,11]]);
 """
-        subprocess.run(["node", "--input-type=module"], input=script, text=True, check=True, timeout=10)
+        subprocess.run(["node", "--input-type=module"], input=script, encoding="utf-8", check=True, timeout=10)

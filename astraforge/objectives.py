@@ -73,7 +73,7 @@ def mixed_states(request: str) -> bool:
 
 
 def named_todo(request: str) -> str:
-    match = re.fullmatch(r"\s*(?:please\s+)?(?:delete|remove|trash|erase)\s+(?:the\s+)?to[ -]?do\s+(?:named\s+|called\s+)?(.+?)\s*[.!]?\s*", request, re.I)
+    match = re.fullmatch(r"\s*(?:please\s+)?(?:delete|remove|trash|erase)\s+(?:the\s+)?to[ -]?do\s+(?:named\s+|called\s+)?(.+?)(?:\s+(?:please|now|thanks))*\s*[.!]?\s*", request, re.I)
     if not match:
         return ""
     name = match[1].strip("\"'")

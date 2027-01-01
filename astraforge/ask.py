@@ -392,14 +392,6 @@ def own_request(text: str) -> tuple[str, bool]:
     A colon in an explicit creation request can introduce a list of names.
     """
     original = text
-    # Do not let a later imperative in conditional/reported speech become
-    # authority merely because a comma or newline separates it.
-    if re.search(r"\b(?:if|unless|provided that|on condition that|subject to)\b", text, re.I) or re.search(
-        r"\b(?:wrote to (?:me|us)|(?:he|she|they|someone) said|(?:he|she|they) wants?|(?:he|she|they) asked|fyi from|forwarded by)\b", text, re.I):
-        return "", True
-    first = text.split("\n", 1)[0]
-    if "\n" in text and re.search(r"\b(?:mail|email|message|phishing|sender|forwarded|fyi|what (?:he|she|they) wants?)\b", first, re.I):
-        return first.strip(), True
     text = text.split("--- Attached: ", 1)[0]
     boundary = re.search(r"(?im)^\s*(?:>|```|~~~|from:|subject:|forwarded message|-----original message)", text)
     if boundary:
@@ -507,6 +499,7 @@ class Desk:
         self.waits = False  # something waits for a yes
         self.write_requested = False  # for honest fallback wording, not authority
         self.checklist_attached = False
+        self.current_checklist_attached = False
         self.objective = None
         self.resume = False
         self.request = ""
@@ -711,8 +704,17 @@ Examples. Each instruction stands alone on its line:
     def _undo(self, data: dict) -> tuple[str, dict]:
         """Takes an earlier change back: the one with this number, or the last one of this conversation."""
         plans = self.app.plans
-        if self.said.strange or (self.said.typed is not None and not re.search(r"\b(?:undo|take (?:it|that) back|revert)\b", self.said.typed, re.I)):
-            return "Not done, because you have read text that other people wrote in this answer. Say that the person can write “undo it” as an own message.", {"type": "look", "title": "Undo", "count": 0}
+        # Undo is also a mutation. Accept a complete, direct wording, not
+        # a mention of undo embedded in an example or a condition.
+        explicit = self.said.typed is None or bool(re.fullmatch(
+            r"\s*(?:(?:please|ok(?:ay)?|hey|can you|could you|would you)[\s,]+)*"
+            r"(?:undo(?: (?:it|that|the last (?:one|change)|what you did to my list))?|"
+            r"take (?:it|that) back|revert(?: (?:it|that|the last change))?)"
+            r"(?:[\s,]+(?:please|now|thanks))*[.!?]?\s*", self.said.typed, re.I))
+        preceding = (self.said.undo_previous and not data.get("item", data.get("plan"))
+                     and bool(re.fullmatch(r"\s*(?:and )?the one before[.!]?\s*", self.said.typed or "", re.I)))
+        if self.said.strange or not (explicit or preceding):
+            return "Not done. Ask the person which change to take back in their own clear message, or use its Undo button.", {"type": "look", "title": "Undo", "count": 0}
         given = data.get("item", data.get("plan"))
         if str(given or "").strip("[] ").isdigit() and self.refs.get(int(str(given).strip("[] ")), [""])[0] == "plan":
             plan = plans.get(self.refs[int(str(given).strip("[] "))][1])
