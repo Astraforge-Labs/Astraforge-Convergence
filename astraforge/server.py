@@ -972,14 +972,16 @@ def room(app, q):
 def send(app, q, id):
     return app.chat.send(
         id,
-        q.get("model", ""),
-        str(q.get("text", "")),
-        clock(q).offset,
-        str(q.get("page") or ""),
-        q.get("files"),
-        q.get("instead"),
-        q.get("sure") is True,
-        q.get("pasted"),
+        str(q.get("model") or ""),
+        str(q.get("text") or ""),
+        offset=clock(q).offset,
+        page=str(q.get("page") or ""),
+        files=q.get("files"),
+        instead=q.get("instead"),
+        sure=q.get("sure") is True,
+        pasted=q.get("pasted"),
+        control=str(q.get("control") or ""),
+        earlier=str(q.get("earlier") or ""),
     )
 
 

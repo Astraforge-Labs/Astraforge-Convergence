@@ -21,7 +21,7 @@ import time
 from .. import access, coding
 from ..ai import STOPPED
 from ..db import new_id
-from ..errors import AppError, Conflict, Forbidden, Missing, NotFound
+from ..errors import AppError, Conflict, Forbidden, NotFound
 from ..history import log
 from . import orders
 from .base import (
@@ -32,6 +32,7 @@ from .base import (
     CAN,
     GONE,
     LIFE,
+    RESCUE,
     SHORT,
     Ability,
     Draft,
@@ -111,23 +112,13 @@ class Plans:
         draft.offset, draft.undo, draft.conversation = offset, ability.undo, conversation
         draft.import_file, draft.objective = import_file, objective
         if objective:
-            from ..objectives import _name, named_todo
+            from ..objectives import find_named_todo
 
             original = self.db.one(
                 "SELECT request FROM objectives WHERE id=? AND person_id=?", objective, access.current().id
             )
-            named = named_todo(original["request"]) if original else ""
-            if named:
-                matches = [
-                    r
-                    for r in self.db.rows("SELECT id,text FROM todos WHERE person_id=?", access.current().id)
-                    if _name(r["text"]) == _name(named)
-                ]
-                if len(matches) != 1:
-                    raise Missing(
-                        "The named to-do is missing or ambiguous.",
-                        f"Which exact to-do named “{named}” do you mean? {len(matches)} matches.",
-                    )
+            if original:
+                find_named_todo(self.db.rows, original["request"])  # says at once when it is missing or not clear
         ability.prepare(draft, data)
         if name == "list.remove" and data.get("all"):
             draft.why = f"Review the {len(draft.steps)} items to be deleted."
@@ -407,28 +398,30 @@ class Plans:
         ).fetchone()
         if not record:
             raise NotFound("That objective is not available.")
+        from ..objectives import may_count, reserve
+
         requested = {json.dumps(s["request"], sort_keys=True) for s in steps}
         past = [
             s
             for row in db.execute(
-                "SELECT steps FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)
+                "SELECT steps,status FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)
             )
             for s in json.loads(row["steps"])
+            if row["status"] != "refused" and may_count(s)
         ]
         prior = {json.dumps(s["request"], sort_keys=True) for s in past}
         if requested & prior:
             raise Conflict(
                 "Some of this work was already prepared for this objective. Review the existing plan; do not repeat it."
             )
-        from ..objectives import reserve
-
         reserve(db, dict(record), past, steps)
 
     def _objective_guard(self, db, row: dict) -> None:
         """Recheck persisted reservations before an approval or a restarted worker."""
+        from ..objectives import may_count, reserve
+
         objective = row["objective_id"]
         self.db.lock(db, "objectives", objective)
-        from ..objectives import reserve
 
         record = db.execute(
             "SELECT id,items,request,created FROM objectives WHERE id=? AND person_id=?",
@@ -442,6 +435,7 @@ class Plans:
                 "SELECT steps FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)
             )
             for s in json.loads(r["steps"])
+            if may_count(s)
         ]
         reserve(db, dict(record), prior, [], reviewing=json.loads(row["steps"]))
 
@@ -462,7 +456,7 @@ class Plans:
     ) -> str | None:
         """One decision for single and compound plans. None is direct permission."""
         from ..ask import work_requested
-        from ..objectives import category, created_tickets, creates, kinds, mixed_states, step_action
+        from ..objectives import category, created_tickets, creates, is_detail, kinds, mixed_states, step_action
 
         shown = [s for s in draft.steps if not s["quiet"]]
         if said is None or access.through_token():
@@ -490,19 +484,25 @@ class Plans:
             return "This request has attached or pasted material. Review the proposed changes first."
 
         def creation(step):
-            return creates(step) or step["request"][:2] in (["POST", "/api/made"], ["POST", "/api/memories"])
+            return (
+                creates(step)
+                or is_detail(step)
+                or step["request"][:2] in (["POST", "/api/made"], ["POST", "/api/memories"])
+            )
 
         existing = [s for s in shown if not creation(s)]
-        if said.count + len(shown) > (BATCH_DIRECT_MAX if batch and not existing else AT_ONCE):
+        if said.count + len(shown) > (
+            BATCH_DIRECT_MAX if (batch or name == "project.create") and not existing else AT_ONCE
+        ):
             return "These are many changes, so look at them first."
         authority = said.typed if said.typed is not None else said.request
         if batch and (
             not work_requested(authority) or said.strange or said.looked or draft.import_file or draft.undo != CAN
         ):
             return "Review all of these changes together. Nothing starts without your yes."
-        # Only persisted, successful creations in this same objective can authorize a delegated split.
+        # "Assign them to Ben" and "move some to in progress" mean what this same request has created
         created = set()
-        if draft.objective and mixed_states(said.request):
+        if draft.objective:
             prior = [
                 s
                 for r in self.db.rows(
@@ -517,12 +517,18 @@ class Plans:
                 (action, [s for s in steps if not creation(s) and not s["quiet"]]) for action, _, steps in groups
             ]
             waiting = [(action, steps) for action, steps in waiting if steps]
-            split = created and all(Reader.item(s)[1] in created for _, steps in waiting for s in steps)
-            if waiting and not split and not orders.clear(self.app, said, waiting):
+            split = (
+                created
+                and mixed_states(said.request)
+                and all(Reader.item(s)[1] in created for _, steps in waiting for s in steps)
+            )
+            if waiting and not split and not orders.clear(self.app, said, waiting, created):
                 return "I am not sure that you asked for exactly this, so look at it first."
             for action, a, steps in groups:
                 for step in steps:
                     # A newly created parent and its children have no existing target.
+                    if is_detail(step):
+                        continue
                     if creation(step):
                         affirmative = work_requested(authority) or bool(
                             re.match(
@@ -674,7 +680,9 @@ class Plans:
         return [self._shape(r) for r in rows]
 
     # -- the yes ----------------------------------------------------------------------------
-    def _take(self, plan: str, now: tuple[str, ...], next_: str, event: str = "plan.agreed") -> dict:
+    def _take(
+        self, plan: str, now: tuple[str, ...], next_: str, event: str = "plan.agreed", job: dict | None = None
+    ) -> dict:
         """Changes the state once, also when two servers or two clicks ask at the same moment."""
         with self.db.write() as db:
             self._row(db, plan)
@@ -687,6 +695,12 @@ class Plans:
             if next_ == "running" and row.get("objective_id"):
                 self._objective_guard(db, row)
             db.execute("UPDATE plans SET status=? WHERE id=?", (next_, plan))
+            if job:
+                big = row["slow"] and next_ == "running" or len(json.loads(row["steps"])) > AT_ONCE
+                self.app.jobs.add(
+                    "plan", {"plan": plan, **job}, once=self._job_name(plan, job), delay=0 if big else RESCUE, db=db
+                )
+                row["big"] = big
             if next_ == "running":
                 steps = json.loads(row["steps"])
                 team = next((s["team"] for s in steps if s["team"]), "")
@@ -705,11 +719,20 @@ class Plans:
         return self.get(plan)
 
     def _start(self, plan: str, event: str) -> None:
-        row = self._take(plan, ("waiting",), "running", event)
-        if row["slow"] or len(json.loads(row["steps"])) > AT_ONCE:
-            self.app.jobs.add("plan", {"plan": plan}, once=f"plan:{plan}")
-        else:
-            self._run(plan)
+        job = {"back": False, "all": False}
+        self._now(plan, self._take(plan, ("waiting",), "running", event, job), job)
+
+    @staticmethod
+    def _job_name(plan: str, job: dict) -> str:
+        return f"undo:{plan}:{int(job['all'])}" if job["back"] else f"plan:{plan}"
+
+    def _now(self, plan: str, row: dict, job: dict) -> None:
+        """A small plan runs while the person waits. Its job is only there to go on with it when the app is stopped halfway."""
+        if row["big"]:
+            return
+        self._run(plan, job["back"], job["all"])
+        with self.db.write() as db:
+            db.execute("DELETE FROM jobs WHERE once=? AND status='waiting'", (self._job_name(plan, job),))
 
     def no(self, plan: str) -> dict:
         self._take(plan, ("waiting",), "refused")
@@ -726,11 +749,8 @@ class Plans:
         """Takes back what nobody has changed since. With `all_` also the rest, which only the person starts, after they have seen it."""
         if access.through_token():
             raise AppError("This is done in AstraForge itself.")
-        row = self._take(plan, ("undone",) if all_ else ("done", "stopped"), "undoing")
-        if len(json.loads(row["steps"])) > AT_ONCE:
-            self.app.jobs.add("plan", {"plan": plan, "back": True, "all": all_}, once=f"undo:{plan}:{int(all_)}")
-        else:
-            self._run(plan, back=True, all_=all_)
+        job = {"back": True, "all": all_}
+        self._now(plan, self._take(plan, ("undone",) if all_ else ("done", "stopped"), "undoing", job=job), job)
         return self.get(plan)
 
     @staticmethod
@@ -874,6 +894,7 @@ class Plans:
                         "failed",
                         "AstraForge stopped at this moment. Check whether this was done.",
                     )
+                    step["unsure"] = True
                     self._save(plan, steps)
                     continue
                 stopped = self._save(plan, [({**s, "state": "started"} if s is step else s) for s in steps])
@@ -985,9 +1006,4 @@ class Plans:
     def _clean(self) -> dict:
         """Plans keep old and new values, so they go after a month. The history keeps what was changed."""
         with self.db.write() as db:
-            return {
-                "removed": db.execute(
-                    "DELETE FROM plans WHERE created<? AND status NOT IN ('running','undoing')",
-                    (time.time() - 30 * 86400,),
-                ).rowcount
-            }
+            return {"removed": db.execute("DELETE FROM plans WHERE created<?", (time.time() - 30 * 86400,)).rowcount}

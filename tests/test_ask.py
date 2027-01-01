@@ -666,7 +666,7 @@ class AnswerTests(AskCase):
         entry = next(i for i in objective["items"] if i["title"] == "Personal to-dos")
         self.assertEqual((entry["done"], entry["expected"], entry["remaining"]), (1, 5, 4))
         self.assertEqual(entry["missing"], ["signup", "cart", "pay", "mail"])
-        self.assertIn("4 remaining", answer["content"])
+        self.assertIn("Still open: 4 to-dos (signup, cart, pay, mail).", answer["content"])
 
     def test_named_objective_uses_current_records_and_not_wrong_names(self):
         events, _ = self.ask(
@@ -946,7 +946,7 @@ class AnswerTests(AskCase):
                 self.lea,
                 "POST",
                 f"/api/conversations/{self.chat}/send",
-                {"model": self.model, "text": "Continue the saved objective."},
+                {"model": self.model, "text": "", "control": "continue"},
             )
         )
         self.assertFalse(any(e["type"] == "plan" for e in resumed))
@@ -1058,7 +1058,7 @@ class AnswerTests(AskCase):
                 self.lea,
                 "POST",
                 f"/api/conversations/{self.chat}/send",
-                {"model": self.model, "text": "Continue the saved objective."},
+                {"model": self.model, "text": "", "control": "continue"},
             )
         )
         self.assertEqual([p["plan"]["status"] for p in events if p["type"] == "plan"], ["done"])
@@ -1154,11 +1154,11 @@ class AnswerTests(AskCase):
     def test_continue_no_progress_halts_until_new_request(self):
         self.ask("Nothing.", "Nothing.", "Nothing.", text="Create a project and a reminder")
         before = len(self.net.requests)
-        events, _ = self.ask('LOOK {"what":"projects"}', "Nothing.", text="Continue the saved objective.")
-        self.assertEqual(len(self.net.requests) - before, 1)
+        events, _ = self.ask('LOOK {"what":"projects"}', "Nothing.", text="", control="continue")
+        self.assertEqual(len(self.net.requests) - before, 2)  # a look-up that finds something is no standstill
         self.assertTrue([e["objective"] for e in events if e["type"] == "objective"][-1]["halted"])
         before = len(self.net.requests)
-        self.ask("Nothing.", text="Continue the saved objective.")
+        self.ask("Nothing.", text="", control="continue")
         self.assertEqual(len(self.net.requests), before)
 
     def test_phoenix_help_does_not_spend_work_rounds(self):

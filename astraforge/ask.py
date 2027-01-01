@@ -853,6 +853,18 @@ def numbers(text: str) -> set[int]:
     return {int(n) for group in NUMBER.findall(text) for n in group.split(",")}
 
 
+# An undo is a change too, so it needs a clear order, and not a sentence that only mentions one.
+UNDO_ORDER = re.compile(
+    r"\s*(?:(?:please|ok(?:ay)?|hey|no,?|oh,?|sorry,?|can you|could you|would you)[\s,]+)*"
+    r"(?:undo(?: (?:it|that|this|everything|all(?: of (?:it|that))?|(?:the|my|your) last (?:one|changes?|step|request)|what you did(?: to my list)?))?"
+    r"|(?:take|put|bring|change) (?:it|that|this|everything|them|it all) back|revert(?: (?:it|that|this|everything|the last change))?)"
+    r"(?:[\s,]+(?:please|now|thanks))*[.!?]?\s*",
+    re.I,
+)
+AND_BEFORE = re.compile(r"\s*(?:and )?the one before(?: that| too)?[.!]?\s*", re.I)
+ONE_STEP = re.compile(r"\blast (?:one|change|step)\b", re.I)
+
+
 class Desk:
     """Everything that one answer has looked up."""
 
@@ -867,6 +879,7 @@ class Desk:
         self.looked: list[list] = []
         self.levels: set[str] = set()
         self.plans: list[str] = []
+        self.before: list[str] = []  # the plans of the last answer that changed something
         self.shows: list[dict] = []
         self.kept: set[int] = set()  # numbers that stay known although the answer does not name them
         self.conversation: str | None = None
@@ -1168,6 +1181,7 @@ Examples. Each instruction stands alone on its line:
                     data, self.refs, self.offset, self.conversation, said=self.said, objective=self.objective
                 )
                 self.plans.append(plan["id"])
+                self.trouble = ""  # an earlier attempt that did not work is settled by this one
                 made = "".join(f" It is [{self._keeps(c)}]." for c in plan["changes"] if c.get("made"))
                 return self._told(plan) + (
                     f"{made} The person sees a link to it, and buttons to save it as a file. Do not write its text again."
@@ -1213,72 +1227,55 @@ Examples. Each instruction stands alone on its line:
         return f"Done: {plan['title']}.{part} {notes} Report these verified results, then continue any remaining requested work. Say what is not done and why."
 
     def _undo(self, data: dict) -> tuple[str, dict]:
-        """Takes an earlier change back: the one with this number, or the last one of this conversation."""
-        plans = self.app.plans
-        # Undo is also a mutation. Accept a complete, direct wording, not
-        # a mention of undo embedded in an example or a condition.
-        explicit = self.said.typed is None or bool(
-            re.fullmatch(
-                r"\s*(?:(?:please|ok(?:ay)?|hey|can you|could you|would you)[\s,]+)*"
-                r"(?:undo(?: (?:it|that|the last (?:one|change)|what you did to my list))?|"
-                r"take (?:it|that) back|revert(?: (?:it|that|the last change))?)"
-                r"(?:[\s,]+(?:please|now|thanks))*[.!?]?\s*",
-                self.said.typed,
-                re.I,
-            )
-        )
-        preceding = (
-            self.said.undo_previous
-            and not data.get("item", data.get("plan"))
-            and bool(re.fullmatch(r"\s*(?:and )?the one before[.!]?\s*", self.said.typed or "", re.I))
-        )
-        if self.said.strange or not (explicit or preceding):
+        """Takes back the change with this number or these words, or everything that the last answer with a change did."""
+        typed = self.said.typed
+        before = self.said.undo_previous and bool(AND_BEFORE.fullmatch(typed or ""))
+        if self.said.strange or not (typed is None or UNDO_ORDER.fullmatch(typed) or before):
             return (
                 "Not done. Ask the person which change to take back in their own clear message, or use its Undo button.",
                 {"type": "look", "title": "Undo", "count": 0},
             )
-        given = data.get("item", data.get("plan"))
-        if str(given or "").strip("[] ").isdigit() and self.refs.get(int(str(given).strip("[] ")), [""])[0] == "plan":
-            plan = plans.get(self.refs[int(str(given).strip("[] "))][1])
-        else:
-            words = (
-                given
-                if isinstance(given, str)
-                and not given.strip("[] ").isdigit()
-                and given.lower() not in ("last", "that", "it")
-                else ""
-            )
-            fits = [p for p in plans.recent(words) if p["can_undo"]]
-            here = [p for p in fits if p["conversation_id"] == self.conversation] or (fits if words else [])
-            if not here:
-                raise AppError("There is no change here that can be taken back. Look at my_changes for older ones.")
-            plan = here[0]
-        if not plan["can_undo"]:
-            raise AppError(
-                f"“{plan['title']}” "
-                + ("was taken back already." if plan["status"] == "undone" else "cannot be taken back.")
-            )
-        plan = plans.undo(plan["id"])
-        self.plans.append(plan["id"])
-        back, kept = (
-            [c for c in plan["changes"] if c["state"] == "undone"],
-            [c for c in plan["changes"] if c["state"] == "kept"],
+        undone = []
+        for plan in self._to_undo(data.get("item", data.get("plan")), bool(ONE_STEP.search(typed or "")) or before):
+            undone.append(self.app.plans.undo(plan["id"]))
+            self.plans.append(plan["id"])
+        if going := next((p for p in undone if p["status"] == "undoing"), None):
+            return self._told(going), {"type": "plan", "plan": going}
+        said = " ".join(self._taken_back(p) for p in undone)
+        return said + " Say this in one or two short sentences.", {"type": "plan", "plan": undone[-1]}
+
+    def _to_undo(self, given, one: bool) -> list[dict]:
+        """The plans that are meant, newest first."""
+        plans, number = self.app.plans, str(given or "").strip("[] ")
+        if number.isdigit() and self.refs.get(int(number), [""])[0] == "plan":
+            plan = plans.get(self.refs[int(number)][1])
+            if not plan["can_undo"]:
+                done = plan["status"] == "undone"
+                raise AppError(f"“{plan['title']}” " + ("was taken back already." if done else "cannot be taken back."))
+            return [plan]
+        words = (
+            given
+            if isinstance(given, str) and not number.isdigit() and given.lower() not in ("last", "that", "it")
+            else ""
         )
-        if plan["status"] == "undoing":
-            return self._told(plan), {"type": "plan", "plan": plan}
+        fits = [p for p in plans.recent(words) if p["can_undo"]]
+        here = [p for p in fits if p["conversation_id"] == self.conversation] or (fits if words else [])
+        if not here:
+            raise AppError("There is no change here that can be taken back. Look at my_changes for older ones.")
+        together = [p for p in here if p["id"] in self.before]  # one request can have made several plans
+        return together if here[0] in together and not one and not words else here[:1]
+
+    @staticmethod
+    def _taken_back(plan: dict) -> str:
+        back = [c for c in plan["changes"] if c["state"] == "undone"]
+        kept = [c for c in plan["changes"] if c["state"] == "kept"]
         name = lambda c: c["item"]["label"] if c["item"] and c["item"]["kind"] == "ticket" else c["text"]
         said = f"Taken back: {plan['title']}. {len(back)} of {len(back) + len(kept)}."
         if kept:
-            said += (
-                " Left alone: "
-                + "; ".join(f"{name(c)}: {c['note']}" for c in kept[:8])
-                + (
-                    " The person can bring these back too with a button below your answer, which overwrites what was changed since."
-                    if plan["can_force"]
-                    else ""
-                )
-            )
-        return said + " Say this in one or two short sentences.", {"type": "plan", "plan": plan}
+            said += " Left alone: " + "; ".join(f"{name(c)}: {c['note']}" for c in kept[:8])
+            if plan["can_force"]:
+                said += " The person can bring these back too with a button below your answer, which overwrites what was changed since."
+        return said
 
     def look_at(self, place: str) -> None:
         """What the person looks at. The open item gets a number, so that "this" means exactly that one."""
@@ -1424,6 +1421,7 @@ Examples. Each instruction stands alone on its line:
             "refs": {str(n): self.refs[n] for n in sorted(numbers(answer) | self.kept) if n in self.refs},
             "looks": self.looked,
             "levels": sorted(self.levels),
+            **({"strange": self.said.strange} if self.looked else {}),
             **({"plans": self.plans} if self.plans else {}),
             **({"shows": self.shows} if self.shows else {}),
         }

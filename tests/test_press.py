@@ -462,7 +462,7 @@ class AiMakesTests(AppCase):
         self.answers = ['DO {"do": "document.make", "title": "Salaries", "text": "x"}', "Done."]
         plan = next(
             e["plan"]
-            for e in self.app.chat.send(self.chat, self.model, "What is this about?", given=[file])
+            for e in self.app.chat.send(self.chat, self.model, "What is this about?", files=[file])
             if e["type"] == "plan"
         )
         self.assertEqual(plan["status"], "waiting")

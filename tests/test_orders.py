@@ -8,7 +8,7 @@ from astraforge import access
 from tests import test_ask
 
 
-def do(name, **data):
+def do(name, /, **data):
     return "DO " + json.dumps({"do": name, **data})
 
 

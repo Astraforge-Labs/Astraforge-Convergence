@@ -199,7 +199,7 @@ def read_time(value: str) -> tuple[int, int] | None:
 class Reader:
     """Reads one message for the items of one plan."""
 
-    def __init__(self, app, said, steps: list[dict]):
+    def __init__(self, app, said, steps: list[dict], created: set[str] = frozenset()):
         self.app, self.db, self.said = app, app.db, said
         self.me = access.current()
         self.kinds = tuple(dict.fromkeys(k for k, _ in map(self.item, steps) if k))
@@ -210,6 +210,7 @@ class Reader:
             if said.opened
             else frozenset()
         )
+        self.created = frozenset(("ticket", t) for t in created)  # what "them" means after "create 3 tickets and …"
         self.known: dict[str, frozenset] = {}
         self.ways = self._read()
 
@@ -277,7 +278,7 @@ class Reader:
                     ways.append([order])
         made = CREATE.fullmatch(text.words)
         if made and self._is_typed(made, text) and not HEDGE.search(text.words):
-            ways.append([Order("create", frozenset())])
+            ways.append([Order("create", self.created)])
         return ways
 
     @staticmethod
@@ -533,12 +534,12 @@ class Reader:
         return ((step.get("back") or [None, None, {}])[2] or {}).get("other")
 
 
-def clear(app, said, groups: list[tuple[str, list[dict]]]) -> bool:
+def clear(app, said, groups: list[tuple[str, list[dict]]], created: set[str] = frozenset()) -> bool:
     """Whether the person's message orders every change of these groups, which are pairs of an ability and its steps."""
     steps = [s for _, group in groups for s in group]
     if all(s.get("already") for s in steps):
         return True
-    reader = Reader(app, said, steps)
+    reader = Reader(app, said, steps, created)
     return any(all(reader.allows(name, s, way) for name, group in groups for s in group) for way in reader.ways)
 
 

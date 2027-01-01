@@ -24,6 +24,7 @@ BATCH_ACTIONS = 20
 BATCH_DIRECT_MAX = 100
 BATCH_SAFE = BATCH_CREATIONS | {"ticket.move", "ticket.plan", "ticket.change"}
 
+RESCUE = 45  # seconds until another worker takes a small plan that nobody has finished
 SHORT = 600  # how long the page offers to take a change back. The chat can do it later too
 GONE = "That plan does not exist any more."
 CAN, SOME, NEVER = (

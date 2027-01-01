@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from collections.abc import Callable
 
 from . import access
 from .db import new_id
@@ -30,6 +31,12 @@ KINDS = {
 
 
 MAX_ITEMS = 500
+NEEDS = {  # what each new ticket needs when the person asks for it
+    "owner": r"\b(?:assign|give)\b[^.\n]*\b(?:them|it|each|these|those|all)\b|\bassigned to\b",
+    "due": r"\bdue\b|\bdeadline\b",
+    "priority": r"\b(?:low|high|urgent) priority\b|\bpriority (?:is |to )?(?:low|high|urgent)\b",
+}
+LACKS = {"owner": "an owner", "due": "a due date", "priority": "the priority"}
 
 
 def _name(value: str) -> str:
@@ -132,6 +139,38 @@ def named_todo(request: str) -> str:
     return name if name.casefold() not in ("all", "everything", "this", "that", "it") else ""
 
 
+def find_named_todo(rows_of: Callable, request: str) -> str | None:
+    """The one to-do that a request such as "Delete the to-do Milk" names, or None when it is no such request."""
+    named = named_todo(request)
+    if not named:
+        return None
+    rows = [dict(r) for r in rows_of("SELECT id,text FROM todos WHERE person_id=?", access.current().id)]
+    words = set(_name(named).split())
+    found = [r for r in rows if _name(r["text"]) == _name(named)] or [
+        r for r in rows if words <= set(re.findall(r"[\w-]+", _name(r["text"])))
+    ]
+    if not found:
+        raise Missing("There is no such to-do.", f"I found no to-do called “{named}” on your list.")
+    if len(found) > 1:
+        texts = ", ".join(f"“{r['text'][:60]}”" for r in found[:5])
+        raise Missing("Several to-dos fit.", f"{len(found)} to-dos fit to “{named}”: {texts}. Which one do you mean?")
+    return found[0]["id"]
+
+
+def may_count(step: dict) -> bool:
+    """Whether a step of an earlier plan has done something, may still do it, or may have done it before the app stopped."""
+    return step["state"] not in ("failed", "conflict") or bool(step.get("unsure"))
+
+
+def _listed(noun: str, rest: str) -> int:
+    """How many "tickets for login, signup and payment" are. One thing for several people stays one."""
+    found = re.match(r"\s+(?:for|with|about|named|called)\s+([^.;:\n]+)", rest, re.I)
+    if not noun.casefold().endswith("s") or not found or VERBS.search(found[1]):
+        return 1
+    parts = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", found[1]) if p.strip()]
+    return len(parts) if all(len(p.split()) < 5 for p in parts) else 1
+
+
 def kinds(request: str, spreadsheet=False) -> list[dict]:
     """Extract human action, quantities and simple colon-delimited target names."""
     named = named_todo(request)
@@ -147,6 +186,7 @@ def kinds(request: str, spreadsheet=False) -> list[dict]:
                 "reserved": 0,
             }
         ]
+    request = re.sub(r"\ba dozen\b", "12", re.sub(r"\ba couple of\b", "2", request, flags=re.I), flags=re.I)
     items, last, verb = [], 0, "create"
     matches = sorted(
         (m.start(), m.end(), area) for area, pattern in KINDS.items() for m in re.finditer(pattern, request, re.I)
@@ -163,7 +203,7 @@ def kinds(request: str, spreadsheet=False) -> list[dict]:
             items
             and not found
             and quantity is None
-            and re.search(r"\b(?:in|from|of|under|within|for|on)\b", segment, re.I)
+            and re.search(r"\b(?:in|from|of|under|within|for|on)\b", re.split(r"[,;]|\band\b", segment)[-1], re.I)
         ):
             last = end
             continue
@@ -190,8 +230,15 @@ def kinds(request: str, spreadsheet=False) -> list[dict]:
             destination = (
                 "done" if verb.lower() in ("close", "finish", "complete") else state[1].lower() if state else ""
             )
+        if quantity is None and action == "create":
+            count = _listed(request[start:end], request[end:])
+        noun = request[start:end].casefold()
+        same = next((i for i in items if i["area"] == area and i["action"] == action), None)
+        if same and quantity and noun not in same["nouns"] and noun in ("stories", "bugs", "epics"):
+            same["count"] += quantity  # "an epic and 5 stories" are two kinds of tickets
+            same["nouns"].add(noun)
         # A repeated mention is not permission to increase the count.
-        if not any(i["area"] == area and i["action"] == action for i in items):
+        if not same:
             items.append(
                 {
                     "area": area,
@@ -202,9 +249,14 @@ def kinds(request: str, spreadsheet=False) -> list[dict]:
                     "limited": quantity is not None,
                     "reserved": 0,
                     "destination": destination,
+                    "nouns": {noun},
                 }
             )
         last = end
+    for i in items:
+        del i["nouns"]
+        if (i["area"], i["action"]) == ("Board tickets", "create"):
+            i["needs"] = [name for name, words in NEEDS.items() if re.search(words, request, re.I)]
     if (
         spreadsheet
         and (
@@ -218,7 +270,7 @@ def kinds(request: str, spreadsheet=False) -> list[dict]:
     return items
 
 
-def _spec(items: list) -> list[dict]:
+def read_items(items: list) -> list[dict]:
     """Normalize legacy strings and validate model-proposed requirements."""
     out = []
     for item in items[:MAX_ITEMS]:
@@ -244,6 +296,7 @@ def _spec(items: list) -> list[dict]:
                 "names": names,
                 "exact": bool(item.get("exact", True)),
                 "limited": item.get("limited") is True,
+                "needs": [n for n in NEEDS if n in (item.get("needs") or ())],
                 "reserved": item.get("reserved", 0)
                 if type(item.get("reserved")) is int and item["reserved"] >= 0
                 else 0,
@@ -270,16 +323,25 @@ def requirements(raw: list, request: str) -> list[dict]:
                 else {**original, "action": human[area]["action"]}
             )
         fixed.append(item)
-    return _spec(fixed)
+    return read_items(fixed)
 
 
 def key(item: dict) -> tuple:
     return item["area"], item["action"]
 
 
+def _lacking(db, needs: list, tickets: set) -> str:
+    """Which of these tickets still miss something that was asked for, such as "2 tickets have no owner"."""
+    rows = [db.execute("SELECT owner,due,priority FROM tasks WHERE id=?", (t,)).fetchone() for t in tickets]
+    counts = {n: sum(not r[n] if n != "priority" else r[n] == 2 for r in rows if r) for n in needs}
+    return ", ".join(
+        f"{n} {'ticket is' if n == 1 else 'tickets are'} without {LACKS[k]}" for k, n in counts.items() if n
+    )
+
+
 def _merge(base: list, proposed: list) -> list[dict]:
-    combined = {key(i): i for i in _spec(base)}
-    for item in _spec(proposed):
+    combined = {key(i): i for i in read_items(base)}
+    for item in read_items(proposed):
         area = item["area"]
         # A model cannot change the action, count or reservation supplied by the person.
         old = combined.get(key(item))
@@ -297,6 +359,7 @@ def _merge(base: list, proposed: list) -> list[dict]:
             **item,
             "count": max((old or {}).get("count", 1), item["count"], len(names)),
             "names": names[:MAX_ITEMS],
+            "needs": (old or {}).get("needs", []),
             "limited": False,
             "reserved": 0,
             "destination": (old or {}).get("destination", ""),
@@ -320,6 +383,11 @@ def creates(step: dict) -> bool:
             path,
         )
     )
+
+
+def is_detail(step: dict) -> bool:
+    """A part of another step, such as turning on epics for the project that the same plan creates."""
+    return bool(step.get("quiet")) or isinstance(step["request"][1], dict) and not creates(step)
 
 
 def step_action(step: dict) -> str:
@@ -450,30 +518,23 @@ def created_tickets(steps):
 def reserve(db, row: dict, prior: list[dict], steps: list[dict], reviewing: list[dict] | None = None) -> None:
     """Reserve the human's explicit quantity before the plan is written, under its row lock.
 
-    All prepared steps consume the limit, even if refused, interrupted or later undone.
-    No uncertain effect is automatically replaced by another mutation.
+    Steps that were prepared, done, undone or interrupted consume the limit. What certainly failed, or was refused by the
+    person, does not, so that it can be tried in another form.
     """
     specs = requirements(json.loads(row["items"]), row["request"])
     limits = {key(i): i for i in specs if i["limited"]}
-    named = named_todo(row["request"])
-    if named and (reviewing is None or any(s["state"] != "done" for s in reviewing)):
-        matches = [
-            r["id"]
-            for r in db.execute("SELECT id,text FROM todos WHERE person_id=?", (access.current().id,))
-            if _name(r["text"]) == _name(named)
-        ]
-        if len(matches) != 1:
-            if reviewing is not None:
-                raise Conflict("The named to-do is missing or ambiguous; ask for a fresh instruction.")
-            raise Missing(
-                "The named to-do is missing or ambiguous.",
-                f"Which exact to-do named “{named}” do you mean? {len(matches)} matches.",
-            )
+    open_steps = steps if reviewing is None else [s for s in reviewing if s["state"] != "done"]
+    if open_steps and named_todo(row["request"]):
+        try:
+            wanted = find_named_todo(lambda query, *values: db.execute(query, values).fetchall(), row["request"])
+        except Missing as exc:
+            if reviewing is None:
+                raise
+            raise Conflict(exc.ask) from None
         if any(
-            category(s) != "Personal to-dos" or step_action(s) != "delete" or _target(s) != matches[0]
-            for s in (steps if reviewing is None else [s for s in reviewing if s["state"] != "done"])
+            category(s) != "Personal to-dos" or step_action(s) != "delete" or _target(s) != wanted for s in open_steps
         ):
-            raise Conflict("Only the exact named to-do may be deleted. No changes were prepared.")
+            raise Conflict("Only the to-do that the person named may be deleted. Nothing was prepared.")
     if mixed_states(row["request"]):
         ids = created_tickets(prior)
         from . import board
@@ -520,9 +581,17 @@ def reserve(db, row: dict, prior: list[dict], steps: list[dict], reviewing: list
         )
     allowed = {key(i) for i in specs}
     capped_mutation = any(action != "create" for _, action in limits)
+    own = created_tickets(prior)  # the new tickets of this request may still get their owner, date or state
     for s in steps if reviewing is None else reviewing:
         area, action = category(s), step_action(s)
-        if s.get("quiet") and area == "Other requested work":
+        if area == "Other requested work" and is_detail(s):
+            continue
+        if (
+            area == "Board tickets"
+            and action in ("change", "move")
+            and _target(s) in own
+            and (area, action) not in allowed
+        ):
             continue
         if (area, action) not in allowed and (any(a == area for a, _ in limits) or capped_mutation):
             raise Conflict(
@@ -557,7 +626,7 @@ def reserve(db, row: dict, prior: list[dict], steps: list[dict], reviewing: list
                 raise Conflict("This move does not lead to the requested board state. No changes were prepared.")
     for k, spec in limits.items():
         count = lambda ss: sum((category(s), step_action(s)) == k for s in ss)
-        taken = max(spec["reserved"], count(prior))
+        taken = count(prior)
         new = count(steps)
         if taken + new > spec["count"]:
             raise Conflict(
@@ -569,6 +638,34 @@ def reserve(db, row: dict, prior: list[dict], steps: list[dict], reviewing: list
     )
 
 
+NAMES = {  # what a person calls it, one and many
+    "Project": ("project", "projects"),
+    "Board tickets": ("ticket", "tickets"),
+    "Sprints": ("sprint", "sprints"),
+    "Personal to-dos": ("to-do", "to-dos"),
+    "Calendar reminders": ("calendar entry", "calendar entries"),
+    "Goals": ("goal", "goals"),
+    "Deployment plan": ("deployment plan", "deployment plans"),
+    "Applications": ("application", "applications"),
+    "Environments": ("environment", "environments"),
+    "Connections": ("connection", "connections"),
+}
+
+
+def still_open(progress: dict) -> str:
+    """What is left of a checklist, in the words of a person: "2 tickets (Login, Logo) and 1 to-do"."""
+    parts = []
+    for i in progress["items"]:
+        if i["state"] == "open" and i.get("reason") and not i["remaining"]:
+            parts.append(i["reason"])
+        elif i["state"] == "open" and i["remaining"] and i["title"] in NAMES:
+            n = i["remaining"]
+            named = f" ({', '.join(i['missing'])})" if i["missing"] else ""
+            act = {"create": "", "change": " to change", "move": " to move", "delete": " to delete"}[i["action"]]
+            parts.append(f"{n} {NAMES[i['title']][n != 1]}{act}{named}")
+    return " and ".join([", ".join(parts[:-1]), parts[-1]] if len(parts) > 1 else parts)
+
+
 class Objectives:
     def __init__(self, db):
         self.db = db
@@ -578,13 +675,13 @@ class Objectives:
         with self.db.write() as db:
             db.execute(
                 "INSERT INTO objectives(id,conversation_id,person_id,request,items,created,updated) VALUES(?,?,?,?,?,?,?)",
-                (record, conversation, access.current().id, request[:6000], json.dumps(_spec(items)), now, now),
+                (record, conversation, access.current().id, request[:6000], json.dumps(read_items(items)), now, now),
             )
         return record
 
     def propose(self, record: str, proposed: list) -> bool:
         """Freeze requirements before any plan exists. Never change a completed checklist."""
-        if not isinstance(proposed, list) or not _spec(proposed):
+        if not isinstance(proposed, list) or not read_items(proposed):
             return False
         with self.db.write() as db:
             self.db.lock(db, "objectives", record)
@@ -635,7 +732,7 @@ class Objectives:
         for plan in evidence:
             state = "expired" if plan["status"] == "waiting" and plan["expires"] < time.time() else plan["status"]
             for step in json.loads(plan["steps"]):
-                if step.get("quiet") and step["state"] not in ("failed", "conflict"):
+                if is_detail(step) and step["state"] not in ("failed", "conflict"):
                     continue
                 grouped.setdefault((category(step), step_action(step)), []).append((step, state))
         items = []
@@ -671,6 +768,10 @@ class Objectives:
             if spec["names"]:
                 done_count = matched + min(max(0, spec["count"] - len(spec["names"])), len(available))
             enough = done_count >= spec["count"] and not missing
+            lacking = ""
+            if spec.get("needs") and enough:
+                with self.db.read() as db:
+                    lacking = _lacking(db, spec["needs"], verified)
             waiting = any(p == "waiting" for s, p in records)
             running = any(p in ("running", "undoing") for s, p in records)
             failed = any(
@@ -683,15 +784,15 @@ class Objectives:
                 else "open"
                 if running
                 else "done"
-                if enough and all(s["state"] == "done" for s, p in records)
+                if enough and records and not lacking
                 else "failed"
                 if failed
                 else row["state"]
                 if not records
                 else "open"
             )
-            reason = ""
-            reserved = max(spec["reserved"], len(records)) if spec["limited"] else 0
+            reason = lacking
+            reserved = sum(may_count(s) for s, _ in records) if spec["limited"] else 0
             # Exhausted reservations need a person, not replacement mutations.
             if action != "create" and spec["limited"] and reserved >= spec["count"] and state == "open":
                 state, reason = (
@@ -762,6 +863,7 @@ class Objectives:
             + "; ".join(
                 f"{i['action']} {i['title']}: {i['state']} ({i['done']}/{i['total']} recorded changes, {i['remaining']} remaining)"
                 + (", missing names: " + ", ".join(i["missing"]) if i["missing"] else "")
+                + (", " + i["reason"] if i.get("reason") else "")
                 for i in progress["items"]
             )
             + (
