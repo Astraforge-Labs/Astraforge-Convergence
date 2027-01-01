@@ -524,7 +524,7 @@ class SignOn:
             ):  # otherwise the pushed groups decide
                 self.directory.apply(person, row["id"], values)
             if not (kept.get("connect") or kept.get("invitation")):  # there, somebody has chosen the role
-                self._welcome(person, first, row["add_people"] == ADDS["everyone"])
+                self._welcome(row, person, first)
         who = self.people.actor(person)
         if not who or not (who.rights or who.guest):
             raise Refused(NO_ACCESS)
@@ -672,10 +672,15 @@ class SignOn:
             raise NotFound("That is not connected any more.")
         self.accounts.note(person, "account.disconnected", row["name"])
 
-    def _welcome(self, person: str, first: bool, everyone: bool) -> None:
-        """What each new person starts with, whatever roles come on top. Nobody whom the company lets in stands before a closed door."""
+    def _welcome(self, row: dict, person: str, first: bool) -> None:
+        """What each new person starts with, whatever roles come on top. Nobody whom the company lets in stands before a closed door.
+
+        Where only mapped groups open the door, somebody without one stays out, also when provisioning made the account."""
         start = self.people.newcomers()
         who = self.people.actor(person)
+        everyone = row["add_people"] == ADDS["everyone"]
+        if not everyone and who and not who.rights and self.directory.mappings(row["id"]):
+            return
         with access.acting_as(access.SETUP):
             if first and start["team"] != access.OWN:
                 self.people.give(person, start["role"], start["team"], source=STARTED)

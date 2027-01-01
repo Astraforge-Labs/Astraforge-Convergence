@@ -292,6 +292,16 @@ class SignOnTests(SignOnCase):
         self.app.people.set_status(known, "disabled")
         self.refused()
 
+    def test_a_provisioned_person_without_a_mapped_group_stays_out_where_only_groups_open_the_door(self):
+        self.app.people.add_person("Ben", "ben@example.com", f"{self.provider}:o-2")
+        self.idp.change = {"sub": "ben", "oid": "o-2", "email": "ben@example.com", "groups": []}
+        for choice in ("nobody", "mapped"):
+            with self.subTest(choice):
+                self.sso.save({**self.settings, "add_people": choice, "match_claim": "oid"}, self.provider)
+                self.refused()
+        self.sso.save({**self.settings, "add_people": "everyone", "match_claim": "oid"}, self.provider)
+        self.assertEqual(self.sign_in().name, "Ben")
+
     def test_too_many_entra_groups_is_explained(self):
         self.idp.change = {"groups": None, "_claim_names": {"groups": "src1"}}
         with self.assertRaisesRegex(AppError, "app roles"):
