@@ -30,6 +30,7 @@ const KINDS = {
     example: "1b4e28ba-2fa1-11d2-883f-0016d3cca427",
     help: "In Entra ID it stands under Overview.",
     claims: ["roles", "oid"],
+    gate: "Entra ID lets in everyone of your tenant, with its guests. To choose people yourself, open Enterprise apps, your app, Properties, and set Assignment required to Yes.",
     steps:
       "In Entra ID, open App registrations and make a new one for this organization only. Choose the platform Web and paste the redirect address. Then make a client secret and copy its value.",
   },
@@ -41,6 +42,7 @@ const KINDS = {
     example: "example.okta.com",
     help: "The address where your people sign in to Okta.",
     claims: ["groups", "sub"],
+    gate: "Okta lets in only the people and groups that you assign to the app.",
     steps:
       "In Okta, make an app integration with OpenID Connect and the type Web Application. Paste the redirect address, and assign the people who may sign in.",
   },
@@ -58,6 +60,7 @@ const KINDS = {
 };
 let signOn = {providers: [], redirect: "", only: {on: false, emergency: [], able: [], shut_out: []}},
   places = [],
+  teams = [],
   roles = [],
   again = () => {};
 
@@ -105,7 +108,14 @@ function edit(p) {
     }),
     claim = input({value: p.claim || kind.claims[0]}),
     match = input({value: p.match_claim || kind.claims[1]}),
-    add = h("input", {type: "checkbox", checked: !!p.add_people}),
+    adds = select(
+      [
+        ["everyone", "Everyone whom the provider lets in"],
+        ["mapped", "Only people with a mapped group or role"],
+        ["nobody", "Nobody, I invite or provision people"],
+      ],
+      p.add_people || "everyone",
+    ),
     rows = h("div", {class: "stack stack-tight"}, (p.mappings || []).map(mappingRow));
   const preview = () => (shown.textContent = `The button says: Login with ${label.value.trim() || "…"}`);
   label.addEventListener("input", preview);
@@ -127,6 +137,7 @@ function edit(p) {
         field("Client ID", client),
         field("Client secret", secret, "Kept encrypted, and never shown again."),
       ),
+      field("Who gets an account at the first sign-in", adds, kind.gate),
       h(
         "details",
         {open: !!p.mappings?.length},
@@ -144,16 +155,6 @@ function edit(p) {
             "div",
             {},
             button("Add mapping", () => rows.append(mappingRow()), {symbol: "plus"}),
-          ),
-          h(
-            "label",
-            {class: "check-row"},
-            add,
-            h(
-              "span",
-              {},
-              "Add people at their first sign-in. With mappings, only those with one of these groups. Without, everyone your provider lets in starts with only their own things.",
-            ),
           ),
           h(
             "div",
@@ -176,7 +177,7 @@ function edit(p) {
           secret: secret.value,
           claim: claim.value,
           match_claim: match.value,
-          add_people: add.checked,
+          add_people: adds.value,
           mappings: [...rows.children].map(r => r.read()).filter(m => m.value.trim()),
         };
         const made = p.id ? await put("/identity/providers/" + p.id, body) : await post("/identity/providers", body);
@@ -262,6 +263,10 @@ function card(p) {
       ["Client secret", "Saved, never shown again"],
       ["Last test", p.tested ? `Passed, ${when(p.tested)}` : h("span", {class: "tag tag-warning"}, "Not tested yet")],
       ["Connected", p.people === 1 ? "1 person" : `${p.people} people`],
+      [
+        "New people",
+        {everyone: "Get an account", mapped: "Only with a mapped role", nobody: "Are not added"}[p.add_people],
+      ],
       ["Mappings", p.mappings.length ? String(p.mappings.length) : "None, roles are given in AstraForge"],
     ]),
     h(
@@ -354,6 +359,64 @@ function onlyCompany() {
     },
   );
 }
+/** What everybody has from the first minute, before somebody gives them a role. */
+function newcomers() {
+  const now = signOn.newcomers,
+    name = (list, id) => list.find(([key]) => key === id)?.[1] || "";
+  const change = () => {
+    const team = select([["own", "No team, only their own things"], ...teams], now.team),
+      role = select(roles, now.role),
+      which = field(
+        "Role in this team",
+        role,
+        "A member sees nothing of the team yet. Roles that approve, or that run the organization, cannot be chosen here.",
+      ),
+      show = () => (which.hidden = team.value === "own");
+    team.addEventListener("change", show);
+    show();
+    dialog(
+      "What new people start with",
+      [
+        h(
+          "p",
+          {class: "muted"},
+          "Everyone who comes in for the first time gets this by themselves. A team called Everyone is a good place for what all may see. People who are here already keep what they have.",
+        ),
+        field("Team", team),
+        which,
+      ],
+      {
+        submit: async () => {
+          const own = team.value === "own";
+          await put("/identity/newcomers", {team: team.value, role: own ? "member" : role.value});
+          toast("Saved");
+          await again();
+        },
+      },
+    );
+  };
+  return h(
+    "section",
+    {class: "setting-group"},
+    h(
+      "div",
+      {class: "setting"},
+      h(
+        "div",
+        {},
+        h("h3", {}, "What new people start with"),
+        h(
+          "p",
+          {},
+          now.team === "own"
+            ? "Their own chat, to-dos, calendar and files. They see the work of a team as soon as you give them a role there."
+            : `${name(roles, now.role)} in ${name(teams, now.team)}. You can give more at any time.`,
+        ),
+      ),
+      button("Change", change),
+    ),
+  );
+}
 function passwords() {
   const {only, providers} = signOn,
     able = providers.some(p => p.enabled),
@@ -405,6 +468,7 @@ export async function singleSignOn(refresh, server) {
   again = refresh;
   let organization, list;
   [signOn, organization, list] = await Promise.all([get("/identity/providers"), get("/organization"), get("/roles")]);
+  teams = organization.teams.map(t => [t.id, t.name]);
   places = [
     [EVERYWHERE, "Everywhere"],
     ...organization.teams.map(t => [t.id, t.name]),
@@ -431,6 +495,7 @@ export async function singleSignOn(refresh, server) {
       ),
       h("div", {class: "providers"}, signOn.providers.map(card), ["entra", "okta"].filter(k => !there(k)).map(offer)),
     ),
+    newcomers(),
     passwords(),
   );
 }

@@ -26,7 +26,7 @@ from .accounts import Accounts, Refused, digest
 from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound, ServiceError
 from .history import log
-from .people import MEMBER, People
+from .people import MEMBER, STARTED, People
 from .vault import Vault
 
 ALGORITHMS = (
@@ -46,6 +46,10 @@ NOT_CONNECTED = (
     NO_ACCESS
     + " You have an account with a password here? Sign in with it, and connect your company sign-in in Settings, Account."
 )
+THERE_ALREADY = (
+    "There is an account with your address here already. Sign in the way you did before, then open Settings, Account, and connect this company sign-in. "
+    "After that, this button opens the same account."
+)
 STOPPED = "The sign-in could not be completed. Start again."
 ENTRA = "https://login.microsoftonline.com/"
 KINDS = {  # what each kind sends: the claim with groups or roles, and the one that provisioning knows a person by
@@ -53,6 +57,10 @@ KINDS = {  # what each kind sends: the claim with groups or roles, and the one t
     "okta": ("groups", "sub"),
     "other": ("groups", "sub"),
 }
+
+
+# who gets an account at the first sign-in. The number is what the table holds, and 1 was the only other choice at first
+ADDS = {"nobody": 0, "mapped": 1, "everyone": 2}
 
 
 class Tested(NamedTuple):
@@ -182,6 +190,7 @@ class SignOn:
         rule, people = ways.rule(), ways.everyone()
         return {
             "redirect": self.redirect,
+            "newcomers": self.people.newcomers(),
             "only": {
                 **rule,
                 "shut_out": [] if rule["on"] else ways.shut_out(people, rule={"on": True, "emergency": []}),
@@ -193,7 +202,7 @@ class SignOn:
                     "place": place_of(r["kind"], r["issuer"]),
                     "people": sum(r["id"] in p["providers"] for p in people),
                     "shut_out": ways.shut_out(people, r["id"]) if r["enabled"] else [],
-                    "add_people": bool(r["add_people"]),
+                    "add_people": next(name for name, n in ADDS.items() if n == r["add_people"]),
                     "enabled": bool(r["enabled"]),
                     "mappings": self.directory.mappings(r["id"]),
                 }
@@ -218,6 +227,10 @@ class SignOn:
         issuer = issuer_of(kind, data.get("issuer") or data.get("place"))
         if not name or not client:
             raise AppError("Enter a name and the client ID.")
+        adds = data.get("add_people", old["add_people"] if old else "everyone")
+        adds = ADDS.get(adds, adds)
+        if adds not in ADDS.values():
+            raise AppError("Choose who gets an account at the first sign-in.")
         if not re.fullmatch(r"[\w:./-]{1,100}", claim) or not re.fullmatch(r"\w{1,60}", match):
             raise AppError("The name of a claim is not valid.")
         self._configuration(issuer, fresh=True)  # a wrong address is noticed now and not at the first sign-in
@@ -232,7 +245,7 @@ class SignOn:
             "client_id": client[:200],
             "claim": claim,
             "match_claim": match,
-            "add_people": int(bool(data.get("add_people"))),
+            "add_people": int(adds),
             "tested": old["tested"] if same else None,  # other credentials have to show that they work
         }
         names = {r["id"]: r["name"] for r in self.db.rows("SELECT id,name FROM roles")}
@@ -504,12 +517,14 @@ class SignOn:
             if kept.get("connect") or kept.get("invitation"):
                 person = self._connect(row, found, kept.get("connect"), kept.get("invitation"))
             else:
-                person = self._person(row, found, values)
+                person, first = self._person(row, found, values)
             if not self.db.one(
                 "SELECT 1 AS ok FROM scim_groups g JOIN scim_clients c ON c.id=g.client_id WHERE c.provider_id=? LIMIT 1",
                 row["id"],
             ):  # otherwise the pushed groups decide
                 self.directory.apply(person, row["id"], values)
+            if not (kept.get("connect") or kept.get("invitation")):  # there, somebody has chosen the role
+                self._welcome(person, first, row["add_people"] == ADDS["everyone"])
         who = self.people.actor(person)
         if not who or not (who.rights or who.guest):
             raise Refused(NO_ACCESS)
@@ -651,8 +666,18 @@ class SignOn:
             raise NotFound("That is not connected any more.")
         self.accounts.note(person, "account.disconnected", row["name"])
 
-    def _person(self, row: dict, claims: dict, values: set[str]) -> str:
-        """The person with this subject. The first time: someone who was provisioned before, or a new person if that is allowed."""
+    def _welcome(self, person: str, first: bool, everyone: bool) -> None:
+        """What each new person starts with, whatever roles come on top. Nobody whom the company lets in stands before a closed door."""
+        start = self.people.newcomers()
+        who = self.people.actor(person)
+        with access.acting_as(access.SETUP):
+            if first and start["team"] != access.OWN:
+                self.people.give(person, start["role"], start["team"], source=STARTED)
+            elif (first or everyone) and who and not who.rights and not who.guest:
+                self.people.give(person, MEMBER, access.OWN, source=STARTED)
+
+    def _person(self, row: dict, claims: dict, values: set[str]) -> tuple[str, bool]:
+        """The person with this subject, and whether this is the first time. Then it is someone who was provisioned before, or a new person."""
         known = self.db.one(
             "SELECT i.person_id,p.status FROM identities i JOIN people p ON p.id=i.person_id WHERE i.provider_id=? AND i.subject=?",
             row["id"],
@@ -661,22 +686,21 @@ class SignOn:
         if known:
             if known["status"] != "active":
                 raise Refused(NO_ACCESS)
-            return known["person_id"]
+            return known["person_id"], False
         name = str(claims.get("name") or claims.get("preferred_username") or claims.get("email") or "New person")
         email = str(claims.get("email") or claims.get("preferred_username") or "")
-        baseline = not self.directory.mappings(
-            row["id"]
-        )  # roles are given here, so a new person starts with only their own things
         provisioned = self.db.one(
             "SELECT id,status FROM people WHERE external_id=?", f"{row['id']}:{claims.get(row['match_claim'])}"
         )
-        if (
-            provisioned
-            and provisioned["status"] != "active"
-            or not provisioned
-            and not (row["add_people"] and (self.directory.wanted(row["id"], values) or baseline))
-        ):
+        if provisioned and provisioned["status"] != "active" or not provisioned and not self._may_start(row, values):
             raise Refused(NOT_CONNECTED)  # nothing is stored about someone without access
+        if not provisioned and "@" in email:
+            # A second, empty account would take the place of the one that this person has. Joining them by the address would be unsafe
+            same = self.db.rows("SELECT status FROM people WHERE lower(email)=lower(?)", email)
+            if any(p["status"] == "active" for p in same):
+                raise Refused(THERE_ALREADY)
+            if same:  # turned off here, which a new account must not get around
+                raise Refused(NO_ACCESS)
         person = (
             provisioned["id"]
             if provisioned
@@ -691,12 +715,16 @@ class SignOn:
                 "INSERT INTO identities VALUES(?,?,?) ON CONFLICT(provider_id,subject) DO NOTHING",
                 (row["id"], claims["sub"], person),
             )
-        if baseline and not provisioned:
-            with access.acting_as(access.SETUP):
-                self.people.give(person, MEMBER, access.OWN, source="signin")
-        return self.db.one(
+        found = self.db.one(
             "SELECT person_id FROM identities WHERE provider_id=? AND subject=?", row["id"], claims["sub"]
-        )["person_id"]
+        )
+        return found["person_id"], True
+
+    def _may_start(self, row: dict, values: set[str]) -> bool:
+        """Whether somebody new gets an account. "mapped" without any mapping means everyone, because then roles are given here."""
+        return row["add_people"] == ADDS["everyone"] or bool(
+            row["add_people"] and (self.directory.wanted(row["id"], values) or not self.directory.mappings(row["id"]))
+        )
 
     # -- signing out ------------------------------------------------------------------------------
     def leave(self, provider: str | None) -> str | None:

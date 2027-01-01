@@ -7,7 +7,9 @@ These steps follow the public documentation of each product. They were tested wi
 ## How access is decided
 
 - A person is recognized by the provider and their permanent ID there, never by email address.
-- Someone without a mapping or a role gets no access and is not stored.
+- Everyone whom your provider lets in gets an account at the first sign-in. Nobody has to be invited in AstraForge first. You can limit this to people with a mapped role, or turn it off, in the settings of the provider.
+- New people start with what **Administration, Single sign-on, What new people start with** says: only their own chat, to-dos, calendar and files, or a role in a team that you choose, such as a team called Everyone. Mapped roles come on top. **Teams, People** shows who is new and has nothing else yet.
+- A new role counts with the next click. To see its sections in the menu, reload the page.
 - Roles from the company and roles given by hand are kept apart. A sync never removes a role that someone gave by hand, except through a governance tool.
 - Disabling a person ends their sessions at once. Their work and history stay.
 - AstraForge never lets a tool remove the last platform administrator.
@@ -33,7 +35,7 @@ People who started with a password keep their account, their work and their role
 
 Somebody new gets an invitation as before, and can accept it with the company account instead of a password.
 
-AstraForge never joins two accounts because their email addresses are the same. Whoever can write an address into a directory could otherwise open somebody else's account. One administrator always keeps a password. When someone needs theirs again, an administrator makes a reset link.
+Whoever presses **Login with …** before that gets no second account. The page says to sign in the old way first and to connect. AstraForge never joins two accounts because their email addresses are the same. Whoever can write an address into a directory could otherwise open somebody else's account. One administrator always keeps a password. When someone needs theirs again, an administrator makes a reset link.
 
 ## Entra ID
 
@@ -42,12 +44,13 @@ Sign-in:
 1. In Entra ID, register an application. Copy the redirect address from AstraForge into a **Web** platform.
 2. Create a client secret.
 3. Create app roles, for example `AstraForge.Payments.Developer`, and assign people or groups to them in the enterprise application. App roles have no limit of 200 groups, and their names are readable.
-4. In AstraForge, choose **Entra ID** and enter the tenant ID, the client ID and the secret. Test it, then enable it.
-5. Map each app role to a team and a role. Leave this out when you give roles in AstraForge.
+4. Decide who may sign in. Entra ID lets in everyone of the tenant, with its guests. To choose people yourself, open **Enterprise apps**, your app, **Properties**, set **Assignment required** to **Yes**, and add them under **Users and groups**.
+5. In AstraForge, choose **Entra ID** and enter the tenant ID, the client ID and the secret. Test it, then enable it.
+6. Map each app role to a team and a role. Leave this out when you give roles in AstraForge.
 
 Provisioning:
 
-1. In AstraForge, choose **Add provisioning**, then **Adds people for Entra ID**. Turn off **Add people at their first sign-in**.
+1. In AstraForge, choose **Add provisioning**, then **Adds people for Entra ID**. In the settings of the provider, choose that nobody gets an account at the first sign-in.
 2. In the enterprise application, open **Provisioning**, choose automatic, and enter the SCIM address and the bearer token.
 3. In the attribute mappings, map `objectId` to `externalId`. AstraForge matches it with the claim `oid` at sign-in.
 4. Assign groups and turn provisioning on. Map the names of these groups to roles in AstraForge.

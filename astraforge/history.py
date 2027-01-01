@@ -157,6 +157,7 @@ EVENTS = {
     "provisioning.paused": "Paused provisioning",
     "provisioning.removed": "Removed provisioning",
     "provisioning.resumed": "Resumed provisioning",
+    "newcomers.changed": "Changed what new people start with",
     "provider.removed": "Removed company sign-in",
     "provider.saved": "Saved company sign-in",
     "provider.switched": "Turned a company sign-in on or off",

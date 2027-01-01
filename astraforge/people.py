@@ -93,6 +93,7 @@ BUILT_IN = {
     )
 }
 ADMIN, MEMBER = "platform_admin", "member"
+STARTED = "signin"  # the source of what a new person starts with
 
 
 def _name(value, limit: int = 80) -> str:
@@ -247,6 +248,39 @@ class People:
         }
 
     # -- structure --------------------------------------------------------------
+    def newcomers(self) -> dict:
+        """What everyone starts with who comes through the company sign-in: a role in a team, or only their own things."""
+        kept = json.loads(self.db.setting("newcomers", "{}"))
+        team, role = kept.get("team", OWN), kept.get("role", MEMBER)
+        found = self.db.one("SELECT permissions FROM roles WHERE id=?", role)
+        there = team != OWN and self.db.one("SELECT 1 AS n FROM teams WHERE id=?", team)
+        if not there or not found or self.strong(json.loads(found["permissions"])):  # one of them has changed since
+            return {"team": OWN, "role": MEMBER}
+        return {"team": team, "role": role}
+
+    def set_newcomers(self, team: str, role: str) -> dict:
+        found = self.db.one("SELECT name,permissions FROM roles WHERE id=?", role)
+        place = self.db.one("SELECT name FROM teams WHERE id=?", team)
+        if not found or team != OWN and not place:
+            raise AppError("Choose a role and a team from the lists.")
+        if team == OWN and role != MEMBER:
+            raise AppError("Without a team, somebody can only be a member. Choose a team for this role.")
+        if strong := self.strong(json.loads(found["permissions"])):
+            raise AppError(
+                f"{found['name']} is too strong for everyone: {', '.join(strong)}. Give it to single people."
+            )
+        old = self.newcomers()
+        self.db.set_setting("newcomers", json.dumps({"team": team, "role": role}))
+        with self.db.write() as db:
+            log(
+                db,
+                "newcomers.changed",
+                f"{found['name']} in {place['name']}" if place else "Only their own things",
+                before=old,
+                after={"team": team, "role": role},
+            )
+        return self.newcomers()
+
     def structure(self) -> dict:
         where, teams = access.only("team.read", "t.id")
         rows = self.db.rows(
@@ -339,6 +373,7 @@ class People:
             for r in own:
                 if r["ends"] is None or r["ends"] > time.time():
                     rights[r["team"]] = rights.get(r["team"], frozenset()) | holds.get(r["role"], frozenset())
+            row["new"] = row["status"] == "active" and bool(own) and all(r["source"] == STARTED for r in own)
             row["conflicts"] = _conflicts(rights, places) if row["status"] == "active" else []
         return rows
 
