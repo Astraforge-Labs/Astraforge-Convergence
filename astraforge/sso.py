@@ -608,12 +608,18 @@ class SignOn:
                 break
         return {str(v) for v in ([value] if isinstance(value, str) else value if isinstance(value, list) else [])}
 
+    @staticmethod
+    def _outside(row: dict, claims: dict) -> str | None:
+        """How provisioning knows this person. None when the provider does not say it, because nobody may be found by a missing value."""
+        value = claims.get(row["match_claim"])
+        return f"{row['id']}:{value}" if isinstance(value, (str, int)) and str(value).strip() else None
+
     def _connect(self, row: dict, claims: dict, person: str, invitation: str) -> str:
         """Ties this account of the company to a person who is here already, or to one who has just been invited."""
-        known = f"{row['id']}:{claims.get(row['match_claim'])}"  # provisioning finds the person by this later
+        known = self._outside(row, claims)  # provisioning finds the person by this later
         for other in (
             self.db.one("SELECT person_id FROM identities WHERE provider_id=? AND subject=?", row["id"], claims["sub"]),
-            self.db.one("SELECT id AS person_id FROM people WHERE external_id=?", known),
+            known and self.db.one("SELECT id AS person_id FROM people WHERE external_id=?", known),
         ):
             if other and other["person_id"] != person:
                 raise Refused("This company account belongs to another person in AstraForge already.")
@@ -630,7 +636,7 @@ class SignOn:
             db.execute(
                 "INSERT INTO identities VALUES(?,?,?) ON CONFLICT DO NOTHING", (row["id"], claims["sub"], person)
             )
-            if claims.get(row["match_claim"]):
+            if known:
                 db.execute("UPDATE people SET external_id=? WHERE id=? AND external_id IS NULL", (known, person))
         self.accounts.note(person, "account.connected", row["name"])
         return person
@@ -689,9 +695,8 @@ class SignOn:
             return known["person_id"], False
         name = str(claims.get("name") or claims.get("preferred_username") or claims.get("email") or "New person")
         email = str(claims.get("email") or claims.get("preferred_username") or "")
-        provisioned = self.db.one(
-            "SELECT id,status FROM people WHERE external_id=?", f"{row['id']}:{claims.get(row['match_claim'])}"
-        )
+        outside = self._outside(row, claims)
+        provisioned = outside and self.db.one("SELECT id,status FROM people WHERE external_id=?", outside)
         if provisioned and provisioned["status"] != "active" or not provisioned and not self._may_start(row, values):
             raise Refused(NOT_CONNECTED)  # nothing is stored about someone without access
         if not provisioned and "@" in email:
@@ -707,7 +712,7 @@ class SignOn:
             else self.people.add_person(
                 name,
                 email if "@" in email else "unknown@invalid.example",
-                f"{row['id']}:{claims.get(row['match_claim'])}",
+                outside,
             )
         )
         with self.db.write() as db:

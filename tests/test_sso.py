@@ -268,6 +268,21 @@ class SignOnTests(SignOnCase):
             self.sign_in()
         self.assertEqual(self.people(), ["Ada", "Asha local"])
 
+    def test_two_people_without_the_expected_identifier_stay_two(self):
+        """A provider that does not send the claim which matches provisioned people must never mix them up."""
+        for choice in ("everyone", "mapped"):
+            self.sso.save({**self.settings, "add_people": choice, "match_claim": "oid"}, self.provider)
+            for missing in ({}, {"oid": None}, {"oid": ""}, {"oid": ["x"]}):
+                with self.subTest(choice=choice, missing=missing):
+                    who = []
+                    for name in ("Lea", "Dev"):
+                        sub = f"{name}-{choice}-{json.dumps(missing)}"
+                        email = f"{abs(hash(sub))}@example.com"
+                        self.idp.change = {"sub": sub, "name": name, "email": email, **missing}
+                        who.append(self.sign_in())
+                    self.assertEqual([w.name for w in who], ["Lea", "Dev"])
+                    self.assertNotEqual(who[0].id, who[1].id)
+
     def test_only_provisioned_people_when_adding_is_off(self):
         self.sso.save({**self.settings, "add_people": False, "match_claim": "oid"}, self.provider)
         self.idp.change = {"oid": "o-1"}
