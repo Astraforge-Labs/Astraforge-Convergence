@@ -113,8 +113,9 @@ class ErrorTests(AppCase):
             {("Error", "unknown", 2), ("TypeError", "ticket.js:12", 1), ("TypeError", "unknown", 1)},
         )
         self.clean()
-        for _ in range(60):
-            self.app.errors.from_browser({"type": "RangeError", "place": ""})
+        with patch("astraforge.feedback.time.time", return_value=time.time()):  # the limit counts within one minute
+            for _ in range(60):
+                self.app.errors.from_browser({"type": "RangeError", "place": ""})
         self.assertLess(sum(r["count"] for r in self.app.errors.list()), 30)
 
     def test_jobs_count_and_old_groups_go(self):
