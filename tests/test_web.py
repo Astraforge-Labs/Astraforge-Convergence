@@ -126,7 +126,7 @@ class Contract:
             yield {"n": 2}
             raise ServiceError("It stopped.")
 
-        self.app.chat.send = lambda *args: events()
+        self.app.chat.send = lambda *args, **more: events()
         link = self.link()
         link.request("POST", "/api/conversations/x/send", "{}", self.base)
         reply = link.getresponse()
@@ -149,7 +149,7 @@ class Contract:
             finally:
                 closed.set()
 
-        self.app.chat.send = lambda *args: events()
+        self.app.chat.send = lambda *args, **more: events()
         link = self.link()
         link.request("POST", "/api/conversations/x/send", "{}", self.base)
         link.getresponse().readline()

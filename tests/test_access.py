@@ -383,7 +383,7 @@ class RouteTests(AppCase):
             for _ in range(2):
                 yield {"name": access.current().name}
 
-        self.app.chat.send = lambda *args: events()
+        self.app.chat.send = lambda *args, **more: events()
         stream = server.dispatch(self.app, actor("model.use"), "POST", "/api/conversations/x/send", {})
         with access.acting_as(Actor("p2", "Someone else", {})):
             self.assertEqual([e["name"] for e in stream], ["Test person"] * 2)
