@@ -374,3 +374,37 @@ class PastedRequestTests(OrderCase):
                 sent = json.dumps([r["json"]["messages"] for r in self.net.requests[-2:]])
                 self.assertIn("Pasted material", sent)
         self.assertEqual(self.ticket(6)["stage"], 0)
+
+
+class AfterTheYesTests(OrderCase):
+    def setUp(self):
+        super().setUp()
+        with access.acting_as(self.lea):
+            other = self.app.projects.create({"name": "Trial", "code": "AFT"})["id"]
+            self.app.projects.add_task(other, {"title": "Phase 2: Integrations"})
+
+    def test_a_phase_says_which_project(self):
+        line = do("ticket.create", project="AFT", under="AFT-1", tickets=[{"title": "Connect Slack"}])
+        self.assertEqual(self.status("Add this task to Phase 2: Connect Slack", line), ["done"])
+        self.assertEqual(self.status("Add the task Connect Slack", line), ["waiting"])
+        with access.acting_as(self.lea):  # now two phases have this name
+            self.app.projects.add_task(self.project, {"title": "Phase 2: Other", "type": "epic"})
+        self.assertEqual(self.status("Add this task to Phase 2: Connect Slack", line), ["waiting"])
+
+    def test_the_answer_asks_no_longer(self):
+        words = "Click **Yes** on the card to delete the project. None of it has been deleted yet.\n\n- It holds one ticket."
+        self.say[:] = [do("project.delete", project="AFT"), words]
+        events, answer = self.ask(do("project.delete", project="AFT"), words, text="Delete the project Trial")
+        plan = next(e["plan"] for e in events if e["type"] == "plan")
+        self.assertIn("Click", answer["content"])
+        last = lambda: self.app.chat.get(self.chat)["messages"][-1]["content"]
+        with access.acting_as(self.lea):
+            self.app.plans.no(plan["id"])
+            self.assertEqual(last(), "- It holds one ticket.")
+        events, _ = self.ask(
+            do("project.delete", project="AFT"), "Press Yes to delete it.", text="Delete the project Trial"
+        )
+        plan = next(e["plan"] for e in events if e["type"] == "plan")
+        with access.acting_as(self.lea):
+            self.app.plans.yes(plan["id"])
+            self.assertEqual(last(), "Done: Delete the project Trial for good.")

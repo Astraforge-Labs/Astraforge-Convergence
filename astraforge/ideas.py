@@ -162,7 +162,12 @@ SHOWN = 3  # one line on most screens
 def ideas(turn: int = 0) -> list[dict]:
     """A few ideas for this person. Whoever does several kinds of work gets one of each, and `turn` brings others on another day."""
     me = access.current()
-    jobs = [[i for i in found if all(map(me.can, i.needs.split()))] for right, found in JOBS if me.can(right)]
+    alone = me.id == access.LOCAL_PERSON.id  # nobody else is here to have a role
+    jobs = [
+        [i for i in found if all(map(me.can, i.needs.split()))]
+        for right, found in JOBS
+        if me.can(right) and not (alone and right == "org.manage")
+    ]
     jobs = [found for found in jobs if found]
     first = [found[turn % len(found)] for found in jobs]
     rest = [i for found in jobs for i in found if i not in first]

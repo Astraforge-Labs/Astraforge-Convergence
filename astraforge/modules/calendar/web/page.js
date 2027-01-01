@@ -48,17 +48,35 @@ const local = (day, time) => {
 };
 let shown = null;
 
+/** A deadline is red only when it has passed. */
+const late = x => {
+  const now = new Date(),
+    today = iso(new Date(now.getTime() - now.getTimezoneOffset() * 6e4));
+  return x.kind === "deadline" && x.to < today ? "true" : null;
+};
 function entry(x, again) {
   const text = [x.at ? h("span", {class: "cal-at"}, x.at) : null, h("span", {class: "truncate"}, x.title)],
     label = `${x.at} ${x.title}${x.note ? ", " + x.note : ""}`.trim();
-  if (x.place) return h("a", {class: "cal-item", "data-kind": x.kind, href: "#" + x.place, title: label}, text);
+  if (x.place)
+    return h(
+      "a",
+      {class: "cal-item", "data-kind": x.kind, "data-late": late(x), href: "#" + x.place, title: label},
+      text,
+    );
   return x.id
     ? h(
         "button",
-        {type: "button", class: "cal-item", "data-kind": x.kind, title: label, onclick: () => detail(x, again)},
+        {
+          type: "button",
+          class: "cal-item",
+          "data-kind": x.kind,
+          "data-late": late(x),
+          title: label,
+          onclick: () => detail(x, again),
+        },
         text,
       )
-    : h("span", {class: "cal-item", "data-kind": x.kind, title: label}, text);
+    : h("span", {class: "cal-item", "data-kind": x.kind, "data-late": late(x), title: label}, text);
 }
 const save = (name, text) => {
   const url = URL.createObjectURL(new Blob([text], {type: "text/calendar"})),

@@ -184,6 +184,7 @@ export function planCard(given) {
   const go = (what, body) => async () => {
     const result = await post(`/plans/${id}/${what}`, body);
     if (what === "yes") approvedHere = true;
+    if (what === "no") document.dispatchEvent(new CustomEvent("objective-plan", {detail: {id, done: false}}));
     draw(result);
     document.dispatchEvent(new Event("work"));
   };
