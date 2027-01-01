@@ -54,12 +54,12 @@ class PlanCase(AskCase):
         return jobs
 
 
-class PhoenixBatchTests(PlanCase):
+class BatchTests(PlanCase):
     def test_one_confirmation_for_independent_creations(self):
         data = {
             "do": "plan.batch",
             "actions": [
-                {"do": "project.create", "name": "Phoenix", "code": "PHX", "tickets": [{"title": "Test launch"}]},
+                {"do": "project.create", "name": "Launch", "code": "LNCH", "tickets": [{"title": "Test launch"}]},
                 {"do": "list.add", "tasks": [{"text": "Review launch"}]},
                 {"do": "calendar.add", "title": "Launch review", "starts": "2027-01-08T10:00"},
             ],
@@ -67,20 +67,20 @@ class PhoenixBatchTests(PlanCase):
         with access.acting_as(self.lea):
             plan = self.plans.prepare(data, self.known(), said=None)
             self.assertEqual((plan["status"], plan["total"]), ("waiting", 4))
-            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='PHX'"))
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='LNCH'"))
         done = self.yes(self.lea, plan)
         self.assertEqual((done["status"], done["done"]), ("done", 4))
         with self.assertRaises(Conflict):
             self.yes(self.lea, plan)
         with access.acting_as(self.lea):
-            project = self.app.db.one("SELECT id FROM projects WHERE code='PHX'")["id"]
+            project = self.app.db.one("SELECT id FROM projects WHERE code='LNCH'")["id"]
             self.assertEqual(
                 self.app.db.one("SELECT title FROM tasks WHERE project_id=?", project)["title"], "Test launch"
             )
         undone = self.undo(self.lea, done)
         self.assertEqual(undone["status"], "undone")
         with access.acting_as(self.lea):
-            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='PHX'"))
+            self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='LNCH'"))
 
     def test_new_project_sprint_and_tickets_are_linked_by_server_steps(self):
         data = {
@@ -88,7 +88,7 @@ class PhoenixBatchTests(PlanCase):
             "actions": [
                 {
                     "do": "project.create",
-                    "name": "Phoenix plan",
+                    "name": "Launch plan",
                     "code": "PHN",
                     "sprints": [{"name": "Sprint 1", "starts": "2027-01-02", "ends": "2027-01-08"}],
                     "tickets": [{"title": "Test launch", "sprint": "Sprint 1"}],
@@ -134,7 +134,7 @@ class PhoenixBatchTests(PlanCase):
             self.assertEqual(self.app.db.one("SELECT COUNT(*) AS n FROM plans")["n"], before)
 
 
-class PhoenixCatalogueTests(PlanCase):
+class CatalogueTests(PlanCase):
     def test_application_registration_uses_existing_catalogue_and_confirmation(self):
         plan = self.do(
             self.lea,
@@ -397,6 +397,14 @@ class YesTests(PlanCase):
                 "freeze.end",
                 "application.change",
                 "made.share",
+                "tests.import",
+                "review.ask",
+                "connection.test",
+                "team.create",
+                "chat.name",
+                "chat.folder",
+                "file.name",
+                "file.remove",
             },
             set(ABILITIES),
         )

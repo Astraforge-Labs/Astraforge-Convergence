@@ -1469,13 +1469,18 @@ def new_scan(app, q):
     return {"id": app.cops.scan(q["connection"], q["repo"], q["branch"])}
 
 
+def with_file(app, q: dict) -> dict:
+    """The text of a result can also come from a file that the person has given to the chat."""
+    return {**q, "text": app.files.content(str(q["file"])).decode("utf-8", "replace")} if q.get("file") else q
+
+
 @route("POST", "/api/scans/import", "scan.run")
 def import_scan(app, q):
     return {
         "id": app.cops.import_sarif(
             str(q.get("repo", "")),
             str(q.get("branch", "")),
-            app.files.content(str(q["file"])).decode("utf-8", "replace") if q.get("file") else str(q.get("text", "")),
+            str(with_file(app, q).get("text", "")),
             q.get("team"),
             str(q.get("commit") or "")[:64],
         )
@@ -1788,7 +1793,7 @@ def list_changes(app, q):
 
 @route("POST", "/api/changes", "work.edit")
 def ask_change(app, q):
-    return app.reviews.ask(q)
+    return app.reviews.ask(with_file(app, q))
 
 
 @route("GET", "/api/changes/<id>", "work.read")
@@ -1804,7 +1809,7 @@ def decide_change(app, q, id):
 
 @route("POST", "/api/tests", "work.edit")
 def add_tests(app, q):
-    return app.quality.add(q)
+    return app.quality.add(with_file(app, q))
 
 
 @route("POST", "/api/tests/from-service", "work.edit", "connection.use")

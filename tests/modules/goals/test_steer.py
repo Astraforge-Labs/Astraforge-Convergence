@@ -20,5 +20,17 @@ class SteerTests(DoCase):
         self.yes(self.lea, stop)
         self.assertEqual(state(), "stopped")
 
+    def test_a_goal_gets_another_name_and_day(self):
+        with access.acting_as(self.lea):
+            goal = self.app.part("goals").add({"severity": "critical", "title": "Fix the critical ones"})["id"]
+        known = {8: ["goal", goal, "Goal", ""]}
+        plan = self.go(
+            self.lea, {"do": "goal.change", "item": 8, "title": "Fix all", "ends": "2027-03-31"}, known=known
+        )
+        row = self.rows("goals")[0]
+        self.assertEqual((plan["status"], row["title"], row["ends"]), ("done", "Fix all", "2027-03-31"))
+        self.undo(self.lea, plan)
+        self.assertEqual(self.rows("goals")[0]["title"], "Fix the critical ones")
+
 
 del DoCase

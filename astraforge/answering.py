@@ -159,7 +159,7 @@ class Answer:
         desk.said.opened, desk.said.conversation, desk.said.offset = opened, self.conversation, self.offset
         desk.before = next((m["work"]["plans"] for m in reversed(self.rows) if m["work"].get("plans")), [])
         desk.said.undo_previous = self._has_undone()
-        if chat.get(self.conversation)["folder_id"]:
+        if own:  # files of the folder. Others may have written them, which is not true for its instructions
             desk.said.attached = desk.said.strange = desk.said.looked = True
         reading = self.chat.reading(self.model, desk, self.system)
         *before, new = reading.messages([*self.history, now], own)

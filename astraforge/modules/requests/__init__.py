@@ -86,6 +86,13 @@ def reply(d, q: dict) -> None:
     d.title, d.label = f"Write to {found['desk']}", "Send it"
 
 
+def withdraw_own(d, q: dict) -> None:
+    own = [r for r in d.app.part("requests").page()["own"] if r["state"] in ("open", "working")]
+    found = d.among(own, q.get("request"), "request", "title")
+    d.add(found["title"], "POST", f"/api/requests/{found['id']}/withdraw", {})
+    d.title = d.label = f"Withdraw “{found['title']}”"
+
+
 def start(app) -> Requests:
     service = Requests(app)
     app.projects.listeners.append(service.moved)
@@ -111,6 +118,15 @@ def start(app) -> Requests:
         "This cannot be undone.",
         "The other team reads this.",
         says="tell add reply answer write say request still",
+    )
+    app.plans.abilities["request.withdraw"] = Ability(
+        "Withdraw an own request",
+        "app.use",
+        "request (its title)",
+        withdraw_own,
+        "This cannot be undone. You can ask again.",
+        "The other team stops working on it.",
+        says="withdraw cancel stop request back need",
     )
     return service
 

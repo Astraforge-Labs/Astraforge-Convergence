@@ -144,3 +144,53 @@ class MoreActions(test_plans.YesTests.__base__):
             self.app.plans.yes(self.app.plans.prepare({"do": "list.add", "text": "Read the report"}, {})["id"])
             with self.assertRaises(Forbidden):
                 self.app.plans.prepare({"do": "ticket.create", "project": "Payments", "title": "x"}, {})
+
+    def test_test_results_and_a_plan_from_attached_files(self):
+        from tests.test_security import JUNIT, plan
+
+        commit = "a" * 40
+        with access.acting_as(self.lea):
+            tests = self.app.files.add("junit.xml", JUNIT.encode())["id"]
+            infra = self.app.files.add("plan.json", plan().encode())["id"]
+        known = {1: ["upload", tests], 2: ["upload", infra]}
+        done = self.run_(
+            self.lea, {"do": "tests.import", "file": 1, "repository": "acme/shop", "commit": commit}, known
+        )
+        self.assertEqual(done["done"], 1, done)
+        self.assertTrue(self.app.db.one("SELECT 1 AS ok FROM test_runs WHERE repo='acme/shop' AND failed>0"))
+        ask = {"do": "review.ask", "title": "New network", "repository": "acme/shop", "file": 2}
+        with access.acting_as(self.lea), self.assertRaises(Missing) as found:
+            self.app.plans.prepare({**ask, "commit": "abc1234"}, known)
+        self.assertIn("40", found.exception.ask)
+        done = self.run_(self.lea, {**ask, "commit": commit}, known)
+        self.assertEqual(done["done"], 1, done)
+        self.assertEqual(self.app.db.one("SELECT state FROM changes WHERE title='New network'")["state"], "asked")
+
+    def test_this_chat_gets_a_name_and_a_folder(self):
+        with access.acting_as(self.lea):
+            chat = self.app.chat.create(None)["id"]
+            for data in ({"do": "chat.name", "name": "Payments"}, {"do": "chat.folder", "folder": "Money"}):
+                plan = self.app.plans.prepare(data, {}, conversation=chat)
+                self.assertEqual(self.app.plans.yes(plan["id"])["done"], len(plan["changes"]), data)
+            now, folder = self.app.chat.get(chat), self.app.chat.folders()[0]
+            self.assertEqual((now["title"], now["folder_id"], folder["name"]), ("Payments", folder["id"], "Money"))
+            again = self.app.plans.prepare({"do": "chat.folder", "folder": "money"}, {}, conversation=chat)
+            self.assertEqual(len(again["changes"]), 1)  # the same folder, not a second one
+            self.app.plans.undo(plan["id"])
+            self.assertIsNone(self.app.chat.get(chat)["folder_id"])
+
+    def test_own_files(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("old.txt", b"Hello")["id"]
+        self.run_(self.lea, {"do": "file.name", "file": "old.txt", "name": "Greeting"})
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.files.get(file)["name"], "Greeting.txt")
+        with access.acting_as(self.ben), self.assertRaises(AppError):  # not a file of Ben
+            self.app.plans.prepare({"do": "file.remove", "file": "Greeting.txt"}, {})
+        self.run_(self.lea, {"do": "file.remove", "file": "greeting"})
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.files.list(), [])
+
+    def test_only_whoever_runs_the_organization_adds_a_team(self):
+        with access.acting_as(self.ben), self.assertRaises(AppError):
+            self.app.plans.prepare({"do": "team.create", "name": "Mobile"}, {})

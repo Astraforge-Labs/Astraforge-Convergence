@@ -963,10 +963,18 @@ def steer(d, q: dict) -> None:
         "stopped": "stopped",
         "cancel": "stopped",
     }.get(word)
-    if not state:
-        raise AppError("action is pause, go on or stop.")
     goal = d.app.places.open("goal", d.one(q.get("item", q.get("goal")), "goal"))
     row = d.app.part("goals")._row(goal["id"])
+    new = {k: v for k, v in (("title", str(q.get("title") or "").strip()[:160]), ("ends", _day(q.get("ends")))) if v}
+    if not word and new:
+        old = {k: row[k] for k in new}
+        shown = [[{"title": "Name", "ends": "Last day"}[k], old[k], v] for k, v in new.items()]
+        path = f"/api/goals/{goal['id']}"
+        d.add(goal["title"], "PUT", path, new, ["goal", goal["id"]], shown, back=["PUT", path, old])
+        d.title = d.label = f"Change the goal {goal['title']}"
+        return
+    if not state:
+        raise AppError("action is pause, go on or stop. Or give a new title, or a new last day as ends.")
     other = {"paused": "running", "running": "paused"}.get(state)
     d.add(
         goal["title"],

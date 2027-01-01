@@ -17,6 +17,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
+from astraforge import access
 from astraforge.errors import AppError, Conflict, Forbidden, NotFound
 from astraforge.modules.evidence import record
 from tests.test_security import A, Base, ReleaseCase, sarif
@@ -142,6 +143,14 @@ class AccessReviewTests(Base):
             {d["name"] for d in kept["decisions"] if "Own access" in d["note"]},
             {next(m["name"] for m in members if m["id"] == self.lead.id)},
         )
+
+    def test_the_chat_starts_a_review_and_decides_nothing(self):
+        with access.acting_as(self.lead):
+            plan = self.app.plans.prepare({"do": "access.review", "team": "Red"}, {})
+            self.assertEqual(plan["status"], "waiting")
+            self.assertEqual(self.app.plans.yes(plan["id"])["done"], 1)
+        self.assertIsNone(self.call(self.lead, "GET", "/api/evidence")["reviews"][0]["finished"])
+        self.assertTrue(self.people.actor(self.ops.id).can("work.read", self.red))
 
     def test_an_auditor_has_an_end_date(self):
         ada = self.people.add_person("Ada", "ada@example.com")

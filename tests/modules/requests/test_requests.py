@@ -9,6 +9,7 @@ import json
 import time
 
 from astraforge import access
+from astraforge.abilities import Ability
 from astraforge.errors import AppError, Conflict, Forbidden, NotFound
 from astraforge.modules.requests.service import A_DAY
 from tests.test_people import PeopleCase
@@ -179,6 +180,20 @@ class RequestTests(Desk):
             self.assertEqual(self.call(self.dev, "GET", "/api/requests")["own"], [])
         self.call(self.dev, "POST", f"/api/plans/{plan['id']}/yes")
         self.assertEqual([r["title"] for r in self.call(self.dev, "GET", "/api/requests")["own"]], ["New keyboard"])
+
+    def test_the_chat_withdraws_only_an_own_one(self):
+        from astraforge.modules.requests import withdraw_own
+
+        self.app.plans.abilities.setdefault(
+            "request.withdraw", Ability("Withdraw", "app.use", "", withdraw_own, asks="They stop.")
+        )
+        self.call(self.dev, "POST", f"/api/requests/{self.desk}", {"kind": "Broken", "title": "Old mouse"})
+        with access.acting_as(self.carl), self.assertRaises(AppError):
+            self.app.plans.prepare({"do": "request.withdraw", "request": "Old mouse"}, {})
+        with access.acting_as(self.dev):
+            plan = self.app.plans.prepare({"do": "request.withdraw", "request": "mouse"}, {})
+        self.call(self.dev, "POST", f"/api/plans/{plan['id']}/yes")
+        self.assertEqual(self.call(self.dev, "GET", "/api/requests")["own"][0]["state"], "withdrawn")
 
     def test_a_ticket_that_is_deleted_leaves_the_request_readable(self):
         request = self.ask()

@@ -3,12 +3,11 @@
 
 from __future__ import annotations
 
-from ...abilities import Ability
 from ...ask import Item, Look
-from ...errors import Missing
 from ...routing import Routes
 from ...rowrules import TEAM, rule
 from .. import Change, Module, Page
+from .abilities import ABILITIES
 from .audits import Audits
 from .duties import Duties
 from .lists import Lists
@@ -87,34 +86,21 @@ def look(app, q: dict):
         )
         for d in page["duties"]
     ]
+    out += [
+        Item(f"Own step: {s['title']} | {s['about']} | due {s['due']}{', late' if s['late'] else ''}", raw=True)
+        for s in page["steps"]
+    ]
+    out += [
+        Item(f"Question for this person from the audit {a['audit']}: {a['title']}", raw=True) for a in page["questions"]
+    ]
     return out[:60], len(out)
-
-
-def done_with(d, q: dict) -> None:
-    """A duty that was done is evidence, so it needs the words of the person and their yes."""
-    duties = [x for x in d.app.part("duties").duties.page()["duties"] if x["own"]]
-    duty, note = d.among(duties, q.get("duty"), "duty", "title"), str(q.get("note") or "").strip()
-    if not note:
-        raise Missing("It needs a note.", f"What did you do for “{duty['title']}”, and what came out?")
-    d.add(
-        duty["title"], "POST", f"/api/duties/{duty['id']}/done", {"note": note}, fields=[["What was done", None, note]]
-    )
-    d.title, d.label = f"“{duty['title']}” is done", "Keep it"
 
 
 def start(app) -> Service:
     service = Service(app)
     app.home_cards.append(card)
     if app.db.shared:
-        app.plans.abilities["duty.done"] = Ability(
-            "Say that an own duty was done",
-            "app.use",
-            "duty (its title), note (what was done and what came out, in the words of the person)",
-            done_with,
-            "This cannot be undone.",
-            "This is kept as evidence.",
-            says="duty done did finished checked reviewed complete",
-        )
+        app.plans.abilities.update(ABILITIES)
         app.looks["duties"] = Look("Duties", "app.use", "no filters", look)
     app.records["duties"] = service.duties.record
     app.listen("access.reviewed", service.duties.reviewed)

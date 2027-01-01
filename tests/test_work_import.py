@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Phoenix: deterministic checklist ingestion; no model is needed to enumerate rows."""
+"""Reading a checklist or a project plan. No model is needed to enumerate rows."""
 
 import unittest
 

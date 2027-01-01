@@ -339,3 +339,75 @@ def change_application(d: Draft, q: dict) -> None:
     path = f"/api/applications/{old['id']}"
     d.add(old["name"], "PUT", path, new, ["application", old["id"]], shown, back=["PUT", path, old])
     d.title = d.label = f"Change the application {old['name']}"
+
+
+def _commit(q: dict, needed: bool) -> str:
+    commit = str(q.get("commit") or "").strip().lower()
+    if commit and not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit) or needed and not commit:
+        raise Missing("The full commit is missing.", "For which commit is this? I need all 40 characters of it.")
+    return commit
+
+
+def _repository(q: dict, what: str) -> str:
+    repo = str(q.get("repository") or "").strip()
+    if "/" not in repo:
+        raise Missing("The repository is missing.", f"For which repository {what}, such as owner/name?")
+    return repo
+
+
+def add_tests(d: Draft, q: dict) -> None:
+    """Results of a test run, from a JUnit file that the person has attached."""
+    file, repo = d.app.files.get(d.one(q.get("file"), "upload")), _repository(q, "are these tests")
+    commit, branch = _commit(q, False), str(q.get("branch") or "")
+    shown = [["Repository", None, repo], ["Branch", None, branch or None], ["Commit", None, commit or None]]
+    body = {"repo": repo, "commit": commit, "branch": branch, "name": file["name"], "file": file["id"]}
+    d.add(file["name"], "POST", "/api/tests", body, fields=[f for f in shown if f[2]])
+    d.title, d.label = f"Add the test results for {repo}", "Add them"
+
+
+CHANGE_KINDS = {"infrastructure": "infrastructure change", "pipeline": "pipeline change", "access": "access"}
+
+
+def ask_review(d: Draft, q: dict) -> None:
+    """A plan, a pipeline file or an access request that somebody else has to look at."""
+    kind, title, note = str(q.get("kind") or "infrastructure").lower(), words_of(q, "title")[:200], words_of(q, "note")
+    if kind not in CHANGE_KINDS:
+        raise AppError("kind is infrastructure, pipeline or access.")
+    if not title:
+        raise Missing("It needs a title.", "What does this change do, in a few words?")
+    repo, commit = _repository(q, "is this change"), _commit(q, True)
+    body = {
+        "kind": kind,
+        "title": title,
+        "note": note,
+        "repo": repo,
+        "commit": commit,
+        "branch": str(q.get("branch") or "main"),
+    }
+    if kind != "access":
+        body["file"] = d.one(q.get("file"), "upload")
+    d.add(
+        title,
+        "POST",
+        "/api/changes",
+        body,
+        fields=[["Repository", None, repo], ["Commit", None, commit], *([["Why", None, note]] if note else [])],
+    )
+    d.title, d.label = f"Ask for a review of this {CHANGE_KINDS[kind]}", "Ask for it"
+
+
+def check_connection(d: Draft, q: dict) -> None:
+    found = d.among(d.app.connectors.list(), words_of(q, "connection", "name", "item"), "connection")
+    d.add(found["name"], "POST", f"/api/connections/{found['id']}/test", {})
+    d.new.append(words_of(q, "connection", "name", "item") or found["name"])
+    d.title = d.label = f"Test the connection {found['name']}"
+    d.slow = True
+
+
+def new_team(d: Draft, q: dict) -> None:
+    name = words_of(q, "name", "team", "title")[:80]
+    if not name:
+        raise Missing("It needs a name.", "What is the new team called?")
+    d.new.append(name)
+    d.add(name, "POST", "/api/teams", {"name": name})
+    d.title, d.label = f"Add the team {name}", "Add the team"

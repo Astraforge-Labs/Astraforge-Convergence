@@ -55,6 +55,7 @@ class Ability(NamedTuple):
     asks: str = ""  # why it always waits for a yes
     own: bool = False  # only the person sees the result
     says: str = ""  # words of someone who wants this. After the AI has read something, at least one has to stand in what the person wrote
+    light: bool = False  # touches nothing that others rely on, so a short message with its verb and its names is enough
 
 
 SMALL_WORDS = {

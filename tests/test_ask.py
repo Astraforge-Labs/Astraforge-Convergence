@@ -556,9 +556,9 @@ class AnswerTests(AskCase):
         self.assertIn("ticket.close", self.sent()[0]["content"])
         self.assertLess(len(self.sent()[0]["content"]), 7000)
 
-    def test_phoenix_small_model_gets_relevant_action_forms(self):
+    def test_small_model_gets_relevant_action_forms(self):
         with access.acting_as(self.lea):
-            small = self.add_model(name="Phoenix small", context=8192, max_output=1024)
+            small = self.add_model(name="Small", context=8192, max_output=1024)
         self.ask(
             "End.", model=small, text="Create a project, tickets, a sprint, a to-do and a reminder for a website launch"
         )
@@ -567,7 +567,7 @@ class AnswerTests(AskCase):
             self.assertRegex(prompt, r"(?m)^- " + re.escape(ability) + ": ")
         self.assertNotRegex(prompt, r"(?m)^- project\.delete: ")
 
-    def test_phoenix_checklist_hint_on_current_and_earlier_attachment(self):
+    def test_checklist_hint_on_current_and_earlier_attachment(self):
         with access.acting_as(self.lea):
             small = self.add_model(name="Checklist small", context=8192, max_output=1024)
             file = self.app.files.add("checks.csv", b"Title\nReview\n")["id"]
@@ -1161,7 +1161,7 @@ class AnswerTests(AskCase):
         self.ask("Nothing.", text="", control="continue")
         self.assertEqual(len(self.net.requests), before)
 
-    def test_phoenix_help_does_not_spend_work_rounds(self):
+    def test_help_does_not_spend_work_rounds(self):
         help_replies = [
             'LOOK {"what": "help", "about": "%s"}' % name
             for name in ("project.create", "ticket.create", "sprint.create", "list.add", "calendar.add")
@@ -1171,18 +1171,18 @@ class AnswerTests(AskCase):
         self.assertEqual(len([e for e in events if e["type"] == "look"]), 5 + ROUNDS)
         self.assertEqual(answer["content"], "All done looking.")
 
-    def test_phoenix_help_alias_for_data_keeps_normal_batch_limit(self):
+    def test_help_alias_for_data_keeps_normal_batch_limit(self):
         reply = "\n".join('LOOK {"what": "help", "about": "my_list", "limit": %d}' % n for n in range(6))
         events, answer = self.ask(reply, "Done looking.")
         self.assertEqual(len([e for e in events if e["type"] == "look"]), 3)
 
-    def test_phoenix_repeated_help_is_bounded(self):
+    def test_repeated_help_is_bounded(self):
         lookup = 'LOOK {"what": "help", "about": "ticket.create"}'
         events, answer = self.ask(*[lookup] * 20)
         self.assertEqual(len([e for e in events if e["type"] == "look"]), 1)
         self.assertIn("could not finish", answer["content"])
 
-    def test_phoenix_chat_creates_only_one_waiting_plan_for_batch(self):
+    def test_chat_creates_only_one_waiting_plan_for_batch(self):
         with access.acting_as(self.lea):
             self.app.day.save_settings({"ask": True})
         command = {
@@ -1211,7 +1211,7 @@ class AnswerTests(AskCase):
         with access.acting_as(self.lea):
             self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='NL'"))
 
-    def test_phoenix_lookup_only_cannot_claim_execution(self):
+    def test_lookup_only_cannot_claim_execution(self):
         lookup = 'LOOK {"what": "projects", "text": "missing"}'
         events, answer = self.ask(lookup, lookup, text="Create a project called New work")
         self.assertIn("No changes were made", answer["content"])

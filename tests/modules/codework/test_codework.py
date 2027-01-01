@@ -478,6 +478,19 @@ class RightsTests(CodeCase):
             )
         self.assertEqual(self.look(), {"skipped": True})
 
+    def test_the_chat_watches_one_after_a_yes(self):
+        self.call(self.dev, "DELETE", f"/api/repositories/{self.watch}")
+        ask = {"do": "repository.watch", "repository": self.host.repo}
+        with access.acting_as(self.other), self.assertRaises(AppError):  # no connection of this team
+            self.app.plans.prepare(ask, {})
+        with access.acting_as(self.dev):
+            plan = self.app.plans.prepare(ask, {})
+            self.assertEqual(plan["status"], "waiting")
+            self.assertEqual(self.app.plans.yes(plan["id"])["done"], 1)
+            self.assertEqual(self.watched()["repo"], self.host.repo)
+            self.app.plans.undo(plan["id"])
+        self.assertEqual(self.call(self.dev, "GET", f"/api/connections/{self.connection}/repositories"), [])
+
     def test_the_schedule(self):
         with access.acting_as(access.SYSTEM):
             self.assertEqual(self.app.part("codework").plan(), {"repositories": 1})

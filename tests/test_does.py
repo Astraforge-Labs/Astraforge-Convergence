@@ -85,6 +85,10 @@ class PolicyTests(DoCase):
         "environment.lock",
         "made.share",
         "feedback.send",
+        "tests.import",
+        "review.ask",
+        "team.create",
+        "file.remove",
     }  # each new ability has to be put on one side, here
 
     def test_the_list_of_what_always_asks(self):
@@ -96,6 +100,11 @@ class PolicyTests(DoCase):
             {
                 "code.change",
                 "ticket.watch",
+                "connection.test",
+                "chat.name",
+                "chat.folder",
+                "file.name",
+                "file.remove",
                 "day.change",
                 "list.add",
                 "list.change",

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from ... import access
+from ...abilities import Ability
 from ...routing import Routes
 from ...rowrules import TEAM, rule
 from .. import Change, Module, Page
@@ -37,10 +39,27 @@ def card(add, person) -> None:
         )
 
 
+def begin_review(d, q: dict) -> None:
+    me = access.current()
+    teams = [t for t in d.app.people.structure()["teams"] if me.can("access.review", t["id"])]
+    team = d.among(teams, q.get("team"), "team")
+    d.add(team["name"], "POST", f"/api/teams/{team['id']}/access-reviews", {}, team=team["id"])
+    d.title, d.label = f"Start an access review of {team['name']}", "Start it"
+
+
 def start(app) -> Evidence:
     app.home_cards.append(card)
     evidence = Evidence(app.db, app.people, app.proofs.signer, app.history)
     evidence.tell = app.tell
+    app.plans.abilities["access.review"] = Ability(
+        "Start an access review of a team",
+        "access.review",
+        "team (its name). A person decides about each role in Teams and people",
+        begin_review,
+        "A review that was started stays until somebody finishes it.",
+        "This is kept as evidence.",
+        says="access review start check roles rights begin",
+    )
     return evidence
 
 

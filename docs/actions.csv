@@ -1,0 +1,303 @@
+Section,Action,Request,Right,Through the chat
+Board and planning,Set closed,PUT /api/closed/<kind>/<id>,app.use,not yet
+Board and planning,Edit comment,PUT /api/comments/<id>,work.comment,not yet
+Board and planning,Remove comment,DELETE /api/comments/<id>,work.comment,not yet
+Board and planning,Remove file,DELETE /api/files/<id>,work.edit,not yet
+Board and planning,Link work,POST /api/links,work.edit,not yet
+Board and planning,Update project,PUT /api/projects/<id>,work.manage,yes
+Board and planning,Design board,PUT /api/projects/<id>/design,work.manage,yes
+Board and planning,Import tasks,POST /api/projects/<id>/import,work.edit,not yet
+Board and planning,Add rule,POST /api/projects/<id>/rules,work.manage,not yet
+Board and planning,Share project,PUT /api/projects/<id>/shares,work.manage,not yet
+Board and planning,Save sync,PUT /api/projects/<id>/sync,work.manage + connection.use,not yet
+Board and planning,Save view,POST /api/projects/<id>/views,work.read,not yet
+Board and planning,Change rule,PUT /api/rules/<id>,work.manage,not yet
+Board and planning,Remove rule,DELETE /api/rules/<id>,work.manage,not yet
+Board and planning,Attach file,POST /api/tasks/<id>/files,work.edit,not yet
+Board and planning,Link task,POST /api/tasks/<id>/links,work.edit,not yet
+Board and planning,Watch ticket,POST /api/tasks/<id>/watch,work.read,yes
+Board and planning,Remove view,DELETE /api/views/<id>,work.read,not yet
+Board and planning,Make view,POST /api/views/<name>,app.use,not yet
+Board and planning,Save project channel,PUT /api/projects/<id>/channel,work.manage,form
+Board and planning,Add guest,POST /api/projects/<id>/guests,team.manage,person
+Board and planning,Remove guest,DELETE /api/projects/<id>/guests/<person>,team.manage,person
+Board and planning,Remove need,DELETE /api/needs/<id>,work.edit,yes
+Board and planning,Create project,POST /api/projects,work.manage,yes
+Board and planning,Delete project,DELETE /api/projects/<id>,work.manage,yes
+Board and planning,Add sprint,POST /api/projects/<id>/sprints,work.plan,yes
+Board and planning,Add task,POST /api/projects/<id>/tasks,work.edit,yes
+Board and planning,Change sprint,PUT /api/sprints/<id>,work.plan,yes
+Board and planning,Remove sprint,DELETE /api/sprints/<id>,work.plan,yes
+Board and planning,Close sprint,POST /api/sprints/<id>/close,work.plan,yes
+Board and planning,Start sprint,POST /api/sprints/<id>/start,work.plan,yes
+Board and planning,Update task,PUT /api/tasks/<id>,work.edit,yes
+Board and planning,Delete task,DELETE /api/tasks/<id>,work.delete,yes
+Board and planning,Add comment,POST /api/tasks/<id>/comments,work.comment,yes
+Board and planning,Move task,POST /api/tasks/<id>/move,work.edit,yes
+Board and planning,Add need,POST /api/tasks/<id>/needs,work.edit,yes
+Board and planning,Plan task,POST /api/tasks/<id>/plan,work.edit,yes
+Board and planning,Assist,POST /api/projects/<id>/assist,work.read + model.use,page
+"To-dos, calendar and home",Appearance,PUT /api/appearance,app.manage,not yet
+"To-dos, calendar and home",Add away,POST /api/calendar/away,work.edit,yes
+"To-dos, calendar and home",Remove away,DELETE /api/calendar/away/<id>,app.use,yes
+"To-dos, calendar and home",Tell,POST /api/calendar/events/<id>/tell,app.use,not yet
+"To-dos, calendar and home",Remove link,DELETE /api/calendar/links/<id>,app.use,not yet
+"To-dos, calendar and home",Plan release,PUT /api/calendar/releases/<id>,pipeline.read,not yet
+"To-dos, calendar and home",Day settings,PUT /api/day/settings,app.use,yes
+"To-dos, calendar and home",Answer event,POST /api/events/<id>/answer,app.use,not yet
+"To-dos, calendar and home",Save notice settings,PUT /api/notifications/settings,app.use,not yet
+"To-dos, calendar and home",Add link,POST /api/calendar/links,app.use,form
+"To-dos, calendar and home",Send invite,POST /api/calendar/invite,app.use,yes
+"To-dos, calendar and home",Add event,POST /api/events,app.use,yes
+"To-dos, calendar and home",Change event,PUT /api/events/<id>,app.use,yes
+"To-dos, calendar and home",Remove event,DELETE /api/events/<id>,app.use,yes
+"To-dos, calendar and home",Add memory,POST /api/memories,app.use,yes
+"To-dos, calendar and home",Change memory,PUT /api/memories/<id>,app.use,yes
+"To-dos, calendar and home",Remove memory,DELETE /api/memories/<id>,app.use,yes
+"To-dos, calendar and home",Add todo,POST /api/todos,app.use,yes
+"To-dos, calendar and home",Change todo,PUT /api/todos/<id>,app.use,yes
+"To-dos, calendar and home",Remove todo,DELETE /api/todos/<id>,app.use,yes
+"To-dos, calendar and home",Todos tomorrow,POST /api/todos/tomorrow,app.use,yes
+"To-dos, calendar and home",Notices seen,POST /api/notifications/seen,app.use,page
+Goals,Change goal,PUT /api/goals/<id>,goal.run,yes
+Goals,Share goal,POST /api/goals/<id>/share,app.use,not yet
+Goals,Add goal,POST /api/goals,goal.run,yes
+Goals,Goal state,POST /api/goals/<id>/state,app.use,yes
+Documents and files,Add dashboard,POST /api/dashboards,app.use,not yet
+Documents and files,Save dashboard,PUT /api/dashboards/<id>,app.use,not yet
+Documents and files,Remove dashboard,DELETE /api/dashboards/<id>,app.use,not yet
+Documents and files,Share made,POST /api/made/<id>/share,app.use,yes
+Documents and files,Made go back,POST /api/made/<id>/versions/<name>,app.use,not yet
+Documents and files,Add my file,POST /api/my-files,app.use,not yet
+Documents and files,Rename my file,PUT /api/my-files/<id>,app.use,yes
+Documents and files,Remove my file,DELETE /api/my-files/<id>,app.use,yes
+Documents and files,Change,PUT /api/shelf-items/<id>,work.edit,not yet
+Documents and files,Discard,DELETE /api/shelf-items/<id>,work.edit,not yet
+Documents and files,Own,POST /api/shelf-items/<id>/own,work.read,not yet
+Documents and files,Restore,POST /api/shelf-items/<id>/restore,work.edit,not yet
+Documents and files,Add,POST /api/shelves,work.edit,not yet
+Documents and files,Rename,PUT /api/shelves/<id>,work.edit,not yet
+Documents and files,Remove,DELETE /api/shelves/<id>,work.edit,not yet
+Documents and files,Put,POST /api/shelves/<id>/items,work.edit,not yet
+Documents and files,Keep made,POST /api/made,app.use,yes
+Documents and files,Change made,PUT /api/made/<id>,app.use,yes
+Documents and files,Remove made,DELETE /api/made/<id>,app.use,yes
+Documents and files,Report view,POST /api/made/<id>/report,app.use,page
+Documents and files,Count,POST /api/measures/count,app.manage,page
+Chat,Rename,PUT /api/conversations/<id>,model.use,yes
+Chat,Delete conversation,DELETE /api/conversations/<id>,model.use,not yet
+Chat,Share conversation,POST /api/conversations/<id>/share,model.use + work.edit,not yet
+Chat,New folder,POST /api/folders,model.use,yes
+Chat,Change folder,PUT /api/folders/<id>,model.use,not yet
+Chat,Remove folder,DELETE /api/folders/<id>,model.use,not yet
+Chat,Plan yes,POST /api/plans/<id>/yes,app.use,person
+Chat,Plan undo,POST /api/plans/<id>/undo,app.use,yes
+Chat,New conversation,POST /api/conversations,model.use,page
+Chat,Send,POST /api/conversations/<id>/send,model.use,page
+Chat,Plan no,POST /api/plans/<id>/no,app.use,page
+Chat,Plan stop,POST /api/plans/<id>/stop,app.use,page
+Chat,Room,POST /api/room,model.use,page
+Chat,Answer suggestion,POST /api/suggestions,app.use,page
+Code,Add file,POST /api/code/add,code.edit,not yet
+Code,Discard,POST /api/code/discard,code.edit,not yet
+Code,Save,PUT /api/local-tests/<id>,work.edit,not yet
+Code,Run,POST /api/local-tests/<id>/run,work.edit,not yet
+Code,Unwatch repository,DELETE /api/repositories/<id>,connection.use + work.edit,not yet
+Code,Look at repository,POST /api/repositories/<id>/run,connection.use + work.edit,not yet
+Code,Repository hook,POST /api/repositories/<id>/hook,connection.use + work.edit,form
+Code,Publish,POST /api/code/publish,code.publish,yes
+Code,Save file,POST /api/code/save,code.edit,yes
+Code,Branches,POST /api/code/branches,code.read,page
+Code,Checks,POST /api/code/checks,code.read,page
+Code,Open file,POST /api/code/open,code.read,page
+Code,Propose,POST /api/code/propose,code.edit + model.use,page
+Code,Review,POST /api/code/review,code.read,page
+Code,Tree,POST /api/code/tree,code.read,page
+Security,End exception,POST /api/exceptions/<id>/end,scan.read + work.edit,not yet
+Security,Issue branch,PUT /api/issue-branch,scan.run,not yet
+Security,Save deadlines,PUT /api/issue-deadlines,application.manage,not yet
+Security,Split issue,POST /api/issues/<id>/split,scan.run,not yet
+Security,Add machine,POST /api/patching/machines,scan.run,not yet
+Security,Remove machine,DELETE /api/patching/machines/<id>,scan.run,not yet
+Security,Own address,PUT /api/patching/own,app.system,not yet
+Security,Watch,POST /api/patching/places,scan.run + code.read,not yet
+Security,Unwatch,DELETE /api/patching/places/<id>,scan.run,not yet
+Security,Look again,POST /api/patching/places/<id>/look,scan.run,not yet
+Security,Keep proof,POST /api/proofs,scan.read,not yet
+Security,Compare,POST /api/scans/compare,scan.read,not yet
+Security,Import scan,POST /api/scans/import,scan.run,yes
+Security,Decide exception,POST /api/exceptions/<id>/decide,risk.approve,person
+Security,Mark issue,POST /api/issues/<id>/mark,risk.approve + scan.read,person
+Security,Own step,POST /api/patching/own/<step>,app.system,person
+Security,Ask exception,POST /api/issues/<id>/exceptions,work.edit + scan.read,yes
+Security,Issue to task,POST /api/issues/<id>/task,work.edit + scan.read,yes
+Security,New scan,POST /api/scans,scan.run,yes
+Security,Plan,POST /api/patching/items/<id>/plan,scan.read,page
+Security,Bring,POST /api/patching/machines/<id>/report,scan.run,page
+Releases and tests,Ask change,POST /api/changes,work.edit,yes
+Releases and tests,Prepare run,POST /api/deploy/prepare,pipeline.run,not yet
+Releases and tests,Add environment,POST /api/environments,release.manage,yes
+Releases and tests,Change environment,PUT /api/environments/<id>,release.manage,not yet
+Releases and tests,Remove environment,DELETE /api/environments/<id>,release.manage,not yet
+Releases and tests,Lock environment,POST /api/environments/<id>/lock,release.manage,yes
+Releases and tests,Export evidence,POST /api/evidence/<id>/export,evidence.export,not yet
+Releases and tests,Add freeze,POST /api/freezes,release.manage,yes
+Releases and tests,End freeze,DELETE /api/freezes/<id>,release.manage,yes
+Releases and tests,Finish release,POST /api/releases/<id>/finish,pipeline.run,not yet
+Releases and tests,Link outside,POST /api/releases/<id>/outside,pipeline.read + connection.use,not yet
+Releases and tests,Prepare outside,POST /api/releases/<id>/outside/prepare,pipeline.read + connection.change,not yet
+Releases and tests,Add tests,POST /api/tests,work.edit,yes
+Releases and tests,Tests from service,POST /api/tests/from-service,work.edit + connection.use,not yet
+Releases and tests,Decide change,POST /api/changes/<id>/decide,change.review + work.read,person
+Releases and tests,Decide release,POST /api/releases/<id>/decide,release.approve,person
+Releases and tests,Review release,POST /api/releases/<id>/review,release.approve,person
+Releases and tests,Start release,POST /api/releases/<id>/start,pipeline.run,person
+Releases and tests,Ask release,POST /api/releases,pipeline.read + release.ask,yes
+Releases and tests,Build pipeline,POST /api/deploy/build,pipeline.read,page
+Releases and tests,Runs,POST /api/deploy/runs,pipeline.read,page
+Releases and tests,Release go,POST /api/releases/go,pipeline.run,page
+Applications,Add application,POST /api/applications,application.manage,yes
+Applications,Change application,PUT /api/applications/<id>,application.manage,yes
+Applications,Remove application,DELETE /api/applications/<id>,application.manage,not yet
+Applications,Import applications,POST /api/applications/import,application.manage,not yet
+Connections and models,Chatgpt out,POST /api/chatgpt/sign-out,model.manage,not yet
+Connections and models,Remove connection,DELETE /api/connections/<id>,connection.read,not yet
+Connections and models,Watch repository,POST /api/connections/<id>/repositories,connection.use + work.edit,yes
+Connections and models,Test connection,POST /api/connections/<id>/test,connection.read,yes
+Connections and models,Disconnect,DELETE /api/mailbox/links/<id>,app.use,not yet
+Connections and models,Choose,POST /api/mailbox/mails/<id>/choose,app.use,not yet
+Connections and models,Draft,POST /api/mailbox/mails/<id>/draft,model.use,not yet
+Connections and models,Read,POST /api/mailbox/mails/<id>/read,app.use,not yet
+Connections and models,Remove model,DELETE /api/models/<id>,model.manage,not yet
+Connections and models,Test model,POST /api/models/<id>/test,model.manage,not yet
+Connections and models,Settle sync,POST /api/sync-items/<id>/settle,work.edit,not yet
+Connections and models,Remove sync,DELETE /api/syncs/<id>,work.manage,not yet
+Connections and models,Run sync,POST /api/syncs/<id>/run,work.edit,not yet
+Connections and models,Chatgpt start,POST /api/chatgpt/start,model.manage,form
+Connections and models,Add connection,POST /api/connections,connection.read,form
+Connections and models,Change connection,PUT /api/connections/<id>,connection.read,form
+Connections and models,Add github app,POST /api/connections/github-app,connection.manage,form
+Connections and models,Start sign in,POST /api/connections/sign-in,connection.read,form
+Connections and models,Save app,PUT /api/mail-apps/<kind>,app.system,form
+Connections and models,Connect,POST /api/mailbox/connect,app.use,form
+Connections and models,Add model,POST /api/models,model.manage,form
+Connections and models,Update model,PUT /api/models/<id>,model.manage,form
+Connections and models,Sync hook,POST /api/syncs/<id>/hook,work.manage,form
+Connections and models,Save,PUT /api/assistants,app.ai,person
+Connections and models,Prepare write,POST /api/connections/<id>/prepare,connection.change,yes
+Connections and models,Read connection,POST /api/connections/<id>/read,connection.use,page
+Connections and models,Finish sign in,POST /api/connections/sign-in/finish,connection.read,page
+Connections and models,Finish,POST /api/mailbox/finish,app.use,page
+Connections and models,Talk,POST /api/mcp,app.use,page
+Connections and models,Discover,POST /api/models/discover,model.manage,page
+Connections and models,Look at tracker,POST /api/syncs/look,connection.use,page
+People and access,Remove client,DELETE /api/clients/<id>,org.signin,not yet
+People and access,Add division,POST /api/divisions,org.manage,not yet
+People and access,Withdraw,DELETE /api/invitations/<id>,team.manage,not yet
+People and access,Add team,POST /api/teams,org.manage,yes
+People and access,Start access review,POST /api/teams/<id>/access-reviews,access.review,yes
+People and access,Totals only,PUT /api/teams/<id>/totals-only,team.manage,not yet
+People and access,Revoke token,DELETE /api/tokens/<id>,app.use,not yet
+People and access,Add provider,POST /api/identity/providers,org.signin,form
+People and access,Change provider,PUT /api/identity/providers/<id>,org.signin,form
+People and access,Add provisioning,POST /api/identity/provisioning,org.signin,form
+People and access,Finish access review,POST /api/access-reviews/<id>/finish,access.review,person
+People and access,Change password,POST /api/account/password,app.use,person
+People and access,End session,DELETE /api/account/sessions/<id>,app.use,person
+People and access,Sign out everywhere,POST /api/account/sign-out-everywhere,app.use,person
+People and access,Confirm,POST /api/approvals/<id>/confirm,app.use,person
+People and access,Add client,POST /api/clients,org.signin,person
+People and access,Renew client,POST /api/clients/<id>/renew,org.signin,person
+People and access,Allow device,POST /api/device,app.use,person
+People and access,Remove provider,DELETE /api/identity/providers/<id>,org.signin,person
+People and access,Remove provisioning,DELETE /api/identity/provisioning/<id>,org.signin,person
+People and access,Resume provisioning,POST /api/identity/provisioning/<id>/resume,org.signin,person
+People and access,Person status,PUT /api/people/<id>,org.manage,person
+People and access,Hand over,POST /api/people/<id>/hand-over,org.manage,person
+People and access,Reset person,POST /api/people/<id>/reset,org.manage,person
+People and access,Add role,POST /api/roles,org.roles,person
+People and access,Change role,PUT /api/roles/<id>,org.roles,person
+People and access,Remove role,DELETE /api/roles/<id>,org.roles,person
+People and access,Decide second,POST /api/second/<id>/decide,app.use,person
+People and access,Invite,POST /api/teams/<id>/invitations,team.manage,person
+People and access,Give role,POST /api/teams/<id>/members,team.manage,person
+People and access,Take role,DELETE /api/teams/<id>/members/<person>/<role>,team.manage,person
+People and access,Make token,POST /api/tokens,app.use,person
+People and access,Look device,POST /api/device/look,app.use,page
+Requests and duties,Result,PUT /api/audit-items/<id>,evidence.export,not yet
+Requests and duties,Answer,POST /api/audit-items/<id>/answer,app.use,yes
+Requests and duties,Add audit,POST /api/audits,evidence.export,yes
+Requests and duties,Export,POST /api/audits/<id>/export,evidence.export,not yet
+Requests and duties,Finish,POST /api/audits/<id>/finish,evidence.export,not yet
+Requests and duties,Question,POST /api/audits/<id>/questions,evidence.export,yes
+Requests and duties,Sample,POST /api/audits/<id>/sample,evidence.export,not yet
+Requests and duties,Add,POST /api/duties,access.review,yes
+Requests and duties,Change,PUT /api/duties/<id>,access.review,not yet
+Requests and duties,Remove,DELETE /api/duties/<id>,access.review,not yet
+Requests and duties,Done,POST /api/duties/<id>/done,app.use,yes
+Requests and duties,Usual,POST /api/duty-start,access.review,not yet
+Requests and duties,Add desk,POST /api/request-desks,work.manage,not yet
+Requests and duties,Change desk,PUT /api/request-desks/<id>,work.manage,not yet
+Requests and duties,Withdraw,POST /api/requests/<id>/withdraw,app.use,yes
+Requests and duties,Say,POST /api/requests/<id>/words,app.use,yes
+Requests and duties,Begin,POST /api/step-lists,team.manage,yes
+Requests and duties,Drop,DELETE /api/step-lists/<id>,team.manage,not yet
+Requests and duties,Add plan,POST /api/step-plans,team.manage,not yet
+Requests and duties,Change plan,PUT /api/step-plans/<id>,team.manage,not yet
+Requests and duties,Remove plan,DELETE /api/step-plans/<id>,team.manage,not yet
+Requests and duties,Step,POST /api/steps/<id>/done,app.use,yes
+Requests and duties,Ask,POST /api/requests/<id>,app.use,yes
+Astra Talk,Start,POST /api/talk,app.use,yes
+Astra Talk,Edit,PUT /api/talk-messages/<id>,app.use,not yet
+Astra Talk,Take back,DELETE /api/talk-messages/<id>,app.use,not yet
+Astra Talk,About,POST /api/talk/about/<kind>/<id>,app.use,not yet
+Astra Talk,Out,PUT /api/talk/out,app.use,not yet
+Astra Talk,Change,PUT /api/talks/<id>,app.use,not yet
+Astra Talk,Leave,DELETE /api/talks/<id>,app.use,not yet
+Astra Talk,Ask,POST /api/talks/<id>/ask,model.use,not yet
+Astra Talk,Send,POST /api/talks/<id>/messages,app.use,yes
+Astra Talk,Save settings,PUT /api/talk-settings,app.manage,person
+Rules and data protection,Ai limit,PUT /api/ai/limits/<id>,app.ai,not yet
+Rules and data protection,Stop ai,POST /api/ai/stop,app.ai,not yet
+Rules and data protection,Check history,POST /api/history/check,history.read,not yet
+Rules and data protection,Test,POST /api/purview/test,app.ai,not yet
+Rules and data protection,Save,PUT /api/purview,app.ai,form
+Rules and data protection,Set ai policy,PUT /api/ai/policy,app.ai,person
+Rules and data protection,Set careful rules,PUT /api/careful,app.ai,person
+Rules and data protection,Ask,POST /api/cases,case.manage,person
+Rules and data protection,End,POST /api/cases/<id>/end,case.manage,person
+Rules and data protection,Export,POST /api/cases/<id>/export,case.manage,person
+Rules and data protection,Read,POST /api/cases/<id>/read,case.manage,person
+Rules and data protection,Search,POST /api/cases/<id>/search,case.manage,person
+Rules and data protection,Hold,POST /api/holds,case.manage,person
+Rules and data protection,Let go,POST /api/holds/<id>/end,case.manage,person
+Rules and data protection,Save kept,PUT /api/kept,app.manage,person
+Rules and data protection,Bin discard,DELETE /api/bin/<id>,app.use,yes
+Rules and data protection,Bin restore,POST /api/bin/<id>/restore,app.use,yes
+Rules and data protection,Careful wrong,POST /api/careful/wrong,app.use,page
+Rules and data protection,Preview kept,POST /api/kept/preview,app.manage,page
+Administration,Test,POST /api/feed/test,app.system,not yet
+Administration,Add feedback,POST /api/feedback,app.use,yes
+Administration,Review feedback,PUT /api/feedback/<id>,app.manage,not yet
+Administration,Remove feedback,DELETE /api/feedback/<id>,app.use,not yet
+Administration,Vote feedback,POST /api/feedback/<id>/vote,app.use,not yet
+Administration,Feedback work,POST /api/feedback/<id>/work,app.manage,not yet
+Administration,Improve draft,POST /api/improve,app.system + model.use,not yet
+Administration,Improve save,PUT /api/improve/<id>,app.system,not yet
+Administration,Improve remove,DELETE /api/improve/<id>,app.system,not yet
+Administration,Improve build,POST /api/improve/<id>/build,app.system + model.use,not yet
+Administration,Improve tested,POST /api/improve/<id>/tested,app.system,not yet
+Administration,Improve limit,PUT /api/improve/limit,app.system,not yet
+Administration,Improve schedule,PUT /api/improve/schedule,app.system + model.use,not yet
+Administration,Improve sort,POST /api/improve/sort,app.system + model.use,not yet
+Administration,Retry job,POST /api/jobs/<id>/retry,app.system,not yet
+Administration,Test mail,POST /api/mail/test,app.system,not yet
+Administration,Set feature,PUT /api/updates/features/<name>,app.system,not yet
+Administration,Set update group,PUT /api/updates/teams/<id>,app.system,not yet
+Administration,Save,PUT /api/feed,app.system,form
+Administration,Save mail server,PUT /api/mail,app.system,form
+Administration,Improve approve,POST /api/improve/<id>/approve,app.system,person
+Administration,Improve review,POST /api/improve/<id>/review,app.system,person
+Administration,Known release,POST /api/updates/release,app.system,person
+Administration,Browser error,POST /api/errors,app.use,page
+Administration,Feedback link,POST /api/feedback/link,app.manage,page

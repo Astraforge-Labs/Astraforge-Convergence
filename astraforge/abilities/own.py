@@ -628,3 +628,58 @@ def feedback(d: Draft, q: dict) -> None:
         fields=[["Details", None, text]] if text else [],
     )
     d.title, d.label = "Send feedback about AstraForge", "Send it"
+
+
+def name_chat(d: Draft, q: dict) -> None:
+    if not d.conversation:
+        raise AppError("There is no conversation to name.")
+    name = words_of(q, "name", "title")[:120]
+    if not name:
+        raise Missing("It needs a name.", "What should this chat be called?")
+    path, now = f"/api/conversations/{d.conversation}", d.app.chat.get(d.conversation)["title"]
+    d.new.append(name)
+    d.add(name, "PUT", path, {"title": name}, fields=[["Name", now, name]], back=["PUT", path, {"title": now}])
+    d.title = d.label = f"Call this chat “{name}”"
+
+
+def file_chat(d: Draft, q: dict) -> None:
+    """Puts this chat into a folder. A folder that is not there yet is made."""
+    if not d.conversation:
+        raise AppError("There is no conversation to put away.")
+    name = words_of(q, "folder", "name", "to")[:80]
+    if not name:
+        raise Missing("Which folder?", "Into which folder should this chat go?")
+    path, now = f"/api/conversations/{d.conversation}", d.app.chat.get(d.conversation)["folder_id"]
+    d.new.append(name)
+    folder = next((f["id"] for f in d.app.chat.folders() if f["name"].casefold() == name.casefold()), None)
+    if not folder:
+        folder = {"$step": d.add(f"The folder {name}", "POST", "/api/folders", {"name": name})}
+    d.add("This chat", "PUT", path, {"folder": folder}, back=["PUT", path, {"folder": now}])
+    d.title = d.label = f"Put this chat into the folder {name}"
+
+
+def _file(d: Draft, q: dict) -> dict:
+    return d.among(d.app.files.list(), words_of(q, "file", "item"), "file")
+
+
+def name_file(d: Draft, q: dict) -> None:
+    file, name = _file(d, q), words_of(q, "name", "to")[:150]
+    if not name:
+        raise Missing("It needs a name.", f"What should {file['name']} be called?")
+    path = f"/api/my-files/{file['id']}"
+    d.new += [words_of(q, "file", "item") or file["name"], name]
+    d.add(
+        file["name"],
+        "PUT",
+        path,
+        {"name": name},
+        fields=[["Name", file["name"], name]],
+        back=["PUT", path, {"name": file["name"]}],
+    )
+    d.title = d.label = f"Rename {file['name']}"
+
+
+def remove_file(d: Draft, q: dict) -> None:
+    file = _file(d, q)
+    d.add(file["name"], "DELETE", f"/api/my-files/{file['id']}", {})
+    d.title = d.label = f"Delete {file['name']}"

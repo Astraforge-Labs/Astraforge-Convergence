@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+from ... import coding
+from ...abilities import Ability
+from ...errors import Missing
 from ...routing import Routes
 from ...rowrules import TEAM, rule
 from .. import Change, Module
@@ -20,9 +23,27 @@ CREATE TABLE IF NOT EXISTS code_watches(
 )
 
 
+def watch(d, q: dict) -> None:
+    repo = str(q.get("repository") or "").strip()
+    if "/" not in repo:
+        raise Missing("The repository is missing.", "Which repository should I watch, such as owner/name?")
+    place = d.among(coding.hosts(d.app, "connection.use"), q.get("connection"), "connection")
+    path = f"/api/connections/{place['id']}/repositories"
+    d.add(repo, "POST", path, {"repo": repo}, back=["DELETE", "/api/repositories/$id", {}])
+    d.title, d.label = f"Watch {repo}", "Watch it"
+
+
 def start(app) -> Watches:
     watches = Watches(app.db, app.github, app.people, app.jobs, app.tickets, app.vault)
     app.hooks["code"] = watches.rung
+    app.plans.abilities["repository.watch"] = Ability(
+        "Watch a repository, so that branches, commits and pull requests find their ticket",
+        "work.edit",
+        "repository (owner/name), connection (its name, when there are several)",
+        watch,
+        asks="The team sees the work of this repository at its tickets.",
+        says="watch follow link repository connect track",
+    )
     app.closed.belongs["code_watches"] = "Watched repositories", "owner_id", "owner"
     return watches
 

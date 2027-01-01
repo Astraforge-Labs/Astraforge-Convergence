@@ -36,11 +36,11 @@ def start(app) -> Goals:
         says="goal start find fix prove track follow until",
     )
     app.plans.abilities["goal.change"] = Ability(
-        "Pause a goal, let it go on, or stop it",
+        "Change a goal, pause it, let it go on, or stop it",
         "goal.run",
-        'item (its number in goals), action ("pause", "go on" or "stop")',
+        'item (its number in goals), action ("pause", "go on" or "stop"), or a new title, or ends (a new last day)',
         steer,
-        says="goal pause stop resume continue cancel",
+        says="goal pause stop resume continue cancel change rename extend until move shorten",
     )
     app.plans.abilities["issue.return"] = Ability(
         "Send tickets of security issues back to their owners",

@@ -504,8 +504,8 @@ class Plans:
             and not orders.clear(self.app, said, [(name, shown)])
         ):
             return f"This deletes {len(shown)} items, so look at them first."
-        if said.attached and (draft.conversation or draft.objective or batch):
-            return "This request came with a file or pasted text, so look at it first."
+        if not batch and ability and ability.light and orders.plainly(said, ability.says, draft.new):
+            return None
 
         def creation(step):
             return (
@@ -515,6 +515,15 @@ class Plans:
             )
 
         existing = [s for s in shown if not creation(s)]
+        if said.attached and (draft.conversation or draft.objective or batch):
+            # Text of others stands beside the request. What the person has typed themselves still counts.
+            if (
+                batch
+                or not all(creates(s) and orders.in_own_words(said, s) for s in shown if creation(s))
+                or existing
+                and not orders.clear(self.app, said, [(name, existing)])
+            ):
+                return "This request came with a file or pasted text, so look at it first."
         if said.count + len(shown) > (
             BATCH_DIRECT_MAX if (batch or name == "project.create") and not existing else AT_ONCE
         ):

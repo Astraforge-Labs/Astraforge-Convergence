@@ -371,11 +371,14 @@ class Reader:
     def _rows(self, kind: str, name: str, near: bool) -> list[dict]:
         """Candidates, and never more than this person may see."""
         mine = {
-            "todo": "SELECT id,text AS name FROM todos WHERE person_id=?" + (" AND done IS NULL" if near else ""),
-            "event": "SELECT id,title AS name FROM events WHERE person_id=?" + (" AND ends>?" if near else ""),
+            "todo": "SELECT id,text AS name FROM todos WHERE person_id=?",
+            "event": "SELECT id,title AS name FROM events WHERE person_id=?",
             "made": "SELECT id,title AS name FROM made WHERE person_id=?",
             "memory": "SELECT id,text AS name FROM memories WHERE person_id=?",
         }
+        if near:  # part of a name means what is still open
+            mine["todo"] = "SELECT id,text AS name FROM todos WHERE person_id=? AND done IS NULL"
+            mine["event"] = "SELECT id,title AS name FROM events WHERE person_id=? AND ends>?"
         if kind in mine:
             later = (datetime.datetime.now(datetime.UTC).timestamp() - 86400,) if kind == "event" and near else ()
             return self.db.rows(mine[kind], self.me.id, *later)
@@ -544,6 +547,31 @@ def clear(app, said, groups: list[tuple[str, list[dict]]], created: set[str] = f
         return True
     reader = Reader(app, said, steps, created)
     return any(all(reader.allows(name, s, way) for name, group in groups for s in group) for way in reader.ways)
+
+
+def in_own_words(said, step: dict) -> bool:
+    """Whether every text of something new stands in what the person has typed, so that no file has written it."""
+    text, body = said.typed if said.typed is not None else said.request, step["request"][2]
+    texts = [
+        v
+        for k, v in body.items()
+        if isinstance(v, str) and v.strip() and k != "type" and not k.endswith(("_id", "due"))
+    ]
+    return bool(texts) and all(mentions(text, v) or re.fullmatch(r"[\d:T-]{10,}", v) for v in texts)
+
+
+def plainly(said, says: str, names: list[str]) -> bool:
+    """Whether a short typed message holds the verb and every name of a light change, and no condition or refusal."""
+    text = said.typed if said.typed is not None else said.request
+    return (
+        0 < len(text.strip()) <= 200
+        and not HEDGE.search(text)
+        and not re.search(r"\b(?:not|never|don['’]?t)\b", text, re.I)
+        and not (text.rstrip().endswith("?") and not ASKED.search(text[: LEAD.match(text).end()]))
+        and any(re.search(rf"\b{word}\b", text, re.I) for word in says.split())
+        and bool(names)
+        and all(mentions(text, name) for name in names)
+    )
 
 
 def names_of(app, step: dict) -> list[str]:
