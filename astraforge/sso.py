@@ -46,6 +46,10 @@ NOT_CONNECTED = (
     NO_ACCESS
     + " You have an account with a password here? Sign in with it, and connect your company sign-in in Settings, Account."
 )
+THERE_ALREADY = (
+    "There is an account with your address here already. Sign in the way you did before, then open Settings, Account, and connect this company sign-in. "
+    "After that, this button opens the same account."
+)
 STOPPED = "The sign-in could not be completed. Start again."
 ENTRA = "https://login.microsoftonline.com/"
 KINDS = {  # what each kind sends: the claim with groups or roles, and the one that provisioning knows a person by
@@ -690,6 +694,13 @@ class SignOn:
         )
         if provisioned and provisioned["status"] != "active" or not provisioned and not self._may_start(row, values):
             raise Refused(NOT_CONNECTED)  # nothing is stored about someone without access
+        if not provisioned and "@" in email:
+            # A second, empty account would take the place of the one that this person has. Joining them by the address would be unsafe
+            same = self.db.rows("SELECT status FROM people WHERE lower(email)=lower(?)", email)
+            if any(p["status"] == "active" for p in same):
+                raise Refused(THERE_ALREADY)
+            if same:  # turned off here, which a new account must not get around
+                raise Refused(NO_ACCESS)
         person = (
             provisioned["id"]
             if provisioned

@@ -35,7 +35,7 @@ People who started with a password keep their account, their work and their role
 
 Somebody new gets an invitation as before, and can accept it with the company account instead of a password.
 
-AstraForge never joins two accounts because their email addresses are the same. Whoever can write an address into a directory could otherwise open somebody else's account. One administrator always keeps a password. When someone needs theirs again, an administrator makes a reset link.
+Whoever presses **Login with …** before that gets no second account. The page says to sign in the old way first and to connect. AstraForge never joins two accounts because their email addresses are the same. Whoever can write an address into a directory could otherwise open somebody else's account. One administrator always keeps a password. When someone needs theirs again, an administrator makes a reset link.
 
 ## Entra ID
 

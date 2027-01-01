@@ -258,9 +258,15 @@ class SignOnTests(SignOnCase):
     def test_same_email_never_joins_two_people(self):
         local = self.app.people.add_person("Asha local", "asha@example.com")
         self.app.people.give(local, "platform_admin", "*")
-        who = self.sign_in()
-        self.assertNotEqual(who.id, local)
-        self.assertFalse(who.can("org.manage"))
+        from astraforge.accounts import Refused
+
+        with self.assertRaisesRegex(Refused, "Sign in the way you did before"):  # and no second, empty account either
+            self.sign_in()
+        self.app.people.give(self.app.people.add_person("Ada", "ada@example.com"), "platform_admin", "*")
+        self.app.people.set_status(local, "disabled")
+        with self.assertRaisesRegex(Refused, "nobody has given you access"):  # a new account is no way around that
+            self.sign_in()
+        self.assertEqual(self.people(), ["Ada", "Asha local"])
 
     def test_only_provisioned_people_when_adding_is_off(self):
         self.sso.save({**self.settings, "add_people": False, "match_claim": "oid"}, self.provider)
