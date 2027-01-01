@@ -338,7 +338,7 @@ class Answer:
                 "SELECT max(id) AS id FROM messages WHERE conversation_id=?", (talk,)
             ).fetchone()["id"]
             if self.held:
-                team = "" if self.team == access.PERSONAL_TEAM else self.team
+                team = "" if self.team in access.NO_TEAM else self.team
                 log(db, "careful.found", "A question to a model", ", ".join(self.held), team, talk)
             self.app.files.belong(db, self.added, talk)
             if not self.history:

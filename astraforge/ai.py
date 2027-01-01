@@ -106,7 +106,17 @@ class AiControl:
         """The team that uses the model, and that its use counts for."""
         if model["team_id"] != access.EVERYWHERE:
             return model["team_id"]
-        return team or access.team_for_new("model.use", None)
+        return team or self._own_team(json.loads(model["teams"] or "[]"))
+
+    def _own_team(self, allowed: list[str]) -> str:
+        """For somebody who looks at all of their teams. A question must never fail only because nobody chose one of them."""
+        mine = access.current().teams("model.use")
+        if not mine:
+            raise Forbidden(access.REFUSED)
+        if access.EVERYWHERE in mine:
+            return allowed[0] if allowed else access.EVERYWHERE
+        teams = sorted((mine & set(allowed) if allowed else mine) - {access.OWN}) or sorted(mine)
+        return next((t for t in teams if not self._used_up(t)), teams[0])
 
     def allow(self, model: dict, team: str, sensitivity: str) -> None:
         if self.stopped():
@@ -127,26 +137,30 @@ class AiControl:
             raise Forbidden(
                 f"{model['name']} may only see {model['max_sensitivity']} data, and this is {said}. Choose another model."
             )
+        if used_up := self._used_up(team):
+            raise Forbidden(used_up)
+
+    def _used_up(self, team: str) -> str:
+        """Why this team, or this person in it, may not ask any more this month. Empty while they may."""
         limit = self.db.one("SELECT tokens,cost,person_tokens FROM ai_limits WHERE team_id=?", team)
-        if limit:
-            used = self.db.one(
-                "SELECT coalesce(sum(tokens_in+tokens_out),0) AS tokens,coalesce(sum(cost),0) AS cost FROM ai_usage WHERE team_id=? AND time>=?",
-                team,
-                month(),
-            )
-            if limit["tokens"] and used["tokens"] >= limit["tokens"] or limit["cost"] and used["cost"] >= limit["cost"]:
-                raise Forbidden("Your team has reached its AI limit for this month. An administrator can raise it.")
-            if (
-                limit["person_tokens"]
-                and self.db.one(
-                    "SELECT coalesce(sum(tokens_in+tokens_out),0) AS n FROM ai_usage WHERE team_id=? AND person_id=? AND time>=?",
-                    team,
-                    access.current().id,
-                    month(),
-                )["n"]
-                >= limit["person_tokens"]
-            ):
-                raise Forbidden("You have reached your own AI limit for this month. An administrator can raise it.")
+        if not limit:
+            return ""
+        used = self.db.one(
+            "SELECT coalesce(sum(tokens_in+tokens_out),0) AS tokens,coalesce(sum(cost),0) AS cost FROM ai_usage WHERE team_id=? AND time>=?",
+            team,
+            month(),
+        )
+        if limit["tokens"] and used["tokens"] >= limit["tokens"] or limit["cost"] and used["cost"] >= limit["cost"]:
+            return "Your team has reached its AI limit for this month. An administrator can raise it."
+        mine = self.db.one(
+            "SELECT coalesce(sum(tokens_in+tokens_out),0) AS n FROM ai_usage WHERE team_id=? AND person_id=? AND time>=?",
+            team,
+            access.current().id,
+            month(),
+        )
+        if limit["person_tokens"] and mine["n"] >= limit["person_tokens"]:
+            return "You have reached your own AI limit for this month. An administrator can raise it."
+        return ""
 
     def may_see(self, model: dict, sensitivity: str) -> bool:
         return (
@@ -176,18 +190,20 @@ class AiControl:
 
     def usage(self) -> dict:
         """Totals of this month. Nobody sees what a single colleague used."""
-        where, teams = access.only("report.read", "u.team_id")
+        right = "app.ai" if access.current().can("app.ai") else "report.read"
+        where, teams = access.only(right, "u.team_id")
         rows = self.db.rows(
             f"SELECT u.team_id AS team,u.model_name AS model,u.purpose,count(*) AS uses,sum(u.tokens_in) AS tokens_in,sum(u.tokens_out) AS tokens_out,sum(u.cost) AS cost FROM ai_usage u WHERE {where} AND u.time>=? GROUP BY u.team_id,u.model_name,u.purpose ORDER BY sum(u.tokens_in+u.tokens_out) DESC",  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
             *teams,
             month(),
         )
-        where, teams = access.only("report.read", "l.team_id")
+        where, teams = access.only(right, "l.team_id")
         limits = self.db.rows(
             f"SELECT l.team_id AS team,l.tokens,l.cost,l.person_tokens FROM ai_limits l WHERE {where}",  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
             *teams,
         )
         names = {t["id"]: t["name"] for t in self.db.rows("SELECT id,name FROM teams")}
+        names |= {access.EVERYWHERE: "The whole organization", access.OWN: "People without a team"}
         return {
             "since": month(),
             "rows": [

@@ -234,9 +234,9 @@
      "ai"
     ],
     "summary": "Ai usage",
-    "description": "Permissions: report.read",
+    "description": "For whoever reads reports, and for whoever sets the limits. The list holds totals of teams and no person. Permissions: model.read",
     "x-permissions": [
-     "report.read"
+     "model.read"
     ],
     "responses": {
      "200": {
