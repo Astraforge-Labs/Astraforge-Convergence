@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from astraforge import access
 from astraforge.errors import AppError, Conflict
+from astraforge.server import dispatch
 from tests import test_sso
 from tests.test_sso_switch import WORD, SwitchTests
 
@@ -243,6 +244,10 @@ class ControlTests(SwitchTests):
             self.assertEqual(set(again.rights), {access.OWN})
             self.app.db.set_setting("newcomers", json.dumps({"team": "0" * 32, "role": "intern"}))
             self.assertEqual(people.newcomers()["team"], access.OWN)  # the team is gone
+            for place, role in ((team, "intern"), (access.OWN, "member")):  # as the page sends it, also without a team
+                with self.subTest(place):
+                    dispatch(self.app, self.admin, "PUT", "/api/identity/newcomers", {"place": place, "role": role})
+                    self.assertEqual(people.newcomers(), {"team": place, "role": role})
 
     # -- only the company sign-in ---------------------------------------------------------------
     def sign_in_here(self, email, key):

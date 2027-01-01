@@ -587,7 +587,7 @@ def switch_provider(app, q, id):
 @route("PUT", "/api/identity/newcomers", "org.signin")
 def newcomers(app, q):
     accounts(app)
-    return app.people.set_newcomers(str(q.get("team") or ""), str(q.get("role") or ""))
+    return app.people.set_newcomers(str(q.get("place") or ""), str(q.get("role") or ""))  # "team" would be checked as one
 
 
 @route("PUT", "/api/identity/only-company", "org.signin")
