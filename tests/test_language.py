@@ -263,6 +263,7 @@ class NamesTests(AnswerCase):
             "continue", do("list.add", text="Poster"), do("list.add", text="Mail"), "Both are there."
         )
         self.assertEqual([p["title"] for p in self.plans(events)], ["Add 1 task to your own list"])
-        rows = self.app.db.rows("SELECT text FROM todos WHERE text IN ('Poster','Mail') ORDER BY text")
+        with access.acting_as(self.lea):
+            rows = self.app.db.rows("SELECT text FROM todos WHERE text IN ('Poster','Mail') ORDER BY text")
         self.assertEqual([r["text"] for r in rows], ["Mail", "Poster"])
         self.assertTrue(self.objective()["complete"])
