@@ -985,7 +985,12 @@ class Desk:
             if person.can(p.right)
         ]
         if small:
-            able = [", ".join(names), 'For other forms, write LOOK {"what": "help", "about": "ticket.close"}.']
+            areas = dict.fromkeys(n.split(".")[0] for n in names)
+            able = [
+                ", ".join(f"{a}.{'/'.join(n.split('.')[1] for n in names if n.split('.')[0] == a)}" for a in areas)
+                + ". A name has one of these words, such as ticket.move.",
+                'For other forms, write LOOK {"what": "help", "about": "ticket.close"}.',
+            ]
             if self.model["context"] >= 6000:
                 able.extend(relevant_forms(request, names, self.app.plans.abilities, 1500))
             pages = [

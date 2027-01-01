@@ -246,7 +246,8 @@ class AgainTests(AnswerCase):
     def test_undo_of_the_last_step_leaves_the_rest(self):
         self.ask(do("list.add", text="Pack"), do("list.add", text="Lock"), "Done.", text="Create 2 to-dos: Pack, Lock")
         self.ask('DO {"do": "undo"}', "Taken back.", text="undo the last step")
-        rows = [r["text"] for r in self.app.db.rows("SELECT text FROM todos WHERE text IN ('Pack','Lock')")]
+        with access.acting_as(self.lea):
+            rows = [r["text"] for r in self.app.db.rows("SELECT text FROM todos WHERE text IN ('Pack','Lock')")]
         self.assertEqual(rows, ["Pack"])
 
     def test_asking_again_does_not_double_the_work(self):
@@ -306,7 +307,7 @@ class CrashTests(AnswerCase):
         with access.acting_as(self.lea):
             self.assertEqual(self.app.plans.get(plan)["status"], "running")
         self.assertIsNone(self.app.jobs.claim())  # not at once, because the first worker may still be at it
-        with self.app.db.write() as db:
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:
             db.execute("UPDATE jobs SET run_after=? WHERE kind='plan'", (time.time() - 1,))
         while job := self.app.jobs.claim():
             self.app.jobs.run(job)

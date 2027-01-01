@@ -109,7 +109,11 @@ class MoreActions(test_plans.YesTests.__base__):
             self.app.day.keep({"kind": "document", "title": "Notes of today", "content": {"text": "Hello"}})
             team = next(t["name"] for t in self.app.people.structure()["teams"] if self.lea.can("work.edit", t["id"]))
         plan = self.run_(self.lea, {"do": "made.share", "item": "Notes of today", "team": team})
-        shared = lambda: self.app.db.one("SELECT shared FROM made WHERE title='Notes of today'")["shared"]
+
+        def shared():
+            with access.acting_as(self.lea):
+                return self.app.db.one("SELECT shared FROM made WHERE title='Notes of today'")["shared"]
+
         self.assertEqual(shared(), 1)
         self.undo(self.lea, plan)
         self.assertEqual(shared(), 0)
