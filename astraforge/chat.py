@@ -18,6 +18,7 @@ from .ask import (
     Desk,
     pasted_ranges,
     request_parts,
+    sent_alone,
     work_requested,
 )
 from .catalog import SENSITIVITY
@@ -641,6 +642,7 @@ class Chat:
         # independently typed request. Current material still requires review.
         said = Said(request, typed, foreign or bool(latest.get("files")))
         said.request, said.typed = request, typed
+        said.pasted = sent_alone(latest.get("content", ""), latest.get("pasted", []))
         return said
 
     def _with_folder(
@@ -708,7 +710,7 @@ class Reading:
         )  # the rest is for the answer to a look
         for n, m in enumerate(reversed(given)):
             content = m["content"]
-            if m.get("pasted"):
+            if m.get("pasted") and not sent_alone(content, m["pasted"]):
                 parts_ = []
                 last = 0
                 for a, b in m["pasted"]:

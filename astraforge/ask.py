@@ -819,9 +819,23 @@ def pasted_ranges(text: str, given) -> list[list[int]]:
     return out
 
 
+def sent_alone(text: str, pasted) -> bool:
+    """Whether a short pasted request is the whole message, such as a prompt from the own notes.
+
+    Nothing else can be meant than to do it, so it is understood like a typed one. Each change of it still waits for a yes,
+    because somebody else may have written it. A mail, a quotation or several paragraphs stay material.
+    """
+    at, rest = 0, ""
+    for a, b in pasted:
+        rest, at = rest + text[at:a], b
+    return bool(pasted) and not (rest + text[at:]).strip() and len(text) <= 2000 and not own_request(text)[1]
+
+
 def request_parts(text: str, pasted=()) -> tuple[str, str, bool]:
     """Full target/value words and same-length typed-only authority; foreign prose is not authority."""
     request, foreign = own_request(text)
+    if sent_alone(text, pasted):
+        pasted = ()
     if not request:
         return "", "", foreign
     start = text.find(request)

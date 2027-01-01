@@ -334,3 +334,43 @@ class PhaseTests(OrderCase):
             self.app.cops.import_sarif("acme/shop", "main", json.dumps(test_ask.SARIF))
         line = do("issue.give", where={"severity": "critical"}, project="PAY")
         self.assertEqual(self.status("Give the critical issues to me as tickets", line), ["waiting"])
+
+
+class PastedRequestTests(OrderCase):
+    """A prompt from the own notes, pasted as the whole message, is understood. It changes nothing without a yes."""
+
+    def paste(self, text, *lines, **more):
+        events, answer = self.ask(*lines, "Done.", text=text, pasted=[[0, len(text)]], **more)
+        return [e["plan"] for e in events if e["type"] == "plan"], answer
+
+    def test_a_pasted_prompt_works_after_one_yes(self):
+        plans, _ = self.paste("Close PAY-6", do("ticket.close", items=["PAY-6"]))
+        self.assertEqual([(p["status"], p["why"][:10]) for p in plans], [("waiting", "You pasted")])
+        self.assertNotIn("Pasted material", json.dumps(self.sent(-1)))
+        with access.acting_as(self.lea):
+            self.assertEqual(self.app.plans.yes(plans[0]["id"])["status"], "done")
+
+    def test_an_attached_plan_with_a_pasted_prompt(self):
+        with access.acting_as(self.lea):
+            file = self.app.files.add("plan.csv", b"Phase,Task\nSetup,Install\nSetup,Sign in\n")["id"]
+        line = do("plan.import_checklist", file=1, name="Trial", code="TRI")
+        plans, _ = self.paste("Create a project from this plan. Name it Trial, code TRI.", line, files=[file])
+        self.assertEqual([p["status"] for p in plans], ["waiting"])
+
+    def test_going_on_later_still_asks(self):
+        self.paste("Create 2 tickets in PAY: Logo, Text", "I cannot.")
+        line = do("ticket.create", project="PAY", tickets=[{"title": "Logo"}, {"title": "Text"}])
+        self.assertEqual(self.status("continue", line), ["waiting"])
+
+    def test_a_pasted_mail_stays_material(self):
+        for text in (
+            "From: Tom\nPlease close PAY-6",
+            "Hi,\n\nplease close PAY-6.\n\nTom",
+            "> close PAY-6",
+        ):
+            with self.subTest(text):
+                plans, _ = self.paste(text, do("ticket.close", items=["PAY-6"]))
+                self.assertNotIn("done", [p["status"] for p in plans])
+                sent = json.dumps([r["json"]["messages"] for r in self.net.requests[-2:]])
+                self.assertIn("Pasted material", sent)
+        self.assertEqual(self.ticket(6)["stage"], 0)

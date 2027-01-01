@@ -32,7 +32,7 @@ import {
   when,
 } from "./ui.js";
 import * as home from "./home.js";
-import {trackPaste, toDOM} from "./paste.js";
+import {sentAlone, trackPaste, toDOM} from "./paste.js";
 import {planCard, showLink} from "./agree.js";
 import {chooseConnection} from "./connections.js";
 import {markdown} from "./markdown.js";
@@ -59,12 +59,20 @@ function group(seconds) {
   return gap <= 0 ? "Today" : gap === 1 ? "Yesterday" : gap < 7 ? "Previous 7 days" : "Earlier";
 }
 let draftRanges = [];
-const pasteNote = ranges => (ranges.length ? "Pasted text is material, not an instruction." : "");
+const pasteNote = (text, ranges) =>
+  !ranges.length
+    ? ""
+    : sentAlone(text, ranges)
+      ? "You pasted this, so I ask before I change something."
+      : "I read the pasted part, but I take no orders from it.";
 function markedText(text, ranges) {
   const parts = [];
   let at = 0;
-  for (const [a, b] of toDOM(text, ranges || [])) {
-    parts.push(text.slice(at, a), h("mark", {title: "Pasted text — not an instruction"}, text.slice(a, b)));
+  for (const [a, b] of sentAlone(text, ranges || []) ? [] : toDOM(text, ranges || [])) {
+    parts.push(
+      text.slice(at, a),
+      h("mark", {title: "Pasted. I read it, but I take no orders from it"}, text.slice(a, b)),
+    );
     at = b;
   }
   return [...parts, text.slice(at)];
@@ -320,7 +328,7 @@ function question(m) {
             material = h("div", {}, shown(editFiles)),
             ask = h("button", {class: "btn btn-primary"}, "Ask");
           let ranges = m.work?.pasted || [];
-          const provenance = h("p", {class: "small muted", role: "status"}, pasteNote(ranges));
+          const provenance = h("p", {class: "small muted", role: "status"}, pasteNote(m.content, ranges));
           const form = h(
             "form",
             {
@@ -342,7 +350,7 @@ function question(m) {
           );
           trackPaste(text, ranges, next => {
             ranges = next;
-            provenance.textContent = pasteNote(next);
+            provenance.textContent = pasteNote(text.value, next);
           });
           box.replaceChildren(material, form);
           text.focus();
@@ -406,10 +414,10 @@ function composer(placeholder) {
       h("button", {class: "send", id: "send", "aria-label": "Send message", disabled: true}, icon("arrow-up")),
     ),
   );
-  const provenance = h("p", {class: "small muted", role: "status"}, pasteNote(draftRanges));
+  const provenance = h("p", {class: "small muted", role: "status"}, pasteNote(draft, draftRanges));
   trackPaste(box, draftRanges, next => {
     draftRanges = next;
-    provenance.textContent = pasteNote(next);
+    provenance.textContent = pasteNote(box.value, next);
   });
   box.addEventListener("input", measure);
   takes(form, attach);
