@@ -339,7 +339,7 @@ function peopleView() {
             h(
               "td",
               {class: "muted"},
-              p.signs_in.map(w => ({password: "Password", company: "Company"})[w]).join(" and ") || "Not yet",
+              p.signs_in.map(way => (way === "company" ? "Company" : "Password")).join(" and ") || "Not yet",
             ),
             h("td", {}, p.status === "active" ? "Active" : h("span", {class: "tag tag-warning"}, "Disabled")),
           ),

@@ -4,12 +4,15 @@
 import base64
 import json
 import time
+from importlib.util import find_spec
 from urllib.parse import parse_qs, urlsplit
 
 from astraforge import access
-from astraforge.accounts import Refused, code_at
 from astraforge.errors import AppError, Conflict, NotFound
 from tests.test_sso import SignOnCase
+
+if find_spec("argon2"):  # without the server packages these tests are left out
+    from astraforge.accounts import Refused, code_at
 
 WORD = "correct horse battery staple"
 
