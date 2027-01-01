@@ -336,6 +336,11 @@ function peopleView() {
               p.roles.map(r => `${roleName(r.role)}, ${teamName(r.team)}`).join("; ") ||
                 h("span", {class: "tag tag-warning"}, "No role"),
             ),
+            h(
+              "td",
+              {class: "muted"},
+              p.signs_in.map(way => (way === "company" ? "Company" : "Password")).join(" and ") || "Not yet",
+            ),
             h("td", {}, p.status === "active" ? "Active" : h("span", {class: "tag tag-warning"}, "Disabled")),
           ),
         ),
@@ -362,7 +367,7 @@ function peopleView() {
           h(
             "tr",
             {},
-            ["Name", "Email", "Roles", "Status"].map(t => h("th", {scope: "col"}, t)),
+            ["Name", "Email", "Roles", "Signs in with", "Status"].map(t => h("th", {scope: "col"}, t)),
           ),
         ),
         rows,
@@ -1087,7 +1092,7 @@ function signOnView() {
               button("Remove", () =>
                 confirmDialog(
                   `Remove ${p.name}?`,
-                  "People lose the roles they got through it and are signed out. Their work stays.",
+                  "People lose the roles they got through it and are signed out. Their work stays. Whoever turned off their password needs a reset link from you.",
                   "Remove",
                   async () => {
                     await del("/identity/providers/" + p.id);

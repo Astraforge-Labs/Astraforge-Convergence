@@ -144,7 +144,9 @@ ABILITIES = {
         "Close the pull request in your code tool to take it back.",
         "This changes something in another tool.",
     ),
-    "scan.run": Ability("Scan a branch", "scan.run", "repository, branch, connection", delivery.scan, NEVER),
+    "scan.run": Ability(
+        "Scan a branch", "scan.run", "repository, branch, connection", delivery.scan, NEVER, light=True
+    ),
     "release.ask": Ability(
         "Ask for a release",
         "release.ask",

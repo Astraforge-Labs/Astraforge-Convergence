@@ -303,6 +303,34 @@ class ChecklistTests(unittest.TestCase):
                 {project: 1, tickets: 2, ("create", "Calendar reminders"): 1, ("create", "Personal to-dos"): 1},
             ),
             ("Create a task Call the bank, then delete the to-do Milk", {tickets: 1, ("delete", "Personal to-dos"): 1}),
+            ("Add these tasks to Phase 2: Connect Slack, Connect Jira, test a wrong key", {tickets: 3}),
+            ("Create tickets in PAY: fix login, move the logo and a sprint", {tickets: 2, sprints: 1}),
+            ("Create 2 tickets: Logo, Text and delete the sprint Old", {tickets: 2, ("delete", "Sprints"): 1}),
         ):
             with self.subTest(text):
                 self.assertEqual(self.read(text), wanted)
+
+
+class PhaseTests(OrderCase):
+    """Work in phases, as it comes from a plan."""
+
+    def setUp(self):
+        super().setUp()
+        with access.acting_as(self.lea):
+            for title in ("Phase 1: Setup", "Phase 2: Integrations"):  # PAY-9, PAY-10
+                self.app.projects.add_task(self.project, {"title": title, "type": "epic"})
+            self.app.planning.add(self.project, {"name": "Week 1", "starts": "2027-01-04", "ends": "2027-01-10"})
+
+    def test_a_task_goes_to_a_phase_and_into_a_sprint(self):
+        phase = do("ticket.change", items=["PAY-6"], set={"parent": "PAY-10"})
+        self.assertEqual(self.status("Move the task Fix login to Phase 1", phase), ["waiting"])  # the other one
+        self.assertEqual(self.status("Move the task Fix login to Phase 2", phase), ["done"])
+        plan = do("ticket.plan", items=["PAY-6", "PAY-7"], sprint="Week 1")
+        self.assertEqual(self.status("Plan PAY-6 into the sprint Week 2", plan), ["waiting"])
+        self.assertEqual(self.status("Plan PAY-6 and PAY-7 into the sprint Week 1", plan), ["done"])
+
+    def test_an_issue_waits_and_breaks_nothing(self):
+        with access.acting_as(self.lea):
+            self.app.cops.import_sarif("acme/shop", "main", json.dumps(test_ask.SARIF))
+        line = do("issue.give", where={"severity": "critical"}, project="PAY")
+        self.assertEqual(self.status("Give the critical issues to me as tickets", line), ["waiting"])

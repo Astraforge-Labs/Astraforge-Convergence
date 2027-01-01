@@ -230,8 +230,12 @@ class Accounts:
             if waits:
                 return waits
         with access.acting_as(access.SYSTEM):
-            if not self.db.one("SELECT 1 AS ok FROM credentials WHERE person_id=?", person):
-                raise AppError("This person signs in another way.")
+            if not self.db.one(
+                "SELECT 1 AS ok FROM credentials WHERE person_id=? UNION SELECT 1 FROM identities WHERE person_id=?",
+                person,
+                person,
+            ):
+                raise AppError("This person has no way to sign in yet. Send an invitation.")
         with self.db.write() as db:
             log(db, "account.reset_link", row["name"])
         with access.acting_as(access.SYSTEM), self.db.write() as db:
@@ -242,14 +246,16 @@ class Accounts:
     def begin_reset(self, secret: str, password: str) -> dict:
         with access.acting_as(access.SYSTEM):
             row = self.db.one(
-                "SELECT c.login,p.name FROM resets r JOIN people p ON p.id=r.person_id JOIN credentials c ON c.person_id=p.id "
+                "SELECT c.login,p.email,p.name FROM resets r JOIN people p ON p.id=r.person_id LEFT JOIN credentials c ON c.person_id=p.id "
                 "WHERE r.secret_hash=? AND r.expires>? AND p.status='active'",
                 digest(secret),
                 time.time(),
             )
         if not row:
             raise NotFound("This link is not valid any more. Ask for a new one.")
-        return self._begin("reset", password, {"secret": secret, "name": row["name"], "email": row["login"]})
+        # someone who came only through the company gets a password for the address that is known
+        email = row["login"] or self._login(row["email"])
+        return self._begin("reset", password, {"secret": secret, "name": row["name"], "email": email})
 
     # -- setting up the authenticator app -------------------------------------------
     def _login(self, email: str) -> str:
@@ -522,7 +528,10 @@ class Accounts:
             time.time() - IDLE,
         )
         active = [{**r, "this": r["id"] == _this.get()} for r in rows]
+        with access.acting_as(access.SYSTEM):
+            this = self.db.one("SELECT provider_id FROM sessions WHERE id=?", _this.get()) if _this.get() else None
         return {
+            "through_company": bool(this and this["provider_id"]),
             "login": row and row["login"],
             "changed": row and row["changed"],
             "recovery_codes": left,
@@ -555,6 +564,53 @@ class Accounts:
             db.execute("UPDATE credentials SET password=?,changed=? WHERE person_id=?", (hashed, time.time(), person))
         self.end_all(person)
         self.note(person, "account.password")
+
+    def confirm(self, token: str | None, password: str, code: str, client: str) -> str:
+        """The person of this session, after they have shown their password and a code once more. For a change of how they sign in."""
+        who = self.who(token)
+        if not who:
+            raise Refused("Sign in first.")
+        self._limit("change-" + who.id, client)
+        with access.acting_as(access.SYSTEM):
+            row = self.db.one("SELECT * FROM credentials WHERE person_id=?", who.id)
+        if not row or not self._password_is(row["password"], password) or not self._second_factor(row, code):
+            self._failed("change-" + who.id, client)
+            raise Refused("The password or code is not right.")
+        return who.id
+
+    def drop_password(self) -> None:
+        """From here on only the company sign-in counts. It has to work in this very session, and one administrator keeps a password."""
+        person = access.current().id
+        with access.acting_as(access.SYSTEM):
+            way = self.db.one(
+                "SELECT p.id FROM sessions s JOIN identity_providers p ON p.id=s.provider_id AND p.enabled=1 JOIN identities i ON i.provider_id=p.id AND i.person_id=s.person_id WHERE s.id=? AND s.person_id=?",
+                _this.get(),
+                person,
+            )
+            if not way:
+                raise Conflict("Sign in through your company first, so that it is certain that this works.")
+            others = self.db.rows(
+                "SELECT DISTINCT m.person_id FROM memberships m JOIN people p ON p.id=m.person_id JOIN credentials c ON c.person_id=p.id WHERE m.role_id=? AND m.team_id=? AND p.status='active' AND (m.ends IS NULL OR m.ends>?)",
+                ADMIN,
+                access.EVERYWHERE,
+                time.time(),
+            )
+            if [r["person_id"] for r in others] == [person]:
+                raise Conflict(
+                    "You are the only administrator with a password. Keep it for the day when the company sign-in does not work."
+                )
+            row = self.db.one("SELECT totp_ref FROM credentials WHERE person_id=?", person)
+            if not row:
+                raise NotFound("You have no password here any more.")
+            with self.db.write() as db:
+                for table in ("credentials", "recovery_codes", "resets"):
+                    db.execute(
+                        f"DELETE FROM {table} WHERE person_id=?",  # astraforge-ignore: python-sql-text a name from this line
+                        (person,),
+                    )
+                db.execute("DELETE FROM sessions WHERE person_id=? AND provider_id IS NULL", (person,))
+        self.vault.drop(row["totp_ref"])
+        self.note(person, "account.password_off")
 
     def clean(self) -> None:
         """Runs once a day as housekeeping."""

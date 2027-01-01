@@ -795,6 +795,9 @@ get("/status")
       );
       await teamSwitch();
     }
+    const after = sessionStorage.getItem("after"); // where somebody was before they went to their company's sign-in page
+    sessionStorage.removeItem("after");
+    if (after && !location.hash) history.replaceState(null, "", "#" + after);
   })
   .catch(() => {})
   .then(route);

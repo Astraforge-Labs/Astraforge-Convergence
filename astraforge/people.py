@@ -308,10 +308,16 @@ class People:
     # -- people and memberships ---------------------------------------------------
     def everyone(self) -> list[dict]:
         rows = self.db.rows("SELECT id,name,email,status FROM people ORDER BY lower(name) LIMIT 5000")
+        with access.acting_as(
+            access.SYSTEM
+        ):  # how someone signs in, so that a move to the company sign-in can be followed
+            password = {r["person_id"] for r in self.db.rows("SELECT person_id FROM credentials")}
+            company = {r["person_id"] for r in self.db.rows("SELECT person_id FROM identities")}
         roles = self.db.rows(
             "SELECT m.person_id,m.team_id AS team,m.role_id AS role,m.source,m.ends FROM memberships m"
         )
         for row in rows:
+            row["signs_in"] = [n for n, who in (("password", password), ("company", company)) if row["id"] in who]
             row["roles"] = [
                 {k: v for k, v in r.items() if k != "person_id"} for r in roles if r["person_id"] == row["id"]
             ]

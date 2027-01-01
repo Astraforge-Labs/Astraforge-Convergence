@@ -447,13 +447,28 @@ def accounts(app):
 # The person's own account
 @route("GET", "/api/account", "app.use")
 def account(app, q):
-    return accounts(app).mine()
+    return {**accounts(app).mine(), "ways": app.sso.connected(access.current().id)}
 
 
 @route("POST", "/api/account/password", "app.use")
 def change_password(app, q):
     tokens(app)
     accounts(app).change_password(str(q.get("old", "")), str(q.get("new", "")), str(q.get("code", "")), "account")
+    return {}
+
+
+@route("DELETE", "/api/account/password", "app.use")
+def drop_password(app, q):
+    """Only the company sign-in counts after this."""
+    tokens(app)
+    accounts(app).drop_password()
+    return {}
+
+
+@route("DELETE", "/api/account/ways/<id>", "app.use")
+def disconnect(app, q, id):
+    tokens(app)
+    app.sso.disconnect(id)
     return {}
 
 

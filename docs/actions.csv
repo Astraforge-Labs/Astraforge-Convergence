@@ -203,6 +203,8 @@ People and access,Change provider,PUT /api/identity/providers/<id>,org.signin,fo
 People and access,Add provisioning,POST /api/identity/provisioning,org.signin,form
 People and access,Finish access review,POST /api/access-reviews/<id>/finish,access.review,person
 People and access,Change password,POST /api/account/password,app.use,person
+People and access,Turn off password,DELETE /api/account/password,app.use,person
+People and access,Disconnect company sign-in,DELETE /api/account/ways/<id>,app.use,person
 People and access,End session,DELETE /api/account/sessions/<id>,app.use,person
 People and access,Sign out everywhere,POST /api/account/sign-out-everywhere,app.use,person
 People and access,Confirm,POST /api/approvals/<id>/confirm,app.use,person

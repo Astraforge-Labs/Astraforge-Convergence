@@ -15,6 +15,9 @@
 
 ### Everything else
 
+- Fixed: work that moves from the personal edition into a team belongs to its person there. Before, its owner was called "You".
+- Fixed: a request to hand out security issues could stop the answer with an error.
+- **From passwords to the company sign-in without losing anything.** People connect their Entra ID, Okta or other company account to the account that they have, and turn the password off when it works. Roles can stay in AstraForge. An invitation can be accepted with the company account too.
 - **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.
 - **Guests:** someone from outside, or from another team, works in one project and sees nothing else of the team. Four levels, with an end date if you like.
 - **Totals only:** a team can keep single tickets from its managers. They still see the reports.
