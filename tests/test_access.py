@@ -188,6 +188,8 @@ EXPECTED = {
     "DELETE /api/account/sessions/<id>": "app.use",
     "GET /api/account": "app.use",
     "POST /api/account/password": "app.use",
+    "DELETE /api/account/password": "app.use",
+    "DELETE /api/account/ways/<id>": "app.use",
     "POST /api/account/sign-out-everywhere": "app.use",
     "POST /api/people/<id>/reset": "org.manage",
     "GET /api/me": "app.use",

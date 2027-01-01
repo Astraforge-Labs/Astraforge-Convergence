@@ -486,6 +486,33 @@ export async function signOut() {
   }).then(r => r.json());
   location.replace(reply.next || "/");
 }
+/** Whoever adds a way to sign in shows once more who they are. */
+function connectCompany(way) {
+  const password = input({type: "password", autocomplete: "current-password", required: true}),
+    code = input({inputmode: "numeric", autocomplete: "one-time-code", required: true});
+  dialog(
+    `Connect ${way.name}`,
+    [
+      h("p", {class: "muted"}, "You go to your company's sign-in page and come back. Nothing of your work changes."),
+      field("Current password", password),
+      field("Authenticator code", code, "Each code counts once. If you have just signed in, wait for the next one."),
+    ],
+    {
+      label: "Go on",
+      submit: async () => {
+        const answer = await fetch("/auth/sso/start", {
+          method: "POST",
+          headers: {"content-type": "application/json"},
+          body: JSON.stringify({provider: way.id, connect: true, password: password.value, code: code.value}),
+        });
+        const reply = await answer.json();
+        if (!answer.ok) throw new Error(reply.error);
+        sessionStorage.setItem("after", "settings/account");
+        location.assign(reply.url);
+      },
+    },
+  );
+}
 async function account() {
   const mine = await get("/account");
   const old = input({type: "password", autocomplete: "current-password"}),
@@ -525,6 +552,54 @@ async function account() {
           h("span", {class: mine.recovery_codes < 3 ? "tag tag-warning" : "tag"}, `${mine.recovery_codes} left`),
         ),
     ),
+    mine.ways.length > 0 &&
+      h(
+        "section",
+        {class: "setting-group"},
+        h("h2", {}, "Company sign-in"),
+        mine.ways.map(w =>
+          setting(
+            w.name,
+            w.connected
+              ? "Connected. It opens this same account, with your work and your roles."
+              : "Connect it once, and this account with all its work opens with your company sign-in too.",
+            w.connected
+              ? mine.login
+                ? button("Disconnect", async () => {
+                    await del("/account/ways/" + w.id);
+                    toast("Disconnected");
+                    await render();
+                  })
+                : h("span", {class: "tag tag-success"}, "Connected")
+              : mine.login
+                ? button("Connect", () => connectCompany(w), {kind: "primary"})
+                : null,
+          ),
+        ),
+        mine.login &&
+          mine.ways.some(w => w.connected) &&
+          setting(
+            "Only the company sign-in",
+            mine.through_company
+              ? "Your password and your authenticator code here stop working. Your work and your roles stay."
+              : "Sign in through your company once. Then you can turn off your password here.",
+            button(
+              "Turn off my password",
+              () =>
+                confirmDialog(
+                  "Turn off your password?",
+                  "From now on you get in only through your company. If you need a password again, an administrator can make a reset link for you.",
+                  "Turn it off",
+                  async () => {
+                    await del("/account/password");
+                    toast("Only your company sign-in counts now");
+                    await render();
+                  },
+                ),
+              {kind: "danger", disabled: !mine.through_company},
+            ),
+          ),
+      ),
     mine.sessions.length > 1 &&
       h(
         "section",

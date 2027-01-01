@@ -85,7 +85,7 @@ class Provider:
 
 
 @unittest.skipUnless(find_spec("argon2") and find_spec("jwt") and find_spec("waitress"), "needs the server packages")
-class SignOnTests(AppCase):
+class SignOnCase(AppCase):
     def setUp(self):
         super().setUp()
         from astraforge.teamserver import Settings, TeamGate
@@ -128,6 +128,29 @@ class SignOnTests(AppCase):
     def people(self):
         return [p["name"] for p in self.app.people.everyone()]
 
+    def ask(self, method, path, query="", body=None, cookie=""):
+        raw = json.dumps(body or {}).encode()
+        return web.respond(
+            self.app,
+            self.gate,
+            web.Request(
+                method,
+                path,
+                query,
+                {
+                    "host": "a.example.com",
+                    "origin": "https://a.example.com",
+                    "content-type": "application/json",
+                    "content-length": str(len(raw)),
+                    "cookie": cookie,
+                },
+                lambda n: raw,
+                "198.51.100.1",
+            ),
+        )
+
+
+class SignOnTests(SignOnCase):
     def test_a_mapped_person_gets_exactly_the_mapped_role(self):
         who = self.sign_in()
         self.assertEqual((who.name, set(who.rights)), ("Asha Rao", {self.team}))
@@ -288,27 +311,6 @@ class SignOnTests(AppCase):
             self.begin()
         self.sso.remove(self.provider)
         self.assertEqual(self.app.db.rows("SELECT * FROM memberships WHERE source LIKE 'sso:%'"), [])
-
-    def ask(self, method, path, query="", body=None, cookie=""):
-        raw = json.dumps(body or {}).encode()
-        return web.respond(
-            self.app,
-            self.gate,
-            web.Request(
-                method,
-                path,
-                query,
-                {
-                    "host": "a.example.com",
-                    "origin": "https://a.example.com",
-                    "content-type": "application/json",
-                    "content-length": str(len(raw)),
-                    "cookie": cookie,
-                },
-                lambda n: raw,
-                "198.51.100.1",
-            ),
-        )
 
     def test_the_whole_way_through_the_server(self):
         self.assertEqual(

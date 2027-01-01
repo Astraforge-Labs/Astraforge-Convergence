@@ -55,25 +55,7 @@ function signIn() {
   const email = input({type: "email", autocomplete: "username", required: true}),
     password = input({type: "password", autocomplete: "current-password", required: true}),
     second = code();
-  const ways = providers.map(p =>
-    h(
-      "button",
-      {
-        type: "button",
-        class: "btn btn-wide",
-        onclick: async event => {
-          event.target.disabled = true;
-          try {
-            location.assign((await send("sso/start", {provider: p.id})).url);
-          } catch (failure) {
-            event.target.disabled = false;
-            $(".error-text").textContent = failure.message;
-          }
-        },
-      },
-      `Continue with ${p.name}`,
-    ),
-  );
+  const ways = companies();
   form(
     "Sign in",
     ways.length
@@ -96,6 +78,27 @@ function signIn() {
     },
   );
 }
+/** One button for each way of the company. An invitation goes along, so that the person gets the role that waits for them. */
+const companies = (more = {}) =>
+  providers.map(p =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: "btn btn-wide",
+        onclick: async event => {
+          event.target.disabled = true;
+          try {
+            location.assign((await send("sso/start", {provider: p.id, ...more})).url);
+          } catch (failure) {
+            event.target.disabled = false;
+            $(".error-text").textContent = failure.message;
+          }
+        },
+      },
+      `Continue with ${p.name}`,
+    ),
+  );
 function begin(kind, secret) {
   const texts = {
     setup: ["Set up AstraForge", "You become the first administrator."],
@@ -107,9 +110,18 @@ function begin(kind, secret) {
     email = input({type: "email", autocomplete: "username", required: true});
   const password = input({type: "password", autocomplete: "new-password", required: true, minlength: 12}),
     again = input({type: "password", autocomplete: "new-password", required: true});
+  const ways = kind === "join" ? companies({invitation: secret}) : [];
   form(
     texts[0],
-    texts[1],
+    ways.length
+      ? h(
+          "span",
+          {class: "stack"},
+          "Use your company account, and you need no password here.",
+          ways,
+          h("span", {class: "signin-or"}, "or choose a password"),
+        )
+      : texts[1],
     [
       kind === "setup" && [
         field("Setup code", setup, "The server shows it when it starts."),
@@ -195,7 +207,7 @@ fetch("/auth/look")
     );
     if (look.providers?.length) {
       providers = look.providers;
-      if (!location.hash) signIn();
+      if (!location.hash || location.hash.startsWith("#join=")) route();
     }
     if (look.name) {
       $("#brandName").textContent = look.name;

@@ -2,7 +2,8 @@
 """Company sign-in with OpenID Connect, for example Entra ID, Okta, Ping or Keycloak.
 
 Authorization code flow with PKCE, state and nonce. A person is recognized by issuer and subject, never by email
-address, because an address can move to someone else. Roles come only from mappings that an administrator made.
+address, because an address can move to someone else. Someone who has an account already connects it themselves, signed in
+and with their password. Roles come only from mappings that an administrator made, and from what was given by hand.
 """
 
 from __future__ import annotations
@@ -40,6 +41,10 @@ ALGORITHMS = (
 )  # only signatures that need the provider's private key
 TRY, LEEWAY, KEYS_FOR = 600, 60, 3600
 NO_ACCESS = "You signed in, but nobody has given you access to AstraForge yet. Ask your administrator."
+NOT_CONNECTED = (
+    NO_ACCESS
+    + " You have an account with a password here? Sign in with it, and connect your company sign-in in Settings, Account."
+)
 STOPPED = "The sign-in could not be completed. Start again."
 
 
@@ -349,8 +354,11 @@ class SignOn:
         return found
 
     # -- signing in ------------------------------------------------------------------------
-    def start(self, provider: str) -> tuple[str, str]:
-        """Returns the address of the provider, and a value for a cookie that ties the reply to this browser."""
+    def start(self, provider: str, connect: str = "", invitation: str = "") -> tuple[str, str]:
+        """Returns the address of the provider, and a value for a cookie that ties the reply to this browser.
+
+        `connect` is a person who has just proven who they are, and wants to sign in this way too. `invitation` is the secret of one.
+        """
         with access.acting_as(access.SYSTEM):
             row = self.db.one("SELECT * FROM identity_providers WHERE id=? AND enabled=1", provider)
             if not row:
@@ -364,7 +372,10 @@ class SignOn:
                     "INSERT INTO sso_attempts VALUES(?,?,?,?)",
                     (digest(state), row["id"], digest(browser), time.time() + TRY),
                 )
-            self.vault.put({"nonce": nonce, "verifier": verifier}, "sso-" + digest(state))
+            self.vault.put(
+                {"nonce": nonce, "verifier": verifier, "connect": connect, "invitation": invitation},
+                "sso-" + digest(state),
+            )
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
         address = configuration["authorization_endpoint"]
         return address + ("&" if "?" in address else "?") + urlencode(
@@ -404,7 +415,10 @@ class SignOn:
                 raise Refused("The sign-in was cancelled or refused by your company's sign-in page.")
             found = self.claims(row, self._exchange(row, str(query["code"]), kept["verifier"]), kept["nonce"])
             values = self._values(row, found)
-            person = self._person(row, found, values)
+            if kept.get("connect") or kept.get("invitation"):
+                person = self._connect(row, found, kept.get("connect"), kept.get("invitation"))
+            else:
+                person = self._person(row, found, values)
             if not self.db.one(
                 "SELECT 1 AS ok FROM scim_groups g JOIN scim_clients c ON c.id=g.client_id WHERE c.provider_id=? LIMIT 1",
                 row["id"],
@@ -464,6 +478,62 @@ class SignOn:
                 break
         return {str(v) for v in ([value] if isinstance(value, str) else value if isinstance(value, list) else [])}
 
+    def _connect(self, row: dict, claims: dict, person: str, invitation: str) -> str:
+        """Ties this account of the company to a person who is here already, or to one who has just been invited."""
+        known = f"{row['id']}:{claims.get(row['match_claim'])}"  # provisioning finds the person by this later
+        for other in (
+            self.db.one("SELECT person_id FROM identities WHERE provider_id=? AND subject=?", row["id"], claims["sub"]),
+            self.db.one("SELECT id AS person_id FROM people WHERE external_id=?", known),
+        ):
+            if other and other["person_id"] != person:
+                raise Refused("This company account belongs to another person in AstraForge already.")
+        if person:
+            now = self.db.one("SELECT status FROM people WHERE id=?", person)
+            if not now or now["status"] != "active":
+                raise Refused(NO_ACCESS)
+            there = self.db.one("SELECT subject FROM identities WHERE provider_id=? AND person_id=?", row["id"], person)
+            if there and there["subject"] != claims["sub"]:
+                raise Refused("Another company account is connected to you already. Disconnect it first.")
+        else:
+            person = self.people.accept(invitation)
+        with self.db.write() as db:
+            db.execute(
+                "INSERT INTO identities VALUES(?,?,?) ON CONFLICT DO NOTHING", (row["id"], claims["sub"], person)
+            )
+            if claims.get(row["match_claim"]):
+                db.execute("UPDATE people SET external_id=? WHERE id=? AND external_id IS NULL", (known, person))
+        self.accounts.note(person, "account.connected", row["name"])
+        return person
+
+    def connected(self, person: str) -> list[dict]:
+        """Every way of the company to sign in, and whether this person uses it."""
+        with access.acting_as(access.SYSTEM):
+            return [
+                {**r, "connected": bool(r["connected"])}
+                for r in self.db.rows(
+                    "SELECT p.id,p.name,(SELECT count(*) FROM identities i WHERE i.provider_id=p.id AND i.person_id=?) AS connected FROM identity_providers p WHERE p.enabled=1 ORDER BY lower(p.name)",
+                    person,
+                )
+            ]
+
+    def disconnect(self, provider: str) -> None:
+        """Takes a way to sign in away again. The password has to be there, or nobody could come back."""
+        person, source, ours = access.current().id, "sso:" + provider, provider + ":%"
+        with access.acting_as(access.SYSTEM):
+            row = self.db.one("SELECT name FROM identity_providers WHERE id=?", provider)
+            if not self.db.one("SELECT 1 AS ok FROM credentials WHERE person_id=?", person):
+                raise Conflict("This is your only way to sign in, so it stays.")
+            with self.db.write() as db:
+                gone = db.execute(
+                    "DELETE FROM identities WHERE provider_id=? AND person_id=?", (provider, person)
+                ).rowcount
+                db.execute("UPDATE people SET external_id=NULL WHERE id=? AND external_id LIKE ?", (person, ours))
+                db.execute("DELETE FROM sessions WHERE provider_id=? AND person_id=?", (provider, person))
+                db.execute("DELETE FROM memberships WHERE person_id=? AND source=?", (person, source))
+        if not gone or not row:
+            raise NotFound("That is not connected any more.")
+        self.accounts.note(person, "account.disconnected", row["name"])
+
     def _person(self, row: dict, claims: dict, values: set[str]) -> str:
         """The person with this subject. The first time: someone who was provisioned before, or a new person if that is allowed."""
         known = self.db.one(
@@ -486,7 +556,7 @@ class SignOn:
             or not provisioned
             and not (row["add_people"] and self.directory.wanted(row["id"], values))
         ):
-            raise Refused(NO_ACCESS)  # nothing is stored about someone without access
+            raise Refused(NOT_CONNECTED)  # nothing is stored about someone without access
         person = (
             provisioned["id"]
             if provisioned

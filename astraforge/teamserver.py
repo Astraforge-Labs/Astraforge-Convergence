@@ -166,7 +166,14 @@ class TeamGate:
         if request.method != "POST":
             raise NotFound("Not found.")
         if request.path == "/auth/sso/start":
-            address, browser = self.app.sso.start(str(web.own_body(self, request).get("provider") or ""))
+            asked = web.own_body(self, request)
+            given = lambda key: str(asked.get(key) or "")
+            connect = (
+                self.app.accounts.confirm(self.session(request), given("password"), given("code"), request.client)
+                if asked.get("connect")
+                else ""
+            )
+            address, browser = self.app.sso.start(given("provider"), connect, given("invitation"))
             answer = web.json_response(200, {"url": address})
             answer.headers["Set-Cookie"] = self.trip_set.format(browser, 600)
             return answer
