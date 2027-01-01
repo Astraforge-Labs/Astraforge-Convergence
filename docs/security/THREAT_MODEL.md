@@ -62,6 +62,10 @@ A limit against visitors who are not signed in belongs into your proxy. `deploy/
 - Totals count confidential items, so that nobody is told that all is well when it is not. In a small team, a number can say that something exists.
 - An AI model gets the text when a person on the list asks about it. The rules for models say which one may see what.
 
+## The AI and the rights of a person
+
+The AI has no account and no rights of its own. A change that it prepares is a list of requests of the app, which run as the person and are checked like a click: the right, the team, the project, and for a connection its list. The check happens when the change runs, not when it was prepared. Work in the background asks for the rights of that day too. What a role cannot do by hand, the chat cannot do for it.
+
 ## Ways to sign in
 
 1. Password and authenticator code. A recovery code replaces the authenticator code once.

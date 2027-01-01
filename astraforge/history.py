@@ -124,6 +124,7 @@ EVENTS = {
     "second.decided": "Answered as the second person",
     "second.nobody": "Changed something alone that needs two people",
     "connection.changed": "Changed a connection",
+    "connection.access": "Changed who may use a connection",
     "client.renewed": "Renewed a service account",
     "release.decided": "Decided about a release",
     "release.finished": "Finished a release",

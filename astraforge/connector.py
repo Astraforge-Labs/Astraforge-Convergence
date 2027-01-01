@@ -14,6 +14,7 @@ from urllib.parse import quote, urlencode, urlsplit
 
 from . import access, net
 from .approvals import Approvals
+from .connection_access import IDENTITY, OPEN, ConnectionAccess
 from .db import Database, new_id
 from .errors import AppError, Forbidden, NotFound, ServiceError
 from .history import log
@@ -49,6 +50,7 @@ LIMITS = {
         "shows": {"issues": "key"},
     },
 }
+GONE = "That connection no longer exists."
 PATTERNS = {"site": r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", "host": r"[A-Za-z0-9][A-Za-z0-9.-]{0,200}"}
 
 
@@ -144,40 +146,64 @@ class Connectors:
         self.db, self.vault = db, vault
         self.tokens: dict[str, tuple[str, float]] = {}
         self.lock = threading.Lock()
+        self.access = ConnectionAccess(db)
         self.second = None  # set by the app
         self.grants = None  # set by Grants: tokens from a sign-in or a GitHub App
         approvals.handlers["connector"] = lambda p: self._run_write(p)
 
     # -- saved connections --------------------------------------------------
-    def list(self) -> list[dict]:
+    def list(self, settings: bool = False) -> list[dict]:
+        """The connections that this person may use. With `settings` also those that they only set up."""
         where, teams = access.only("connection.read")
         rows = self.db.rows(
-            f"SELECT id,team_id AS team,connector,name,config,status,checked,allowed,read_only,personal,owner,owner_id,keyed,created FROM connections WHERE {where} ORDER BY name",  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+            f"SELECT id,team_id AS team,connector,name,config,status,checked,allowed,read_only,personal,owner,owner_id,keyed,created,guard,team_id FROM connections WHERE {where} ORDER BY name",  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
             *teams,
         )
+        mine = self.access.mine()
+        found = [
+            {**r, "level": self.access.level(r, mine), "manage": self.access.manages(r)}
+            for r in rows
+            if r["connector"] in catalog()
+        ]
         return [
             {
-                **r,
+                **{k: v for k, v in r.items() if k != "team_id"},
+                "people": self.db.shared and r["manage"],  # whether this person decides who may use it
                 "config": json.loads(r["config"]),
                 "allowed": json.loads(r["allowed"]),
                 "read_only": bool(r["read_only"]),
                 "personal": bool(r["personal"]),
                 "keyed": r["keyed"] or r["created"],
             }
-            for r in rows
-            if r["connector"] in catalog()
+            for r in found
+            if r["level"] or settings and r["manage"]
         ]
 
     def get(self, connection_id: str) -> dict:
+        """A connection for work with it, and only for somebody who may use this one."""
+        row = self._any(connection_id)
+        if not row["level"]:
+            if not row["manage"]:
+                raise NotFound(GONE)
+            raise Forbidden(f"You set up {row['name']}, but you are not on its list of people who may use it.")
+        return row
+
+    def _any(self, connection_id: str) -> dict:
         row = self.db.one("SELECT * FROM connections WHERE id=?", connection_id)
         # Code, scans and pipelines are reached through a connection, so their permissions count in its team.
         access.reach(
             row and row["team_id"],
             "connection.read",
             ("connection", "code", "scan", "pipeline"),
-            "That connection no longer exists.",
+            GONE,
         )
-        return {**row, "config": json.loads(row["config"]), "allowed": json.loads(row["allowed"])}
+        return {
+            **row,
+            "config": json.loads(row["config"]),
+            "allowed": json.loads(row["allowed"]),
+            "level": self.access.level(row),
+            "manage": self.access.manages(row),
+        }
 
     @staticmethod
     def place(data: dict) -> str:
@@ -195,8 +221,13 @@ class Connectors:
 
     def owned(self, connection_id: str) -> dict:
         """For changing it. A personal one belongs to its person, and the others to whoever manages connections."""
-        row = self.get(connection_id)
-        access.require("connection.own" if row["personal"] else "connection.manage", row["team_id"])
+        row = self._any(connection_id)
+        if not row["level"] and not row["manage"]:
+            raise NotFound(GONE)
+        if not row["manage"]:
+            access.require("connection.own" if row["personal"] else "connection.manage", row["team_id"])
+            if not row["personal"]:  # somebody on the list, without the right to set up identity tools
+                access.require("connection.identity", row["team_id"])
         return row
 
     # -- limits -------------------------------------------------------------------
@@ -237,6 +268,8 @@ class Connectors:
     def writes(row: dict) -> None:
         if row["read_only"]:
             raise Forbidden(f"The connection {row['name']} is for reading only.")
+        if row["level"] != "change":
+            raise Forbidden(f"You may read through {row['name']}, and not change anything with it.")
 
     def _bounded(self, row: dict, operation: dict, params: dict) -> None:
         if row["allowed"]:
@@ -333,6 +366,7 @@ class Connectors:
 
     def join(self, second) -> None:
         self.second = second
+        self.access.join(second)
         second.handle("connection.write", ("risk.approve",), self._open_up, "connection.manage")
 
     def _open_up(self, connection_id: str, payload: dict) -> None:
@@ -373,6 +407,9 @@ class Connectors:
     ) -> dict:
         info, team = manifest(connector), self.place({"team": team, "personal": personal})
         values, limits, me = check_fields(info["fields"], given), self.limits(connector, allowed), access.current()
+        identity = self.db.shared and info["category"] == "Identity"
+        if identity:
+            access.require("connection.identity", team)
         secret_ids = {f["id"] for f in info["fields"] if f.get("type") == "secret"}
         ref = self.vault.put({k: v for k, v in values.items() if k in secret_ids})
         config = {k: v for k, v in values.items() if k not in secret_ids}
@@ -386,7 +423,7 @@ class Connectors:
         read_only = read_only or bool(waits)  # until someone agreed
         with self.db.write() as db:
             db.execute(
-                "INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,allowed,read_only,owner_id,owner,keyed,personal) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO connections(id,connector,name,config,secret_ref,created,team_id,allowed,read_only,owner_id,owner,keyed,personal,guard) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     row["id"],
                     connector,
@@ -401,6 +438,7 @@ class Connectors:
                     me.name,
                     time.time(),
                     int(bool(personal)),
+                    IDENTITY if identity and not personal else OPEN,
                 ),
             )
             log(

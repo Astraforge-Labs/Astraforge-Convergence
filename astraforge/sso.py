@@ -26,7 +26,7 @@ from .accounts import Accounts, Refused, digest
 from .db import Database, new_id
 from .errors import AppError, Conflict, NotFound, ServiceError
 from .history import log
-from .people import People
+from .people import MEMBER, People
 from .vault import Vault
 
 ALGORITHMS = (
@@ -664,6 +664,9 @@ class SignOn:
             return known["person_id"]
         name = str(claims.get("name") or claims.get("preferred_username") or claims.get("email") or "New person")
         email = str(claims.get("email") or claims.get("preferred_username") or "")
+        baseline = not self.directory.mappings(
+            row["id"]
+        )  # roles are given here, so a new person starts with only their own things
         provisioned = self.db.one(
             "SELECT id,status FROM people WHERE external_id=?", f"{row['id']}:{claims.get(row['match_claim'])}"
         )
@@ -671,7 +674,7 @@ class SignOn:
             provisioned
             and provisioned["status"] != "active"
             or not provisioned
-            and not (row["add_people"] and self.directory.wanted(row["id"], values))
+            and not (row["add_people"] and (self.directory.wanted(row["id"], values) or baseline))
         ):
             raise Refused(NOT_CONNECTED)  # nothing is stored about someone without access
         person = (
@@ -688,6 +691,9 @@ class SignOn:
                 "INSERT INTO identities VALUES(?,?,?) ON CONFLICT(provider_id,subject) DO NOTHING",
                 (row["id"], claims["sub"], person),
             )
+        if baseline and not provisioned:
+            with access.acting_as(access.SETUP):
+                self.people.give(person, MEMBER, access.OWN, source="signin")
         return self.db.one(
             "SELECT person_id FROM identities WHERE provider_id=? AND subject=?", row["id"], claims["sub"]
         )["person_id"]

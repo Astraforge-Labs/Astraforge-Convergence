@@ -187,6 +187,15 @@ class ControlTests(SwitchTests):
         entra = next(p for p in self.sso.list()["providers"] if p["id"] == self.provider)
         self.assertEqual((entra["people"], entra["shut_out"]), (1, [{"id": self.asha.id, "name": "Asha"}]))
 
+    def test_everyone_from_the_company_starts_with_only_their_own_things(self):
+        with access.acting_as(self.admin):
+            self.sso.save({**self.settings, "add_people": True, "mappings": []}, self.provider)
+        who = self.app.accounts.who(self.company("nobody-yet", name="Nia", email="nia@example.com"))
+        self.assertEqual((who.name, set(who.rights)), ("Nia", {access.OWN}))
+        self.assertFalse(who.can("work.read"))
+        again = self.app.accounts.who(self.company("nobody-yet"))
+        self.assertEqual((again.id, again.rights), (who.id, who.rights))  # the next sign-in takes nothing away
+
     # -- only the company sign-in ---------------------------------------------------------------
     def sign_in_here(self, email, key):
         return self.app.accounts.sign_in(email, WORD, self.code(key), "2.2.2.2")

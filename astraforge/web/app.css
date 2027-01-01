@@ -443,14 +443,14 @@ a.btn:not(.btn-primary) {
     max-width: 120px;
   }
 }
-.map-row {
+.grant-row {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: var(--s2);
   align-items: center;
 }
-.map-row .input,
-.map-row .select {
+.grant-row .input,
+.grant-row .select {
   width: 100%;
   min-width: 0;
 }
@@ -461,14 +461,14 @@ a.btn:not(.btn-primary) {
   text-align: center;
 }
 @media (max-width: 600px) {
-  .map-row {
+  .grant-row {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .map-row > :nth-child(2),
-  .map-row > :nth-child(3) {
+  .grant-row > :nth-child(2),
+  .grant-row > :nth-child(3) {
     grid-column: 1;
   }
-  .map-row > :last-child {
+  .grant-row > :last-child {
     grid-area: 1/2;
   }
 }

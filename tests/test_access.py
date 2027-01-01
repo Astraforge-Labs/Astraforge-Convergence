@@ -179,6 +179,8 @@ EXPECTED = {
     "DELETE /api/identity/providers/<id>": "org.signin",
     "PUT /api/identity/providers/<id>/enabled": "org.signin",
     "PUT /api/identity/only-company": "org.signin",
+    "GET /api/connections/<id>/access": "connection.read",
+    "PUT /api/connections/<id>/access": "connection.read",
     "GET /api/teams/<id>/invitations": "team.manage",
     "DELETE /api/invitations/<id>": "team.manage",
     "GET /api/applications": "application.read",

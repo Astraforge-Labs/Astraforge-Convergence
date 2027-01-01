@@ -10,7 +10,7 @@ import secrets
 import time
 
 from . import access
-from .access import EVERYWHERE, PERMISSIONS, PERSONAL_TEAM, STRONG, Actor
+from .access import CONFLICTS, EVERYWHERE, OWN, PERMISSIONS, PERSONAL_TEAM, STRONG, Actor
 from .db import Database, new_id
 from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import log
@@ -30,6 +30,7 @@ _ORGANIZATION = "app.use model.read model.use ai.change team.read team.manage or
 BUILT_IN = {
     role: (name, frozenset(text.split()))
     for role, name, text in (
+        ("member", "Member", "app.use model.read model.use"),
         ("executive", "Executive", f"app.use application.read team.read model.read model.use ai.change {_TOTALS}"),
         ("manager", "Manager", f"{_BASE} {_AI} work.comment {_TOTALS}"),
         ("product_owner", "Product owner", f"{_BASE} {_AI} {_WORK} work.plan work.manage report.read report.release"),
@@ -75,6 +76,11 @@ BUILT_IN = {
         ("partner", "Partner from outside", "app.use team.read work.read work.comment work.edit"),
         ("access_admin", "Access administrator", _ORGANIZATION),
         (
+            "iam_admin",
+            "IAM administrator",
+            f"{_BASE} {_AI} work.comment {_LINKS} connection.change connection.manage connection.own connection.identity history.read",
+        ),
+        (
             "integration_owner",
             "Integration owner",
             "app.use team.read application.read connection.read connection.manage model.read model.manage app.ai",
@@ -86,7 +92,7 @@ BUILT_IN = {
         ),
     )
 }
-ADMIN = "platform_admin"
+ADMIN, MEMBER = "platform_admin", "member"
 
 
 def _name(value, limit: int = 80) -> str:
@@ -156,6 +162,8 @@ class People:
         return (
             "everywhere"
             if team == EVERYWHERE
+            else "with only their own things"
+            if team == OWN
             else f"in every team of {self._division(team)}"
             if self._division(team)
             else f"in {(self.db.one('SELECT name FROM teams WHERE id=?', team) or {'name': 'a team'})['name']}"
@@ -289,11 +297,14 @@ class People:
         return (self.db.one("SELECT name FROM divisions WHERE id=?", place) or {"name": ""})["name"]
 
     def _wide(self, place: str) -> bool:
-        """Everywhere, or in a whole division."""
-        return place == EVERYWHERE or bool(self._division(place))
+        """Everywhere, in a whole division, or in no team at all."""
+        return place in (EVERYWHERE, OWN) or bool(self._division(place))
 
     def _team(self, team: str, permission: str) -> None:
         """Checks that the team exists for this person, and that they hold the permission there."""
+        if team == OWN:  # nobody's team, so only an administrator adds people to it
+            access.require("org.manage", EVERYWHERE)
+            return
         exists = team == EVERYWHERE or self.db.one("SELECT 1 AS ok FROM teams WHERE id=?", team)
         person = access.current()
         if (
@@ -316,11 +327,19 @@ class People:
         roles = self.db.rows(
             "SELECT m.person_id,m.team_id AS team,m.role_id AS role,m.source,m.ends FROM memberships m"
         )
+        holds = {
+            r["id"]: frozenset(json.loads(r["permissions"])) for r in self.db.rows("SELECT id,permissions FROM roles")
+        }
+        places = self._places()
         for row in rows:
             row["signs_in"] = [n for n, who in (("password", password), ("company", company)) if row["id"] in who]
-            row["roles"] = [
-                {k: v for k, v in r.items() if k != "person_id"} for r in roles if r["person_id"] == row["id"]
-            ]
+            own = [r for r in roles if r["person_id"] == row["id"]]
+            row["roles"] = [{k: v for k, v in r.items() if k != "person_id"} for r in own]
+            rights: dict[str, frozenset[str]] = {}
+            for r in own:
+                if r["ends"] is None or r["ends"] > time.time():
+                    rights[r["team"]] = rights.get(r["team"], frozenset()) | holds.get(r["role"], frozenset())
+            row["conflicts"] = _conflicts(rights, places) if row["status"] == "active" else []
         return rows
 
     def members(self, team: str) -> list[dict]:
@@ -373,7 +392,19 @@ class People:
             person.can(p, team) for p in json.loads(found["permissions"]) if p in PERMISSIONS
         ):
             raise Forbidden("This role has rights that you do not have. Ask a platform administrator.")
+        if team == OWN and role != MEMBER:
+            raise AppError("Without a team, somebody can only be a member. Choose a team for this role.")
         return found
+
+    def conflicts(self, person: str) -> list[str]:
+        """Where one person holds two rights that should be apart, in words."""
+        who = self.actor(person)
+        return _conflicts(who.rights, self._places()) if who else []
+
+    def _places(self) -> dict[str, str]:
+        return {
+            r["id"]: r["name"] for r in self.db.rows("SELECT id,name FROM teams UNION SELECT id,name FROM divisions")
+        }
 
     def give(self, person: str, role: str, team: str, ends: float | None = None, source: str = "manual") -> dict | None:
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
@@ -394,6 +425,7 @@ class People:
             )
             if waits:
                 return waits
+        before = set(self.conflicts(person))
         with self.db.write() as db:
             db.execute(
                 "INSERT INTO memberships VALUES(?,?,?,?,?,?) ON CONFLICT(person_id,team_id,role_id) DO UPDATE SET ends=excluded.ends",
@@ -407,6 +439,8 @@ class People:
                 item=person,
                 after={"role": found["name"], "source": source, "ends": ends, "everywhere": team == EVERYWHERE},
             )
+        new = sorted(set(self.conflicts(person)) - before)
+        return {"conflicts": [f"{who['name']} now {c}" for c in new]} if new else None
 
     def take(self, person: str, role: str, team: str) -> None:
         self._team(team, "org.manage" if team == EVERYWHERE else "team.manage")
@@ -715,6 +749,16 @@ class People:
             person = self.add_person(row["name"], row["email"])
             self.give(person, row["role_id"], row["team_id"], source="invitation")
         return person
+
+
+def _conflicts(rights: dict[str, frozenset[str]], names: dict[str, str]) -> list[str]:
+    everywhere = rights.get(EVERYWHERE, frozenset())
+    return [
+        f"{text}, {'everywhere' if team == EVERYWHERE else 'in ' + names.get(team, 'a team')}"
+        for team, held in rights.items()
+        for one, other, text in CONFLICTS
+        if {one, other} <= held | everywhere and (team == EVERYWHERE or not {one, other} <= everywhere)
+    ]
 
 
 def _counts(row) -> frozenset[str]:

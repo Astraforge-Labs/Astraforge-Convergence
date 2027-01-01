@@ -1169,15 +1169,28 @@ def delete_task(app, q, id):
 @route("GET", "/api/connectors", "connection.read")
 def connectors(app, q):
     limits = {k: {"word": v["word"], "help": v["help"]} for k, v in connector.LIMITS.items()}
+    there = {c["connector"] for c in app.connectors.list(settings=True)}
     return [
         {**{k: v for k, v in c.items() if k not in ("auth", "test", "headers", "base")}, "limit": limits.get(c["id"])}
         for c in connector.catalog().values()
+        if c["category"] != "Identity" or c["id"] in there or access.current().can("connection.identity")
     ]
 
 
 @route("GET", "/api/connections", "connection.read")
 def connections(app, q):
-    return app.connectors.list()
+    """Those that this person may use, and with `settings` also those that they only set up."""
+    return app.connectors.list(settings=bool(q.get("settings")))
+
+
+@route("GET", "/api/connections/<id>/access", "connection.read")
+def connection_access(app, q, id):
+    return app.connectors.access.show(id)
+
+
+@route("PUT", "/api/connections/<id>/access", "connection.read")
+def change_connection_access(app, q, id):
+    return app.connectors.access.save(id, q.get("guard"), q.get("entries") or [])
 
 
 @route("POST", "/api/connections", "connection.read")  # and the right to manage them, or to connect an own account

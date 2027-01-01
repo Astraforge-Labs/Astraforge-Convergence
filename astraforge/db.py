@@ -544,6 +544,15 @@ UPDATE identity_providers SET kind='entra' WHERE issuer LIKE 'https://login.micr
 UPDATE identity_providers SET kind='okta' WHERE issuer LIKE 'https://%.okta.com%';
 UPDATE identity_providers SET tested=created WHERE enabled=1;
 """,
+    """
+-- Who may use a connection of a team. 0: everyone with a fitting role, 1: only the list, 2: the list and the IAM administrators.
+ALTER TABLE connections ADD COLUMN guard INTEGER NOT NULL DEFAULT 0;
+UPDATE connections SET guard=2 WHERE personal=0 AND connector IN ('auth0','cyberark-pam','entra-id','okta','sailpoint-isc');
+CREATE TABLE connection_access(
+  id TEXT PRIMARY KEY, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, team_id TEXT NOT NULL, kind TEXT NOT NULL, who TEXT NOT NULL,
+  level TEXT NOT NULL, ends REAL, by_id TEXT NOT NULL, created REAL NOT NULL, UNIQUE(connection_id, kind, who));
+CREATE INDEX connection_access_by_who ON connection_access(who);
+""",
 ]
 
 

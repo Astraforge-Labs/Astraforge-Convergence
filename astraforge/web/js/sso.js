@@ -82,7 +82,7 @@ function mappingRow(m) {
     role = select(roles, m?.role || "developer", {"aria-label": "Role"});
   const row = h(
     "div",
-    {class: "map-row"},
+    {class: "grant-row"},
     value,
     team,
     role,
@@ -149,7 +149,11 @@ function edit(p) {
             "label",
             {class: "check-row"},
             add,
-            h("span", {}, "Add people at their first sign-in, when one of their groups stands here."),
+            h(
+              "span",
+              {},
+              "Add people at their first sign-in. With mappings, only those with one of these groups. Without, everyone your provider lets in starts with only their own things.",
+            ),
           ),
           h(
             "div",
