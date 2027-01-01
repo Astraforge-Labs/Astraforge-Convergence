@@ -137,6 +137,12 @@ class SwitchTests(SignOnCase):
                 self.sso.disconnect(self.provider)
         with self.assertRaises(Refused):
             self.company()
+        with access.acting_as(access.SYSTEM):
+            rows = self.app.db.rows("SELECT event,result FROM activity WHERE event LIKE 'account.%' ORDER BY id")
+        events = [r["event"] for r in rows]
+        for event in ("account.connected", "account.password_off", "account.reset", "account.disconnected"):
+            self.assertEqual(events.count(event), 1, event)
+        self.assertNotIn(WORD, str(rows))
 
     def test_an_invitation_with_the_company_account(self):
         with access.acting_as(self.admin):

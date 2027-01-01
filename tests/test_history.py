@@ -82,6 +82,8 @@ SERVER_ONLY = {
     "POST /api/projects/<id>/guests",
     "DELETE /api/projects/<id>/guests/<person>",
     "DELETE /api/account/sessions/<id>",
+    "DELETE /api/account/password",  # tests/test_sso_switch.py, because it needs a company sign-in
+    "DELETE /api/account/ways/<id>",
     "PUT /api/closed/<kind>/<id>",
     "PUT /api/updates/teams/<id>",
     "POST /api/updates/release",
