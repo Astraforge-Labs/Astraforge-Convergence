@@ -8,6 +8,7 @@ import {
   empty,
   facts,
   field,
+  FREEDOM,
   get,
   h,
   head,
@@ -112,6 +113,44 @@ export async function change(next) {
   applyLook();
   if (shared) remember("look", {mode: look.mode, density: look.density});
   if (!shared || "name" in next || "brand" in next || "sections" in next) await put("/appearance", look);
+}
+/** The level that the person chose. What the organization does not allow is shown, and cannot be chosen. */
+function freedom(s) {
+  const order = FREEDOM.map(([id]) => id),
+    most = order.indexOf(s.most);
+  return h(
+    "div",
+    {class: "stack freedom", role: "radiogroup", "aria-label": "What the AI may do by itself"},
+    FREEDOM.map(([id, name, text], n) =>
+      h(
+        "label",
+        {class: "check-row"},
+        h("input", {
+          type: "radio",
+          name: "level",
+          checked: n === Math.min(order.indexOf(s.level), most),
+          disabled: n > most,
+          onchange: async () => {
+            try {
+              await put("/day/settings", {level: id});
+              s.level = id;
+              toast("Saved");
+            } catch (error) {
+              toast(error.message);
+              render();
+            }
+          },
+        }),
+        h(
+          "span",
+          {},
+          h("strong", {}, name),
+          ` ${text}`,
+          n > most ? h("span", {class: "muted"}, " Your organization does not allow this.") : null,
+        ),
+      ),
+    ),
+  );
 }
 const setting = (title, text, control) =>
   h("div", {class: "setting"}, h("div", {}, h("h3", {}, title), h("p", {}, text)), control);
@@ -346,11 +385,12 @@ async function yourDay() {
       "section",
       {class: "setting-group"},
       h("h2", {}, "What the AI may do by itself"),
-      on(
-        "ask",
-        "Ask me before everything",
-        "Off: small things that can be taken back happen at once, such as a to-do, a new time or a moved ticket. Messages to people, changes in other tools and what cannot be taken back always ask first.",
+      h(
+        "p",
+        {class: "muted"},
+        "It never has more rights than you, and it never follows an order that stands in a file, a mail or a page.",
       ),
+      freedom(s),
     ),
     h(
       "section",

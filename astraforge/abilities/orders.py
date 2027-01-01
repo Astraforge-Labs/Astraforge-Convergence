@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Reads the person's own message as a list of orders, so that code and not the model decides what they asked for.
+"""Reads the person's own message as a list of orders, without a model.
 
-A change of something that exists starts without a further yes only when
+The model understands the person, and `rules.py` decides what runs at once. This reading is the second opinion for the few cases in
+which the model may have been misled: when text of other people is in front of it, when it is a small one, and before several items
+are deleted. Then a change of something that exists starts without a further yes only when
 
 1. every part of the message is understood, as an order or as a courtesy, and
 2. each effect of the change belongs to one of these orders: the same item, the same field and the same value.
@@ -248,7 +250,7 @@ class Reader:
     def _read(self) -> list[list[Order]]:
         """Every way to understand the whole message, each as the orders that it holds."""
         words = self.said.request
-        typed = self.said.typed if self.said.typed is not None else words
+        typed = self.said.typed
         if not words.strip() or len(words) > LONGEST or len(typed) != len(words):
             return []
         return self._parts(Text(words, typed), frozenset(), {})
@@ -471,7 +473,7 @@ class Reader:
         if not item[1] or not mine:
             return False
         if name.endswith((".remove", ".delete")):
-            return any(o.act == "delete" for o in mine)
+            return any(o.act in ("delete", "name") for o in mine)  # what is not needed can go
         if name in ("document.change", "sheet.change"):
             return not step["fields"] and any(o.act in ("write", "set", "title") for o in mine)
         return bool(step["fields"]) and all(
@@ -578,28 +580,33 @@ def clear(app, said, groups: list[tuple[str, list[dict]]], created: set[str] = f
     return any(all(reader.allows(name, s, way) for name, group in groups for s in group) for way in reader.ways)
 
 
+def _pasted(said) -> set[str]:
+    """Each pasted part of a message. One that is a whole value, such as a title, was chosen by the person."""
+    marks = "".join("\n" if t != w else "\0" if w.strip() else w for w, t in zip(said.request, said.typed, strict=True))
+    parts = [(m.start(), m.end()) for m in re.finditer(r"\n(?:\s*\n)*", marks)] if said.request != said.typed else []
+    return {clean(said.request[a:b]) for a, b in parts}
+
+
 def in_own_words(said, step: dict) -> bool:
     """Whether every text of something new stands in what the person has typed, so that no file has written it."""
-    text, body = said.typed if said.typed is not None else said.request, step["request"][2]
+    body, pasted = step["request"][2], _pasted(said)
     texts = [
         v
         for k, v in body.items()
         if isinstance(v, str) and v.strip() and k != "type" and not k.endswith(("_id", "due"))
     ]
-    return bool(texts) and all(mentions(text, v) or re.fullmatch(r"[\d:T-]{10,}", v) for v in texts)
+    return bool(texts) and all(
+        mentions(said.typed, v) or clean(v) in pasted or re.fullmatch(r"[\d:T-]{10,}", v) for v in texts
+    )
 
 
-def plainly(said, says: str, names: list[str]) -> bool:
-    """Whether a short typed message holds the verb and every name of a light change, and no condition or refusal."""
-    text = said.typed if said.typed is not None else said.request
+def named(app, said, step: dict) -> bool:
+    """Whether the person has typed the name of the item and every new value, in whatever sentence."""
+    item = (step.get("item") or {}).get("id")
     return (
-        0 < len(text.strip()) <= 200
-        and not HEDGE.search(text)
-        and not re.search(r"\b(?:not|never|don['’]?t)\b", text, re.I)
-        and not (text.rstrip().endswith("?") and not ASKED.search(text[: LEAD.match(text).end()]))
-        and any(re.search(rf"\b{word}\b", text, re.I) for word in says.split())
-        and bool(names)
-        and all(mentions(text, name) for name in names)
+        bool(step["fields"])
+        and (bool(item) and item == said.opened or any(mentions(said.typed, name) for name in names_of(app, step)))
+        and all(new not in (None, "") and mentions(said.typed, str(new)) for _, _, new in step["fields"])
     )
 
 
@@ -617,6 +624,58 @@ def names_of(app, step: dict) -> list[str]:
     }
     row = app.db.one(queries[kind], record) if kind in queries else None
     return [v for v in (row["a"], row["b"]) if v] if row else []
+
+
+STATE_WORDS = {  # what people say about a ticket in such a column
+    0: "backlog open reopen todo later",
+    1: "progress start begin began doing work working",
+    2: "review check test testing",
+    3: "done close finish complete resolve ready fixed through solved",
+}
+A_DAY = re.compile(
+    rf"\d|\b(?:today|tomorrow|week|month|year|{'|'.join(WEEKDAYS)}|{'|'.join(m for m in MONTHS if len(m) > 3 or m == 'may')})\b",
+    re.I,
+)
+
+
+def speaks_of_change(app, said, step: dict) -> bool:
+    """Whether the person spoke of every new value, in any words, such as "the late ones are through" for the column Done.
+
+    A plain question about the work asks for no change.
+    """
+    typed = said.typed.strip()
+    if not step["fields"] or typed.endswith("?") and not ASKED.search(typed):
+        return False
+    return all(_came_up(app, said, step, field, new) for field, _, new in step["fields"])
+
+
+def _came_up(app, said, step: dict, field: str, new) -> bool:
+    words = [str(new)] if new not in (None, "") else [field]
+    if field == "State":
+        row = app.db.one(
+            "SELECT p.design FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?", Reader.item(step)[1]
+        )
+        states = board.read(row["design"])["states"] if row else []
+        kind = next((s["category"] for s in states if s["name"] == new), None)
+        words.append(STATE_WORDS.get(kind, ""))
+    elif field in ("Due", "Until", "When"):
+        return bool(A_DAY.search(said.typed))
+    elif field == "Owner" and new == access.current().name:
+        words.append("mine myself")
+    elif field in ("Sprint", "Priority", "Points"):
+        words.append(field)
+    return said.spoke_of(words, now=True)
+
+
+def has_twin(app, step: dict) -> bool:
+    """Whether another item of this kind has the same name, so that the name alone does not say which one is meant."""
+    kind, record = Reader.item(step)
+    queries = {
+        "todo": "SELECT 1 AS n FROM todos a JOIN todos b ON b.person_id=a.person_id AND b.id<>a.id AND lower(b.text)=lower(a.text) WHERE a.id=? AND b.done IS NULL",
+        "event": "SELECT 1 AS n FROM events a JOIN events b ON b.person_id=a.person_id AND b.id<>a.id AND lower(b.title)=lower(a.title) WHERE a.id=? AND b.ends>=a.starts",
+        "made": "SELECT 1 AS n FROM made a JOIN made b ON b.person_id=a.person_id AND b.id<>a.id AND lower(b.title)=lower(a.title) WHERE a.id=?",
+    }
+    return kind in queries and bool(app.db.one(queries[kind], record))
 
 
 SPARED = re.compile(

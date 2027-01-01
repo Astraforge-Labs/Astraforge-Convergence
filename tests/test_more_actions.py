@@ -119,12 +119,12 @@ class MoreActions(test_plans.YesTests.__base__):
         self.assertEqual(shared(), 0)
 
     def test_the_own_day(self):
-        plan = self.run_(self.lea, {"do": "day.change", "from": 7, "to": 15, "ask": True})
+        plan = self.run_(self.lea, {"do": "day.change", "from": 7, "to": 15, "level": "ask"})
         with access.acting_as(self.lea):
             now = self.app.day.settings()
-            self.assertEqual((now["from"], now["to"], now["ask"]), (7, 15, True))
-            with self.assertRaisesRegex(AppError, "turns that off in Settings"):
-                self.app.plans.prepare({"do": "day.change", "ask": False}, {})
+            self.assertEqual((now["from"], now["to"], now["level"]), (7, 15, "ask"))
+            with self.assertRaisesRegex(AppError, "Only the person lets the AI do more"):
+                self.app.plans.prepare({"do": "day.change", "level": "auto"}, {})
         self.undo(self.lea, plan)
 
     def test_who_is_in_the_team(self):

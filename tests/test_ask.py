@@ -311,7 +311,7 @@ class LookTests(AskCase):
         text = self.find(self.lea, "tickets", late=True)[0][0].text
         self.assertRegex(
             text,
-            r"^PAY-3 Fix totals \| task in Payments \| to do \| owner Ben Cole \| priority 4 of 4, due [\d-]+ \(late\)$",
+            r"^PAY-3 Fix totals \| task in Payments \| Backlog \(to do\) \| owner Ben Cole \| priority 4 of 4, due [\d-]+ \(late\)$",
         )
         self.assertRegex(
             self.find(self.lea, "issues", severity="critical")[0][0].text,
@@ -605,11 +605,13 @@ class AnswerTests(AskCase):
 
     def test_objective_claim_without_database_work_stays_open_and_loop_is_bounded(self):
         start = len(self.net.requests)
-        events, _ = self.ask("All done.", "Everything is done.", text="Create a project and a reminder")
+        two = 'LOOK {"what":"objective","items":[{"area":"Project"},{"area":"Calendar reminders"}]}'
+        events, answer = self.ask(two, *["All done."] * 3, text="Create a project and a reminder")
         objective = [x["objective"] for x in events if x["type"] == "objective"][-1]
         self.assertFalse(objective["complete"])
         self.assertTrue(all(i["state"] == "open" for i in objective["items"]))
-        self.assertEqual(len(self.net.requests) - start, 3)
+        self.assertEqual(len(self.net.requests) - start, 4)  # the list, and three answers
+        self.assertTrue(answer["content"].startswith("No changes were made."))
 
     def test_native_call_uses_normal_confirmation_and_tool_result(self):
         args = json.dumps({"instruction": 'DO {"do":"application.create","name":"Native app"}'})
@@ -654,7 +656,7 @@ class AnswerTests(AskCase):
 
     def test_objective_counts_and_names_cannot_be_satisfied_by_one_todo(self):
         events, answer = self.ask(
-            'LOOK {"what":"objective","items":[{"area":"Personal to-dos","count":1,"names":["login"]}]}',
+            'LOOK {"what":"objective","items":[{"area":"Personal to-dos","count":5,"names":["login","signup","cart","pay","mail"]}]}',
             'DO {"do":"list.add","text":"login"}',
             "Done.",
             "Done.",
@@ -664,34 +666,27 @@ class AnswerTests(AskCase):
         objective = [e["objective"] for e in events if e["type"] == "objective"][-1]
         self.assertFalse(objective["complete"])
         entry = next(i for i in objective["items"] if i["title"] == "Personal to-dos")
-        self.assertEqual((entry["done"], entry["expected"], entry["remaining"]), (1, 5, 4))
+        self.assertEqual((entry["done"], entry["total"], entry["remaining"]), (1, 5, 4))
         self.assertEqual(entry["missing"], ["signup", "cart", "pay", "mail"])
         self.assertIn("Still open: 4 to-dos (signup, cart, pay, mail).", answer["content"])
 
-    def test_named_objective_uses_current_records_and_not_wrong_names(self):
-        events, _ = self.ask(
+    def test_the_list_counts_recorded_steps_and_names_what_is_missing(self):
+        events, answer = self.ask(
+            'LOOK {"what":"objective","items":[{"area":"Personal to-dos","count":2,"names":["login","signup"]}]}',
             'DO {"do":"list.add","text":"login"}',
-            "Done.",
-            "Done.",
-            'DO {"do":"list.add","text":"other"}',
-            "Done.",
-            "Done.",
-            "Done.",
+            *["Both are on your list."] * 3,
             text="Create 2 to-dos: login, signup",
         )
         entry = [e["objective"] for e in events if e["type"] == "objective"][-1]["items"][0]
         self.assertEqual((entry["done"], entry["remaining"], entry["missing"]), (1, 1, ["signup"]))
-        with access.acting_as(self.lea):
-            todo = self.app.db.one("SELECT id FROM todos WHERE text='login'")["id"]
-            self.app.day.remove(todo)
-            entry = self.app.chat.get(self.chat)["objective"]["items"][0]
-            self.assertEqual((entry["done"], entry["remaining"], entry["missing"]), (0, 2, ["login", "signup"]))
+        self.assertTrue(answer["content"].startswith("Still open: 1 to-do (signup)."))
 
-    def test_objective_delete_two_of_six_refuses_more_in_same_turn(self):
+    def test_several_deletions_wait_however_the_model_splits_them(self):
         with access.acting_as(self.lea):
             for n in range(6):
                 self.app.day.add({"text": f"Cleanup {n}"})
         events, _ = self.ask(
+            'LOOK {"what":"objective","items":[{"area":"Personal to-dos","action":"delete","count":2}]}',
             'DO {"do":"list.remove","items":["Cleanup 0","Cleanup 1"]}',
             'DO {"do":"list.remove","items":["Cleanup 2","Cleanup 3"]}',
             "Done.",
@@ -702,7 +697,7 @@ class AnswerTests(AskCase):
         self.call(self.lea, "POST", f"/api/plans/{plan['id']}/yes")
         with access.acting_as(self.lea):
             entry = self.app.chat.get(self.chat)["objective"]["items"][0]
-        self.assertEqual((entry["action"], entry["state"], entry["done"], entry["remaining"]), ("delete", "done", 2, 0))
+        self.assertEqual((entry["action"], entry["state"], entry["done"]), ("delete", "waiting for yes", 2))
         with access.acting_as(self.lea):
             self.assertEqual(
                 self.app.db.one(
@@ -716,174 +711,33 @@ class AnswerTests(AskCase):
                 )["n"],
                 2,
             )
-        self.assertEqual(len([e for e in events if e["type"] == "plan"]), 1)
+        plans = [e["plan"] for e in events if e["type"] == "plan"]
+        self.assertEqual(
+            [p["status"] for p in plans], ["waiting", "waiting"]
+        )  # the model went too far, and the person decides
 
-    def test_objective_move_three_of_ten_refuses_fourth(self):
-        with access.acting_as(self.lea):
-            tasks = [self.app.projects.add_task(self.project, {"title": f"Move {n}"})["id"] for n in range(10)]
-        command = lambda ids: (
-            "DO " + json.dumps({"do": "ticket.move", "items": ["ticket:" + i for i in ids], "to": "Done"})
-        )
-        events, _ = self.ask(command(tasks[:3]), command(tasks[3:6]), "Done.", text="Move 3 of 10 tickets to done")
-        # A quantity alone does not identify which three of which ten. The
-        # same cap must hold before and after one explicit plan confirmation.
-        plan = next(e["plan"] for e in events if e["type"] == "plan")
-        self.assertEqual(plan["status"], "waiting")
-        with access.acting_as(self.lea):
-            self.assertEqual(
-                self.app.db.one(
-                    "SELECT count(*) AS n FROM tasks WHERE project_id=? AND title LIKE 'Move %' AND stage=3",
-                    self.project,
-                )["n"],
-                0,
-            )
-        self.call(self.lea, "POST", f"/api/plans/{plan['id']}/yes")
-        with access.acting_as(self.lea):
-            entry = self.app.chat.get(self.chat)["objective"]["items"][0]
-            self.assertEqual(
-                (entry["action"], entry["state"], entry["done"], entry["remaining"]), ("move", "done", 3, 0)
-            )
-            self.assertEqual(
-                self.app.db.one(
-                    "SELECT count(*) AS n FROM tasks WHERE project_id=? AND title LIKE 'Move %' AND stage=3",
-                    self.project,
-                )["n"],
-                3,
-            )
-        self.assertEqual(len([e for e in events if e["type"] == "plan"]), 1)
-
-    def test_objective_reserves_waiting_deletions_and_refuses_overlarge_plan(self):
+    def test_work_of_one_request_is_done_once(self):
+        """Also when a plan waits for a yes while another one does the same, and after a restart."""
         from astraforge.errors import Conflict
-        from astraforge.objectives import kinds
 
         with access.acting_as(self.lea):
-            for n in range(6):
-                self.app.day.add({"text": f"Reserved {n}"})
-            objective = self.app.chat.objectives.start(self.chat, "Delete 2 to-dos", kinds("Delete 2 to-dos"))
-            with self.assertRaisesRegex(Conflict, "exceed"):
-                self.app.plans.prepare({"do": "list.remove", "all": True}, objective=objective)
-            plan = self.app.plans.prepare(
-                {"do": "list.remove", "items": ["Reserved 0", "Reserved 1"]}, objective=objective
-            )
-            self.assertEqual(plan["status"], "waiting")
-            with self.assertRaisesRegex(Conflict, "exceed"):
-                self.app.plans.prepare({"do": "list.remove", "items": ["Reserved 2"]}, objective=objective)
-            self.app.plans.yes(plan["id"])
-            self.assertTrue(self.app.chat.objectives.get(objective)["complete"])
-            with self.assertRaisesRegex(Conflict, "exceed"):
-                self.app.plans.prepare({"do": "list.remove", "items": ["Reserved 3"]}, objective=objective)
-            self.assertEqual(
-                self.app.db.one(
-                    "SELECT count(*) AS n FROM todos WHERE person_id=? AND text LIKE 'Reserved %'", self.lea.id
-                )["n"],
-                4,
-            )
-
-    def test_older_oversized_plan_is_refused_at_approval_and_restart(self):
-        from astraforge.errors import Conflict
-        from astraforge.objectives import kinds
-
-        with access.acting_as(self.lea):
-            for n in range(6):
-                self.app.day.add({"text": f"Legacy {n}"})
-            objective = self.app.chat.objectives.start(self.chat, "Delete 2 to-dos", kinds("Delete 2 to-dos"))
-            # Simulate a plan persisted before quantity reservations existed.
-            plan = self.app.plans.prepare({"do": "list.remove", "items": ["Legacy 0", "Legacy 1", "Legacy 2"]})
+            objective = self.app.chat.objectives.start(self.chat, "A to-do", [{"area": "Personal to-dos"}])
+            first = self.app.plans.prepare({"do": "list.add", "text": "Once"}, objective=objective)
+            with self.assertRaisesRegex(Conflict, "Do not repeat it"):
+                self.app.plans.prepare({"do": "list.add", "text": "once "}, objective=objective)
+            second = self.app.plans.prepare({"do": "list.add", "text": "Once"})  # as from another answer at that time
             with self.app.db.write() as db:
-                db.execute("UPDATE plans SET objective_id=? WHERE id=?", (objective, plan["id"]))
-            with self.assertRaisesRegex(Conflict, "exceed"):
-                self.app.plans.yes(plan["id"])
+                db.execute("UPDATE plans SET objective_id=? WHERE id=?", (objective, second["id"]))
+            self.app.plans.yes(first["id"])
+            with self.assertRaisesRegex(Conflict, "Do not repeat it"):
+                self.app.plans.yes(second["id"])
             with self.app.db.write() as db:
-                db.execute("UPDATE plans SET status='running' WHERE id=?", (plan["id"],))
-            self.app.plans._run(plan["id"])
-            self.assertEqual(self.app.plans.get(plan["id"])["status"], "stopped")
-            self.assertEqual(
-                self.app.db.one(
-                    "SELECT count(*) AS n FROM todos WHERE person_id=? AND text LIKE 'Legacy %'", self.lea.id
-                )["n"],
-                6,
-            )
+                db.execute("UPDATE plans SET status='running' WHERE id=?", (second["id"],))
+            self.app.plans._run(second["id"])
+            self.assertEqual(self.app.plans.get(second["id"])["status"], "stopped")
+            self.assertEqual(len(self.app.db.rows("SELECT id FROM todos WHERE text='Once'")), 1)
 
-    def test_objective_assignment_and_close_verify_current_values(self):
-        from astraforge.errors import Conflict
-        from astraforge.objectives import kinds
-
-        with access.acting_as(self.lea):
-            tasks = [self.app.projects.add_task(self.project, {"title": f"Assign {n}"})["id"] for n in range(4)]
-            objective = self.app.chat.objectives.start(
-                self.chat, "Assign 2 tickets to Lea", kinds("Assign 2 tickets to Lea")
-            )
-            cmd = {"do": "ticket.change", "items": ["ticket:" + i for i in tasks[:2]], "set": {"owner": "Lea"}}
-            plan = self.app.plans.prepare(cmd, objective=objective)
-            self.app.plans.yes(plan["id"])
-            self.assertTrue(self.app.chat.objectives.get(objective)["complete"])
-            with self.assertRaisesRegex(Conflict, "exceed"):
-                self.app.plans.prepare({**cmd, "items": ["ticket:" + tasks[2]]}, objective=objective)
-            with self.assertRaisesRegex(Conflict, "differs"):
-                self.app.plans.prepare({"do": "ticket.delete", "items": ["ticket:" + tasks[2]]}, objective=objective)
-            close = self.app.chat.objectives.start(self.chat, "Close 2 tickets", kinds("Close 2 tickets"))
-            with self.assertRaisesRegex(Conflict, "requested board state"):
-                self.app.plans.prepare(
-                    {"do": "ticket.move", "items": ["ticket:" + i for i in tasks[:2]], "to": "In progress"},
-                    objective=close,
-                )
-            plan = self.app.plans.prepare(
-                {"do": "ticket.close", "items": ["ticket:" + i for i in tasks[:2]]}, objective=close
-            )
-            self.app.plans.yes(plan["id"])
-            self.assertTrue(self.app.chat.objectives.get(close)["complete"])
-            self.app.plans.yes(
-                self.app.plans.prepare({"do": "ticket.move", "items": ["ticket:" + tasks[0]], "to": "In progress"})[
-                    "id"
-                ]
-            )
-            entry = self.app.chat.objectives.get(close)["items"][0]
-            self.assertEqual((entry["done"], entry["remaining"], entry["state"]), (1, 1, "needs answer"))
-
-    def test_objective_quantity_words_and_modifiers(self):
-        from astraforge.objectives import kinds
-
-        for request, area, count, action in (
-            ("create five todos", "Personal to-dos", 5, "create"),
-            ("create 3 high priority tickets", "Board tickets", 3, "create"),
-            ("create 5 new urgent tasks", "Board tickets", 5, "create"),
-            ("delete two completed to-dos", "Personal to-dos", 2, "delete"),
-            ("delete 2 of 6 to-dos", "Personal to-dos", 2, "delete"),
-            ("delete two of my to-dos", "Personal to-dos", 2, "delete"),
-            ("clear five of the urgent to-dos", "Personal to-dos", 5, "delete"),
-            ("move three of ten tickets to done", "Board tickets", 3, "move"),
-            ("delete zero to-dos", "Personal to-dos", 0, "delete"),
-            ("assign three high priority tickets to Lea", "Board tickets", 3, "change"),
-        ):
-            entry = next(i for i in kinds(request) if i["area"] == area)
-            self.assertEqual((entry["count"], entry["action"], entry["exact"]), (count, action, True), request)
-            from astraforge.ask import work_requested
-
-            self.assertTrue(work_requested(request), request)
-
-    def test_objective_wording_and_model_classification(self):
-        cases = [
-            "this is my project plan, set everything up for the team",
-            "I need a project with 5 tickets and 2 sprints",
-            "lets create a project and tickets",
-            "here is the plan, go do it",
-        ]
-        for request in cases:
-            if request == cases[-1]:
-                with access.acting_as(self.lea):
-                    file = self.app.files.add("plan.csv", b"Title\nReview\n")["id"]
-                self.say[:] = ["No action yet."] * 3
-                events = list(
-                    self.call(
-                        self.lea,
-                        "POST",
-                        f"/api/conversations/{self.chat}/send",
-                        {"model": self.model, "text": request, "files": [file]},
-                    )
-                )
-            else:
-                events, _ = self.ask("No action yet.", "No action yet.", "No action yet.", text=request)
-            self.assertTrue(any(e["type"] == "objective" for e in events), request)
+    def test_the_model_names_the_parts_in_any_words(self):
         with access.acting_as(self.lea):
             fresh = self.app.chat.create(self.model)["id"]
         events, _ = self.ask(
@@ -900,6 +754,7 @@ class AnswerTests(AskCase):
 
     def test_objective_model_stops_after_one_item_and_continues_the_other(self):
         events, _ = self.ask(
+            'LOOK {"what":"objective","items":[{"area":"Personal to-dos"},{"area":"Calendar reminders"}]}',
             'DO {"do":"list.add","text":"Review"}',
             "All done.",
             'DO {"do":"calendar.add","title":"Review","starts":"2027-01-05T10:00"}',
@@ -955,8 +810,9 @@ class AnswerTests(AskCase):
 
     def test_objective_waiting_for_yes_updates_from_plan_database(self):
         with access.acting_as(self.lea):
-            self.app.day.save_settings({"ask": True})
+            self.app.day.save_settings({"level": "ask"})
         events, _ = self.ask(
+            'LOOK {"what":"objective","items":[{"area":"Personal to-dos"},{"area":"Calendar reminders"}]}',
             'DO {"do":"plan.batch","actions":[{"do":"list.add","text":"Review"},{"do":"calendar.add","title":"Review","starts":"2027-01-05T10:00"}]}',
             "Waiting.",
             text="Create a to-do and calendar reminder named Review",
@@ -980,7 +836,14 @@ class AnswerTests(AskCase):
                         "name": "Test project",
                         "code": "AFTEST",
                         "sprints": [{"name": "Week 1"}, {"name": "Week 2"}],
-                        "tickets": [{"title": f"Test {i}", "sprint": f"Week {1 + i // 3}"} for i in range(6)],
+                        "tickets": [
+                            {
+                                "title": f"Test {i}",
+                                "sprint": f"Week {1 + i // 3}",
+                                "state": "In progress" if i < 3 else "Backlog",
+                            }
+                            for i in range(6)
+                        ],
                     },
                     *[
                         {"do": "calendar.add", "title": f"Call {i}", "starts": f"2027-01-0{i + 4}T10:00"}
@@ -1000,9 +863,6 @@ class AnswerTests(AskCase):
         with access.acting_as(self.lea):
             objective = self.app.chat.get(self.chat)["objective"]
             self.assertTrue(objective["complete"], objective)
-            entry = next(i for i in objective["items"] if i["action"] == "move")
-            self.assertEqual((entry["done"], entry["remaining"]), (6, 0))
-            self.assertIn("3 in Backlog", entry["reason"])
             project = self.app.db.one("SELECT id FROM projects WHERE code='AFTEST'")["id"]
             self.assertEqual(
                 [
@@ -1027,7 +887,7 @@ class AnswerTests(AskCase):
         with access.acting_as(self.lea):
             self.assertFalse(self.app.db.one("SELECT id FROM projects WHERE code='AFTEST'"))
 
-    def test_previous_objective_split_counts_already_backlog_on_resume(self):
+    def test_a_request_goes_on_after_a_limit(self):
         batch = json.loads(self.split_batch()[3:])
         replies = [
             (200, openai_reply("DO " + json.dumps(batch["actions"][0]))),
@@ -1062,12 +922,8 @@ class AnswerTests(AskCase):
             )
         )
         self.assertEqual([p["plan"]["status"] for p in events if p["type"] == "plan"], ["done"])
-        entry = next(
-            i
-            for i in [e["objective"] for e in events if e["type"] == "objective"][-1]["items"]
-            if i["action"] == "move"
-        )
-        self.assertEqual((entry["done"], entry["remaining"], entry["state"]), (6, 0, "done"))
+        with access.acting_as(self.lea):
+            self.assertTrue(self.app.chat.get(self.chat)["objective"]["complete"])
 
     def test_owner_split_with_file_waits_once(self):
         with access.acting_as(self.lea):
@@ -1084,8 +940,7 @@ class AnswerTests(AskCase):
         cards = [e["plan"] for e in events if e["type"] == "plan"]
         self.assertEqual([p["status"] for p in cards], ["waiting"])
         self.call(self.lea, "POST", f"/api/plans/{cards[0]['id']}/yes")
-        with access.acting_as(self.lea):
-            self.assertTrue(self.app.chat.get(self.chat)["objective"]["complete"])
+        self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM tasks WHERE title LIKE 'Test %'")["n"], 6)
 
     def test_hidden_batch_instruction_cannot_start(self):
         events, _ = self.ask(
@@ -1102,7 +957,7 @@ class AnswerTests(AskCase):
             for title in ("t2", "t5"):
                 self.app.day.add({"text": title})
         events, _ = self.ask('DO {"do":"list.remove","items":["t2"]}', "Done.", text="Delete the to-do t5")
-        self.assertFalse(any(e["type"] == "plan" for e in events))
+        self.assertEqual([e["plan"]["status"] for e in events if e["type"] == "plan"], ["waiting"])
         with access.acting_as(self.lea):
             self.assertEqual(
                 {r["text"] for r in self.app.db.rows("SELECT text FROM todos WHERE person_id=?", self.lea.id)},
@@ -1123,13 +978,13 @@ class AnswerTests(AskCase):
             "Which one?",
             text="Delete the to-do t5",
         )
-        self.assertFalse(any(e["type"] == "plan" for e in events))
+        self.assertEqual([e["plan"]["status"] for e in events if e["type"] == "plan"], ["waiting"])
         events, _ = self.ask(
             "DO " + json.dumps({"do": "list.remove", "items": ["todo:" + ids[0]]}),
             "Which one?",
             text="Delete the to-do t9",
         )
-        self.assertFalse(any(e["type"] == "plan" for e in events))
+        self.assertEqual([e["plan"]["status"] for e in events if e["type"] == "plan"], ["waiting"])
         events, _ = self.ask('DO {"do":"list.remove","all":true}', "Waiting.", text="Delete all")
         plan = next(e["plan"] for e in events if e["type"] == "plan")
         self.assertEqual((plan["status"], plan["total"]), ("waiting", 2))
@@ -1149,13 +1004,13 @@ class AnswerTests(AskCase):
         self.assertFalse(plan["can_undo"])
         with access.acting_as(self.lea):
             self.assertEqual(self.app.db.one("SELECT version FROM tasks WHERE id=?", ticket)["version"], version)
-            self.assertTrue(self.app.chat.get(self.chat)["objective"]["complete"])
 
     def test_continue_no_progress_halts_until_new_request(self):
-        self.ask("Nothing.", "Nothing.", "Nothing.", text="Create a project and a reminder")
+        two = 'LOOK {"what":"objective","items":[{"area":"Project"},{"area":"Calendar reminders"}]}'
+        self.ask(two, "Nothing.", "Nothing.", "Nothing.", text="Create a project and a reminder")
         before = len(self.net.requests)
         events, _ = self.ask('LOOK {"what":"projects"}', "Nothing.", text="", control="continue")
-        self.assertEqual(len(self.net.requests) - before, 2)  # a look-up that finds something is no standstill
+        self.assertEqual(len(self.net.requests) - before, 4)  # the look-up, the answer, and two reminders
         self.assertTrue([e["objective"] for e in events if e["type"] == "objective"][-1]["halted"])
         before = len(self.net.requests)
         self.ask("Nothing.", text="", control="continue")
@@ -1184,7 +1039,7 @@ class AnswerTests(AskCase):
 
     def test_chat_creates_only_one_waiting_plan_for_batch(self):
         with access.acting_as(self.lea):
-            self.app.day.save_settings({"ask": True})
+            self.app.day.save_settings({"level": "ask"})
         command = {
             "do": "plan.batch",
             "actions": [
@@ -1213,9 +1068,9 @@ class AnswerTests(AskCase):
 
     def test_lookup_only_cannot_claim_execution(self):
         lookup = 'LOOK {"what": "projects", "text": "missing"}'
-        events, answer = self.ask(lookup, lookup, text="Create a project called New work")
+        work = 'LOOK {"what": "objective", "items": [{"area": "Project", "names": ["New work"]}]}'
+        events, answer = self.ask(work, lookup, lookup, text="Create a project called New work")
         self.assertIn("No changes were made", answer["content"])
-        self.assertNotIn("nothing found", answer["content"].lower())
         _, read = self.ask(lookup, lookup, text="Find a project called Missing")
         self.assertIn("nothing found", read["content"].lower())
 

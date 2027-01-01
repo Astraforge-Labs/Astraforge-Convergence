@@ -60,6 +60,27 @@ def catalog() -> dict[str, dict]:
     return {item["id"]: item for item in items}
 
 
+def called(info: dict) -> set[str]:
+    """What people call this tool: "Entra", "Microsoft Entra ID" and "entra-id" are the same."""
+    full = re.sub(r"\s*\(.*\)", "", info["name"]).casefold()
+    short = re.sub(r"^(?:microsoft|owasp|hashicorp) | (?:cloud|id)$", "", full)
+    first = short.split()[0]
+    alone = {first} if first not in ("azure", "power", "argo", "hugging", "key", "jira", "identity") else set()
+    return {info["id"], info["id"].replace("-", " "), full, short} | alone
+
+
+def named_in(text: str) -> list[dict]:
+    """The tools that these words name. The longest name counts first, so that "Azure DevOps" does not mean Azure too."""
+    items, left, found = catalog(), " ".join(text.casefold().split()), []
+    names = sorted(((name, i) for i, info in items.items() for name in called(info)), key=lambda n: -len(n[0]))
+    for name, record in names:
+        new = re.sub(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", " ", left)
+        if new != left:
+            left = new
+            found.append(record)
+    return [items[i] for i in dict.fromkeys(found)]
+
+
 def manifest(connector: str) -> dict:
     if connector not in catalog():
         raise NotFound("That connector is not available.")

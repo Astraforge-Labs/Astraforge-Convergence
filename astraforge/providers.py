@@ -640,7 +640,7 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
                     finish, ended = "SAFETY", True
             elif kind == "chatgpt":
                 step = event.get("type")
-                if step == "response.output_text.delta":
+                if step in ("response.output_text.delta", "response.refusal.delta"):  # a refusal is an answer too
                     text = event.get("delta", "")
                 elif (
                     native
@@ -701,10 +701,8 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
         raise ServiceError("The model stopped before finishing its answer.")
     reason = STOPS.get(finish, "complete")
     if native and calls and reason == "complete":
-        if len(calls) > 6:
-            raise ServiceError("The model sent too many tool calls at once. Ask for fewer.")
         decoded = []
-        for call in calls.values():
+        for call in list(calls.values())[:6]:  # it asks again for the rest when it has read these results
             line = _call_line(call.get("args"))
             if call.get("name") != TOOL_NAME or not line or (kind != "gemini" and not call.get("id")):
                 raise ServiceError("The model sent an invalid tool call. No calls from this response were used.")

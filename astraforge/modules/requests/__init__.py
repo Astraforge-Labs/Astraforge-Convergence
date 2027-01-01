@@ -108,7 +108,6 @@ def start(app) -> Requests:
         send,
         "The team can close the request again.",
         "The other team reads this.",
-        says="ask request report need want broken help support tell send",
     )
     app.plans.abilities["request.reply"] = Ability(
         "Add a message to an own request",
@@ -117,7 +116,6 @@ def start(app) -> Requests:
         reply,
         "This cannot be undone.",
         "The other team reads this.",
-        says="tell add reply answer write say request still",
     )
     app.plans.abilities["request.withdraw"] = Ability(
         "Withdraw an own request",
@@ -126,7 +124,6 @@ def start(app) -> Requests:
         withdraw_own,
         "This cannot be undone. You can ask again.",
         "The other team stops working on it.",
-        says="withdraw cancel stop request back need",
     )
     return service
 

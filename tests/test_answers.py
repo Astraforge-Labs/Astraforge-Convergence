@@ -14,7 +14,17 @@ def look(what, **data):
     return "LOOK " + json.dumps({"what": what, **data})
 
 
+def parts(*items):
+    """The list with which a model starts larger work: area, action, count and names of each part."""
+    return look(
+        "objective",
+        items=[{"area": a, "action": b, "count": c, "names": list(n)} for a, b, c, *n in items],
+    )
+
+
 class AnswerCase(OrderCase):
+    SIZE = 32000
+
     def objective(self):
         with access.acting_as(self.lea):
             return self.app.chat.get(self.chat)["objective"]
@@ -54,7 +64,8 @@ class GoOnTests(AnswerCase):
                 self.assertIn("Here it goes on.", answer["content"])
 
     def test_a_typed_continue_goes_on_with_open_work(self):
-        self.ask(do("list.add", text="a"), "Done.", "Done.", "Done.", text="Create 2 to-dos: a, b")
+        two = parts(("Personal to-dos", "create", 2, "a", "b"))
+        self.ask(two, do("list.add", text="a"), "Done.", "Done.", "Done.", text="Create 2 to-dos: a, b")
         self.assertFalse(self.objective()["complete"])
         events, _ = self.ask(do("list.add", text="b"), "Both are there.", text="continue please")
         self.assertEqual([p["status"] for p in self.plans(events)], ["done"])
@@ -62,13 +73,16 @@ class GoOnTests(AnswerCase):
 
     def test_a_look_up_is_no_standstill_after_a_yes(self):
         with access.acting_as(self.lea):
-            self.app.day.save_settings({"ask": True})
+            self.app.day.save_settings({"level": "ask"})
         events, _ = self.ask(
-            do("list.add", text="a"), "It waits for your yes.", text="Create a to-do a and a project Orders"
+            parts(("Personal to-dos", "create", 1), ("Project", "create", 1, "Orders")),
+            do("list.add", text="a"),
+            "It waits for your yes.",
+            text="Create a to-do a and a project Orders",
         )
         self.call(self.lea, "POST", f"/api/plans/{self.plans(events)[0]['id']}/yes")
         with access.acting_as(self.lea):
-            self.app.day.save_settings({"ask": False})
+            self.app.day.save_settings({"level": "normal"})
         events, answer = self.press(
             "continue",
             look("projects"),
@@ -93,7 +107,8 @@ class GoOnTests(AnswerCase):
         self.assertTrue(self.objective()["complete"])
 
     def test_buttons_leave_a_trace(self):
-        self.ask("I cannot.", "I cannot.", "I cannot.", text="Create a project and a reminder")
+        two = parts(("Project", "create", 1), ("Calendar reminders", "create", 1))
+        self.ask(two, "I cannot.", "I cannot.", "I cannot.", text="Create a project and a reminder")
         events, answer = self.press("stop")
         self.assertEqual(self.objective()["resolution"], "stopped")
         self.assertIn("Stopped by you", answer["content"])
@@ -111,26 +126,20 @@ class GoOnTests(AnswerCase):
 class WordsTests(AnswerCase):
     """What the person reads is what the records say."""
 
-    def test_a_missing_item_is_named_first(self):
+    def test_a_wrong_item_is_not_deleted(self):
+        """The model takes t1 for t5. The person never spoke of t1, so nothing happens without a yes."""
         ids = self.todos("t1", "t2")
-        _, answer = self.ask(do("list.remove", items=[ids["t1"]]), "Deleted t5.", text="Delete the to-do t5")
+        events, answer = self.ask(do("list.remove", items=[ids["t1"]]), "Deleted t5.", text="Delete the to-do t5")
+        self.assertEqual([p["status"] for p in self.plans(events)], ["waiting"])
         self.assertTrue(
-            answer["content"].startswith("No changes were made. I found no to-do called “t5”"), answer["content"]
+            answer["content"].startswith("Nothing has changed yet. This waits for your yes"), answer["content"]
         )
-
-    def test_two_items_with_one_name_are_a_question(self):
-        ids = self.todos("t1")
-        with access.acting_as(self.lea):
-            for _ in range(2):
-                ids["t5"] = "todo:" + self.app.day.add({"text": "t5"})["id"]
-        _, answer = self.ask(do("list.remove", items=[ids["t5"]]), "Deleted t5.", text="Delete the to-do t5")
-        self.assertIn("2 to-dos fit to “t5”", answer["content"])
 
     def test_the_list_of_someone_else_is_not_revealed(self):
         with access.acting_as(self.ben):
             self.app.day.add({"text": "t5"})
         _, answer = self.ask(do("list.remove", item="t5"), "Deleted t5.", text="Delete the to-do t5")
-        self.assertIn("I found no to-do called “t5”", answer["content"])
+        self.assertIn("No changes were made. Nothing there fits to “t5”.", answer["content"])
 
     def test_what_waits_is_not_called_done(self):
         ids = self.todos("t1", "t2")
@@ -149,6 +158,7 @@ class WordsTests(AnswerCase):
     def test_background_work_is_not_called_open(self):
         tickets = [{"title": f"T{i}"} for i in range(25)]
         _, answer = self.ask(
+            parts(("Project", "create", 1, "Big"), ("Board tickets", "create", 25)),
             do("project.create", name="Big", code="BIG", tickets=tickets),
             "Big is ready.",
             text="Create a project Big with 25 tickets",
@@ -160,45 +170,58 @@ class WordsTests(AnswerCase):
         self.assertTrue(self.objective()["complete"])
 
     def test_left_out_work_is_named(self):
-        for text, line, missing in (
+        """The model names the parts of a request. What the records do not show in the end is said first, whatever the model claims."""
+        kickoff = do("calendar.add", title="Kickoff", starts="2031-01-10T10:00")
+        two = lambda *names: do("ticket.create", project="PAY", tickets=[{"title": n} for n in names])
+        tickets, todos, events = "Board tickets", "Personal to-dos", "Calendar reminders"
+        for wanted, line, missing in (
             (
-                "Create a project Demo with 2 tickets, a calendar event for the kickoff and a to-do to invite people",
+                [("Project", "create", 1, "Demo"), (tickets, "create", 2), (events, "create", 1), (todos, "create", 1)],
                 do("project.create", name="Demo", code="DEM", tickets=[{"title": "a"}, {"title": "b"}])
                 + "\n"
-                + do("calendar.add", title="Kickoff", starts="2031-01-10T10:00"),
+                + kickoff,
                 "1 to-do",
             ),
+            ([(tickets, "create", 2), (tickets, "change", 2)], two("c", "d"), "2 tickets to change"),
             (
-                "Create 2 tickets in PAY and assign them to Ben Cole",
-                do("ticket.create", project="PAY", tickets=[{"title": "c"}, {"title": "d"}]),
-                "2 tickets are without an owner",
-            ),
-            (
-                "Create 2 tickets in PAY with high priority, due on friday",
-                do("ticket.create", project="PAY", tickets=[{"title": "e"}, {"title": "f"}]),
-                "2 tickets are without the priority",
-            ),
-            (
-                "Create a project Epos with an epic and 5 stories below it",
+                [("Project", "create", 1, "Epos"), (tickets, "create", 6)],
                 do("project.create", name="Epos", code="EPO", tickets=[{"title": "Epic", "type": "epic"}]),
                 "5 tickets",
             ),
-            (
-                "Create tickets for login, signup and payment in PAY",
-                do("ticket.create", project="PAY", tickets=[{"title": "Login"}]),
-                "2 tickets",
-            ),
-            (
-                "Create a dozen tickets in PAY",
-                do("ticket.create", project="PAY", tickets=[{"title": "One"}]),
-                "11 tickets",
-            ),
-            ("Create a couple of sprints in PAY", do("sprint.create", project="PAY", name="X1"), "1 sprint"),
+            ([(tickets, "create", 3, "Login", "Signup", "Payment")], two("Login"), "2 tickets (Signup, Payment)"),
+            ([(tickets, "create", 12)], two("One"), "11 tickets"),
+            ([("Sprints", "create", 2)], do("sprint.create", project="PAY", name="X1"), "1 sprint"),
         ):
-            with self.subTest(text):
-                _, answer = self.ask(line, *["All of it is done."] * 4, text=text)
+            with self.subTest(missing):
+                _, answer = self.ask(parts(*wanted), line, *["All of it is done."] * 4, text="Do all of it")
                 self.assertFalse(self.objective()["complete"])
-                self.assertIn(missing, answer["content"].split("\n\n")[0])
+                self.assertEqual(answer["content"].split("\n\n")[0], f"Still open: {missing}.")
+
+    def test_other_names_for_the_same_work_leave_nothing_open(self):
+        """A model calls a move a change, a sprint "other work" and a ticket by its key. That is no open work."""
+        plan = do("ticket.plan", items=["PAY-6", "PAY-7"], sprint="X1")
+        for wanted, line in (
+            ([("Sprints", "create", 1, "the first sprint")], do("sprint.create", project="PAY", name="X1")),
+            ([("Board tickets", "change", 2, "PAY-6", "PAY-7")], plan),
+            ([("Other requested work", "change", 1)], do("board.change", project="PAY", add=["Testing"])),
+            ([("Project", "change", 1, "the board")], do("board.change", project="PAY", add=["Check"])),
+            ([("Sprints", "move", 1)], do("ticket.plan", items=["PAY-8"], sprint="X1")),
+        ):
+            with self.subTest(wanted):
+                _, answer = self.ask(parts(*wanted), line, "It is done.", text="do it")
+                self.assertEqual(answer["content"], "It is done.")
+                self.assertTrue(self.objective()["complete"])
+
+    def test_the_model_can_correct_its_list(self):
+        _, answer = self.ask(
+            parts(("Board tickets", "create", 3)),
+            do("ticket.create", project="PAY", tickets=[{"title": "c"}, {"title": "d"}]),
+            parts(("Board tickets", "create", 2)),
+            "Two tickets are there.",
+            text="make tickets for c and d",
+        )
+        self.assertEqual(answer["content"], "Two tickets are there.")
+        self.assertTrue(self.objective()["complete"])
 
     def test_the_model_can_repair_what_is_missing(self):
         events, answer = self.ask(
@@ -214,6 +237,7 @@ class WordsTests(AnswerCase):
 class AgainTests(AnswerCase):
     def test_a_failed_step_can_be_tried_in_another_form(self):
         events, answer = self.ask(
+            parts(("Project", "create", 1, "Payments two"), ("Board tickets", "create", 2)),
             do("project.create", name="Payments two", code="PAY", tickets=[{"title": "a"}, {"title": "b"}]),
             do("project.create", name="Payments two", code="PAYT", tickets=[{"title": "a"}, {"title": "b"}]),
             "Done with the code PAYT.",
@@ -268,7 +292,8 @@ class AgainTests(AnswerCase):
         self.assertEqual(len([t for t in self.titles() if t in ("Logo", "Text")]), 4)
 
     def test_a_changed_question_leaves_nothing_of_the_old_one(self):
-        self.ask("I cannot.", "I cannot.", "I cannot.", text="Create a project Alpha and a reminder for monday")
+        two = parts(("Project", "create", 1, "Alpha"), ("Calendar reminders", "create", 1))
+        self.ask(two, "I cannot.", "I cannot.", "I cannot.", text="Create a project Alpha and a reminder for monday")
         with access.acting_as(self.lea):
             question = self.app.chat.get(self.chat)["messages"][-2]["id"]
         self.ask("Paris.", text="What is the capital of France?", instead=question)

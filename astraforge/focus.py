@@ -159,7 +159,7 @@ class Focus:
 
     def _secure_setup(self, given: dict) -> dict:
         """Offer a human-operated form, never a write or model-supplied credential."""
-        from .connector import catalog
+        from .connector import catalog, named_in
 
         tab = given.get("tab")
         if tab not in ("connections", "models") or set(given) - {"tab", "setup", "open"}:
@@ -183,7 +183,8 @@ class Focus:
             }
         if not me.can("connection.read") or not (me.can("connection.manage") or me.can("connection.own")):
             raise NotFound("You may not add a connection. Ask someone who manages connections.")
-        info = catalog().get(str(given["setup"]).lower())
+        named = named_in(str(given["setup"]))
+        info = catalog().get(str(given["setup"]).lower()) or (named[0] if len(named) == 1 else None)
         if not info:
             raise AppError("Choose a supported service from Connections.")
         return {

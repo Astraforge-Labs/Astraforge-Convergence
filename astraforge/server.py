@@ -1553,7 +1553,9 @@ def chat_ideas(app, q):
 
 @route("GET", "/api/day", "app.use")
 def day_page(app, q):
-    return app.day.page(clock(q))
+    page = app.day.page(clock(q))
+    page["settings"]["most"] = app.models.control.policy()["level"]  # what the organization allows
+    return page
 
 
 @route("PUT", "/api/day/settings", "app.use")

@@ -553,6 +553,9 @@ CREATE TABLE connection_access(
   level TEXT NOT NULL, ends REAL, by_id TEXT NOT NULL, created REAL NOT NULL, UNIQUE(connection_id, kind, who));
 CREATE INDEX connection_access_by_who ON connection_access(who);
 """,
+    """
+ALTER TABLE models ADD COLUMN autonomy TEXT NOT NULL DEFAULT '';
+""",
 ]
 
 

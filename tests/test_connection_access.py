@@ -115,7 +115,9 @@ class ConnectionAccessTests(PeopleCase):
     def test_a_list_keeps_everyone_else_out(self):
         self.allow(self.code, ("role", "appsec_lead", "read"))
         self.assertEqual((self.sees(self.sam), self.sees(self.dev)), ({self.code}, set()))
-        shown = self.ask(self.lea, "GET", "/api/connections", {"settings": "1"})  # she sets it up, and is not on the list
+        shown = self.ask(
+            self.lea, "GET", "/api/connections", {"settings": "1"}
+        )  # she sets it up, and is not on the list
         self.assertEqual([(c["level"], c["manage"]) for c in shown], [("", True)])
         self.assertEqual(self.by_chat(self.lea), set())
         with self.assertRaisesRegex(Forbidden, "not on its list"):

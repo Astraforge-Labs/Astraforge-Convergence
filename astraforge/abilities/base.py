@@ -21,7 +21,7 @@ LIFE, MOST, AT_ONCE = (
 # abilities. It cannot dispatch arbitrary routes or approve another action.
 BATCH_CREATIONS = frozenset(("project.create", "ticket.create", "sprint.create", "list.add", "calendar.add"))
 BATCH_ACTIONS = 20
-BATCH_DIRECT_MAX = 100
+CREATED_AT_ONCE = 100  # new records that one answer may make without a yes
 BATCH_SAFE = BATCH_CREATIONS | {"ticket.move", "ticket.plan", "ticket.change"}
 
 RESCUE = 45  # seconds until another worker takes a small plan that nobody has finished
@@ -54,81 +54,34 @@ class Ability(NamedTuple):
     undo: str = CAN
     asks: str = ""  # why it always waits for a yes
     own: bool = False  # only the person sees the result
-    says: str = ""  # words of someone who wants this. After the AI has read something, at least one has to stand in what the person wrote
-    light: bool = False  # touches nothing that others rely on, so a short message with its verb and its names is enough
-
-
-SMALL_WORDS = {
-    "the",
-    "and",
-    "for",
-    "with",
-    "from",
-    "about",
-    "that",
-    "this",
-    "you",
-    "your",
-    "all",
-    "are",
-    "was",
-    "has",
-    "new",
-    "add",
-}
 
 
 class Said:
-    """What one question in the chat allows. The desk fills it while it answers."""
+    """What one question in the chat holds, and where its words came from. The answer fills it while it goes on."""
 
-    def __init__(self, words: str = "", own: str = "", strange: bool = False):
-        self.words, self.own, self.strange = (
-            words.lower(),
-            own.lower(),
-            strange,
-        )  # all words of the chat, those of the person, and whether the model has read long text of others
-        self.looked = strange
-        self.attached = strange
-        self.request = ""  # the current or resumed human request, never model text
-        self.typed = None  # same-length typed-only request, with pasted parts blanked
-        self.conversation = None
+    def __init__(self, request: str = "", typed: str | None = None, foreign: bool = False):
+        self.request = request  # the words of the person, never those of a model
+        self.typed = request if typed is None else typed  # the same, with each pasted part blanked out
+        self.earlier = ""  # what the person typed before in this conversation
+        self.foreign = foreign  # text that others may have written is in front of the model
+        self.nearby = False  # such text stands in an earlier message, so the model still sees it
+        self.titles = False  # the answer has looked up titles that others, or another tool, have written
+        self.pasted = False  # the whole request was pasted, so somebody else may have written it
+        self.small = False  # a small model, which misunderstands more often
+        self.autonomy = ""  # the most that this model may do by itself
+        self.level, self.level_of = "normal", "person"  # how far the AI may go, and who has set that. See `rules.level`
+        self.conversation: str | None = None
+        self.opened = ""  # the item that is open beside the chat
         self.offset = 0
         self.undo_previous = False
-        self.resuming = False
-        self.pasted = False  # the whole request was pasted, so somebody else may have written it
-        self.opened = ""  # the item that is open beside the chat
         self.count, self.done = 0, set()  # changes without a yes in this answer, and what they were
 
-    def names(self, item: dict | None) -> bool:
-        """The person has named this item themselves, or it is open beside the chat."""
-        return bool(item) and (
-            item["id"] == self.opened
-            or any(
-                re.search(r"(?<![\w-])" + re.escape(value.casefold()) + r"(?![\w-])", self.own)
-                for value in (item.get("title", ""), item.get("label", "") if item["kind"] == "ticket" else "")
-                if value
-            )
-        )
-
-    def wants(self, says: str) -> bool:
-        """The last messages of the person speak of such a change. A text that the model has read cannot fake that. Before it has read anything, a yes to its own question counts too."""
-        there = re.findall(
-            r"\w+", (self.typed.lower() if self.typed is not None else self.own if self.looked else self.words)[-1500:]
-        )
-        return any(t == w or len(w) > 3 and t.startswith(w.removesuffix("e")) for w in says.split() for t in there)
-
-    def knows(self, text: str) -> bool:
-        """Whether one word of it stands in the chat. A model sometimes adds something that nobody has spoken of."""
-        words = {w for w in re.findall(r"\w+", text.lower()) if len(w) > 2 or not w.isascii()} - SMALL_WORDS
-        there = set(re.findall(r"\w+", self.words))
-        return not words or any(
-            w in there
-            or not w.isascii()
-            and w in self.words
-            or len(w) > 3
-            and any(len(t) > 3 and (t.startswith(w) or w.startswith(t)) for t in there)
-            for w in words
-        )
+    def spoke_of(self, names: list[str], now=False) -> bool:
+        """Whether one word of these names came up, in any form. It tells a wrong item from the one that is meant."""
+        there = set(re.findall(r"\w+", (self.request if now else f"{self.earlier} {self.request}").casefold()))
+        words = [w for name in names for w in re.findall(r"\w+", name.casefold())]
+        words = [w for w in words if len(w) > 2 or not w.isalpha()] or words
+        return not words or any(w in there or len(w) > 3 and any(t.startswith(w) for t in there) for w in words)
 
 
 class Draft:
@@ -147,7 +100,7 @@ class Draft:
         self.conversation: str | None = None
         self.import_file: str | None = None
         self.objective: str | None = None
-        self.why, self.new = "", []  # why this one waits for a yes, and texts that the person should have said
+        self.why = ""  # why this one waits for a yes in any case
 
     def add(
         self,

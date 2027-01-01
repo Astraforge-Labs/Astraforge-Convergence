@@ -137,7 +137,6 @@ def start(app) -> Calendar:
         "starts, ends (the first and the last day, 2027-01-19)",
         away,
         asks="Your team sees it in the calendar.",
-        says="away holiday vacation leave off sick absent out travel",
     )
     app.focus.pages["calendar"] = Shown("Calendar", "app.use", "calendar", {})
     app.steps.append(
