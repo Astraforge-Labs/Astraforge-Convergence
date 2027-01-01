@@ -121,7 +121,7 @@ class Plans:
                 find_named_todo(self.db.rows, original["request"])  # says at once when it is missing or not clear
         ability.prepare(draft, data)
         if name == "list.remove" and data.get("all"):
-            draft.why = f"Review the {len(draft.steps)} items to be deleted."
+            draft.why = f"This deletes {len(draft.steps)} items, so look at them first."
         same = {json.dumps(s["request"], sort_keys=True) for s in draft.steps}
         if said and said.done >= same:  # a model that repeats itself does not do it twice
             raise AppError("This was done already in this answer. Do not write it again, and say that it is done.")
@@ -479,9 +479,9 @@ class Plans:
             and len(shown) > 1
             and not orders.clear(self.app, said, [(name, shown)])
         ):
-            return f"Review the {len(shown)} items to be deleted."
+            return f"This deletes {len(shown)} items, so look at them first."
         if said.attached and (draft.conversation or draft.objective or batch):
-            return "This request has attached or pasted material. Review the proposed changes first."
+            return "This request came with a file or pasted text, so look at it first."
 
         def creation(step):
             return (
@@ -499,7 +499,7 @@ class Plans:
         if batch and (
             not work_requested(authority) or said.strange or said.looked or draft.import_file or draft.undo != CAN
         ):
-            return "Review all of these changes together. Nothing starts without your yes."
+            return "These changes belong together, so look at them first."
         # "Assign them to Ben" and "move some to in progress" mean what this same request has created
         created = set()
         if draft.objective:
@@ -538,12 +538,12 @@ class Plans:
                             )
                         )
                         if not affirmative or not said.wants(a.says):
-                            return "Review the proposed creation: it was not clearly requested."
+                            return "I am not sure that you asked for this, so look at it first."
                         area = category(step)
                         # A generic creation verb cannot authorize creating a
                         # different kind of record. The model only proposes it.
                         extra = {
-                            "list.add": r"\b(?:list|to[ -]?do|remind)\b",
+                            "list.add": r"\b(?:list|to[ -]?dos?|remind(?:ers?)?)\b",
                             "calendar.add": r"\b(?:calendar|events?|meetings?|appointments?|calls?|reminders?|schedule|book)\b",
                             "document.make": r"\b(?:document|letter|report|file|word|pdf)\b",
                             "sheet.make": r"\b(?:table|sheet|spreadsheet|excel|csv)\b",
@@ -553,7 +553,7 @@ class Plans:
                         if (area, "create") not in permitted and not (
                             action in extra and re.search(extra[action], authority, re.I)
                         ):
-                            return "Review the proposed creation: this kind of record was not clearly requested."
+                            return "I am not sure that you asked for this, so look at it first."
                         path = step["request"][1]
                         parent = (
                             re.fullmatch(r"/api/projects/([0-9a-f]{32})/(?:tasks|sprints)", path)
@@ -562,19 +562,19 @@ class Plans:
                         )
                         if parent:
                             if not self._is_clear_project(parent[1], said):
-                                return "Which project should receive the new work? Review the proposed project first."
+                                return "You did not say which project, so check that this one is right."
                         if batch and ((category(step), step_action(step)) not in permitted or not step["back"]):
-                            return "Review all proposed creations first."
+                            return "These changes belong together, so look at them first."
                         continue
                     # Existing-record scope was checked across the whole message above.
             if not said.request.strip():
-                return "No direct instruction from the person. Review the proposed changes first."
+                return "Your message names no change, so look at this first."
         if said.resuming:
             permitted = {(i["area"], i["action"]) for i in kinds(said.request)}
             if not all(
                 (category(s), step_action(s)) in permitted and (s["back"] or s.get("already")) for s in draft.steps
             ):
-                return "This is outside the reversible work specified by the original request."
+                return "This goes beyond your first request, so look at it first."
         if said.looked and any(
             not said.wants(a.says)
             or said.strange

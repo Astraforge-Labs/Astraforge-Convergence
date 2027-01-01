@@ -967,6 +967,10 @@ code.block {
   text-decoration: underline 1px;
   text-underline-offset: 2px;
 }
+.msg-ai .agree,
+.msg-ai .show-link {
+  margin-block: var(--s2) var(--s3);
+}
 .msg-ai .prose + .note {
   margin-top: var(--s3);
 }
@@ -1494,6 +1498,12 @@ button.chip {
 .agree-warn .icon {
   flex: none;
   margin-top: 2px;
+}
+.msg-pressed {
+  text-align: right;
+}
+.agree.rest p {
+  margin: 0;
 }
 .agree header {
   display: flex;

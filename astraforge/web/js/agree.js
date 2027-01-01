@@ -99,6 +99,9 @@ export function diffView(rows) {
   );
 }
 const value = v => (v === "" || v === null || v === undefined ? "empty" : String(v));
+/** Something new does not repeat its own name, and a task is what every new ticket is. */
+const worth = c =>
+  c.fields.filter(([name, old, now]) => old !== null || (now !== c.text && !(name === "Type" && now === "Task")));
 const line = c =>
   h(
     "li",
@@ -112,11 +115,11 @@ const line = c =>
         c.text,
         c.item && c.item.label !== c.text ? [" ", refLink([c.item.kind, c.item.id, c.item.label, c.item.title])] : null,
       ),
-      c.fields.length
+      worth(c).length
         ? h(
             "ul",
             {class: "plan-fields small muted"},
-            c.fields.map(([name, old, now]) =>
+            worth(c).map(([name, old, now]) =>
               h(
                 "li",
                 {},

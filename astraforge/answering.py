@@ -20,7 +20,7 @@ from .ask import EACH, HELP_ROUNDS, ROUNDS, SMALL, pasted_ranges, wanted
 from .errors import AppError, Conflict, NotFound, UsageLimit
 from .history import log
 
-CONTROLS = ("continue", "accept", "stop")
+CONTROLS = ("continue", "next", "accept", "stop")  # "next" goes on by itself after the person said yes to a plan
 GO_ON = re.compile(
     r"\s*(?:please\s+|yes,?\s+|ok(?:ay)?,?\s+)?(?:continue|go on|go ahead|proceed|carry on|keep going)\s*(?:please\s*)?[.!]*\s*",
     re.I,
@@ -37,7 +37,7 @@ CLOSED = {"accept": "accepted", "stop": "stopped"}
 NOTES = {
     "accept": "Closed by you. What was still open was not checked.",
     "stop": "Stopped by you. What was done stays.",
-    "nothing new": "No further work was verified. Say what should be different, mark it as done, or stop it.",
+    "nothing new": "The model found nothing more that it could do.",
     "question": "The model needs an answer before continuing.",
     "offered": "Fill in the form that is offered, then continue.",
     "trouble": "One part could not be prepared. The chat says why.",
@@ -63,7 +63,11 @@ class Answer:
         self.chat, self.app, self.db, self.conversation = chat, chat.app, chat.db, conversation
         self.added = self.app.files.chosen(files)
         self.control = control if control in CONTROLS else ""
-        self.text = text if text.strip() or not self.control else self.control.capitalize()
+        self.text = (
+            text
+            if text.strip() or not self.control
+            else {"accept": "Mark as done", "stop": "Stop"}.get(self.control, "Continue")
+        )
         self.pasted = pasted_ranges(self.text, pasted)
         if not self.text.strip() and not self.added:
             raise AppError("Write a message first.")
@@ -236,7 +240,7 @@ class Answer:
         """Goes on with an open checklist, or starts one for a request that has several parts."""
         desk = self.desk
         latest = self.objectives.latest(self.conversation) if self.instead is None else None
-        goes_on = self.control == "continue" or GO_ON.fullmatch(desk.said.typed) and not self.added
+        goes_on = self.control in ("continue", "next") or GO_ON.fullmatch(desk.said.typed) and not self.added
         answers = (
             latest and not desk.write_requested and any(i["state"] == "needs answer" for i in latest["items"])
         )  # the person answers the question of the model

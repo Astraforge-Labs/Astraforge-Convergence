@@ -235,7 +235,7 @@ function answer(message, last, links) {
     actions.append(
       iconButton("refresh-cw", "Ask again, with the model that is chosen now", () => {
         const q = current.messages.at(-2);
-        return send(q.content, q);
+        return sendAgain(q.content, q);
       }),
     );
   if (last && ["length", "stopped"].includes(message.finish))
@@ -261,8 +261,44 @@ function answer(message, last, links) {
     actions,
   );
 }
+/** Asks a question again. When its answer has changed something, the person first says what happens to that. */
+async function sendAgain(text, question) {
+  const ids = current.messages.filter(m => m.id > question.id).flatMap(m => m.work?.plans || []),
+    plans = (await Promise.all(ids.map(id => get("/plans/" + id).catch(() => null)))).filter(
+      p => p?.done && ["done", "stopped", "running"].includes(p.status),
+    );
+  if (!plans.length) return send(text, question);
+  const box = dialog(
+    "This answer has changed something",
+    [
+      h(
+        "ul",
+        {},
+        plans.map(p => h("li", {}, p.title)),
+      ),
+      h("p", {class: "muted"}, "If it stays and you ask again, the same work may be done twice."),
+      button("Keep it and ask again", () => {
+        box.close();
+        send(text, question, false, {earlier: "keep"});
+      }),
+    ],
+    {
+      label: "Take it back and ask again",
+      submit: () => {
+        send(text, question, false, {earlier: "undo"});
+      },
+    },
+  );
+}
+const PRESSED = {
+  next: "After your yes",
+  continue: "You pressed Continue",
+  accept: "You marked this as done",
+  stop: "You stopped this",
+};
 /** What the person wrote. It can be changed, and then the conversation goes on from there. */
 function question(m) {
+  if (m.work?.control) return h("p", {class: "msg-pressed small muted"}, PRESSED[m.work.control]);
   const box = h(
     "div",
     {class: "msg-own"},
@@ -297,7 +333,7 @@ function question(m) {
               onsubmit: e => {
                 e.preventDefault();
                 if (text.value.trim() || editFiles.length)
-                  send(text.value, {...m, files: editFiles, work: {...m.work, pasted: ranges}});
+                  sendAgain(text.value, {...m, files: editFiles, work: {...m.work, pasted: ranges}});
               },
             },
             text,
@@ -402,106 +438,45 @@ function composer(placeholder) {
     ),
   );
 }
-function objectiveCard(o, live = false) {
-  const box = h("section", {class: "agree", "aria-label": "Objective progress", role: "status"});
-  const complete = o.items.filter(i => i.state === "done").length;
-  const waiting = o.items.some(i => i.state === "waiting for yes") || o.running;
-  const reset = o.retry_at ? new Date(o.retry_at * 1000) : null;
-  const clock = reset ? h("p", {class: "small muted"}) : null;
-  const tick = () => {
-    if (!clock || !box.isConnected) return;
-    const ms = Math.max(0, reset.getTime() - Date.now());
-    clock.textContent =
-      "Provider reset: " +
-      reset.toLocaleString() +
-      (ms ? ` (about ${Math.ceil(ms / 60000)} min remaining)` : " (time reached; provider must confirm access)");
-    if (ms) setTimeout(tick, Math.min(60000, ms));
-  };
-  const actions =
-    !live && !o.complete && !waiting && !stopper && !["accepted", "stopped"].includes(o.resolution)
-      ? o.halted
-        ? h(
-            "div",
-            {class: "btn-row"},
-            button("Mark as done", () => send("Mark the saved objective as done.")),
-            button("Change the request", () => {
-              $("#message")?.focus();
-              note("Describe the revised work in a new message.");
-            }),
-            button("Stop", () => send("Stop the saved objective.")),
-          )
-        : h(
-            "div",
-            {class: "btn-row"},
-            button("Continue", () => send("Continue the saved objective. Do not repeat verified work."), {
-              kind: "primary",
-            }),
-            button("Use another model", () => {
-              $("#model")?.focus();
-              note("Choose another model, then press Continue. Your recorded work stays here.");
-            }),
-          )
-      : null;
-  box.append(
-    ...[
-      h(
-        "header",
-        {},
-        h("h3", {class: "grow"}, "Objective progress"),
-        h("span", {class: "tag"}, `${complete} of ${o.items.length} areas`),
-      ),
-      h(
-        "p",
-        {class: "small muted"},
-        "Recorded operations, not a guarantee that every detail of the request is complete.",
-      ),
-      h(
-        "ul",
-        {class: "agree-list"},
-        o.items.map(i =>
-          h(
-            "li",
-            {},
-            h(
-              "div",
-              {class: "grow"},
-              h("strong", {}, i.action ? i.action[0].toUpperCase() + i.action.slice(1) + " " + i.title : i.title),
-              i.total ? h("p", {class: "small muted"}, `${i.done} of ${i.total} recorded changes done`) : null,
-              i.missing?.length ? h("p", {class: "small muted"}, "Missing: " + i.missing.join(", ")) : null,
-              i.remaining ? h("p", {class: "small muted"}, i.remaining + " remaining") : null,
-              i.reason ? h("p", {class: "small muted"}, i.reason) : null,
-            ),
-            h(
-              "span",
-              {
-                class:
-                  "tag " + (i.state === "done" ? "tag-success" : i.state === "failed" ? "tag-danger" : "tag-warning"),
-              },
-              i.state,
-            ),
-          ),
-        ),
-      ),
-      o.note ? h("p", {class: "small"}, o.note) : null,
-      clock,
-      actions,
-    ].filter(Boolean),
+/** What is left of a larger request, with the ways to go on. Nothing stands here when all is done or a change waits for a yes. */
+function restCard(o, said) {
+  const waits = o.running || o.items.some(i => i.state === "waiting for yes");
+  if (o.complete || waits || ["accepted", "stopped"].includes(o.resolution)) return null;
+  const reset = o.retry_at ? new Date(o.retry_at * 1000) : null,
+    press = (label, control, kind) => button(label, () => send("", null, false, {control}), {kind});
+  return h(
+    "section",
+    {class: "agree rest", "aria-label": "Not finished yet"},
+    h("header", {}, h("h3", {class: "grow"}, "Not finished yet")),
+    o.left && !said.includes(o.left) ? h("p", {}, `Still open: ${o.left}.`) : null,
+    o.note && !said.includes(o.note) ? h("p", {class: "small muted"}, o.note) : null,
+    reset && reset > new Date()
+      ? h("p", {class: "small muted"}, `Your provider allows more from ${reset.toLocaleString()}.`)
+      : null,
+    o.halted ? h("p", {class: "small muted"}, "To go on, say in your next message what should be different.") : null,
+    h(
+      "div",
+      {class: "btn-row"},
+      o.halted ? null : press("Continue", "continue", "primary"),
+      press("Mark as done", "accept"),
+      press("Stop", "stop"),
+    ),
   );
-  if (clock) setTimeout(tick, 0);
-  return box;
 }
 function thread() {
   const items = current?.messages || [],
+    rest = current?.objective,
+    asked = items.filter(m => m.role === "user").at(-1),
     links = !items.some(m => m.work?.looks?.length);
   return h(
     "div",
     {class: "scroll", id: "chatScroll", tabindex: "0", role: "region", "aria-label": "Conversation"},
-    items.length || current?.objective
+    items.length
       ? h(
           "div",
           {class: "thread", id: "thread"},
           items.map((m, i) => (m.role === "user" ? question(m) : answer(m, i === items.length - 1, links))),
-          current?.objective && !current.objective.complete && !stopper ? objectiveCard(current.objective) : null,
+          rest && !stopper && asked?.work?.objective === rest.id ? restCard(rest, items.at(-1).content) : null,
         )
       : h(
           "div",
@@ -1081,12 +1056,13 @@ async function addData() {
   );
 }
 /** `instead`: an earlier question that this one replaces, with its files. */
-async function send(forced, instead, sure) {
+/** Sends a message. `more` holds what a button adds: `control` for an open request, or `earlier` for the changes of a replaced answer. */
+async function send(forced, instead, sure, more = {}) {
   const text = forced ?? $("#message")?.value,
     pasted = instead ? instead.work?.pasted || [] : forced !== undefined ? [] : draftRanges,
     given = instead ? instead.files.filter(f => !f.gone).map(f => f.id) : forced !== undefined ? [] : ids(),
     model = $("#model")?.value;
-  if ((!text && !given.length && !instead) || !model || stopper) return;
+  if ((!text && !given.length && !instead && !more.control) || !model || stopper) return;
   const typed = $("#message").value,
     sentFiles = files,
     sentRanges = draftRanges;
@@ -1118,7 +1094,12 @@ async function send(forced, instead, sure) {
     const history_ = instead ? current.messages.filter(m => m.id < instead.id) : current.messages;
     current.messages = [
       ...history_,
-      {role: "user", content: text, files: instead ? instead.files : forced !== undefined ? [] : files, work: {pasted}},
+      {
+        role: "user",
+        content: text,
+        files: instead ? instead.files : forced !== undefined ? [] : files,
+        work: {pasted, control: more.control},
+      },
     ];
     current.model_id = model;
     if (forced === undefined) {
@@ -1150,6 +1131,7 @@ async function send(forced, instead, sure) {
         offset: offset(),
         page: from,
         sure,
+        ...more,
       }),
       signal: stopper.signal,
     });
@@ -1172,7 +1154,15 @@ async function send(forced, instead, sure) {
         ...(seen.length ? [looks(seen)] : []),
         ...parts,
         ...markdown(reply, {links: false}),
-        ...(progress && !progress.complete ? [objectiveCard(progress, true)] : []),
+        ...(progress && !progress.complete && progress.items.length > 1
+          ? [
+              h(
+                "p",
+                {class: "small muted"},
+                `${progress.items.filter(i => i.state === "done").length} of ${progress.items.length} parts done`,
+              ),
+            ]
+          : []),
       );
       if (follow) scroller.scrollTop = scroller.scrollHeight;
       painted = performance.now();
@@ -1252,7 +1242,7 @@ async function send(forced, instead, sure) {
     stopper = null;
     measure();
   }
-  if (again) await send(forced, instead, true);
+  if (again) await send(forced, instead, true, more);
 }
 // A human confirmation only authorizes the recorded plan. Continue remaining
 // work as a fresh turn with current rights; the backend makes new plans wait.
@@ -1271,7 +1261,7 @@ document.addEventListener("objective-plan", async event => {
       updated.objective.items.some(i => i.state === "open") &&
       !updated.objective.items.some(i => ["waiting for yes", "failed", "needs answer"].includes(i.state))
     ) {
-      await send("Continue the saved objective. Do not repeat verified work.");
+      await send("", null, false, {control: "next"});
     } else render();
   } catch (error) {
     note(error.message, true);

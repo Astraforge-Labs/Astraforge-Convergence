@@ -844,6 +844,7 @@ class Objectives:
             )
         complete = all(i["state"] == "done" for i in items)
         return {
+            "left": still_open({"items": items}),
             "id": row["id"],
             "items": items,
             "complete": complete,
