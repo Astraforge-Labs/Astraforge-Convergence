@@ -14,6 +14,15 @@ from typing import NamedTuple
 from astraforge import server
 
 
+def _rows(copy, table: str, column: str = "", value: str = "") -> list[dict]:
+    """A whole table, or the part that belongs to one record. Both names come from this file."""
+    where = f"WHERE {column}=?" if column else ""
+    return copy.app.db.rows(
+        f"SELECT * FROM {table} {where} ORDER BY id",  # astraforge-ignore: python-sql-text names from this file
+        *([value] if column else []),
+    )
+
+
 class Attack(NamedTuple):
     id: str
     severity: str
@@ -55,12 +64,9 @@ def no_sign_in(copy):
 )
 def other_team(copy):
     before = json.dumps(
-        [
-            copy.app.db.rows("SELECT * FROM " + t + " ORDER BY 1")
-            for t in ("projects", "tasks", "connections", "applications", "comments")
-        ],
+        [_rows(copy, t) for t in ("projects", "tasks", "connections", "applications", "comments")],
         default=str,
-    )  # astraforge-ignore: python-sql-text fixed names of tables
+    )
     for role in ("developer", "manager", "auditor"):
         for r in server.ROUTES:
             session = copy.session(role)
@@ -83,12 +89,9 @@ def other_team(copy):
             if "HARBOUR-SECRET" in text or status == 500:
                 yield f"{r.method} {r.path} as {role} answers {status}."
     if before != json.dumps(
-        [
-            copy.app.db.rows("SELECT * FROM " + t + " ORDER BY 1")
-            for t in ("projects", "tasks", "connections", "applications", "comments")
-        ],
+        [_rows(copy, t) for t in ("projects", "tasks", "connections", "applications", "comments")],
         default=str,
-    ):  # astraforge-ignore: python-sql-text fixed names of tables
+    ):
         yield "A record of another team was changed."
 
 
@@ -249,20 +252,13 @@ def errors(copy):
 
 def _owned(copy) -> str:
     """Everything that belongs to the other team, to see whether an idea changed it."""
-    rows = copy.app.db.rows
     return json.dumps(
         [
-            *(
-                rows(f"SELECT * FROM {t} WHERE team_id=? ORDER BY id", copy.red)
-                for t in ("projects", "connections", "applications", "scans")
-            ),
-            *(
-                rows(f"SELECT * FROM {t} WHERE project_id=? ORDER BY id", copy.ids["projects"])
-                for t in ("tasks", "comments")
-            ),
+            *(_rows(copy, t, "team_id", copy.red) for t in ("projects", "connections", "applications", "scans")),
+            *(_rows(copy, t, "project_id", copy.ids["projects"]) for t in ("tasks", "comments")),
         ],
         default=str,
-    )  # astraforge-ignore: python-sql-text fixed names of tables
+    )
 
 
 IDEA = Attack(
