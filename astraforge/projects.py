@@ -690,7 +690,7 @@ def assist_prompt(project: dict, question: str) -> str:
     names = {s["id"]: s["name"] for s in project["design"]["states"]}
     items = [
         {
-            "task": f"#{t['number']} {t['title']}",
+            "task": f"{project['code']}-{t['number']} {t['title']}",
             "type": t["type"],
             "status": names[t["state"]],
             "owner": t["owner"] or None,

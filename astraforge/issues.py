@@ -382,7 +382,8 @@ class Issues:
                 ).fetchall()
             ]
             task = db.execute(
-                "SELECT t.id,t.project_id,t.number,t.title,t.stage FROM tasks t WHERE t.id=?", (row["task_id"] or "",)
+                "SELECT t.id,t.project_id,t.number,t.title,t.stage,p.code FROM tasks t JOIN projects p ON p.id=t.project_id WHERE t.id=?",
+                (row["task_id"] or "",),
             ).fetchone()
         return {
             **self._shape(row, datetime.date.today().isoformat()),

@@ -113,7 +113,14 @@ export function planPage(project, people, {card, add, reload}) {
     scroll(
       "Plan",
       list,
-      closed.length ? h("section", {class: "plan-block"}, h("h2", {}, "Closed sprints"), closed.map(report)) : null,
+      closed.length
+        ? h(
+            "section",
+            {class: "plan-block"},
+            h("h2", {}, "Closed sprints"),
+            closed.map(s => report(s, project.code)),
+          )
+        : null,
     ),
   );
 }
@@ -234,7 +241,7 @@ function closeSprint(s, tasks, open, reload) {
     },
   );
 }
-function report(s) {
+function report(s, code) {
   const r = s.end_report,
     group = (title, list) =>
       list.length
@@ -245,7 +252,7 @@ function report(s) {
             h(
               "ul",
               {},
-              list.map(t => h("li", {}, `#${t.number} ${t.title}, ${pts(t.points)}`)),
+              list.map(t => h("li", {}, `${code}-${t.number} ${t.title}, ${pts(t.points)}`)),
             ),
           )
         : null;

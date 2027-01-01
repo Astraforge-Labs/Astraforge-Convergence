@@ -21,6 +21,12 @@
 
 ### Everything else
 
+- **A new role counts at once.** Whoever has the app open gets the new menu within seconds, without signing in again, and reads that their access has changed.
+- **A page that your role does not include says so,** and no longer shows an error about a conversation.
+- Fixed: in the server edition, a question in the chat was refused with "Choose a team first" when somebody had their own place and one team, or several teams, or all. Now it counts for a team of theirs that may use the model, and the strictest rule for sensitive data of their teams applies.
+- Fixed: administrators could set AI limits but not see the page for it, because that needed the right to read reports.
+- Fixed: "No team, only their own things" could not be saved as what new people start with.
+- A ticket has one number everywhere, such as PAY-12. The board and the home page wrote #12.
 - Fixed: work that moves from the personal edition into a team belongs to its person there. Before, its owner was called "You".
 - Fixed: a request to hand out security issues could stop the answer with an error.
 - **Administration, Single sign-on:** Entra ID, Okta and other providers beside each other, each with its own switch and its own button on the sign-in page. Entra ID needs only the tenant ID. **Test sign-in** tries everything and signs nobody in, and a provider can be enabled only after that. **Only the company sign-in** ends passwords for everyone but one or two emergency administrators. No change can leave you without an administrator who gets in.
