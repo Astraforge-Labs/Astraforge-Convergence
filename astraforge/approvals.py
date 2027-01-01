@@ -3,11 +3,12 @@
 
 An approval is stored with its full content, works once and expires after ten minutes.
 """
+
 from __future__ import annotations
 
 import json
 import time
-from typing import Callable
+from collections.abc import Callable
 
 from . import access
 from .db import Database, new_id
@@ -31,15 +32,28 @@ class Approvals:
             raise AppError("Unknown action.")
         ticket = {"id": new_id(), "summary": summary, "expires": time.time() + LIFETIME}
         with self.db.write() as db:
-            db.execute("INSERT INTO approvals(id,kind,payload,summary,expires,created,person_id,team_id) VALUES(?,?,?,?,?,?,?,?)",
-                       (ticket["id"], kind, json.dumps(payload), summary, ticket["expires"], time.time(), access.current().id, team))
+            db.execute(
+                "INSERT INTO approvals(id,kind,payload,summary,expires,created,person_id,team_id) VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    ticket["id"],
+                    kind,
+                    json.dumps(payload),
+                    summary,
+                    ticket["expires"],
+                    time.time(),
+                    access.current().id,
+                    team,
+                ),
+            )
             log(db, "approval.asked", summary, "waiting", team, ticket["id"])
         return ticket
 
     def confirm(self, ticket_id: str) -> dict:
         with self.db.write() as db:
             self.db.lock(db, "approvals", ticket_id)  # so that it runs once, also with several servers
-            row = db.execute("SELECT * FROM approvals WHERE id=? AND person_id=?", (ticket_id, access.current().id)).fetchone()
+            row = db.execute(
+                "SELECT * FROM approvals WHERE id=? AND person_id=?", (ticket_id, access.current().id)
+            ).fetchone()
             if not row or row["status"] != "waiting":
                 raise Conflict("This request was already used. Review the change again.")
             if row["kind"] not in self.handlers:

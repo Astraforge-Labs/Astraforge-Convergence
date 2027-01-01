@@ -3,6 +3,7 @@
 
 A gate decides who is asking. `respond` does the rest: page files, the API, limits, headers and errors.
 """
+
 from __future__ import annotations
 
 import json
@@ -11,24 +12,40 @@ import secrets
 import sys
 import threading
 import traceback
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Iterator, Mapping, Protocol
+from typing import Protocol
 from urllib.parse import parse_qsl, quote
 
 from . import access, modules, monitor
-from .guard import TooFast
 from .errors import AppError, Forbidden, NotFound
+from .guard import TooFast
 
 WEB = Path(__file__).resolve().parent / "web"
 MAX_BODY = 30 * 1024 * 1024
 HTML, JSON = "text/html; charset=utf-8", "application/json"
-TYPES = {".html": HTML, ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": JSON, ".txt": "text/plain; charset=utf-8"}
-POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; "
-          "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-HEADERS = {"Cache-Control": "no-store", "Content-Security-Policy": POLICY, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
-           "Cross-Origin-Resource-Policy": "same-origin", "Cross-Origin-Opener-Policy": "same-origin"}
+TYPES = {
+    ".html": HTML,
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".json": JSON,
+    ".txt": "text/plain; charset=utf-8",
+}
+POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+)
+HEADERS = {
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": POLICY,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
 
 
 @dataclass
@@ -54,7 +71,7 @@ class Request:
             raise AppError("That is too large.")
         try:
             value = json.loads(self.read(size) or b"{}")
-        except ValueError:
+        except (ValueError, RecursionError):  # also text that is nested thousands of levels deep
             raise AppError("The request could not be read.") from None
         if not isinstance(value, dict):
             raise AppError("The request could not be read.")
@@ -79,15 +96,29 @@ def json_response(status: int, value) -> Response:
 
 def page(status: int, title: str, text: str) -> Response:
     """A plain page. Both texts must be our own words, not something a person typed."""
-    return Response(status, f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><h1>{title}</h1><p>{text}</p>'.encode())
+    return Response(
+        status,
+        f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><h1>{title}</h1><p>{text}</p>'.encode(),
+    )
 
 
 def carry_on(query: dict) -> Response:
     """The way back from another service. Strict cookies do not travel with it, so a page of our own goes on from here."""
     state = str(query.get("state") or "")[:200]
-    page = state.partition("~")[0] if re.fullmatch(r"[a-z]{1,20}~[\w-]+", state) else "connections"  # our own word, and never an address
-    place = f"/#{page}/signed-in/" + quote(state, safe="") + "/" + quote(str(query.get("code") or query.get("error") or "")[:4000], safe="") + ("" if query.get("code") else "/refused")
-    return Response(200, f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><meta http-equiv="refresh" content="0;url={place}"><p>Going back to AstraForge.</p>'.encode())
+    page = (
+        state.partition("~")[0] if re.fullmatch(r"[a-z]{1,20}~[\w-]+", state) else "connections"
+    )  # our own word, and never an address
+    place = (
+        f"/#{page}/signed-in/"
+        + quote(state, safe="")
+        + "/"
+        + quote(str(query.get("code") or query.get("error") or "")[:4000], safe="")
+        + ("" if query.get("code") else "/refused")
+    )
+    return Response(
+        200,
+        f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><meta http-equiv="refresh" content="0;url={place}"><p>Going back to AstraForge.</p>'.encode(),
+    )
 
 
 class Gate(Protocol):
@@ -112,7 +143,9 @@ def respond(app, gate: Gate, request: Request) -> Response:
             answer.headers["Retry-After"] = str(exc.wait)
         return answer
     except (KeyError, TypeError, ValueError) as exc:
-        monitor.event("bad_request", "warning", error=type(exc).__name__) if monitor.on else print(f"Bad request to {request.path!r}: {type(exc).__name__}", file=sys.stderr)
+        monitor.event("bad_request", "warning", error=type(exc).__name__) if monitor.on else print(
+            f"Bad request to {request.path!r}: {type(exc).__name__}", file=sys.stderr
+        )
         return json_response(400, {"error": "Something in that request was missing or not valid."})
     except Exception as exc:
         reference = secrets.token_hex(4)
@@ -120,12 +153,15 @@ def respond(app, gate: Gate, request: Request) -> Response:
         place = traceback.extract_tb(exc.__traceback__)[-1]
         where = f"{Path(place.filename).name}:{place.lineno}"
         monitor.measures.add("astraforge_errors_total", "Unexpected errors", place=where)
-        monitor.event("error", "error", error=type(exc).__name__, place=where, reference=reference) if monitor.on else print(f"[{reference}] {request.path!r}: {type(exc).__name__} at {where}", file=sys.stderr)
+        monitor.event(
+            "error", "error", error=type(exc).__name__, place=where, reference=reference
+        ) if monitor.on else print(f"[{reference}] {request.path!r}: {type(exc).__name__} at {where}", file=sys.stderr)
         return json_response(500, {"error": f"Something went wrong. Reference {reference}."})
 
 
 def _respond(app, gate: Gate, request: Request) -> Response:
     from .server import source_zip
+
     early = gate.before(request)
     if early:
         return early
@@ -137,7 +173,12 @@ def _respond(app, gate: Gate, request: Request) -> Response:
         if request.method != "GET":
             raise NotFound("Not found.")
         if request.path == "/source.zip":
-            return Response(200, source_zip(), "application/zip", {"Content-Disposition": "attachment; filename=astraforge-source.zip"})
+            return Response(
+                200,
+                source_zip(),
+                "application/zip",
+                {"Content-Disposition": "attachment; filename=astraforge-source.zip"},
+            )
         return static(request.path)
     if request.method == "GET":
         body = request.query
@@ -145,17 +186,24 @@ def _respond(app, gate: Gate, request: Request) -> Response:
         body = own_body(gate, request)
     path = request.path.replace("/api/v1/", "/api/", 1)
     if app.guard:
-        app.guard.pass_(("token:" if request.token else "") + person.id)  # a script that runs wild does not stop its person
+        app.guard.pass_(
+            ("token:" if request.token else "") + person.id
+        )  # a script that runs wild does not stop its person
     try:
         return _run(app, request, person, path, body)
     except (Forbidden, NotFound) as exc:
         if app.guard:
-            app.guard.refused(person, f"{request.method} {monitor.route() or '/'.join(path.split('/')[:3])}"[:200], isinstance(exc, NotFound))
+            app.guard.refused(
+                person,
+                f"{request.method} {monitor.route() or '/'.join(path.split('/')[:3])}"[:200],
+                isinstance(exc, NotFound),
+            )
         raise
 
 
 def _run(app, request: Request, person, path: str, body: dict) -> Response:
     from .server import dispatch
+
     if request.token:
         with access.using_token():
             result = dispatch(app, person, request.method, path, body, request.headers.get("astraforge-team") or None)

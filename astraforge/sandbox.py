@@ -5,6 +5,7 @@ It uses the kernel's own namespaces through `unshare`. The command starts only a
 This keeps mistakes and simple attacks inside. It is not a virtual machine: run code that you do not trust on a computer
 that holds nothing else.
 """
+
 from __future__ import annotations
 
 import os
@@ -27,7 +28,11 @@ SETUP = "This needs Linux with `unshare`. Or start a container with --network no
 
 def available() -> bool:
     program = shutil.which("unshare")
-    return bool(program) and subprocess.run([program, "-rnmpf", "true"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    return (
+        bool(program)
+        and subprocess.run([program, "-rnmpf", "true"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        == 0
+    )
 
 
 def outside() -> str:
@@ -49,6 +54,7 @@ def outside() -> str:
 def _down(name: str) -> bool:
     """A new network namespace can hold tunnel devices that are switched off."""
     import fcntl
+
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as link:
         return not struct.unpack("16xh", fcntl.ioctl(link, 0x8913, struct.pack("16s2x", name.encode()))[:18])[0] & 1
 
@@ -56,11 +62,27 @@ def _down(name: str) -> bool:
 def _inside(folder: str, command: list[str]) -> None:
     """Runs as the first process in the new namespaces."""
     import fcntl
+
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as link:  # turns on the address of this computer itself
         fcntl.ioctl(link, 0x8914, struct.pack("16sh", b"lo", 0x1 | 0x40))
-    mount = lambda *words, must=True: subprocess.run(["mount", *words], check=must, stderr=None if must else subprocess.DEVNULL)  # noqa: E731
-    home, keep = os.environ["HOME"], dict.fromkeys(str(Path(p).resolve()) for p in (folder, sys.prefix, sys.base_prefix, *filter(None, os.environ.pop("READABLE", "").split(os.pathsep))))
-    mount("--bind", home, home)  # this and the folder stay open to write. The rest of the disk does not, where the kernel lets us close it
+    mount = lambda *words, must=True: subprocess.run(
+        ["mount", *words], check=must, stderr=None if must else subprocess.DEVNULL
+    )
+    home, keep = (
+        os.environ["HOME"],
+        dict.fromkeys(
+            str(Path(p).resolve())
+            for p in (
+                folder,
+                sys.prefix,
+                sys.base_prefix,
+                *filter(None, os.environ.pop("READABLE", "").split(os.pathsep)),
+            )
+        ),
+    )
+    mount(
+        "--bind", home, home
+    )  # this and the folder stay open to write. The rest of the disk does not, where the kernel lets us close it
     held = {}  # what has to stay is held in another place, so that everything around it can be hidden
     for n, path in enumerate(keep):
         held[path] = os.path.join(home, f".held{n}")
@@ -88,13 +110,46 @@ def _inside(folder: str, command: list[str]) -> None:
     os.execvp(command[0], command)
 
 
-def run(command: list[str], folder: Path, seconds: int = 900, environment: dict | None = None, readable: tuple = (), hide: tuple = ()) -> tuple[int, str]:
+def run(
+    command: list[str],
+    folder: Path,
+    seconds: int = 900,
+    environment: dict | None = None,
+    readable: tuple = (),
+    hide: tuple = (),
+) -> tuple[int, str]:
     """The exit code and the output. The folder is the only place that the command is meant to write to."""
     if not available():
         raise RuntimeError(SETUP)
     with tempfile.TemporaryDirectory() as home:
-        env = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME": home, "TMPDIR": home, "HIDE": os.pathsep.join(map(str, hide)), "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "REAL_HOME": str(Path.home()), "READABLE": os.pathsep.join(map(str, readable)), **(environment or {})}
-        work = subprocess.Popen(["unshare", "-rnmpf", "--kill-child", sys.executable, "-I", str(Path(__file__).resolve()), str(folder), *command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env, start_new_session=True)
+        env = {
+            "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "HOME": home,
+            "TMPDIR": home,
+            "HIDE": os.pathsep.join(map(str, hide)),
+            "LANG": "C.UTF-8",
+            "PYTHONDONTWRITEBYTECODE": "1",
+            "REAL_HOME": str(Path.home()),
+            "READABLE": os.pathsep.join(map(str, readable)),
+            **(environment or {}),
+        }
+        work = subprocess.Popen(
+            [
+                "unshare",
+                "-rnmpf",
+                "--kill-child",
+                sys.executable,
+                "-I",
+                str(Path(__file__).resolve()),
+                str(folder),
+                *command,
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            env=env,
+            start_new_session=True,
+        )
         return collect(work, seconds, lambda: os.killpg(work.pid, signal.SIGKILL))
 
 
@@ -107,6 +162,7 @@ def collect(work: subprocess.Popen, seconds: int, stop) -> tuple[int, str]:
             why.append(text)
             with suppress(OSError):
                 stop()
+
     clock = threading.Timer(seconds, end, (f"Stopped after {seconds} seconds.",))
     clock.start()
     text = bytearray()

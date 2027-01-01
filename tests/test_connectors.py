@@ -9,7 +9,13 @@ from astraforge import connector, net
 from astraforge.errors import AppError, Conflict, ServiceError
 from tests.support import AppCase
 
-SAMPLE = {"site": "acme", "host": "acme.example.com", "url": "https://acme.example.com", "text": "value", "secret": "s3cret-value"}
+SAMPLE = {
+    "site": "acme",
+    "host": "acme.example.com",
+    "url": "https://acme.example.com",
+    "text": "value",
+    "secret": "s3cret-value",
+}
 
 
 def place(target, path, value):
@@ -55,14 +61,29 @@ class ManifestTests(unittest.TestCase):
                 self.assertRegex(name, r"^[a-z0-9-]+$")
                 self.assertTrue(info["docs"].startswith("https://"))
                 self.assertIn(info["evidence"]["level"], ("spec", "docs"))
-                self.assertTrue(info["base"].startswith("https://") or info["base"].startswith("{url}") and info["self_hosted"])
+                self.assertTrue(
+                    info["base"].startswith("https://") or info["base"].startswith("{url}") and info["self_hosted"]
+                )
                 allowed = {f["id"] for f in info["fields"]} | {"token"}
                 self.assertLessEqual(set(connector.FIELD.findall(json.dumps([info["auth"], info["base"]]))), allowed)
                 if "logo" in info:
                     self.assertTrue((connector.FOLDER.parent / "web" / "logos" / (info["logo"] + ".svg")).is_file())
                 for operation in info["operations"]:
                     names = {p["id"] for p in operation.get("params", [])} | allowed
-                    self.assertLessEqual(set(connector.FIELD.findall(json.dumps([operation["path"], operation.get("query"), {} if "query {" in json.dumps(operation.get("body")) else operation.get("body")]))), names)
+                    self.assertLessEqual(
+                        set(
+                            connector.FIELD.findall(
+                                json.dumps(
+                                    [
+                                        operation["path"],
+                                        operation.get("query"),
+                                        {} if "query {" in json.dumps(operation.get("body")) else operation.get("body"),
+                                    ]
+                                )
+                            )
+                        ),
+                        names,
+                    )
                     self.assertTrue(operation.get("writes") or operation["map"].get("title"))
 
 
@@ -89,8 +110,12 @@ class RuntimeTests(AppCase):
 
                     def reply(r):
                         if r["path"].endswith(("/token", "/Logon")):
-                            return 200, "session-token" if r["path"].endswith("Logon") else {"access_token": "issued", "expires_in": 600}
+                            return 200, "session-token" if r["path"].endswith("Logon") else {
+                                "access_token": "issued",
+                                "expires_in": 600,
+                            }
                         return 200, body
+
                     fake = self.online(reply)
                     params = {p["id"]: "value" for p in operation.get("params", [])}
                     rows = self.app.connectors.read(self.connect(name), operation["id"], params)
@@ -100,7 +125,12 @@ class RuntimeTests(AppCase):
                     self.assertNotIn("{", request["path"])
                     self.assertNotIn("s3cret", request["path"])
                     if info["auth"]["type"] != "none":
-                        self.assertTrue(any("s3cret" in v or "issued" in v or "session-token" in v or v.startswith("Basic ") for v in request["headers"].values()))
+                        self.assertTrue(
+                            any(
+                                "s3cret" in v or "issued" in v or "session-token" in v or v.startswith("Basic ")
+                                for v in request["headers"].values()
+                            )
+                        )
                     fake.__exit__()
 
     def test_failed_sign_in_and_refused_replies_are_reported(self):
@@ -115,7 +145,13 @@ class RuntimeTests(AppCase):
         self.assertNotIn("s3cret", str(caught.exception))
 
     def test_values_cannot_change_the_address(self):
-        for name, field, bad in (("jira", "site", "evil.com/x"), ("okta", "domain", "a.com/../b"), ("okta", "domain", "user@evil.com"), ("gitlab", "url", "https://a@b.com"), ("grafana", "url", "file:///etc")):
+        for name, field, bad in (
+            ("jira", "site", "evil.com/x"),
+            ("okta", "domain", "a.com/../b"),
+            ("okta", "domain", "user@evil.com"),
+            ("gitlab", "url", "https://a@b.com"),
+            ("grafana", "url", "file:///etc"),
+        ):
             with self.subTest(bad), self.assertRaises(AppError):
                 self.connect(name, **{field: bad})
         fake = self.online(lambda r: (200, []))
@@ -137,8 +173,13 @@ class RuntimeTests(AppCase):
 
     def test_expired_approval_does_nothing(self):
         fake = self.online(lambda r: (200, {}))
-        ticket = self.app.connectors.prepare_write(self.app.approvals, self.connect("github"), "create_issue", {"owner": "a", "repo": "b", "title": "x"})
-        with patch("astraforge.approvals.time.time", return_value=ticket["expires"] + 1), self.assertRaisesRegex(Conflict, "expired"):
+        ticket = self.app.connectors.prepare_write(
+            self.app.approvals, self.connect("github"), "create_issue", {"owner": "a", "repo": "b", "title": "x"}
+        )
+        with (
+            patch("astraforge.approvals.time.time", return_value=ticket["expires"] + 1),
+            self.assertRaisesRegex(Conflict, "expired"),
+        ):
             self.app.approvals.confirm(ticket["id"])
         self.assertEqual(fake.requests, [])
 
@@ -151,7 +192,11 @@ class RuntimeTests(AppCase):
 class NetworkTests(unittest.TestCase):
     def blocked(self, url, words, address=None, **options):
         found = [(2, 1, 6, "", (address, 443))] if address else None
-        with patch.object(net.urllib.request, "getproxies", return_value={}), patch.object(net.socket, "getaddrinfo", return_value=found) if address else patch("builtins.id"), self.assertRaisesRegex(AppError, words):
+        with (
+            patch.object(net.urllib.request, "getproxies", return_value={}),
+            patch.object(net.socket, "getaddrinfo", return_value=found) if address else patch("builtins.id"),
+            self.assertRaisesRegex(AppError, words),
+        ):
             net.request_json(url, **options)
 
     def test_this_pc_can_be_reached_by_both_of_its_addresses(self):
@@ -179,7 +224,11 @@ class RedirectTests(AppCase):
             net.request_json("https://api.example.com/x", headers={"Authorization": "Bearer k"})
 
     def test_allowed_redirect_drops_the_key(self):
-        fake = self.online(lambda r: (302, b"", {"Location": "https://files.example/y"}) if r["path"] == "/x" else (200, b"data"))
-        with net.open_url("https://api.example.com/x", headers={"Authorization": "Bearer k"}, redirect_hosts=("files.example",)) as reply:
+        fake = self.online(
+            lambda r: (302, b"", {"Location": "https://files.example/y"}) if r["path"] == "/x" else (200, b"data")
+        )
+        with net.open_url(
+            "https://api.example.com/x", headers={"Authorization": "Bearer k"}, redirect_hosts=("files.example",)
+        ) as reply:
             self.assertEqual(reply.read(), b"data")
         self.assertNotIn("Authorization", fake.requests[1]["headers"])

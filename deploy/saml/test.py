@@ -3,6 +3,7 @@
 
 The person was created by SCIM before, and the sign-in must reach exactly that person. Run by the GitHub workflow.
 """
+
 import html
 import json
 import os
@@ -16,18 +17,26 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 sys.path.insert(0, str(Path(__file__).parents[2]))
-from astraforge import access  # noqa: E402
-from astraforge.accounts import Accounts, Refused  # noqa: E402
-from astraforge.scim import Scim  # noqa: E402
-from astraforge.server import App  # noqa: E402
-from astraforge.sso import SignOn  # noqa: E402
+from astraforge import access
+from astraforge.accounts import Accounts, Refused
+from astraforge.scim import Scim
+from astraforge.server import App
+from astraforge.sso import SignOn
 
 BASE, OURS = os.environ.get("KEYCLOAK", "https://localhost:8443"), "https://a.example.com"
 
 
 def call(method, path, body=None, token=None, form=None):
     data = urlencode(form).encode() if form else json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(BASE + path, data, {"Content-Type": "application/x-www-form-urlencoded" if form else "application/json", **({"Authorization": "Bearer " + token} if token else {})}, method=method)
+    request = urllib.request.Request(
+        BASE + path,
+        data,
+        {
+            "Content-Type": "application/x-www-form-urlencoded" if form else "application/json",
+            **({"Authorization": "Bearer " + token} if token else {}),
+        },
+        method=method,
+    )
     try:
         with urllib.request.urlopen(request) as reply:
             raw = reply.read()
@@ -55,7 +64,9 @@ class Browser:
                     page = reply.read().decode()
             except urllib.error.HTTPError as exc:
                 if exc.code not in (301, 302, 303, 307):
-                    raise SystemExit(f"{address}: {exc.code} {re.sub('<[^>]+>', ' ', exc.read().decode())[:800]}") from None
+                    raise SystemExit(
+                        f"{address}: {exc.code} {re.sub('<[^>]+>', ' ', exc.read().decode())[:800]}"
+                    ) from None
                 address, form = urljoin(address, exc.headers["Location"]), None
                 continue
             target, fields = self.form(page)
@@ -79,23 +90,128 @@ class Browser:
 def company(token):
     """A realm that plays the identity provider of the company, with two people."""
     broker = f"{BASE}/realms/astraforge"
-    attribute = lambda n, multi=False: {"name": n, "protocol": "saml", "protocolMapper": "saml-user-attribute-mapper", "config": {"user.attribute": n, "attribute.name": n, "attribute.nameformat": "Basic", "aggregate.attrs": str(multi).lower()}}  # noqa: E731
-    prop = lambda n: {"name": n, "protocol": "saml", "protocolMapper": "saml-user-property-mapper", "config": {"user.attribute": n, "attribute.name": n, "attribute.nameformat": "Basic"}}  # noqa: E731
-    person = lambda n, number, groups: {"username": n, "enabled": True, "emailVerified": True, "email": "shared@example.com" if n == "ben" else f"{n}@example.com", "firstName": n.title(), "lastName": "Test", "attributes": {"employee": [number], "groups": groups}, "credentials": [{"type": "password", "value": "test-only", "temporary": False}]}  # noqa: E731
-    call("POST", "/admin/realms", {"realm": "company", "enabled": True, "sslRequired": "external", "components": json.loads((Path(__file__).parent / "realm.json").read_text())["components"], "users": [person("asha", "E1007", ["Developers", "Others"]), person("ben", "E1008", ["Others"])],
-         "clients": [{"clientId": broker, "protocol": "saml", "redirectUris": [broker + "/*"], "attributes": {"saml.assertion.signature": "true", "saml.server.signature": "true", "saml.client.signature": "false", "saml.force.post.binding": "true", "saml_name_id_format": "persistent", "saml_force_name_id_format": "true"},
-                      "protocolMappers": [prop("email"), prop("firstName"), prop("lastName"), attribute("employee"), attribute("groups")]}]}, token)
-    config = call("POST", "/admin/realms/astraforge/identity-provider/import-config", {"providerId": "saml", "fromUrl": f"{BASE}/realms/company/protocol/saml/descriptor"}, token)
-    config |= {"entityId": broker, "nameIDPolicyFormat": "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent", "principalType": "SUBJECT", "validateSignature": "true", "wantAssertionsSigned": "true", "syncMode": "FORCE", "wantAuthnRequestsSigned": "false"}
-    call("POST", "/admin/realms/astraforge/identity-provider/instances", {"alias": "company", "displayName": "Company", "providerId": "saml", "enabled": True, "trustEmail": True, "firstBrokerLoginFlowAlias": "first broker login", "config": config}, token)
+    attribute = lambda n, multi=False: {
+        "name": n,
+        "protocol": "saml",
+        "protocolMapper": "saml-user-attribute-mapper",
+        "config": {
+            "user.attribute": n,
+            "attribute.name": n,
+            "attribute.nameformat": "Basic",
+            "aggregate.attrs": str(multi).lower(),
+        },
+    }
+    prop = lambda n: {
+        "name": n,
+        "protocol": "saml",
+        "protocolMapper": "saml-user-property-mapper",
+        "config": {"user.attribute": n, "attribute.name": n, "attribute.nameformat": "Basic"},
+    }
+    person = lambda n, number, groups: {
+        "username": n,
+        "enabled": True,
+        "emailVerified": True,
+        "email": "shared@example.com" if n == "ben" else f"{n}@example.com",
+        "firstName": n.title(),
+        "lastName": "Test",
+        "attributes": {"employee": [number], "groups": groups},
+        "credentials": [{"type": "password", "value": "test-only", "temporary": False}],
+    }
+    call(
+        "POST",
+        "/admin/realms",
+        {
+            "realm": "company",
+            "enabled": True,
+            "sslRequired": "external",
+            "components": json.loads((Path(__file__).parent / "realm.json").read_text())["components"],
+            "users": [person("asha", "E1007", ["Developers", "Others"]), person("ben", "E1008", ["Others"])],
+            "clients": [
+                {
+                    "clientId": broker,
+                    "protocol": "saml",
+                    "redirectUris": [broker + "/*"],
+                    "attributes": {
+                        "saml.assertion.signature": "true",
+                        "saml.server.signature": "true",
+                        "saml.client.signature": "false",
+                        "saml.force.post.binding": "true",
+                        "saml_name_id_format": "persistent",
+                        "saml_force_name_id_format": "true",
+                    },
+                    "protocolMappers": [
+                        prop("email"),
+                        prop("firstName"),
+                        prop("lastName"),
+                        attribute("employee"),
+                        attribute("groups"),
+                    ],
+                }
+            ],
+        },
+        token,
+    )
+    config = call(
+        "POST",
+        "/admin/realms/astraforge/identity-provider/import-config",
+        {"providerId": "saml", "fromUrl": f"{BASE}/realms/company/protocol/saml/descriptor"},
+        token,
+    )
+    config |= {
+        "entityId": broker,
+        "nameIDPolicyFormat": "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
+        "principalType": "SUBJECT",
+        "validateSignature": "true",
+        "wantAssertionsSigned": "true",
+        "syncMode": "FORCE",
+        "wantAuthnRequestsSigned": "false",
+    }
+    call(
+        "POST",
+        "/admin/realms/astraforge/identity-provider/instances",
+        {
+            "alias": "company",
+            "displayName": "Company",
+            "providerId": "saml",
+            "enabled": True,
+            "trustEmail": True,
+            "firstBrokerLoginFlowAlias": "first broker login",
+            "config": config,
+        },
+        token,
+    )
     for theirs in ("email", "firstName", "lastName", "employee", "groups"):
-        call("POST", "/admin/realms/astraforge/identity-provider/instances/company/mappers", {"name": theirs, "identityProviderAlias": "company", "identityProviderMapper": "saml-user-attribute-idp-mapper", "config": {"syncMode": "FORCE", "attribute.name": theirs, "attribute.name.format": "ATTRIBUTE_FORMAT_BASIC", "user.attribute": theirs}}, token)
+        call(
+            "POST",
+            "/admin/realms/astraforge/identity-provider/instances/company/mappers",
+            {
+                "name": theirs,
+                "identityProviderAlias": "company",
+                "identityProviderMapper": "saml-user-attribute-idp-mapper",
+                "config": {
+                    "syncMode": "FORCE",
+                    "attribute.name": theirs,
+                    "attribute.name.format": "ATTRIBUTE_FORMAT_BASIC",
+                    "user.attribute": theirs,
+                },
+            },
+            token,
+        )
     client = call("GET", "/admin/realms/astraforge/clients?clientId=astraforge", token=token)[0]
-    call("PUT", f"/admin/realms/astraforge/clients/{client['id']}", {**client, "redirectUris": [OURS + "/auth/sso/callback"], "secret": "test-only-secret"}, token)
+    call(
+        "PUT",
+        f"/admin/realms/astraforge/clients/{client['id']}",
+        {**client, "redirectUris": [OURS + "/auth/sso/callback"], "secret": "test-only-secret"},
+        token,
+    )
 
 
 def main():
-    token = call("POST", "/realms/master/protocol/openid-connect/token", form={"grant_type": "password", "client_id": "admin-cli", "username": "admin", "password": "test-only"})["access_token"]
+    token = call(
+        "POST",
+        "/realms/master/protocol/openid-connect/token",
+        form={"grant_type": "password", "client_id": "admin-cli", "username": "admin", "password": "test-only"},
+    )["access_token"]
     company(token)
     with tempfile.TemporaryDirectory() as folder, access.acting_as(access.LOCAL_PERSON):
         app = App(Path(folder))
@@ -103,12 +219,28 @@ def main():
         sso = SignOn(app.db, app.vault, app.people, accounts, OURS)
         scim = Scim(app.db, app.people, sso.directory, OURS)
         team = app.people.add_team("Payments", None)["id"]
-        provider = sso.save({"name": "Company", "issuer": f"{BASE}/realms/astraforge", "client_id": "astraforge", "secret": "test-only-secret", "claim": "groups", "match_claim": "employee", "add_people": False,
-                             "mappings": [{"value": "Developers", "team": team, "role": "developer"}]})["id"]
+        provider = sso.save(
+            {
+                "name": "Company",
+                "issuer": f"{BASE}/realms/astraforge",
+                "client_id": "astraforge",
+                "secret": "test-only-secret",
+                "claim": "groups",
+                "match_claim": "employee",
+                "add_people": False,
+                "mappings": [{"value": "Developers", "team": team, "role": "developer"}],
+            }
+        )["id"]
         secret = scim.add_client({"name": "Tool", "provider": provider})["token"]
         made = {}
         for name, number in (("asha", "E1007"), ("ben", "E1008")):
-            status, made[name] = scim.answer("POST", "Users", {}, {"userName": f"{name}@example.com", "externalId": number, "displayName": name.title()}, "Bearer " + secret)
+            status, made[name] = scim.answer(
+                "POST",
+                "Users",
+                {},
+                {"userName": f"{name}@example.com", "externalId": number, "displayName": name.title()},
+                "Bearer " + secret,
+            )
             assert status == 201, made[name]
 
         def sign_in(name):
@@ -119,10 +251,15 @@ def main():
                 target, fields = browser.form(page)
                 if "password" not in fields:
                     raise SystemExit("No sign-in form: " + re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", page))[:800])
-                address, page = browser.go(urljoin(address, target), {**fields, "username": name, "password": "test-only"})
+                address, page = browser.go(
+                    urljoin(address, target), {**fields, "username": name, "password": "test-only"}
+                )
             if page:
                 raise SystemExit("Stopped at a page: " + re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", page))[:800])
-            return accounts.who(sso.finish({k: v[0] for k, v in parse_qs(urlsplit(address).query).items()}, cookie, None))
+            return accounts.who(
+                sso.finish({k: v[0] for k, v in parse_qs(urlsplit(address).query).items()}, cookie, None)
+            )
+
         for _ in range(2):  # the first time links the account, the second time uses the link
             who = sign_in("asha")
             assert who.id == made["asha"]["id"] and set(who.rights) == {team}, who

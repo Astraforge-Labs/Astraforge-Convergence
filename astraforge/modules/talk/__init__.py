@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Astra Talk: messages between people, in groups, and beside a ticket, a release or an issue. Off until the company turns it on."""
+
 from __future__ import annotations
 
 from ... import access
+from ...abilities import Ability
+from ...errors import Missing
 from ...routing import Routes
 from .. import Module, Page, Tab
 from .service import Talk
@@ -88,7 +91,12 @@ def file(app, q, id):
 @routes("GET", "/api/talk-settings", "app.use")
 def settings(app, q):
     service, me = app.part("talk"), access.current()
-    return {"out": me.id in service._out(), "able": service.able(me), "on": service.settings()["on"], **(service.show_settings() if me.can("app.manage") else {})}
+    return {
+        "out": me.id in service._out(),
+        "able": service.able(me),
+        "on": service.settings()["on"],
+        **(service.show_settings() if me.can("app.manage") else {}),
+    }
 
 
 @routes("PUT", "/api/talk-settings", "app.manage")
@@ -96,6 +104,41 @@ def save_settings(app, q):
     return app.part("talk").save_settings(q)
 
 
+def _write(d, q: dict) -> None:
+    """A message to a colleague. The words are the person's, so they always see them before they go."""
+    people, text = d.app.part("talk").people(), str(q.get("text") or "").strip()
+    to = d.among(people, q.get("to"), "colleague")
+    if not text:
+        raise Missing("It needs a text.", f"What should I write to {to['name']}?")
+    made = d.add(f"Open the conversation with {to['name']}", "POST", "/api/talk", {"people": [to["id"]]}, quiet=True)
+    path = {"$step": made, "path": "/api/talks/$id/messages"}
+    d.add(f"Write to {to['name']}", "POST", path, {"text": text}, fields=[["Message", None, text]])
+    d.title, d.label = f"Write to {to['name']}", "Send it"
+
+
+def begin(app) -> Talk:
+    service = Talk(app)
+    app.plans.abilities["talk.write"] = Ability(
+        "Write to a colleague in Astra Talk",
+        "app.use",
+        "to (the name of a colleague), text",
+        _write,
+        "You can take a message back in Astra Talk.",
+        "This goes to someone else in your name.",
+        says="tell write message send say let know ask ping",
+    )
+    return service
+
+
 module = Module(
-    id="talk", name="Astra Talk", about="Messages between people, in groups, and beside a ticket, a release or an issue. Off until the company turns it on.",
-    start=Talk, routes=routes, events={"talk.changed": "Changed Astra Talk"}, page=Page("Astra Talk", "message-square", "app.use", after="files", group="insights", style="page.css", server=True), tab=Tab("Astra Talk", "settings", after="day,tokens", server=True))
+    id="talk",
+    name="Astra Talk",
+    about="Messages between people, in groups, and beside a ticket, a release or an issue. Off until the company turns it on.",
+    start=begin,
+    routes=routes,
+    events={"talk.changed": "Changed Astra Talk"},
+    page=Page(
+        "Astra Talk", "message-square", "app.use", after="files", group="insights", style="page.css", server=True
+    ),
+    tab=Tab("Astra Talk", "settings", after="day,tokens", server=True),
+)

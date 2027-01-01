@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The sync engine with a tracker in memory that can fail at any step, and then with the formats of Jira and Azure Boards."""
+
 from tests.modules import need
+
 need("sync")
 
 import hashlib
@@ -12,8 +14,8 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from astraforge import access
-from astraforge.modules.sync import trackers
 from astraforge.errors import AppError, Conflict, Forbidden, NotFound, ServiceError
+from astraforge.modules.sync import trackers
 from tests.test_people import PeopleCase
 
 STATES = {"To Do": "s0", "Doing": "s1", "Checking": "s2", "Finished": "s3"}
@@ -37,7 +39,25 @@ class Store:
 
     def add(self, title, mark="", **more):
         number = str(len(self.items) + 1)
-        self.items[number] = {"id": number, "key": f"X-{number}", "url": f"https://t.example.com/X-{number}", "title": title, "description": "", "state": "To Do", "type": "Task", "priority": 2, "owner": "", "owner_id": "", "due": None, "points": 0, "parent": "", "sprint": None, "mark": mark, "updated": self.tick(), **more}
+        self.items[number] = {
+            "id": number,
+            "key": f"X-{number}",
+            "url": f"https://t.example.com/X-{number}",
+            "title": title,
+            "description": "",
+            "state": "To Do",
+            "type": "Task",
+            "priority": 2,
+            "owner": "",
+            "owner_id": "",
+            "due": None,
+            "points": 0,
+            "parent": "",
+            "sprint": None,
+            "mark": mark,
+            "updated": self.tick(),
+            **more,
+        }
         self.items[number]["version"] = str(self.items[number]["updated"])
         return number
 
@@ -55,7 +75,7 @@ class Memory(trackers.Tracker):
         random.shuffle(rows)  # order never matters
         for at in range(0, len(rows), 3):
             self.store.fail()
-            yield rows[at:at + 3] + rows[at:at + 1]  # and a repeat changes nothing
+            yield rows[at : at + 3] + rows[at : at + 1]  # and a repeat changes nothing
 
     def get(self, item):
         self.store.fail()
@@ -86,7 +106,11 @@ class Memory(trackers.Tracker):
 
     @staticmethod
     def put(values):
-        return {**values, "sprint": sprint(values["sprint"]) if values["sprint"] else None} if "sprint" in values else values
+        return (
+            {**values, "sprint": sprint(values["sprint"]) if values["sprint"] else None}
+            if "sprint" in values
+            else values
+        )
 
     def comments(self, item):
         self.store.fail()
@@ -94,12 +118,21 @@ class Memory(trackers.Tracker):
 
     def comment(self, item, text):
         self.store.fail()
-        self.store.notes.setdefault(item, []).append({"id": str(self.store.tick()), "author": "Us", "text": text, "time": 5.0})
+        self.store.notes.setdefault(item, []).append(
+            {"id": str(self.store.tick()), "author": "Us", "text": text, "time": 5.0}
+        )
         self._lost()
         return self.store.notes[item][-1]["id"]
 
     def past(self, item):
-        return {"moves": [{"time": 100.0, "from": "To Do", "to": "Doing"}], "files": [{"id": "1", "name": "a.txt", "size": 2}, {"id": "2", "name": "a.exe", "size": 2}, {"id": "3", "name": "big.txt", "size": 10**9}]}
+        return {
+            "moves": [{"time": 100.0, "from": "To Do", "to": "Doing"}],
+            "files": [
+                {"id": "1", "name": "a.txt", "size": 2},
+                {"id": "2", "name": "a.exe", "size": 2},
+                {"id": "3", "name": "big.txt", "size": 10**9},
+            ],
+        }
 
     def file(self, file, limit):
         return b"hi"
@@ -120,13 +153,29 @@ class SyncCase(PeopleCase):
 
     def setUp(self):
         super().setUp()
-        self.lead, self.dev = self.person("Asha Rao", ("tech_lead", self.red)), self.person("Ben Cole", ("developer", self.red))
+        self.lead, self.dev = (
+            self.person("Asha Rao", ("tech_lead", self.red)),
+            self.person("Ben Cole", ("developer", self.red)),
+        )
         self.project = self.call(self.lead, "POST", "/api/projects", {"name": "Payments", "code": "PAY"})["id"]
-        self.connection = self.call(self.lead, "POST", "/api/connections", {"connector": self.connector, "fields": self.fields})["id"]
-        self.settings = {"connection": self.connection, "project": "PAY", "states": STATES, "types": TYPES, "comments": True, "files": True, "send_new": True, "people": {"Ben Cole": "u-ben"}}
+        self.connection = self.call(
+            self.lead, "POST", "/api/connections", {"connector": self.connector, "fields": self.fields}
+        )["id"]
+        self.settings = {
+            "connection": self.connection,
+            "project": "PAY",
+            "states": STATES,
+            "types": TYPES,
+            "comments": True,
+            "files": True,
+            "send_new": True,
+            "people": {"Ben Cole": "u-ben"},
+        }
 
     def save(self, who=None, **more):
-        self.id = self.call(who or self.lead, "PUT", f"/api/projects/{self.project}/sync", {**self.settings, **more})["id"]
+        self.id = self.call(who or self.lead, "PUT", f"/api/projects/{self.project}/sync", {**self.settings, **more})[
+            "id"
+        ]
         return self.id
 
     def sync(self, tries=1):
@@ -143,7 +192,12 @@ class SyncCase(PeopleCase):
 
     def edit(self, which, **values):
         t = self.tasks()[which]
-        self.call(self.dev, "PUT", f"/api/tasks/{t['id']}", {**{k: t[k] for k in ("title", "description", "owner", "priority", "points", "due", "version")}, **values})
+        self.call(
+            self.dev,
+            "PUT",
+            f"/api/tasks/{t['id']}",
+            {**{k: t[k] for k in ("title", "description", "owner", "priority", "points", "due", "version")}, **values},
+        )
 
     def move(self, title, state):
         self.call(self.dev, "POST", f"/api/tasks/{self.tasks()[title]['id']}/move", {"state": state})
@@ -162,8 +216,15 @@ class EngineTests(SyncCase):
 
     def test_items_move_both_ways_and_there_is_no_loop(self):
         self.store.add("From there", state="Doing", owner="Ben", owner_id="u-ben", priority=4)
-        self.call(self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": "From here", "owner": "Ben Cole", "points": 3})
-        self.assertEqual(self.sync(), {"new_here": 1, "new_there": 1, "here": 0, "there": 0, "conflicts": 0, "errors": 0})
+        self.call(
+            self.dev,
+            "POST",
+            f"/api/projects/{self.project}/tasks",
+            {"title": "From here", "owner": "Ben Cole", "points": 3},
+        )
+        self.assertEqual(
+            self.sync(), {"new_here": 1, "new_there": 1, "here": 0, "there": 0, "conflicts": 0, "errors": 0}
+        )
         there = self.tasks()["From there"]
         self.assertEqual((there["state"], there["owner"], there["priority"]), ("s1", "Ben Cole", 4))
         self.assertEqual((self.store.items["2"]["title"], self.store.items["2"]["owner"]), ("From here", "u-ben"))
@@ -175,7 +236,15 @@ class EngineTests(SyncCase):
         self.edit("From here", title="Renamed here", due="2027-01-05")
         self.move("Renamed here", "s2")
         self.sync()
-        self.assertEqual((self.tasks()["Renamed there"]["state"], self.store.items["2"]["title"], self.store.items["2"]["due"], self.store.items["2"]["state"]), ("s3", "Renamed here", "2027-01-05", "Checking"))
+        self.assertEqual(
+            (
+                self.tasks()["Renamed there"]["state"],
+                self.store.items["2"]["title"],
+                self.store.items["2"]["due"],
+                self.store.items["2"]["state"],
+            ),
+            ("s3", "Renamed here", "2027-01-05", "Checking"),
+        )
         self.assertEqual(sum(self.sync().values()), 0)
 
     def test_history_and_files_come_along(self):
@@ -184,7 +253,9 @@ class EngineTests(SyncCase):
         task = self.tasks()["Old one"]["id"]
         self.assertEqual([f["name"] for f in self.call(self.dev, "GET", f"/api/tasks/{task}")["files"]], ["a.txt"])
         with access.acting_as(self.dev):
-            self.assertIn(100.0, [r["time"] for r in self.app.db.rows("SELECT time FROM task_moves WHERE task_id=?", task)])
+            self.assertIn(
+                100.0, [r["time"] for r in self.app.db.rows("SELECT time FROM task_moves WHERE task_id=?", task)]
+            )
 
     def test_double_edits_lose_nothing(self):
         self.store.add("One")
@@ -192,9 +263,14 @@ class EngineTests(SyncCase):
         self.store.set("1", title="There", description="new text")
         self.edit("One", title="Here", priority=4)
         self.assertEqual(self.sync()["conflicts"], 1)
-        self.assertEqual((self.store.items["1"]["title"], self.store.items["1"]["priority"], self.tasks()["Here"]["description"]), ("There", 4, "new text"))
+        self.assertEqual(
+            (self.store.items["1"]["title"], self.store.items["1"]["priority"], self.tasks()["Here"]["description"]),
+            ("There", 4, "new text"),
+        )
         problem = self.problems()[0]
-        self.assertEqual((problem["state"], problem["conflict"]), ("conflict", {"title": {"here": "Here", "there": "There"}}))
+        self.assertEqual(
+            (problem["state"], problem["conflict"]), ("conflict", {"title": {"here": "Here", "there": "There"}})
+        )
         self.assertEqual(self.sync()["conflicts"], 1)
         for choice in ({}, {"title": "x"}, {"title": "here", "due": "here"}):
             with self.assertRaises(AppError):
@@ -205,7 +281,9 @@ class EngineTests(SyncCase):
         self.store.set("1", title="A")
         self.edit("Here", title="B")
         self.sync()
-        self.call(self.dev, "POST", f"/api/sync-items/{self.problems()[0]['id']}/settle", {"choice": {"title": "there"}})
+        self.call(
+            self.dev, "POST", f"/api/sync-items/{self.problems()[0]['id']}/settle", {"choice": {"title": "there"}}
+        )
         self.sync()
         self.assertEqual((list(self.tasks()), self.store.items["1"]["title"]), (["A"], "A"))
 
@@ -217,7 +295,10 @@ class EngineTests(SyncCase):
         self.edit("One", title="Here", priority=4)
         self.sync()
         task = self.tasks()["There"]
-        self.assertEqual((self.store.items["1"]["priority"], task["priority"], task["due"], self.problems()), (4, 4, "2027-01-01", []))
+        self.assertEqual(
+            (self.store.items["1"]["priority"], task["priority"], task["due"], self.problems()),
+            (4, 4, "2027-01-01", []),
+        )
 
     def test_comments_once_each(self):
         self.store.add("One")
@@ -229,7 +310,9 @@ class EngineTests(SyncCase):
         self.sync()
         for _ in range(3):
             self.sync(2)
-        shown = [(c["author"], c["text"], c["created"]) for c in self.call(self.dev, "GET", f"/api/tasks/{task}")["comments"]]
+        shown = [
+            (c["author"], c["text"], c["created"]) for c in self.call(self.dev, "GET", f"/api/tasks/{task}")["comments"]
+        ]
         self.assertEqual((shown[0], len(shown), len(self.store.notes["1"])), (("Zoe", "Hello", 7.0), 2, 2))
         self.assertTrue(self.store.notes["1"][1]["text"].startswith("Ben Cole: Hi"))
 
@@ -239,14 +322,31 @@ class EngineTests(SyncCase):
         return found["name"] if isinstance(found, dict) else found
 
     def test_parents_come_along_in_any_order(self):
-        for title, kind, parent in (("Child", "Task", "X-2"), ("Story", "Story", "X-3"), ("Epic", "Epic", ""), ("Loose", "Task", "X-99"), ("Twin", "Task", "X-1")):
+        for title, kind, parent in (
+            ("Child", "Task", "X-2"),
+            ("Story", "Story", "X-3"),
+            ("Epic", "Epic", ""),
+            ("Loose", "Task", "X-99"),
+            ("Twin", "Task", "X-1"),
+        ):
             self.store.add(title, type=kind, parent=parent)
         self.save(types={**TYPES, "Epic": "epic"})
         self.assertEqual(self.sync()["errors"], 0)
         t = self.tasks()
-        self.assertEqual((t["Child"]["parent_id"], t["Story"]["parent_id"], t["Epic"]["parent_id"], t["Loose"]["parent_id"], t["Twin"]["parent_id"]), (t["Story"]["id"], t["Epic"]["id"], None, None, None))
+        self.assertEqual(
+            (
+                t["Child"]["parent_id"],
+                t["Story"]["parent_id"],
+                t["Epic"]["parent_id"],
+                t["Loose"]["parent_id"],
+                t["Twin"]["parent_id"],
+            ),
+            (t["Story"]["id"], t["Epic"]["id"], None, None, None),
+        )
         self.assertEqual(sum(self.sync().values()), 0)
-        self.assertEqual([self.store.items[n]["parent"] for n in "45"], ["X-99", "X-1"])  # what cannot be said here is left alone there
+        self.assertEqual(
+            [self.store.items[n]["parent"] for n in "45"], ["X-99", "X-1"]
+        )  # what cannot be said here is left alone there
         self.store.set("1", parent="X-3")
         self.sync()
         self.assertEqual(self.tasks()["Child"]["parent_id"], t["Epic"]["id"])
@@ -258,7 +358,9 @@ class EngineTests(SyncCase):
 
     def test_new_parents_are_sent_before_their_children(self):
         self.save(types={**TYPES, "Epic": "epic"})
-        add = lambda title, **more: self.call(self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": title, **more})["id"]  # noqa: E731
+        add = lambda title, **more: self.call(
+            self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": title, **more}
+        )["id"]
         child, epic = add("Child"), add("Epic", type="epic")
         task = self.tasks()["Child"]
         self.call(self.dev, "PUT", f"/api/tasks/{child}", {**task, "fields": {}, "parent_id": epic})
@@ -272,7 +374,10 @@ class EngineTests(SyncCase):
         self.store.add("None")
         self.sync()
         page = self.call(self.dev, "GET", f"/api/projects/{self.project}")
-        self.assertEqual([(s["name"], s["state"], s["starts"], s["ends"], s["goal"]) for s in page["sprints"]], [("Sprint 7", "planned", "2026-12-21", "2027-01-04", "Ship")])
+        self.assertEqual(
+            [(s["name"], s["state"], s["starts"], s["ends"], s["goal"]) for s in page["sprints"]],
+            [("Sprint 7", "planned", "2026-12-21", "2027-01-04", "Ship")],
+        )
         seven = page["sprints"][0]["id"]
         self.assertEqual({t["title"]: t["sprint_id"] for t in page["tasks"]}, {"One": seven, "Old": None, "None": None})
         self.assertEqual(sum(self.sync().values()), 0)
@@ -282,29 +387,57 @@ class EngineTests(SyncCase):
             self.app.planning.place(self.tasks()["None"]["id"], nine, None)
             self.app.planning.place(self.tasks()["Old"]["id"], mine, None)
         self.sync()
-        self.assertEqual((self.words("3"), self.words("2")), ("Sprint 9", "Sprint 1"))  # a sprint that does not exist there is not made there
+        self.assertEqual(
+            (self.words("3"), self.words("2")), ("Sprint 9", "Sprint 1")
+        )  # a sprint that does not exist there is not made there
         self.assertEqual(self.tasks()["Old"]["sprint_id"], mine)
         self.store.set("3", sprint=sprint("Sprint 9"))
         self.store.set("1", sprint=None)
         self.sync()
-        self.assertEqual((self.tasks()["One"]["sprint_id"], self.tasks()["None"]["sprint_id"], self.problems()), (None, nine, []))
+        self.assertEqual(
+            (self.tasks()["One"]["sprint_id"], self.tasks()["None"]["sprint_id"], self.problems()), (None, nine, [])
+        )
         self.store.set("3", sprint=sprint("Sprint 9", over=True))  # closing it there does not empty the sprint here
         self.sync()
         self.assertEqual(self.tasks()["None"]["sprint_id"], nine)
 
     def test_own_fields(self):
         design = self.call(self.lead, "GET", f"/api/projects/{self.project}")["design"]
-        self.call(self.lead, "PUT", f"/api/projects/{self.project}/design", {**design, "fields": [{"name": "Customer", "kind": "text"}, {"name": "Cost", "kind": "number"}, {"name": "Risk", "kind": "choice", "choices": ["Low", "High"]}]})
-        ids = {f["name"]: f["id"] for f in self.call(self.lead, "GET", f"/api/projects/{self.project}")["design"]["fields"]}
-        fields = {"cf_1": {"here": ids["Customer"], "kind": "text"}, "cf_2": {"here": ids["Cost"], "kind": "number"}, "cf_3": {"here": ids["Risk"], "kind": "choice"}}
-        for bad in ({"cf_1": {"here": "x", "kind": "text"}}, {"cf_1": {"here": ids["Cost"], "kind": "date"}}, {"a b": fields["cf_1"]}, {"cf_1": fields["cf_1"], "cf_9": fields["cf_1"]}, {"cf_1": "x"}):
+        self.call(
+            self.lead,
+            "PUT",
+            f"/api/projects/{self.project}/design",
+            {
+                **design,
+                "fields": [
+                    {"name": "Customer", "kind": "text"},
+                    {"name": "Cost", "kind": "number"},
+                    {"name": "Risk", "kind": "choice", "choices": ["Low", "High"]},
+                ],
+            },
+        )
+        ids = {
+            f["name"]: f["id"] for f in self.call(self.lead, "GET", f"/api/projects/{self.project}")["design"]["fields"]
+        }
+        fields = {
+            "cf_1": {"here": ids["Customer"], "kind": "text"},
+            "cf_2": {"here": ids["Cost"], "kind": "number"},
+            "cf_3": {"here": ids["Risk"], "kind": "choice"},
+        }
+        for bad in (
+            {"cf_1": {"here": "x", "kind": "text"}},
+            {"cf_1": {"here": ids["Cost"], "kind": "date"}},
+            {"a b": fields["cf_1"]},
+            {"cf_1": fields["cf_1"], "cf_9": fields["cf_1"]},
+            {"cf_1": "x"},
+        ):
             with self.subTest(bad), self.assertRaises(AppError):
                 self.save(fields=bad)
         self.save(fields=fields)
         self.store.add("One", custom={"cf_1": "Acme", "cf_2": 5, "cf_3": "High"})
         self.store.add("Two", custom={"cf_3": "Unknown here"})
         self.sync()
-        mine = lambda title: {n: self.tasks()[title]["fields"].get(i) for n, i in ids.items()}  # noqa: E731
+        mine = lambda title: {n: self.tasks()[title]["fields"].get(i) for n, i in ids.items()}
         self.assertEqual(mine("One"), {"Customer": "Acme", "Cost": 5, "Risk": "High"})
         self.assertIn("Risk is not valid", self.problems()[0]["detail"])
         one = self.tasks()["One"]
@@ -324,10 +457,23 @@ class EngineTests(SyncCase):
         self.assertIsNone(self.tasks()["One"]["parent_id"])
         with access.acting_as(access.SYSTEM), self.app.db.write() as db:  # as the version before wrote it
             for r in db.execute("SELECT id,base FROM sync_items").fetchall():
-                db.execute("UPDATE sync_items SET base=? WHERE id=?", (json.dumps({k: v for k, v in json.loads(r["base"]).items() if k not in ("parent", "sprint")}), r["id"]))
+                db.execute(
+                    "UPDATE sync_items SET base=? WHERE id=?",
+                    (
+                        json.dumps({k: v for k, v in json.loads(r["base"]).items() if k not in ("parent", "sprint")}),
+                        r["id"],
+                    ),
+                )
         self.save(types={**TYPES, "Epic": "epic"})
         self.sync()
-        self.assertEqual((self.tasks()["One"]["parent_id"] == self.tasks()["Epic"]["id"], bool(self.tasks()["One"]["sprint_id"]), self.problems()), (True, True, []))
+        self.assertEqual(
+            (
+                self.tasks()["One"]["parent_id"] == self.tasks()["Epic"]["id"],
+                bool(self.tasks()["One"]["sprint_id"]),
+                self.problems(),
+            ),
+            (True, True, []),
+        )
 
     def test_deleted_items_do_not_come_back(self):
         self.store.add("Mine")
@@ -338,7 +484,10 @@ class EngineTests(SyncCase):
         self.edit("Theirs", points=2)
         self.sync(3)
         self.assertEqual((list(self.tasks()), list(self.store.items)), (["Theirs"], ["1"]))
-        self.assertEqual({p["detail"] for p in self.problems()}, {"The ticket was deleted here.", "This item does not exist there any more."})
+        self.assertEqual(
+            {p["detail"] for p in self.problems()},
+            {"The ticket was deleted here.", "This item does not exist there any more."},
+        )
 
     def test_one_bad_item_does_not_stop_the_others(self):
         self.store.add("Odd", state="Unknown")
@@ -359,7 +508,11 @@ class EngineTests(SyncCase):
         self.assertEqual(self.tasks(), {})
         self.assertIn("may not use", self.call(self.dev, "GET", f"/api/projects/{self.project}/sync")["sync"]["error"])
         eve = self.person("Eve", ("tech_lead", self.blue))
-        for method, path in (("GET", f"/api/projects/{self.project}/sync"), ("POST", f"/api/syncs/{self.id}/run"), ("DELETE", f"/api/syncs/{self.id}")):
+        for method, path in (
+            ("GET", f"/api/projects/{self.project}/sync"),
+            ("POST", f"/api/syncs/{self.id}/run"),
+            ("DELETE", f"/api/syncs/{self.id}"),
+        ):
             with self.assertRaises(NotFound):
                 self.call(eve, method, path)
 
@@ -372,7 +525,9 @@ class EngineTests(SyncCase):
         self.call(self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": "old"})
         self.sync(2)
         old = next(t for t in self.tasks().values() if t["title"] == "old")
-        story = self.call(self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": "new story", "type": "story"})
+        story = self.call(
+            self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": "new story", "type": "story"}
+        )
         self.call(self.dev, "PUT", f"/api/tasks/{old['id']}", {**old, "fields": {}, "parent_id": story["id"]})
         self.sync(2)
         items = {i["title"]: i for i in self.store.items.values()}
@@ -383,12 +538,23 @@ class EngineTests(SyncCase):
         for title, kind in (("story", "story"), ("one", "task")):
             self.call(self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": title, "type": kind})
         self.sync(2)
-        tasks, items = {t["title"]: t for t in self.tasks().values()}, {i["title"]: n for n, i in self.store.items.items()}
+        tasks, items = (
+            {t["title"]: t for t in self.tasks().values()},
+            {i["title"]: n for n, i in self.store.items.items()},
+        )
         self.store.set(items["one"], type="Story")
-        self.call(self.dev, "PUT", f"/api/tasks/{tasks['one']['id']}", {**tasks["one"], "fields": {}, "parent_id": tasks["story"]["id"]})
+        self.call(
+            self.dev,
+            "PUT",
+            f"/api/tasks/{tasks['one']['id']}",
+            {**tasks["one"], "fields": {}, "parent_id": tasks["story"]["id"]},
+        )
         self.sync(2)
         one = next(t for t in self.tasks().values() if t["title"] == "one")
-        self.assertEqual((one["type"], one["parent_id"], self.store.items[items["one"]]["parent"], self.problems()), ("story", None, "", []))
+        self.assertEqual(
+            (one["type"], one["parent_id"], self.store.items[items["one"]]["parent"], self.problems()),
+            ("story", None, "", []),
+        )
 
     def test_random_edits_with_failures_end_the_same_on_both_sides(self):
         """Outages before, during and after each write. In the end nothing is missing, doubled or different."""
@@ -406,7 +572,11 @@ class EngineTests(SyncCase):
                     elif what == 1:
                         self.call(self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": f"here {made}"})
                     elif what == 2 and self.store.items:
-                        self.store.set(rng.choice(list(self.store.items)), state=rng.choice(list(STATES)), description=f"text {made}")
+                        self.store.set(
+                            rng.choice(list(self.store.items)),
+                            state=rng.choice(list(STATES)),
+                            description=f"text {made}",
+                        )
                     elif what == 3 and self.tasks():
                         self.edit(rng.choice(list(self.tasks())), priority=rng.randint(1, 4), points=made)
                     elif what == 4:
@@ -417,27 +587,73 @@ class EngineTests(SyncCase):
                         number = rng.choice(list(self.store.items))
                         kind = self.store.items[number]["type"]
                         stories = [i["key"] for i in self.store.items.values() if i["type"] == "Story"]
-                        if kind == "Task" and not any(i["parent"] == self.store.items[number]["key"] for i in self.store.items.values()):
-                            self.store.set(number, **({"parent": rng.choice(stories)} if stories and rng.random() < .7 else {"type": "Story", "parent": ""}))
+                        if kind == "Task" and not any(
+                            i["parent"] == self.store.items[number]["key"] for i in self.store.items.values()
+                        ):
+                            self.store.set(
+                                number,
+                                **(
+                                    {"parent": rng.choice(stories)}
+                                    if stories and rng.random() < 0.7
+                                    else {"type": "Story", "parent": ""}
+                                ),
+                            )
                     elif what == 8 and self.tasks():
                         tasks = self.tasks()
-                        one, stories = rng.choice(list(tasks.values())), [t["id"] for t in tasks.values() if t["type"] == "story"]
+                        one, stories = (
+                            rng.choice(list(tasks.values())),
+                            [t["id"] for t in tasks.values() if t["type"] == "story"],
+                        )
                         if one["type"] == "task" and stories:
-                            self.call(self.dev, "PUT", f"/api/tasks/{one['id']}", {**one, "fields": {}, "parent_id": rng.choice([*stories, None])})
+                            self.call(
+                                self.dev,
+                                "PUT",
+                                f"/api/tasks/{one['id']}",
+                                {**one, "fields": {}, "parent_id": rng.choice([*stories, None])},
+                            )
                     else:
                         self.sync()
                 for _ in range(12):
                     self.sync(3)
                 self.assertEqual((self.store.broken, self.store.lose), (0, self.store.lose))
-                for _ in range(5):  # a person settles what both sides changed, and what waited for that follows. A story that holds tasks has to stay a story
+                for _ in range(
+                    5
+                ):  # a person settles what both sides changed, and what waited for that follows. A story that holds tasks has to stay a story
                     for row in self.app.db.rows("SELECT id,conflict FROM sync_items WHERE state='conflict'"):
                         with access.acting_as(self.dev):
-                            self.app.part("sync").settle(row["id"], {f: "there" if f in ("type", "parent") else rng.choice(("here", "there")) for f in json.loads(row["conflict"])})
+                            self.app.part("sync").settle(
+                                row["id"],
+                                {
+                                    f: "there" if f in ("type", "parent") else rng.choice(("here", "there"))
+                                    for f in json.loads(row["conflict"])
+                                },
+                            )
                     self.sync(3)
                 self.assertEqual(self.problems(), [])
-                titles, keys = {t["id"]: t["title"] for t in self.tasks().values()}, {i["key"]: i["title"] for i in self.store.items.values()}
-                here = {t["title"]: (t["state"], t["description"], t["priority"], t["points"], titles.get(t["parent_id"], "")) for t in self.tasks().values()}
-                there = {i["title"]: (STATES[i["state"]], i["description"], i["priority"], i["points"], keys.get(i["parent"], "")) for i in self.store.items.values()}
+                titles, keys = (
+                    {t["id"]: t["title"] for t in self.tasks().values()},
+                    {i["key"]: i["title"] for i in self.store.items.values()},
+                )
+                here = {
+                    t["title"]: (
+                        t["state"],
+                        t["description"],
+                        t["priority"],
+                        t["points"],
+                        titles.get(t["parent_id"], ""),
+                    )
+                    for t in self.tasks().values()
+                }
+                there = {
+                    i["title"]: (
+                        STATES[i["state"]],
+                        i["description"],
+                        i["priority"],
+                        i["points"],
+                        keys.get(i["parent"], ""),
+                    )
+                    for i in self.store.items.values()
+                }
                 self.assertEqual((len(self.tasks()), len(there)), (len(self.store.items), len(self.store.items)))
                 self.assertEqual(here, there)
 
@@ -445,13 +661,25 @@ class EngineTests(SyncCase):
         self.assertFalse(self.app.part("sync").rung(self.id, b"{}", {}))
         secret = self.call(self.lead, "POST", f"/api/syncs/{self.id}/hook")["secret"]
         good = "sha256=" + hmac.new(secret.encode(), b"{}", hashlib.sha256).hexdigest()
-        self.assertEqual([self.app.part("sync").rung(self.id, b, {"x-hub-signature": h}) for b, h in ((b"{}", good), (b"{ }", good), (b"{}", ""), (b"{}", "sha256=x"))], [True, False, False, False])
+        self.assertEqual(
+            [
+                self.app.part("sync").rung(self.id, b, {"x-hub-signature": h})
+                for b, h in ((b"{}", good), (b"{ }", good), (b"{}", ""), (b"{}", "sha256=x"))
+            ],
+            [True, False, False, False],
+        )
         self.assertFalse(self.app.part("sync").rung("0" * 32, b"{}", {"x-hub-signature": good}))
         with access.acting_as(access.SYSTEM):
             self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM jobs WHERE kind='sync'")["n"], 1)
 
     def test_settings_are_checked(self):
-        for more in ({"states": {}}, {"types": {"Task": "x"}}, {"owners": {"title": "x"}}, {"project": 'A" OR 1=1'}, {"project": ""}):
+        for more in (
+            {"states": {}},
+            {"types": {"Task": "x"}},
+            {"owners": {"title": "x"}},
+            {"project": 'A" OR 1=1'},
+            {"project": ""},
+        ):
             with self.subTest(more), self.assertRaises(AppError):
                 self.save(**more)
         self.store.add("One")
@@ -464,6 +692,7 @@ class EngineTests(SyncCase):
 
 class FakeJira:
     """Jira Cloud, API version 2, as far as the sync uses it."""
+
     WAYS = {"To Do": ["Doing"], "Doing": ["To Do", "Checking"], "Checking": ["Finished"], "Finished": []}
 
     def __init__(self):
@@ -472,7 +701,23 @@ class FakeJira:
     def add(self, summary, **fields):
         self.clock += 1
         number = str(10000 + len(self.issues))
-        self.issues[number] = {"id": number, "key": f"PAY-{len(self.issues) + 1}", "comments": [], "fields": {"summary": summary, "description": None, "status": {"name": "To Do"}, "issuetype": {"name": "Task"}, "priority": {"name": "Medium"}, "assignee": None, "duedate": None, "labels": [], "updated": self.now(), **fields}}
+        self.issues[number] = {
+            "id": number,
+            "key": f"PAY-{len(self.issues) + 1}",
+            "comments": [],
+            "fields": {
+                "summary": summary,
+                "description": None,
+                "status": {"name": "To Do"},
+                "issuetype": {"name": "Task"},
+                "priority": {"name": "Medium"},
+                "assignee": None,
+                "duedate": None,
+                "labels": [],
+                "updated": self.now(),
+                **fields,
+            },
+        }
         return number
 
     def now(self):
@@ -484,11 +729,24 @@ class FakeJira:
         path, q = unquote(url.path).removeprefix("/rest/api/2"), {k: v[0] for k, v in parse_qs(url.query).items()}
         parts = path.strip("/").split("/")
         if path == "/field":
-            return 200, [{"id": "summary", "name": "Summary", "schema": {"type": "string"}}, {"id": "customfield_20", "name": "Sprint", "custom": True, "schema": {"type": "array", "custom": "com.pyxis.greenhopper.jira:gh-sprint"}},
-                         {"id": "customfield_30", "name": "Customer", "custom": True, "schema": {"type": "string"}}, {"id": "customfield_31", "name": "Risk", "custom": True, "schema": {"type": "option"}}]
+            return 200, [
+                {"id": "summary", "name": "Summary", "schema": {"type": "string"}},
+                {
+                    "id": "customfield_20",
+                    "name": "Sprint",
+                    "custom": True,
+                    "schema": {"type": "array", "custom": "com.pyxis.greenhopper.jira:gh-sprint"},
+                },
+                {"id": "customfield_30", "name": "Customer", "custom": True, "schema": {"type": "string"}},
+                {"id": "customfield_31", "name": "Risk", "custom": True, "schema": {"type": "option"}},
+            ]
         if path == "/rest/agile/1.0/board":
             assert q["projectKeyOrId"] == "PAY"
-            return (200, {"values": [{"id": 1, "type": "kanban"}, {"id": 2, "type": "scrum"}]}) if self.agile else (403, {})
+            return (
+                (200, {"values": [{"id": 1, "type": "kanban"}, {"id": 2, "type": "scrum"}]})
+                if self.agile
+                else (403, {})
+            )
         if path == "/rest/agile/1.0/board/2/sprint":
             assert q["state"] == "active,future"
             return 200, {"values": [{"id": 41, "name": "Sprint 41"}, {"id": 42, "name": "Sprint 42"}], "isLast": True}
@@ -498,7 +756,11 @@ class FakeJira:
             rows = [i for i in self.issues.values() if not label or label[1] in i["fields"]["labels"]]
             at = int(q.get("nextPageToken") or 0)
             more = at + 2 < len(rows)
-            return 200, {"issues": rows[at:at + 2], "isLast": not more, **({"nextPageToken": str(at + 2)} if more else {})}
+            return 200, {
+                "issues": rows[at : at + 2],
+                "isLast": not more,
+                **({"nextPageToken": str(at + 2)} if more else {}),
+            }
         if path == "/issue":
             f = r["json"]["fields"]
             assert f["project"] == {"key": "PAY"}
@@ -509,11 +771,16 @@ class FakeJira:
         if parts[0] == "attachment":
             return 200, b"file text"
         if parts[0] == "project":
-            return 200, [{"name": "Task", "subtask": False, "statuses": [{"name": s} for s in STATES]}, {"name": "Sub-task", "subtask": True, "statuses": []}]
+            return 200, [
+                {"name": "Task", "subtask": False, "statuses": [{"name": s} for s in STATES]},
+                {"name": "Sub-task", "subtask": True, "statuses": []},
+            ]
         if not issue:
             return 404, {}
         if len(parts) == 2 and r["method"] == "GET":
-            return 200, {**issue, "fields": {"attachment": [{"id": "5", "filename": "log.txt", "size": 9}]}} if q.get("fields") == "attachment" else issue
+            return 200, {**issue, "fields": {"attachment": [{"id": "5", "filename": "log.txt", "size": 9}]}} if q.get(
+                "fields"
+            ) == "attachment" else issue
         if len(parts) == 2:
             self.set(parts[1], r["json"]["fields"])
             if r["json"].get("update"):
@@ -522,15 +789,40 @@ class FakeJira:
             return 204, b""
         if parts[2] == "transitions":
             if r["method"] == "GET":
-                return 200, {"transitions": [{"id": str(i), "to": {"name": n}} for i, n in enumerate(self.WAYS[issue["fields"]["status"]["name"]])]}
-            issue["fields"]["status"] = {"name": self.WAYS[issue["fields"]["status"]["name"]][int(r["json"]["transition"]["id"])]}
+                return 200, {
+                    "transitions": [
+                        {"id": str(i), "to": {"name": n}}
+                        for i, n in enumerate(self.WAYS[issue["fields"]["status"]["name"]])
+                    ]
+                }
+            issue["fields"]["status"] = {
+                "name": self.WAYS[issue["fields"]["status"]["name"]][int(r["json"]["transition"]["id"])]
+            }
             issue["fields"]["updated"] = self.now()
             return 204, b""
         if parts[2] == "changelog":
-            return 200, {"values": [{"created": "2026-12-01T10:00:00.000+0000", "items": [{"field": "status", "fromString": "To Do", "toString": "Doing"}, {"field": "summary", "fromString": "a", "toString": "b"}]}], "isLast": True}
+            return 200, {
+                "values": [
+                    {
+                        "created": "2026-12-01T10:00:00.000+0000",
+                        "items": [
+                            {"field": "status", "fromString": "To Do", "toString": "Doing"},
+                            {"field": "summary", "fromString": "a", "toString": "b"},
+                        ],
+                    }
+                ],
+                "isLast": True,
+            }
         if r["method"] == "GET":
             return 200, {"comments": issue["comments"], "total": len(issue["comments"])}
-        issue["comments"].append({"id": str(len(issue["comments"]) + 1), "body": r["json"]["body"], "created": self.now(), "author": {"displayName": "Bot"}})
+        issue["comments"].append(
+            {
+                "id": str(len(issue["comments"]) + 1),
+                "body": r["json"]["body"],
+                "created": self.now(),
+                "author": {"displayName": "Bot"},
+            }
+        )
         return 201, issue["comments"][-1]
 
     def set(self, number, fields):
@@ -554,17 +846,32 @@ class JiraTests(SyncCase):
 
     def test_both_ways(self):
         for n in range(5):
-            self.jira.add(f"Issue {n}", description="Line one\r\nLine two", priority={"name": "Highest"}, customfield_1=5.0)
+            self.jira.add(
+                f"Issue {n}", description="Line one\r\nLine two", priority={"name": "Highest"}, customfield_1=5.0
+            )
         self.assertEqual(self.sync()["new_here"], 5)
         task = self.tasks()["Issue 0"]
-        self.assertEqual((task["description"], task["priority"], task["points"], task["source_url"]), ("Line one\nLine two", 4, 5, "https://acme.atlassian.net/browse/PAY-1"))
+        self.assertEqual(
+            (task["description"], task["priority"], task["points"], task["source_url"]),
+            ("Line one\nLine two", 4, 5, "https://acme.atlassian.net/browse/PAY-1"),
+        )
         page = self.call(self.dev, "GET", f"/api/tasks/{task['id']}")
         self.assertEqual([f["name"] for f in page["files"]], ["log.txt"])
         self.edit("Issue 0", owner="Ben Cole", description="New", due="2027-01-09", points=8, type="bug")
         self.move("Issue 0", "s1")
         self.sync()
         f = self.jira.issues["10000"]["fields"]
-        self.assertEqual((f["assignee"]["accountId"], f["description"], f["duedate"], f["customfield_1"], f["issuetype"]["name"], f["status"]["name"]), ("u-ben", "New", "2027-01-09", 8, "Bug", "Doing"))
+        self.assertEqual(
+            (
+                f["assignee"]["accountId"],
+                f["description"],
+                f["duedate"],
+                f["customfield_1"],
+                f["issuetype"]["name"],
+                f["status"]["name"],
+            ),
+            ("u-ben", "New", "2027-01-09", 8, "Bug", "Doing"),
+        )
         writes = sum(r["method"] != "GET" for r in self.net.requests)
         self.assertEqual(sum(self.sync().values()), 0)
         self.assertEqual(sum(r["method"] != "GET" for r in self.net.requests), writes)
@@ -574,9 +881,20 @@ class JiraTests(SyncCase):
         self.call(self.dev, "POST", f"/api/tasks/{task}/comments", {"text": "Look"})
         self.sync()
         made = self.jira.issues["10000"]
-        self.assertEqual((made["fields"]["summary"], made["fields"]["labels"], len(made["comments"])), ("Made here", ["astraforge-" + task], 1))
+        self.assertEqual(
+            (made["fields"]["summary"], made["fields"]["labels"], len(made["comments"])),
+            ("Made here", ["astraforge-" + task], 1),
+        )
         self.sync()
-        self.assertEqual((len(self.tasks()), len(self.jira.issues), len(made["comments"]), len(self.call(self.dev, "GET", f"/api/tasks/{task}")["comments"])), (1, 1, 1, 1))
+        self.assertEqual(
+            (
+                len(self.tasks()),
+                len(self.jira.issues),
+                len(made["comments"]),
+                len(self.call(self.dev, "GET", f"/api/tasks/{task}")["comments"]),
+            ),
+            (1, 1, 1, 1),
+        )
 
     def test_a_move_that_jira_does_not_allow(self):
         self.jira.add("One")
@@ -587,21 +905,63 @@ class JiraTests(SyncCase):
         self.assertEqual(self.tasks()["One"]["state"], "s3")
 
     def test_look(self):
-        self.assertEqual(self.call(self.lead, "POST", "/api/syncs/look", {"connection": self.connection, "project": "PAY"}), {"types": ["Task", "Sub-task"], "states": list(STATES), "fields": [{"id": "customfield_30", "name": "Customer", "kind": "text"}, {"id": "customfield_31", "name": "Risk", "kind": "choice"}]})
+        self.assertEqual(
+            self.call(self.lead, "POST", "/api/syncs/look", {"connection": self.connection, "project": "PAY"}),
+            {
+                "types": ["Task", "Sub-task"],
+                "states": list(STATES),
+                "fields": [
+                    {"id": "customfield_30", "name": "Customer", "kind": "text"},
+                    {"id": "customfield_31", "name": "Risk", "kind": "choice"},
+                ],
+            },
+        )
 
     def test_parents_sprints_and_own_fields(self):
         design = self.call(self.lead, "GET", f"/api/projects/{self.project}")["design"]
-        self.call(self.lead, "PUT", f"/api/projects/{self.project}/design", {**design, "fields": [{"name": "Risk", "kind": "choice", "choices": ["Low", "High"]}]})
+        self.call(
+            self.lead,
+            "PUT",
+            f"/api/projects/{self.project}/design",
+            {**design, "fields": [{"name": "Risk", "kind": "choice", "choices": ["Low", "High"]}]},
+        )
         risk = self.call(self.lead, "GET", f"/api/projects/{self.project}")["design"]["fields"][0]["id"]
         self.save(types={**TYPES, "Epic": "epic"}, fields={"customfield_31": {"here": risk, "kind": "choice"}})
-        old, now = {"id": 40, "name": "Sprint 40", "state": "closed"}, {"id": 41, "name": "Sprint 41", "state": "active", "startDate": "2026-12-21T00:00:00.000Z", "endDate": "2027-01-04T00:00:00.000Z"}
-        self.jira.add("Child", parent={"id": "10001", "key": "PAY-2"}, customfield_20=[old, now], customfield_31={"value": "High", "id": "5"})
+        old, now = (
+            {"id": 40, "name": "Sprint 40", "state": "closed"},
+            {
+                "id": 41,
+                "name": "Sprint 41",
+                "state": "active",
+                "startDate": "2026-12-21T00:00:00.000Z",
+                "endDate": "2027-01-04T00:00:00.000Z",
+            },
+        )
+        self.jira.add(
+            "Child",
+            parent={"id": "10001", "key": "PAY-2"},
+            customfield_20=[old, now],
+            customfield_31={"value": "High", "id": "5"},
+        )
         self.jira.add("Epic", issuetype={"name": "Epic"}, customfield_20=[old])
         self.sync()
         t, page = self.tasks(), self.call(self.dev, "GET", f"/api/projects/{self.project}")
-        self.assertEqual((t["Child"]["parent_id"], t["Child"]["fields"][risk], [(s["id"], s["name"], s["ends"]) for s in page["sprints"]], t["Epic"]["sprint_id"]), (t["Epic"]["id"], "High", [(t["Child"]["sprint_id"], "Sprint 41", "2027-01-04")], None))
+        self.assertEqual(
+            (
+                t["Child"]["parent_id"],
+                t["Child"]["fields"][risk],
+                [(s["id"], s["name"], s["ends"]) for s in page["sprints"]],
+                t["Epic"]["sprint_id"],
+            ),
+            (t["Epic"]["id"], "High", [(t["Child"]["sprint_id"], "Sprint 41", "2027-01-04")], None),
+        )
         second = self.call(self.lead, "POST", f"/api/projects/{self.project}/sprints", {"name": "Sprint 42"})["id"]
-        self.call(self.dev, "PUT", f"/api/tasks/{t['Child']['id']}", {**t["Child"], "fields": {risk: "Low"}, "parent_id": None})
+        self.call(
+            self.dev,
+            "PUT",
+            f"/api/tasks/{t['Child']['id']}",
+            {**t["Child"], "fields": {risk: "Low"}, "parent_id": None},
+        )
         with access.acting_as(self.lead):
             self.app.planning.place(t["Child"]["id"], second, None)
         self.sync()
@@ -614,7 +974,9 @@ class JiraTests(SyncCase):
         self.call(self.lead, "POST", f"/api/projects/{self.project}/sprints", {"name": "Mine"})
         task = self.call(self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": "One"})["id"]
         with access.acting_as(self.lead):
-            self.app.planning.place(task, self.call(self.lead, "GET", f"/api/projects/{self.project}")["sprints"][0]["id"], None)
+            self.app.planning.place(
+                task, self.call(self.lead, "GET", f"/api/projects/{self.project}")["sprints"][0]["id"], None
+            )
         self.assertEqual((self.sync()["new_there"], self.problems()), (1, []))
 
 
@@ -627,7 +989,18 @@ class FakeBoards:
     def add(self, title, **fields):
         number = len(self.items) + 1
         self.clock += 1
-        self.items[number] = {"id": number, "rev": 1, "comments": [], "fields": {"System.Title": title, "System.State": "To Do", "System.WorkItemType": "Task", "System.ChangedDate": f"2026-12-28T10:00:00.{self.clock:07d}Z", **fields}}
+        self.items[number] = {
+            "id": number,
+            "rev": 1,
+            "comments": [],
+            "fields": {
+                "System.Title": title,
+                "System.State": "To Do",
+                "System.WorkItemType": "Task",
+                "System.ChangedDate": f"2026-12-28T10:00:00.{self.clock:07d}Z",
+                **fields,
+            },
+        }
         return number
 
     def __call__(self, r):
@@ -638,15 +1011,47 @@ class FakeBoards:
         if path == "wiql":
             tag = re.search(r"CONTAINS '([^']+)'", r["json"]["query"])
             assert q["timePrecision"] == "true"
-            return 200, {"workItems": [{"id": n} for n, i in self.items.items() if not tag or tag[1] in i["fields"].get("System.Tags", "")]}
+            return 200, {
+                "workItems": [
+                    {"id": n} for n, i in self.items.items() if not tag or tag[1] in i["fields"].get("System.Tags", "")
+                ]
+            }
         if path == "workitems" and r["method"] == "GET":
             return 200, {"value": [self.items.get(int(i)) for i in q["ids"].split(",")]}
         if path == "workitemtypes":
-            return 200, {"value": [{"name": "Task", "states": [{"name": "To Do"}]}, {"name": "Old", "isDisabled": True}]}
+            return 200, {
+                "value": [{"name": "Task", "states": [{"name": "To Do"}]}, {"name": "Old", "isDisabled": True}]
+            }
         if path == "classificationnodes/iterations":
-            return 200, {"name": "PAY", "children": [{"name": "Sprint 1", "attributes": {"startDate": "2020-01-01T00:00:00Z", "finishDate": "2020-01-14T00:00:00Z"}}, {"name": "Release 2", "children": [{"name": "Sprint 2", "attributes": {"startDate": "2026-12-21T00:00:00Z", "finishDate": "2099-01-04T00:00:00Z"}}]}]}
+            return 200, {
+                "name": "PAY",
+                "children": [
+                    {
+                        "name": "Sprint 1",
+                        "attributes": {"startDate": "2020-01-01T00:00:00Z", "finishDate": "2020-01-14T00:00:00Z"},
+                    },
+                    {
+                        "name": "Release 2",
+                        "children": [
+                            {
+                                "name": "Sprint 2",
+                                "attributes": {
+                                    "startDate": "2026-12-21T00:00:00Z",
+                                    "finishDate": "2099-01-04T00:00:00Z",
+                                },
+                            }
+                        ],
+                    },
+                ],
+            }
         if path == "fields":
-            return 200, {"value": [{"referenceName": "Custom.Customer", "name": "Customer", "type": "string"}, {"referenceName": "System.Title", "name": "Title", "type": "string"}, {"referenceName": "Custom.Html", "name": "Html", "type": "html"}]}
+            return 200, {
+                "value": [
+                    {"referenceName": "Custom.Customer", "name": "Customer", "type": "string"},
+                    {"referenceName": "System.Title", "name": "Title", "type": "string"},
+                    {"referenceName": "Custom.Html", "name": "Html", "type": "html"},
+                ]
+            }
         if path == "attachments/" + self.file:
             return 200, b"picture text"
         parts = path.split("/")
@@ -666,9 +1071,25 @@ class FakeBoards:
                 self.patch(item["id"], rest)
             return 200, item
         if parts[2] == "updates":
-            return 200, {"value": [{"fields": {"System.State": {"oldValue": "To Do", "newValue": "Doing"}, "System.ChangedDate": {"newValue": "2026-12-01T00:00:00Z"}}}]}
+            return 200, {
+                "value": [
+                    {
+                        "fields": {
+                            "System.State": {"oldValue": "To Do", "newValue": "Doing"},
+                            "System.ChangedDate": {"newValue": "2026-12-01T00:00:00Z"},
+                        }
+                    }
+                ]
+            }
         if r["method"] == "POST":
-            item["comments"].append({"id": len(item["comments"]) + 1, "text": r["json"]["text"], "createdDate": "2026-12-28T10:00:00Z", "createdBy": {"displayName": "Bot"}})
+            item["comments"].append(
+                {
+                    "id": len(item["comments"]) + 1,
+                    "text": r["json"]["text"],
+                    "createdDate": "2026-12-28T10:00:00Z",
+                    "createdBy": {"displayName": "Bot"},
+                }
+            )
             return 200, item["comments"][-1]
         return 200, {"comments": item["comments"]}
 
@@ -690,7 +1111,11 @@ class FakeBoards:
             if p["op"] == "remove":
                 del item["fields"][name]
                 continue
-            item["fields"][name] = {"displayName": "Someone", "uniqueName": p["value"]} if name == "System.AssignedTo" and p["value"] else p["value"]
+            item["fields"][name] = (
+                {"displayName": "Someone", "uniqueName": p["value"]}
+                if name == "System.AssignedTo" and p["value"]
+                else p["value"]
+            )
         self.clock += 1
         item["rev"] += 1
         item["fields"]["System.ChangedDate"] = f"2026-12-28T10:00:00.{self.clock:07d}Z"
@@ -706,43 +1131,108 @@ class AzureTests(SyncCase):
         self.save(people={"Ben Cole": "ben@example.com"})
 
     def test_both_ways(self):
-        self.boards.add("From Azure", **{"System.Description": "<div>One &lt;b&gt;</div><div><br></div><ul><li>two</li></ul>", "Microsoft.VSTS.Common.Priority": 1, "Microsoft.VSTS.Scheduling.StoryPoints": 3.0})
-        self.call(self.dev, "POST", f"/api/projects/{self.project}/tasks", {"title": "Made here", "description": "a <b>\n\n  c & d", "stage": 1})
+        self.boards.add(
+            "From Azure",
+            **{
+                "System.Description": "<div>One &lt;b&gt;</div><div><br></div><ul><li>two</li></ul>",
+                "Microsoft.VSTS.Common.Priority": 1,
+                "Microsoft.VSTS.Scheduling.StoryPoints": 3.0,
+            },
+        )
+        self.call(
+            self.dev,
+            "POST",
+            f"/api/projects/{self.project}/tasks",
+            {"title": "Made here", "description": "a <b>\n\n  c & d", "stage": 1},
+        )
         self.assertEqual((self.sync()["new_here"], len(self.boards.items)), (1, 2))
         first = self.tasks()["From Azure"]
         self.assertEqual((first["description"], first["priority"], first["points"]), ("One <b>\n\n- two", 4, 3))
-        self.assertEqual((self.boards.items[2]["fields"]["System.State"], self.tasks()["Made here"]["description"]), ("Doing", "a <b>\n\n  c & d"))
+        self.assertEqual(
+            (self.boards.items[2]["fields"]["System.State"], self.tasks()["Made here"]["description"]),
+            ("Doing", "a <b>\n\n  c & d"),
+        )
         self.assertEqual(sum(self.sync().values()), 0)
         self.edit("From Azure", owner="Ben Cole", priority=2)
         self.move("From Azure", "s1")
         self.sync()
         f = self.boards.items[1]["fields"]
-        self.assertEqual((f["System.AssignedTo"]["uniqueName"], f["Microsoft.VSTS.Common.Priority"], f["System.State"]), ("ben@example.com", 3, "Doing"))
+        self.assertEqual(
+            (f["System.AssignedTo"]["uniqueName"], f["Microsoft.VSTS.Common.Priority"], f["System.State"]),
+            ("ben@example.com", 3, "Doing"),
+        )
         self.assertEqual(sum(self.sync().values()), 0)
 
     def test_parents_sprints_files_and_own_fields(self):
         design = self.call(self.lead, "GET", f"/api/projects/{self.project}")["design"]
-        self.call(self.lead, "PUT", f"/api/projects/{self.project}/design", {**design, "fields": [{"name": "Customer", "kind": "text"}]})
+        self.call(
+            self.lead,
+            "PUT",
+            f"/api/projects/{self.project}/design",
+            {**design, "fields": [{"name": "Customer", "kind": "text"}]},
+        )
         own = self.call(self.lead, "GET", f"/api/projects/{self.project}")["design"]["fields"][0]["id"]
         self.save(people={}, types={**TYPES, "Epic": "epic"}, fields={"Custom.Customer": {"here": own, "kind": "text"}})
-        up = lambda n: {"rel": "System.LinkTypes.Hierarchy-Reverse", "url": f"https://dev.azure.com/acme/_apis/wit/workItems/{n}"}  # noqa: E731
-        child = self.boards.add("Child", **{"System.Parent": 2, "System.IterationPath": "PAY\\Release 2\\Sprint 2", "Custom.Customer": "Acme"})
-        self.boards.items[child]["relations"] = [{"rel": "AttachedFile", "url": f"https://dev.azure.com/acme/x/_apis/wit/attachments/{self.boards.file}", "attributes": {"name": "notes.txt", "resourceSize": 12}}, up(2)]
+        up = lambda n: {
+            "rel": "System.LinkTypes.Hierarchy-Reverse",
+            "url": f"https://dev.azure.com/acme/_apis/wit/workItems/{n}",
+        }
+        child = self.boards.add(
+            "Child",
+            **{"System.Parent": 2, "System.IterationPath": "PAY\\Release 2\\Sprint 2", "Custom.Customer": "Acme"},
+        )
+        self.boards.items[child]["relations"] = [
+            {
+                "rel": "AttachedFile",
+                "url": f"https://dev.azure.com/acme/x/_apis/wit/attachments/{self.boards.file}",
+                "attributes": {"name": "notes.txt", "resourceSize": 12},
+            },
+            up(2),
+        ]
         self.boards.add("Epic", **{"System.WorkItemType": "Epic", "System.IterationPath": "PAY\\Sprint 1"})
         self.boards.add("Second epic", **{"System.WorkItemType": "Epic", "System.IterationPath": "PAY"})
         self.sync()
         t = self.tasks()
-        self.assertEqual((t["Child"]["parent_id"], t["Child"]["fields"][own], t["Epic"]["sprint_id"]), (t["Epic"]["id"], "Acme", None))
-        self.assertEqual([(s["id"], s["name"], s["ends"]) for s in self.call(self.dev, "GET", f"/api/projects/{self.project}")["sprints"]], [(t["Child"]["sprint_id"], "Release 2\\Sprint 2", "2099-01-04")])
-        self.assertEqual([f["name"] for f in self.call(self.dev, "GET", f"/api/tasks/{t['Child']['id']}")["files"]], ["notes.txt"])
-        self.call(self.dev, "PUT", f"/api/tasks/{t['Child']['id']}", {**t["Child"], "fields": {own: "Beta"}, "parent_id": t["Second epic"]["id"]})
+        self.assertEqual(
+            (t["Child"]["parent_id"], t["Child"]["fields"][own], t["Epic"]["sprint_id"]),
+            (t["Epic"]["id"], "Acme", None),
+        )
+        self.assertEqual(
+            [
+                (s["id"], s["name"], s["ends"])
+                for s in self.call(self.dev, "GET", f"/api/projects/{self.project}")["sprints"]
+            ],
+            [(t["Child"]["sprint_id"], "Release 2\\Sprint 2", "2099-01-04")],
+        )
+        self.assertEqual(
+            [f["name"] for f in self.call(self.dev, "GET", f"/api/tasks/{t['Child']['id']}")["files"]], ["notes.txt"]
+        )
+        self.call(
+            self.dev,
+            "PUT",
+            f"/api/tasks/{t['Child']['id']}",
+            {**t["Child"], "fields": {own: "Beta"}, "parent_id": t["Second epic"]["id"]},
+        )
         with access.acting_as(self.lead):
             self.app.planning.place(t["Child"]["id"], None, None)
         self.sync()
         f = self.boards.items[child]["fields"]
-        self.assertEqual((f["System.Parent"], f["System.IterationPath"], f["Custom.Customer"], len(self.boards.items[child]["relations"])), (3, "PAY", "Beta", 2))
+        self.assertEqual(
+            (
+                f["System.Parent"],
+                f["System.IterationPath"],
+                f["Custom.Customer"],
+                len(self.boards.items[child]["relations"]),
+            ),
+            (3, "PAY", "Beta", 2),
+        )
         self.assertEqual(sum(self.sync().values()), 0)
-        self.assertEqual(self.call(self.lead, "POST", "/api/syncs/look", {"connection": self.connection, "project": "PAY"})["fields"], [{"id": "Custom.Customer", "name": "Customer", "kind": "text"}])
+        self.assertEqual(
+            self.call(self.lead, "POST", "/api/syncs/look", {"connection": self.connection, "project": "PAY"})[
+                "fields"
+            ],
+            [{"id": "Custom.Customer", "name": "Customer", "kind": "text"}],
+        )
 
     def test_someone_was_faster(self):
         self.boards.add("One")
@@ -753,11 +1243,15 @@ class AzureTests(SyncCase):
         def late(tracker, item, values, version):
             self.boards.patch(1, [{"op": "add", "path": "/fields/System.Title", "value": "Quick"}])
             real(tracker, item, values, version)
+
         with patch.object(trackers.AzureBoards, "update", late):
             self.sync()
         self.assertEqual(self.problems()[0]["state"], "error")
         self.sync()
-        self.assertEqual((self.boards.items[1]["fields"]["Microsoft.VSTS.Common.Priority"], list(self.tasks()), self.problems()), (1, ["Quick"], []))
+        self.assertEqual(
+            (self.boards.items[1]["fields"]["Microsoft.VSTS.Common.Priority"], list(self.tasks()), self.problems()),
+            (1, ["Quick"], []),
+        )
 
     def test_text_survives_the_way_there_and_back(self):
         for text in ("", "a", "a\nb", "a\n\n\nb", "  x <y> & 'z' \"q\"", "- one\n- two"):
@@ -766,4 +1260,7 @@ class AzureTests(SyncCase):
 
     def test_webhooks_with_a_header(self):
         secret = self.call(self.lead, "POST", f"/api/syncs/{self.id}/hook")["secret"]
-        self.assertEqual([self.app.part("sync").rung(self.id, b"", {"x-astraforge-secret": s}) for s in (secret, "x", "")], [True, False, False])
+        self.assertEqual(
+            [self.app.part("sync").rung(self.id, b"", {"x-astraforge-secret": s}) for s in (secret, "x", "")],
+            [True, False, False],
+        )

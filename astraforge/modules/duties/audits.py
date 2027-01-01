@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """An audit has a time, a sample, and questions with answers. Everything goes into one package that can be checked without AstraForge."""
+
 from __future__ import annotations
 
 import base64
@@ -22,9 +23,21 @@ from .duties import day
 GONE, MOST = "That audit does not exist any more.", 500
 # what a sample can be taken from: words, and a query for the place and the time
 SAMPLES = {
-    "releases": ("Finished releases", "SELECT r.id,r.version AS a,r.repo AS b,'evidence/release/'||r.id AS place FROM releases r WHERE {where} AND r.state IN ('done','failed') AND r.finished>=? AND r.finished<?", "r.team_id"),
-    "exceptions": ("Decided exceptions", "SELECT x.id,CASE WHEN i.closed=1 THEN 'A confidential issue' ELSE i.title END AS a,x.state AS b,'cops/exceptions' AS place FROM exceptions x JOIN issues i ON i.id=x.issue_id WHERE {where} AND x.state<>'asked' AND x.created>=? AND x.created<?", "x.team_id"),
-    "changes": ("Reviewed changes", "SELECT c.id,c.title AS a,c.repo AS b,'deploy/changes/'||c.id AS place FROM changes c WHERE {where} AND c.state IN ('approved','refused') AND c.created>=? AND c.created<?", "c.team_id"),
+    "releases": (
+        "Finished releases",
+        "SELECT r.id,r.version AS a,r.repo AS b,'evidence/release/'||r.id AS place FROM releases r WHERE {where} AND r.state IN ('done','failed') AND r.finished>=? AND r.finished<?",
+        "r.team_id",
+    ),
+    "exceptions": (
+        "Decided exceptions",
+        "SELECT x.id,CASE WHEN i.closed=1 THEN 'A confidential issue' ELSE i.title END AS a,x.state AS b,'cops/exceptions' AS place FROM exceptions x JOIN issues i ON i.id=x.issue_id WHERE {where} AND x.state<>'asked' AND x.created>=? AND x.created<?",
+        "x.team_id",
+    ),
+    "changes": (
+        "Reviewed changes",
+        "SELECT c.id,c.title AS a,c.repo AS b,'deploy/changes/'||c.id AS place FROM changes c WHERE {where} AND c.state IN ('approved','refused') AND c.created>=? AND c.created<?",
+        "c.team_id",
+    ),
 }
 README = """{title}
 Made by AstraForge Convergence {version} on {when}
@@ -42,7 +55,7 @@ This package shows what was recorded. It does not say that a standard is met. Th
 
 
 def _time(value) -> str:
-    return datetime.datetime.fromtimestamp(value, datetime.timezone.utc).isoformat(timespec="seconds") if value else ""
+    return datetime.datetime.fromtimestamp(value, datetime.UTC).isoformat(timespec="seconds") if value else ""
 
 
 class Audits:
@@ -65,13 +78,21 @@ class Audits:
 
     def page(self) -> dict:
         where, teams = access.only("evidence.read")
-        rows = self.db.rows(f"""SELECT a.id,a.team_id AS team,a.title,a.starts,a.ends,a.person,a.created,a.finished,(SELECT count(*) FROM audit_items i WHERE i.audit_id=a.id AND i.kind='question') AS questions,
+        rows = self.db.rows(
+            f"""SELECT a.id,a.team_id AS team,a.title,a.starts,a.ends,a.person,a.created,a.finished,(SELECT count(*) FROM audit_items i WHERE i.audit_id=a.id AND i.kind='question') AS questions,
                                 (SELECT count(*) FROM audit_items i WHERE i.audit_id=a.id AND i.kind='question' AND i.answered IS NULL) AS open,(SELECT count(*) FROM audit_items i WHERE i.audit_id=a.id AND i.result='finding') AS findings
-                                FROM audits a WHERE {where} ORDER BY a.created DESC LIMIT 100""", *teams)  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+                                FROM audits a WHERE {where} ORDER BY a.created DESC LIMIT 100""",
+            *teams,
+        )
         return {"audits": rows, "samples": [[k, v[0]] for k, v in SAMPLES.items()]}
 
     def add(self, data: dict) -> dict:
-        title, scope, starts, ends = " ".join(str(data.get("title") or "").split())[:160], str(data.get("scope") or "").strip()[:3000], day(data.get("starts")), day(data.get("ends"))
+        title, scope, starts, ends = (
+            " ".join(str(data.get("title") or "").split())[:160],
+            str(data.get("scope") or "").strip()[:3000],
+            day(data.get("starts")),
+            day(data.get("ends")),
+        )
         if not title or ends < starts:
             raise AppError("Enter a title, and a time that ends after it starts.")
         if data.get("team") == access.EVERYWHERE:
@@ -81,18 +102,46 @@ class Audits:
             team = access.team_for_new("evidence.export", data.get("team"))
         me, audit = access.current(), new_id()
         with self.db.write() as db:
-            db.execute("INSERT INTO audits VALUES(?,?,?,?,?,?,?,?,?,NULL)", (audit, team, title, scope, starts, ends, me.id, me.name, time.time()))
+            db.execute(
+                "INSERT INTO audits VALUES(?,?,?,?,?,?,?,?,?,NULL)",
+                (audit, team, title, scope, starts, ends, me.id, me.name, time.time()),
+            )
             log(db, "audit.added", title, f"{starts} to {ends}", "" if team == access.EVERYWHERE else team, audit)
         return {"id": audit}
 
     def _items(self, audit: str) -> list[dict]:
         rows = self.db.rows("SELECT * FROM audit_items WHERE audit_id=? ORDER BY created,title", audit)
-        return [{k: r[k] for k in ("id", "kind", "title", "place", "owner", "asked_by", "answer", "answered_by", "answered", "result", "note", "created")} for r in rows]
+        return [
+            {
+                k: r[k]
+                for k in (
+                    "id",
+                    "kind",
+                    "title",
+                    "place",
+                    "owner",
+                    "asked_by",
+                    "answer",
+                    "answered_by",
+                    "answered",
+                    "result",
+                    "note",
+                    "created",
+                )
+            }
+            for r in rows
+        ]
 
     def show(self, audit: str) -> dict:
         row = self._row(audit)
-        return {**{k: row[k] for k in ("id", "title", "scope", "starts", "ends", "person", "created", "finished")}, "team": row["team_id"], "items": self._items(audit), "duties": self._recorded(row).get("duties", []),
-                "may": access.current().can("evidence.export", row["team_id"]) and not row["finished"], "samples": [[k, v[0]] for k, v in SAMPLES.items()]}
+        return {
+            **{k: row[k] for k in ("id", "title", "scope", "starts", "ends", "person", "created", "finished")},
+            "team": row["team_id"],
+            "items": self._items(audit),
+            "duties": self._recorded(row).get("duties", []),
+            "may": access.current().can("evidence.export", row["team_id"]) and not row["finished"],
+            "samples": [[k, v[0]] for k, v in SAMPLES.items()],
+        }
 
     def _recorded(self, row: dict) -> dict:
         """What modules know about this place and time. The access check was made before."""
@@ -103,16 +152,24 @@ class Audits:
         if db.execute("SELECT count(*) AS n FROM audit_items WHERE audit_id=?", (row["id"],)).fetchone()["n"] >= MOST:
             raise AppError(f"An audit holds at most {MOST} entries.")
         item, me = new_id(), access.current()
-        db.execute("INSERT INTO audit_items(id,audit_id,team_id,kind,title,audit,place,owner_id,owner,asked_id,asked_by,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                   (item, row["id"], row["team_id"], kind, title, row["title"], place, *owner, me.id, me.name, time.time()))
+        db.execute(
+            "INSERT INTO audit_items(id,audit_id,team_id,kind,title,audit,place,owner_id,owner,asked_id,asked_by,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (item, row["id"], row["team_id"], kind, title, row["title"], place, *owner, me.id, me.name, time.time()),
+        )
         return item
 
     def ask(self, audit: str, data: dict) -> dict:
         row, text = self._row(audit, change=True), str(data.get("text") or "").strip()[:2000]
         if not text:
             raise AppError("Write the question.")
-        places = [row["team_id"]] if row["team_id"] != access.EVERYWHERE else [t["id"] for t in self.db.rows("SELECT id FROM teams")]
-        owner = next((p for t in places for p in self.people.who_can("app.use", t) if p["id"] == data.get("person")), None)
+        places = (
+            [row["team_id"]]
+            if row["team_id"] != access.EVERYWHERE
+            else [t["id"] for t in self.db.rows("SELECT id FROM teams")]
+        )
+        owner = next(
+            (p for t in places for p in self.people.who_can("app.use", t) if p["id"] == data.get("person")), None
+        )
         if not owner:
             raise NotFound("That person does not work there.")
         with self.db.write() as db:
@@ -135,7 +192,9 @@ class Audits:
         if row["team_id"] != access.EVERYWHERE:
             where, teams = f"{where} AND {column}=?", [*teams, row["team_id"]]
         from_, until = (datetime.datetime.fromisoformat(d).timestamp() for d in (row["starts"], row["ends"]))
-        with access.acting_as(access.SYSTEM):  # the teams were chosen before. An auditor may not hold a right to exceptions, and a sample has to be complete
+        with access.acting_as(
+            access.SYSTEM
+        ):  # the teams were chosen before. An auditor may not hold a right to exceptions, and a sample has to be complete
             found = self.db.rows(query.format(where=where), *teams, from_, until + 86400)
             there = {i["title"] for i in self._items(audit)}
         named = [(f"{f['a']}, {f['b']}", f["place"]) for f in found]
@@ -144,7 +203,14 @@ class Audits:
         with self.db.write() as db:
             for title, place in taken:
                 self._insert(db, row, "sample", title[:300], place)
-            log(db, "audit.sampled", row["title"], f"{len(taken)} of {len(found)} {words.lower()}", self._team(row), audit)
+            log(
+                db,
+                "audit.sampled",
+                row["title"],
+                f"{len(taken)} of {len(found)} {words.lower()}",
+                self._team(row),
+                audit,
+            )
         return {"taken": len(taken), "of": len(found)}
 
     def _item(self, item: str) -> dict:
@@ -160,11 +226,22 @@ class Audits:
         if not text:
             raise AppError("Write the answer.")
         with self.db.write() as db, self.db.everything(db):  # whoever answers does not see the audit itself
-            if db.execute("SELECT 1 AS ok FROM audits WHERE id=? AND finished IS NOT NULL", (row["audit_id"],)).fetchone():
+            if db.execute(
+                "SELECT 1 AS ok FROM audits WHERE id=? AND finished IS NOT NULL", (row["audit_id"],)
+            ).fetchone():
                 raise Conflict("This audit is finished. Tell the auditor in another way.")
-            db.execute("UPDATE audit_items SET answer=?,answered_by=?,answered=? WHERE id=?", (text, me.name, time.time(), item))
+            db.execute(
+                "UPDATE audit_items SET answer=?,answered_by=?,answered=? WHERE id=?",
+                (text, me.name, time.time(), item),
+            )
             log(db, "audit.answered", row["audit"], "", self._team(row), row["audit_id"])
-            self.notices.own(db, {row["asked_id"]}, "request", f"{row['audit']}: {row['title'][:200]}", f"duties/audit/{row['audit_id']}")
+            self.notices.own(
+                db,
+                {row["asked_id"]},
+                "request",
+                f"{row['audit']}: {row['title'][:200]}",
+                f"duties/audit/{row['audit_id']}",
+            )
 
     def result(self, item: str, data: dict) -> None:
         row = self._item(item)
@@ -172,7 +249,10 @@ class Audits:
         if data.get("result") not in ("", "fine", "finding"):
             raise AppError("The result is fine, a finding or open.")
         with self.db.write() as db:
-            db.execute("UPDATE audit_items SET result=?,note=? WHERE id=?", (data["result"], str(data.get("note") or "").strip()[:3000], item))
+            db.execute(
+                "UPDATE audit_items SET result=?,note=? WHERE id=?",
+                (data["result"], str(data.get("note") or "").strip()[:3000], item),
+            )
             log(db, "audit.result", audit["title"], data["result"] or "open", self._team(audit), audit["id"])
 
     def finish(self, audit: str) -> None:
@@ -185,39 +265,115 @@ class Audits:
     def package(self, audit: str) -> Response:
         row = self._row(audit)
         where, values = ("1=1", ()) if row["team_id"] == access.EVERYWHERE else ("team_id=?", (row["team_id"],))
-        record = {"about": {"title": row["title"], "scope": row["scope"], "from": row["starts"], "until": row["ends"], "auditor": row["person"], "made": _time(time.time()), "finished": _time(row["finished"]) or "not yet", "app": __version__},
-                  "sample": [{"what": i["title"], "result": i["result"] or "open", "note": i["note"]} for i in self._items(audit) if i["kind"] == "sample"],
-                  "questions": [{"question": i["title"], "asked_by": i["asked_by"], "asked": _time(i["created"]), "to": i["owner"], "answer": i["answer"] or "none yet", "answered_by": i["answered_by"], "answered": _time(i["answered"]), "result": i["result"] or "open",
-                                 "note": i["note"]} for i in self._items(audit) if i["kind"] == "question"],
-                  **self._recorded(row)}
+        record = {
+            "about": {
+                "title": row["title"],
+                "scope": row["scope"],
+                "from": row["starts"],
+                "until": row["ends"],
+                "auditor": row["person"],
+                "made": _time(time.time()),
+                "finished": _time(row["finished"]) or "not yet",
+                "app": __version__,
+            },
+            "sample": [
+                {"what": i["title"], "result": i["result"] or "open", "note": i["note"]}
+                for i in self._items(audit)
+                if i["kind"] == "sample"
+            ],
+            "questions": [
+                {
+                    "question": i["title"],
+                    "asked_by": i["asked_by"],
+                    "asked": _time(i["created"]),
+                    "to": i["owner"],
+                    "answer": i["answer"] or "none yet",
+                    "answered_by": i["answered_by"],
+                    "answered": _time(i["answered"]),
+                    "result": i["result"] or "open",
+                    "note": i["note"],
+                }
+                for i in self._items(audit)
+                if i["kind"] == "question"
+            ],
+            **self._recorded(row),
+        }
         with access.acting_as(access.SYSTEM):
-            if "access_reviews" not in record and self.db.one("SELECT 1 AS ok FROM module_versions WHERE module='evidence'"):
-                record["access_reviews"] = [{"name": r["name"], "by": r["person"], "started": _time(r["created"]), "finished": _time(r["finished"]) or "not yet", "decisions": json.loads(r["decisions"])}
-                                            for r in self.db.rows(f"SELECT * FROM access_reviews WHERE {where} AND created>=? AND created<? ORDER BY created", *values, *(datetime.datetime.fromisoformat(d).timestamp() + more for d, more in ((row["starts"], 0), (row["ends"], 86400))))]  # astraforge-ignore: python-sql-text our own text with ? marks
+            if "access_reviews" not in record and self.db.one(
+                "SELECT 1 AS ok FROM module_versions WHERE module='evidence'"
+            ):
+                record["access_reviews"] = [
+                    {
+                        "name": r["name"],
+                        "by": r["person"],
+                        "started": _time(r["created"]),
+                        "finished": _time(r["finished"]) or "not yet",
+                        "decisions": json.loads(r["decisions"]),
+                    }
+                    for r in self.db.rows(
+                        f"SELECT * FROM access_reviews WHERE {where} AND created>=? AND created<? ORDER BY created",  # astraforge-ignore: python-sql-text our own text with ? marks
+                        *values,
+                        *(
+                            datetime.datetime.fromisoformat(d).timestamp() + more
+                            for d, more in ((row["starts"], 0), (row["ends"], 86400))
+                        ),
+                    )
+                ]
         signer = self.app.proofs.signer
         key = signer.public_key()
-        files = {"audit.json": json.dumps(record, indent=1, ensure_ascii=False).encode(), "report.html": self._html(record).encode()}
-        files["README.txt"] = README.format(title=row["title"], version=__version__, when=record["about"]["made"], signed="\n  SHA256SUMS.sig   the signature of the check file, with public-key.pem" if key else "",
-                                            check="  Signature:       openssl pkeyutl -verify -pubin -inkey public-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig\n" if key else "").encode()
-        sums = files["SHA256SUMS"] = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in sorted(files.items())).encode()
+        files = {
+            "audit.json": json.dumps(record, indent=1, ensure_ascii=False).encode(),
+            "report.html": self._html(record).encode(),
+        }
+        files["README.txt"] = README.format(
+            title=row["title"],
+            version=__version__,
+            when=record["about"]["made"],
+            signed="\n  SHA256SUMS.sig   the signature of the check file, with public-key.pem" if key else "",
+            check="  Signature:       openssl pkeyutl -verify -pubin -inkey public-key.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig\n"
+            if key
+            else "",
+        ).encode()
+        sums = files["SHA256SUMS"] = "".join(
+            f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in sorted(files.items())
+        ).encode()
         if key:
-            files["SHA256SUMS.sig"], files["public-key.pem"] = base64.b64decode(signer.sign(sums).partition(":")[2]), key.encode()
+            files["SHA256SUMS.sig"], files["public-key.pem"] = (
+                base64.b64decode(signer.sign(sums).partition(":")[2]),
+                key.encode(),
+            )
         out = io.BytesIO()
         with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
             for name, data in files.items():
                 archive.writestr(name, data)
         with self.db.write() as db:
             log(db, "audit.exported", row["title"], hashlib.sha256(sums).hexdigest(), self._team(row), audit)
-        return Response(200, out.getvalue(), "application/zip", {"Content-Disposition": "attachment; filename=audit.zip"})
+        return Response(
+            200, out.getvalue(), "application/zip", {"Content-Disposition": "attachment; filename=audit.zip"}
+        )
 
     @staticmethod
     def _html(record: dict) -> str:
         def show(value) -> str:
             if isinstance(value, dict):
-                return "<dl>" + "".join(f"<dt>{escape(str(k).replace('_', ' '))}</dt><dd>{show(v)}</dd>" for k, v in value.items() if v not in (None, "", [], {})) + "</dl>"
+                return (
+                    "<dl>"
+                    + "".join(
+                        f"<dt>{escape(str(k).replace('_', ' '))}</dt><dd>{show(v)}</dd>"
+                        for k, v in value.items()
+                        if v not in (None, "", [], {})
+                    )
+                    + "</dl>"
+                )
             if isinstance(value, list):
                 return "<ol>" + "".join(f"<li>{show(v)}</li>" for v in value) + "</ol>" if value else "None"
             return escape(str(value)).replace("\n", "<br>")
-        parts = "".join(f"<section><h2>{escape(k.replace('_', ' ').capitalize())}</h2>{show(v) or 'None'}</section>" for k, v in record.items())
-        return ('<!doctype html><html lang="en"><meta charset="utf-8"><title>Audit</title><style>body{font:14px/1.5 system-ui;max-width:900px;margin:32px auto;padding:0 16px}dt{color:#555}dd{margin:0 0 6px 16px}li{margin-bottom:8px}</style>'
-                f"<h1>{escape(record['about']['title'])}</h1>{parts}</html>")
+
+        parts = "".join(
+            f"<section><h2>{escape(k.replace('_', ' ').capitalize())}</h2>{show(v) or 'None'}</section>"
+            for k, v in record.items()
+        )
+        return (
+            '<!doctype html><html lang="en"><meta charset="utf-8"><title>Audit</title><style>body{font:14px/1.5 system-ui;max-width:900px;margin:32px auto;padding:0 16px}dt{color:#555}dd{margin:0 0 6px 16px}li{margin-bottom:8px}</style>'
+            f"<h1>{escape(record['about']['title'])}</h1>{parts}</html>"
+        )

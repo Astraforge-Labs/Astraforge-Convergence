@@ -4,18 +4,19 @@
 Rules: HTTPS unless the address is on your own network, no cloud metadata addresses, no surprise
 redirects, a time limit and a size limit on every request.
 """
+
 from __future__ import annotations
 
 import http.client
 import ipaddress
 import json
-import time
-from email.utils import parsedate_to_datetime
 import socket
 import ssl
+import time
 import urllib.request
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Iterator
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
 from . import __version__
@@ -33,7 +34,9 @@ def _resolve(host: str, port: int, allow_private: bool) -> tuple[str, bool]:
     for text in addresses:
         ip = ipaddress.ip_address(text.split("%")[0])
         ip = getattr(ip, "ipv4_mapped", None) or ip
-        if ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved and not ip.is_loopback:  # Python calls ::1 reserved
+        if (
+            ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved and not ip.is_loopback
+        ):  # Python calls ::1 reserved
             raise AppError("That address is not allowed.")
         if not ip.is_global:
             private = True
@@ -67,11 +70,16 @@ def _connection(url, allow_private: bool, timeout: float) -> http.client.HTTPCon
         target = urlsplit(proxy if "://" in proxy else "http://" + proxy)
         if url.scheme != "https":
             raise AppError("Plain HTTP through a proxy is not supported. Use HTTPS.")
-        link = http.client.HTTPSConnection(target.hostname, target.port or 8080, timeout=timeout, context=ssl.create_default_context())
+        link = http.client.HTTPSConnection(
+            target.hostname, target.port or 8080, timeout=timeout, context=ssl.create_default_context()
+        )
         headers = {}
         if target.username:
             import base64
-            headers["Proxy-Authorization"] = "Basic " + base64.b64encode(f"{target.username}:{target.password or ''}".encode()).decode()
+
+            headers["Proxy-Authorization"] = (
+                "Basic " + base64.b64encode(f"{target.username}:{target.password or ''}".encode()).decode()
+            )
         link.set_tunnel(host, port, headers)
         return link
     address, private = _resolve(host, port, allow_private)
@@ -83,19 +91,33 @@ def _connection(url, allow_private: bool, timeout: float) -> http.client.HTTPCon
 
 
 @contextmanager
-def open_url(url: str, *, method: str = "GET", headers: dict | None = None, body: bytes | None = None,
-             timeout: float = 30, allow_private: bool = False,
-             redirect_hosts: tuple[str, ...] = ()) -> Iterator[http.client.HTTPResponse]:
+def open_url(
+    url: str,
+    *,
+    method: str = "GET",
+    headers: dict | None = None,
+    body: bytes | None = None,
+    timeout: float = 30,
+    allow_private: bool = False,
+    redirect_hosts: tuple[str, ...] = (),
+) -> Iterator[http.client.HTTPResponse]:
     parts = urlsplit(url)
     if parts.scheme not in ("https", "http") or not parts.hostname or parts.username or parts.password:
         raise AppError("That address is not valid.")
-    sent = {"User-Agent": f"AstraForge/{__version__}", "Accept": "application/json", "Host": parts.netloc, **(headers or {})}
+    sent = {
+        "User-Agent": f"AstraForge/{__version__}",
+        "Accept": "application/json",
+        "Host": parts.netloc,
+        **(headers or {}),
+    }
     if any("\r" in str(v) or "\n" in str(v) for v in sent.values()):
         raise AppError("A key or setting contains a line break. Copy it again.")
     link = _connection(parts, allow_private, timeout)
     try:
         try:
-            link.request(method, (parts.path or "/") + ("?" + parts.query if parts.query else ""), body=body, headers=sent)
+            link.request(
+                method, (parts.path or "/") + ("?" + parts.query if parts.query else ""), body=body, headers=sent
+            )
             response = link.getresponse()
         except ssl.SSLCertVerificationError:
             raise ServiceError(f"The security certificate for {parts.hostname} could not be verified.") from None
@@ -109,7 +131,9 @@ def open_url(url: str, *, method: str = "GET", headers: dict | None = None, body
                 with open_url(target, headers=kept, timeout=timeout) as final:
                     yield final
                 return
-            raise ServiceError(f"{parts.hostname} redirected the request, which was stopped for safety. Check the address.")
+            raise ServiceError(
+                f"{parts.hostname} redirected the request, which was stopped for safety. Check the address."
+            )
         yield response
     finally:
         link.close()
@@ -177,4 +201,6 @@ def request_json(url: str, *, data=None, form: str | None = None, **options):
     try:
         return json.loads(raw)
     except ValueError:
-        raise ServiceError(f"{urlsplit(url).hostname} sent a reply that is not valid data. Check the address.") from None
+        raise ServiceError(
+            f"{urlsplit(url).hostname} sent a reply that is not valid data. Check the address."
+        ) from None

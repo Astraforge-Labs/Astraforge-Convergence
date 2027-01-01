@@ -13,11 +13,20 @@ class ShelfTests(PeopleCase):
     def setUp(self):
         need("shelves")
         super().setUp()
-        self.lea, self.max, self.eve = self.person("Lea", ("developer", self.red)), self.person("Max", ("auditor", self.red)), self.person("Eve", ("developer", self.blue))
+        self.lea, self.max, self.eve = (
+            self.person("Lea", ("developer", self.red)),
+            self.person("Max", ("auditor", self.red)),
+            self.person("Eve", ("developer", self.blue)),
+        )
         self.shelf = self.call(self.lea, "POST", "/api/shelves", {"team": self.red, "name": "Contracts"})["id"]
 
     def put(self, name="a.txt", data=b"first", who=None, **more):
-        return self.call(who or self.lea, "POST", f"/api/shelves/{self.shelf}/items", {"name": name, "data": base64.b64encode(data).decode(), **more})["id"]
+        return self.call(
+            who or self.lea,
+            "POST",
+            f"/api/shelves/{self.shelf}/items",
+            {"name": name, "data": base64.b64encode(data).decode(), **more},
+        )["id"]
 
     def body(self, who, item, version=""):
         return self.call(who, "GET", f"/api/shelf-items/{item}/content", {"version": version}).body
@@ -25,7 +34,12 @@ class ShelfTests(PeopleCase):
     def test_reading_and_changing_are_two_rights(self):
         item = self.put()
         self.assertEqual(self.body(self.max, item), b"first")
-        for method, path, body in (("PUT", f"/api/shelf-items/{item}", {"name": "b.txt"}), ("DELETE", f"/api/shelf-items/{item}", {}), ("POST", f"/api/shelves/{self.shelf}/items", {"text": "x"}), ("PUT", f"/api/shelves/{self.shelf}", {"name": "x"})):
+        for method, path, body in (
+            ("PUT", f"/api/shelf-items/{item}", {"name": "b.txt"}),
+            ("DELETE", f"/api/shelf-items/{item}", {}),
+            ("POST", f"/api/shelves/{self.shelf}/items", {"text": "x"}),
+            ("PUT", f"/api/shelves/{self.shelf}", {"name": "x"}),
+        ):
             with self.assertRaises(Forbidden):
                 self.call(self.max, method, path, body)
         for path in (f"/api/shelves/{self.shelf}", f"/api/shelf-items/{item}", f"/api/shelf-items/{item}/content"):
@@ -43,7 +57,9 @@ class ShelfTests(PeopleCase):
 
     def test_each_change_keeps_the_version_before_it(self):
         item = self.put()
-        put = lambda text, version: self.call(self.lea, "PUT", f"/api/shelf-items/{item}", {"text": text, "name": "a.txt", "version": version})  # noqa: E731
+        put = lambda text, version: self.call(
+            self.lea, "PUT", f"/api/shelf-items/{item}", {"text": text, "name": "a.txt", "version": version}
+        )
         put("second", 1)
         with self.assertRaises(Conflict):
             put("lost", 1)
@@ -66,11 +82,16 @@ class ShelfTests(PeopleCase):
             self.body(self.max, item)
         with self.assertRaisesRegex(Conflict, "not empty"):
             self.call(self.lea, "DELETE", f"/api/shelves/{self.shelf}")
-        self.assertEqual([i["name"] for i in self.call(self.max, "GET", f"/api/shelves/{self.shelf}")["removed"]], ["a.txt"])
+        self.assertEqual(
+            [i["name"] for i in self.call(self.max, "GET", f"/api/shelves/{self.shelf}")["removed"]], ["a.txt"]
+        )
         self.call(self.lea, "POST", f"/api/shelf-items/{item}/restore")
         self.assertEqual(self.body(self.max, item), b"first")
         self.call(self.lea, "DELETE", f"/api/shelf-items/{item}")
-        self.assertEqual((self.app.part("shelves").clean(), self.app.part("shelves").clean(time.time() + 31 * 86400)), ({"removed": 0}, {"removed": 1}))
+        self.assertEqual(
+            (self.app.part("shelves").clean(), self.app.part("shelves").clean(time.time() + 31 * 86400)),
+            ({"removed": 0}, {"removed": 1}),
+        )
         self.call(self.lea, "DELETE", f"/api/shelves/{self.shelf}")
         with access.acting_as(access.SYSTEM):
             self.assertEqual(self.app.db.one("SELECT count(*) AS n FROM stored")["n"], 0)
@@ -97,7 +118,12 @@ class ShelfTests(PeopleCase):
             self.put(data=b"4111 1111 1111 1111")
         item = self.put(data=b"4111 1111 1111 1111", sure=True)
         with self.assertRaisesRegex(AppError, "same kind"):
-            self.call(self.lea, "PUT", f"/api/shelf-items/{item}", {"data": base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 40).decode(), "name": "a.png", "version": 1})
+            self.call(
+                self.lea,
+                "PUT",
+                f"/api/shelf-items/{item}",
+                {"data": base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 40).decode(), "name": "a.png", "version": 1},
+            )
         name = self.call(self.lea, "GET", f"/api/shelf-items/{self.put('../../etc/passwd.txt')}")["name"]
         self.assertEqual(name, "passwd.txt")
         with access.acting_as(access.LOCAL_PERSON):
@@ -122,7 +148,10 @@ class ShelfTests(PeopleCase):
         if not self.app.db.shared:
             self.skipTest("the database of the server keeps the copies")
         with access.acting_as(access.SYSTEM), self.app.db.write() as db:
-            db.execute("INSERT INTO holds(id,number,kind,target,name,reason,state,by_id,by_name,created) VALUES('h',1,'team',?,'Red','r','counts','x','x',1)", (self.red,))
+            db.execute(
+                "INSERT INTO holds(id,number,kind,target,name,reason,state,by_id,by_name,created) VALUES('h',1,'team',?,'Red','r','counts','x','x',1)",
+                (self.red,),
+            )
         item = self.put(data=b"evidence")
         self.call(self.lea, "PUT", f"/api/shelf-items/{item}", {"text": "clean", "name": "a.txt", "version": 1})
         self.call(self.lea, "DELETE", f"/api/shelf-items/{item}")

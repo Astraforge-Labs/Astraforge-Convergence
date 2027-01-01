@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Stand-ins for outside services. No test reaches the internet."""
+
 from __future__ import annotations
 
 import http.client
@@ -30,7 +31,13 @@ class FakeInternet:
 
             def respond(self):
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                request = {"method": self.command, "host": self.headers["Host"], "path": self.path, "headers": dict(self.headers), "raw": raw}
+                request = {
+                    "method": self.command,
+                    "host": self.headers["Host"],
+                    "path": self.path,
+                    "headers": dict(self.headers),
+                    "raw": raw,
+                }
                 try:
                     request["json"] = json.loads(raw) if raw else None
                 except ValueError:
@@ -49,7 +56,11 @@ class FakeInternet:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
-        self.patch = patch.object(net, "_connection", lambda url, private, timeout: http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10))
+        self.patch = patch.object(
+            net,
+            "_connection",
+            lambda url, private, timeout: http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10),
+        )
 
     def __enter__(self):
         self.patch.start()
@@ -65,8 +76,9 @@ def open_database(folder: Path) -> Database:
     """SQLite, or a new PostgreSQL database when ASTRAFORGE_TEST_PG holds an administrator's address."""
     if not os.environ.get("ASTRAFORGE_TEST_PG"):
         return Database(folder)
-    from tests.pg import new_database
     from astraforge.postgres import PostgresDatabase
+    from tests.pg import new_database
+
     owner, app = new_database()
     return PostgresDatabase(app, owner, folder, size=4)
 
@@ -75,6 +87,7 @@ def open_protector(folder: Path):
     if not os.environ.get("ASTRAFORGE_TEST_PG"):
         return None
     from astraforge.keys import Envelope, FileKeys
+
     FileKeys.create(folder / "master.json")
     return Envelope(FileKeys(folder / "master.json"))
 
@@ -85,12 +98,17 @@ class AppCase(unittest.TestCase):
         folder = Path(self.folder.name)
         if os.environ.get("ASTRAFORGE_TEST_PG"):
             from tests import pg
+
             self.addCleanup(pg.drop, pg.made())  # runs last, after the connection is closed
         self.app = App(db=open_database(folder), protector=open_protector(folder))
         self.addCleanup(self.app.db.close)
         if self.app.guard:
-            self.app.guard.limit = 10**9  # a test sends thousands of requests in a minute, and each has to reach its own check. test_limits sets the real one
-        self.app.jobs.person = lambda person: access.LOCAL_PERSON if person == "local" else self.app.people.actor(person)
+            self.app.guard.limit = (
+                10**9
+            )  # a test sends thousands of requests in a minute, and each has to reach its own check. test_limits sets the real one
+        self.app.jobs.person = lambda person: (
+            access.LOCAL_PERSON if person == "local" else self.app.people.actor(person)
+        )
         person = access.acting_as(access.LOCAL_PERSON)  # tests that call a service directly act as the built-in person
         person.__enter__()
         self.addCleanup(person.__exit__, None, None, None)
@@ -105,8 +123,15 @@ class AppCase(unittest.TestCase):
         return fake
 
     def add_model(self, provider="custom", **extra):
-        data = {"provider": provider, "base_url": "https://ai.example.com/v1" if provider == "custom" else "", "key": "test-key",
-                "model": "test-model", "context": 4096, "max_output": 1024, **extra}
+        data = {
+            "provider": provider,
+            "base_url": "https://ai.example.com/v1" if provider == "custom" else "",
+            "key": "test-key",
+            "model": "test-model",
+            "context": 4096,
+            "max_output": 1024,
+            **extra,
+        }
         return self.app.models.add(data)["id"]
 
 

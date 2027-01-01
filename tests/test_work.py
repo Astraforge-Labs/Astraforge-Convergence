@@ -50,18 +50,28 @@ class BoardTests(AppCase):
             self.app.projects.update_task("missing", task)
 
     def test_import_skips_items_already_there(self):
-        items = [{"key": "A-1", "title": "One", "url": "https://x.example/1"}, {"title": "Two", "url": "javascript:alert(1)"}]
+        items = [
+            {"key": "A-1", "title": "One", "url": "https://x.example/1"},
+            {"title": "Two", "url": "javascript:alert(1)"},
+        ]
         self.assertEqual(self.app.projects.import_tasks(self.project, items), {"added": 2, "skipped": 0})
         self.assertEqual(self.app.projects.import_tasks(self.project, items[:1]), {"added": 0, "skipped": 1})
         self.assertNotIn("javascript:", json.dumps(self.app.projects.get(self.project)))
 
     def test_validation(self):
-        for bad in ({"title": ""}, {"title": "x", "priority": 9}, {"title": "x", "due": "soon"}, {"title": "x", "points": -1}):
+        for bad in (
+            {"title": ""},
+            {"title": "x", "priority": 9},
+            {"title": "x", "due": "soon"},
+            {"title": "x", "points": -1},
+        ):
             with self.assertRaises(AppError):
                 self.app.projects.add_task(self.project, bad)
 
     def test_assistant_suggestions(self):
-        text, tasks = projects.split_suggestions('Do this.\n```tasks\n[{"title": "One", "points": 3}, {"title": ""}]\n```')
+        text, tasks = projects.split_suggestions(
+            'Do this.\n```tasks\n[{"title": "One", "points": 3}, {"title": ""}]\n```'
+        )
         self.assertEqual((text, [t["title"] for t in tasks]), ("Do this.", ["One"]))
         self.assertEqual(projects.split_suggestions("```tasks\nnot json\n```")[1], [])
 
@@ -74,20 +84,43 @@ def scan(items, online=False):
     return cops.scan_files(items, online)
 
 
-SQL = 'rows = db.execute(f"SELECT * FROM users WHERE name = \'{name}\'")\n'
+SQL = "rows = db.execute(f\"SELECT * FROM users WHERE name = '{name}'\")\n"
 
 
 class ScannerTests(AppCase):
     CASES = {
         "python-sql-text": ("a.py", SQL.strip(), 'db.execute("SELECT * FROM users WHERE name = ?", (name,))'),
-        "python-eval": ("a.py", "x = eval(text)", "x = ast.literal_eval(text)"), "python-shell": ("a.py", "run(cmd, shell=True)", "run([cmd])"),
-        "python-yaml": ("a.py", "yaml.load(f)", "yaml.load(f, Loader=yaml.SafeLoader)"), "python-tls": ("a.py", "get(u, verify=False)", "get(u, verify=True)"),
-        "js-inner-html": ("a.js", "node.innerHTML = text;", "if (node.innerHTML === text) {}"), "js-sql-text": ("a.ts", "db.query(`SELECT * FROM t WHERE id = ${id}`)", "db.query('SELECT * FROM t WHERE id = $1', [id])"),
-        "csharp-sql-text": ("a.cs", 'var q = "SELECT * FROM t WHERE id = " + id;', 'var q = "SELECT * FROM t WHERE id = @id";'),
-        "terraform-public": ("a.tf", "  public_network_access_enabled = true", "  public_network_access_enabled = false"),
+        "python-eval": ("a.py", "x = eval(text)", "x = ast.literal_eval(text)"),
+        "python-shell": ("a.py", "run(cmd, shell=True)", "run([cmd])"),
+        "python-yaml": ("a.py", "yaml.load(f)", "yaml.load(f, Loader=yaml.SafeLoader)"),
+        "python-tls": ("a.py", "get(u, verify=False)", "get(u, verify=True)"),
+        "js-inner-html": ("a.js", "node.innerHTML = text;", "if (node.innerHTML === text) {}"),
+        "js-sql-text": (
+            "a.ts",
+            "db.query(`SELECT * FROM t WHERE id = ${id}`)",
+            "db.query('SELECT * FROM t WHERE id = $1', [id])",
+        ),
+        "csharp-sql-text": (
+            "a.cs",
+            'var q = "SELECT * FROM t WHERE id = " + id;',
+            'var q = "SELECT * FROM t WHERE id = @id";',
+        ),
+        "terraform-public": (
+            "a.tf",
+            "  public_network_access_enabled = true",
+            "  public_network_access_enabled = false",
+        ),
         "terraform-open-network": ("a.tf", '  cidr_blocks = ["0.0.0.0/0"]', '  cidr_blocks = ["10.0.0.0/8"]'),
-        "workflow-unpinned": (".github/workflows/a.yml", "      - uses: actions/checkout@v4", "      - uses: actions/checkout@" + "a" * 40),
-        "workflow-injection": (".github/workflows/a.yml", "        run: echo ${{ github.event.issue.title }}", "        run: echo $TITLE"),
+        "workflow-unpinned": (
+            ".github/workflows/a.yml",
+            "      - uses: actions/checkout@v4",
+            "      - uses: actions/checkout@" + "a" * 40,
+        ),
+        "workflow-injection": (
+            ".github/workflows/a.yml",
+            "        run: echo ${{ github.event.issue.title }}",
+            "        run: echo $TITLE",
+        ),
         "secret-aws-key": ("a.txt", "key = AKIA" + "Q" * 16, "key = from the vault"),
         "secret-password": ("a.py", 'password = "' + "hunter2hunter2" + '"', 'password = os.environ["PASSWORD"]'),
         "secret-github-token": ("a.txt", "ghp_" + "a" * 36, "ghp_short"),
@@ -110,12 +143,31 @@ class ScannerTests(AppCase):
     def test_dependencies(self):
         def reply(r):
             if r["path"] == "/v1/querybatch":
-                return 200, {"results": [{"vulns": [{"id": "GHSA-1"}]} if q["package"]["name"] == "badpkg" else {} for q in r["json"]["queries"]]}
-            return 200, {"id": "GHSA-1", "summary": "Bad thing", "database_specific": {"severity": "CRITICAL"},
-                         "affected": [{"package": {"name": "badpkg"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.0"}]}]}]}
+                return 200, {
+                    "results": [
+                        {"vulns": [{"id": "GHSA-1"}]} if q["package"]["name"] == "badpkg" else {}
+                        for q in r["json"]["queries"]
+                    ]
+                }
+            return 200, {
+                "id": "GHSA-1",
+                "summary": "Bad thing",
+                "database_specific": {"severity": "CRITICAL"},
+                "affected": [
+                    {
+                        "package": {"name": "badpkg"},
+                        "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.0"}]}],
+                    }
+                ],
+            }
+
         fake = self.online(reply)
-        found = scan([("requirements.txt", b"BadPkg==1.0\ngood==1.0\nloose>=1\n"), ("secret.py", b"company_code = 1")], True)
-        self.assertEqual([(f["severity"], f["line"], f["advice"]) for f in found["findings"]], [(4, 1, "Fixed in 2.0.")])
+        found = scan(
+            [("requirements.txt", b"BadPkg==1.0\ngood==1.0\nloose>=1\n"), ("secret.py", b"company_code = 1")], True
+        )
+        self.assertEqual(
+            [(f["severity"], f["line"], f["advice"]) for f in found["findings"]], [(4, 1, "Fixed in 2.0.")]
+        )
         self.assertNotIn("company_code", fake.requests[0]["raw"].decode())
 
     def test_failed_dependency_check_makes_the_scan_incomplete(self):
@@ -171,13 +223,19 @@ class CompareTests(unittest.TestCase):
 
     def test_failed_scan_on_either_side_never_says_fixed(self):
         for side in ("change_before", "change_after"):
-            result, kinds = self.check(files(a_dot_py=SQL), files(a_dot_py="x = 1"), **{side: {"problems": ["A check failed."]}})
+            result, kinds = self.check(
+                files(a_dot_py=SQL), files(a_dot_py="x = 1"), **{side: {"problems": ["A check failed."]}}
+            )
             self.assertEqual((result["complete"], kinds), (False, ["unknown"]))
 
     def test_different_checks_are_not_compared(self):
         result, kinds = self.check(files(a_dot_py=SQL), files(a_dot_py="x = 1"), change_after={"checks": "other"})
-        self.assertEqual((result["complete"], kinds), (False, ["unknown"]))  # another version of the same checks proves nothing
-        result, kinds = self.check(files(a_dot_py=SQL), files(a_dot_py="x = 1"), change_after={"checks": "sarif:Tool 1"})
+        self.assertEqual(
+            (result["complete"], kinds), (False, ["unknown"])
+        )  # another version of the same checks proves nothing
+        result, kinds = self.check(
+            files(a_dot_py=SQL), files(a_dot_py="x = 1"), change_after={"checks": "sarif:Tool 1"}
+        )
         self.assertEqual((result["complete"], kinds), (False, []))
 
     def test_fix_that_adds_a_problem(self):
@@ -186,10 +244,38 @@ class CompareTests(unittest.TestCase):
 
 class SarifTests(AppCase):
     def sarif(self, *results, **run):
-        return json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "Tool", "version": "1", "rules": [{"id": "R1", "properties": {"security-severity": "9.8"}, "shortDescription": {"text": "Bad"}}]}}, "results": list(results), **run}]})
+        return json.dumps(
+            {
+                "version": "2.1.0",
+                "runs": [
+                    {
+                        "tool": {
+                            "driver": {
+                                "name": "Tool",
+                                "version": "1",
+                                "rules": [
+                                    {
+                                        "id": "R1",
+                                        "properties": {"security-severity": "9.8"},
+                                        "shortDescription": {"text": "Bad"},
+                                    }
+                                ],
+                            }
+                        },
+                        "results": list(results),
+                        **run,
+                    }
+                ],
+            }
+        )
 
     def result(self, path="src/a.py", **extra):
-        return {"ruleId": "R1", "message": {"text": "m"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": path}, "region": {"startLine": 3}}}], **extra}
+        return {
+            "ruleId": "R1",
+            "message": {"text": "m"},
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": path}, "region": {"startLine": 3}}}],
+            **extra,
+        }
 
     def test_import_and_compare(self):
         a = self.app.cops.import_sarif("o/r", "main", self.sarif(self.result()))
@@ -204,7 +290,9 @@ class SarifTests(AppCase):
         self.assertEqual((result["complete"], result["totals"]["fixed"]), (False, 0))
 
     def test_suppressed_and_wrong_files(self):
-        scan_id = self.app.cops.import_sarif("o/r", "main", self.sarif(self.result(suppressions=[{"kind": "inSource"}])))
+        scan_id = self.app.cops.import_sarif(
+            "o/r", "main", self.sarif(self.result(suppressions=[{"kind": "inSource"}]))
+        )
         self.assertTrue(self.app.cops.load(scan_id)["findings"][0]["suppressed"])
         for bad in ("{}", "[]", "nope", '{"runs":[{}]}'):
             with self.assertRaises(AppError):
@@ -214,6 +302,7 @@ class SarifTests(AppCase):
 class CommandTests(unittest.TestCase):
     def test_scan_command_exit_codes(self):
         from contextlib import redirect_stdout
+
         with tempfile.TemporaryDirectory() as folder, redirect_stdout(io.StringIO()) as out:
             path = Path(folder) / "a.py"
             path.write_text("x = 1\n", encoding="utf-8")
@@ -243,14 +332,26 @@ class PipelineTests(unittest.TestCase):
                         if target == "github":
                             self.assertEqual(list(data["jobs"]), wanted)
                             self.assertEqual(data["permissions"], {"contents": "read"})
-                            self.assertTrue(all(j.get("needs", wanted[0]) in data["jobs"] for j in data["jobs"].values()))
-                            self.assertNotIn("workflow-unpinned", [f["rule"] for f in cops.scan_text(result["path"], result["text"])])
+                            self.assertTrue(
+                                all(j.get("needs", wanted[0]) in data["jobs"] for j in data["jobs"].values())
+                            )
+                            self.assertNotIn(
+                                "workflow-unpinned", [f["rule"] for f in cops.scan_text(result["path"], result["text"])]
+                            )
                         else:
                             self.assertEqual([s["stage"] for s in data["stages"]], wanted)
         self.assertGreater(built, 60)
 
     def test_unsafe_choices_are_refused(self):
-        for stages, command, branch in ((["deploy"], "./x", "main"), (["approve"], "", "main"), (["test", "approve"], "", "main"), ([], "", "main"), (["build", "deploy"], "a\nb", "main"), (["build", "deploy"], "echo ${{ secrets.X }}", "main"), (["test"], "", "a'\nb")):
+        for stages, command, branch in (
+            (["deploy"], "./x", "main"),
+            (["approve"], "", "main"),
+            (["test", "approve"], "", "main"),
+            ([], "", "main"),
+            (["build", "deploy"], "a\nb", "main"),
+            (["build", "deploy"], "echo ${{ secrets.X }}", "main"),
+            (["test"], "", "a'\nb"),
+        ):
             with self.assertRaises(AppError):
                 deploy.build("github", "python", stages, branch, command)
 
@@ -279,16 +380,33 @@ class FakeGitHub:
         if path.endswith("/actions/runs"):
             return 200, {"workflow_runs": [{"id": 5, "name": "CI", "html_url": "https://github.com/x"}]}
         if path.endswith("/actions/runs/5/jobs"):
-            return 200, {"jobs": [{"name": "test", "status": "completed", "conclusion": "failure", "steps": [{"name": "Unit tests", "conclusion": "failure"}]}]}
+            return 200, {
+                "jobs": [
+                    {
+                        "name": "test",
+                        "status": "completed",
+                        "conclusion": "failure",
+                        "steps": [{"name": "Unit tests", "conclusion": "failure"}],
+                    }
+                ]
+            }
         if "/commits/" in path:
             return 200, {"sha": self.head, "commit": {"tree": {"sha": "t" * 40}}}
         if "/git/trees/" in path:
-            return 200, {"tree": [{"path": p, "type": "blob", "mode": "100644", "size": 1} for p in self.files] + [{"path": "link", "type": "blob", "mode": "120000"}]}
+            return 200, {
+                "tree": [{"path": p, "type": "blob", "mode": "100644", "size": 1} for p in self.files]
+                + [{"path": "link", "type": "blob", "mode": "120000"}]
+            }
         if "/contents/" in path:
             name = path.split("/contents/")[1]
             if name not in self.files:
                 return 404, {}
-            return 200, {"type": "file", "size": 5, "encoding": "base64", "content": base64.b64encode(self.files[name].encode()).decode()}
+            return 200, {
+                "type": "file",
+                "size": 5,
+                "encoding": "base64",
+                "content": base64.b64encode(self.files[name].encode()).decode(),
+            }
         return 404, {}
 
 
@@ -342,7 +460,10 @@ class WorkbenchTests(AppCase):
 
     def test_check_results_and_a_missing_permission(self):
         rows = self.app.github.checks(*self.at)
-        self.assertEqual([(r["name"], r["result"], r["detail"]) for r in rows], [("CI: test", "failure", "Failed at: Unit tests"), ("other-ci", "success", "")])
+        self.assertEqual(
+            [(r["name"], r["result"], r["detail"]) for r in rows],
+            [("CI: test", "failure", "Failed at: Unit tests"), ("other-ci", "success", "")],
+        )
         self.remote.statuses = 403, {}
         self.assertEqual(self.app.github.checks(*self.at)[-1]["name"], "Some results are missing")
 
@@ -356,11 +477,22 @@ class WorkbenchTests(AppCase):
         self.assertEqual(self.app.github.prepare(*self.at, "T", "")["workflows"], [".github/workflows/release.yml"])
 
     def test_model_edits_must_match_exactly(self):
-        self.assertEqual(github.apply_edits("a = 1\nb = 1\n", '```json\n[{"find": "a = 1", "replace": "a = 2"}]\n```'), "a = 2\nb = 1\n")
-        for content, reply in (("a\na\n", '[{"find": "a", "replace": "b"}]'), ("a", '[{"find": "z", "replace": "b"}]'), ("a", "Sure! Here you go"), ("a", '[{"find": "", "replace": "b"}]')):
+        self.assertEqual(
+            github.apply_edits("a = 1\nb = 1\n", '```json\n[{"find": "a = 1", "replace": "a = 2"}]\n```'),
+            "a = 2\nb = 1\n",
+        )
+        for content, reply in (
+            ("a\na\n", '[{"find": "a", "replace": "b"}]'),
+            ("a", '[{"find": "z", "replace": "b"}]'),
+            ("a", "Sure! Here you go"),
+            ("a", '[{"find": "", "replace": "b"}]'),
+        ):
             with self.assertRaises(ServiceError):
                 github.apply_edits(content, reply)
 
     def test_diff_numbers(self):
         rows = github.diff("a\nb\nc\n", "a\nB\nc\n")
-        self.assertEqual([(r["kind"], r["number"], r["text"]) for r in rows[1:]], [(" ", 1, "a"), ("-", 2, "b"), ("+", 2, "B"), (" ", 3, "c")])
+        self.assertEqual(
+            [(r["kind"], r["number"], r["text"]) for r in rows[1:]],
+            [(" ", 1, "a"), ("-", 2, "b"), ("+", 2, "B"), (" ", 3, "c")],
+        )

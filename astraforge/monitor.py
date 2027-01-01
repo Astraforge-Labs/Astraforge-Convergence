@@ -4,6 +4,7 @@ OpenTelemetry Collector can read.
 
 Nothing here may hold a name, an address, a key or any content. A request is named by its route, never by its path.
 """
+
 from __future__ import annotations
 
 import json
@@ -13,21 +14,39 @@ import sys
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Iterator
 
 on = False  # JSON lines, only in the server edition
 _now: ContextVar[dict | None] = ContextVar("astraforge_trace", default=None)
 _write = threading.Lock()
 STEPS = (0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30)
-ALLOWED = {"route", "method", "status", "seconds", "kind", "result", "attempts", "place", "error", "release", "version", "count", "reference"}
+ALLOWED = {
+    "route",
+    "method",
+    "status",
+    "seconds",
+    "kind",
+    "result",
+    "attempts",
+    "place",
+    "error",
+    "release",
+    "version",
+    "count",
+    "reference",
+}
 
 
 def begin(header: str = "") -> dict:
     """Starts the trace of a request. A W3C traceparent from a proxy is continued."""
     found = re.fullmatch(r"00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}", header or "")
-    state = {"trace": found[1] if found and set(found[1]) != {"0"} else secrets.token_hex(16), "route": "", "started": time.monotonic()}
+    state = {
+        "trace": found[1] if found and set(found[1]) != {"0"} else secrets.token_hex(16),
+        "route": "",
+        "started": time.monotonic(),
+    }
     _now.set(state)
     return state
 
@@ -65,7 +84,15 @@ def event(name: str, level: str = "info", **fields) -> None:
         raise ValueError(f"Not allowed in the log: {sorted(unknown)}")  # a new field needs a look at what it can hold
     if not on:
         return
-    line = json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "level": level, "event": name, "trace_id": trace(), **{k: v for k, v in fields.items() if v not in (None, "")}})
+    line = json.dumps(
+        {
+            "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "level": level,
+            "event": name,
+            "trace_id": trace(),
+            **{k: v for k, v in fields.items() if v not in (None, "")},
+        }
+    )
     with _write:
         print(line, file=sys.stdout, flush=True)
 
@@ -95,9 +122,14 @@ class Measures:
 
     def text(self, gauges: dict[str, tuple[str, float]]) -> str:
         """The text format of Prometheus."""
+
         def labels(pairs, more="") -> str:
-            quoted = ",".join([f'{k}="{str(v).replace(chr(92), chr(92) * 2).replace(chr(34), chr(92) + chr(34))}"' for k, v in pairs] + ([more] if more else []))
+            quoted = ",".join(
+                [f'{k}="{str(v).replace(chr(92), chr(92) * 2).replace(chr(34), chr(92) + chr(34))}"' for k, v in pairs]
+                + ([more] if more else [])
+            )
             return "{" + quoted + "}" if quoted else ""
+
         with self.lock:
             lines, last = [], ""
             for (name, pairs), value in sorted(self.counts.items()):

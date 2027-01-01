@@ -19,6 +19,7 @@ class EnvelopeTests(AppCase):
     def setUp(self):
         super().setUp()
         from astraforge import keys
+
         self.keys = keys
         self.path = Path(self.folder.name) / "test-master.json"
         keys.FileKeys.create(self.path)
@@ -47,7 +48,9 @@ class EnvelopeTests(AppCase):
         good = self.blob(ref)
         box = json.loads(good[1:])
         flip = lambda text: ("B" if text[20] == "A" else "A").join((text[:20], text[21:]))
-        bad = [good[:-9], b"E{}", b"", b"X" + good[1:], self.blob(other)] + [b"E" + json.dumps({**box, name: flip(box[name])}).encode() for name in ("key", "data")]
+        bad = [good[:-9], b"E{}", b"", b"X" + good[1:], self.blob(other)] + [
+            b"E" + json.dumps({**box, name: flip(box[name])}).encode() for name in ("key", "data")
+        ]
         for blob in bad:
             with self.subTest(blob[:30]):
                 self.store(ref, blob)
@@ -84,6 +87,7 @@ class EnvelopeTests(AppCase):
             self.vault.protector.seal = seal
             self.vault.put({"n": "new"}, ref)
             return seal(which, data)
+
         self.vault.protector.seal = seal_late
         self.assertEqual(self.vault.rewrap(), 0)
         self.assertEqual(self.vault.get(ref), {"n": "new"})
@@ -120,6 +124,7 @@ class EnvelopeTests(AppCase):
 class NoKeyLeavesTests(AppCase):
     def test_no_route_returns_a_saved_key(self):
         from astraforge import access
+
         self.add_model(key="PLANTED-KEY")
         connection = self.app.connectors.save("github", "", {"token": "PLANTED-KEY"})["id"]
         model = self.app.models.list()[0]["id"]

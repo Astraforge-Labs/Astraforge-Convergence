@@ -35,6 +35,7 @@ class ServiceError(AppError):
         super().__init__(message)
         self.upstream_status = upstream_status
 
+
 class UsageLimit(ServiceError):
     """A provider's limit, with a validated optional reset timestamp (UTC seconds)."""
 

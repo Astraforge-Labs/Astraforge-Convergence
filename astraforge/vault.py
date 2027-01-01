@@ -4,6 +4,7 @@
 Windows: encrypted with DPAPI, so only the same Windows account on the same PC can read them.
 Other systems: Python has no built-in system keychain, so keys rely on file permissions (0600).
 """
+
 from __future__ import annotations
 
 import base64
@@ -26,8 +27,15 @@ def _dpapi(data: bytes, encrypt: bool) -> bytes:  # pragma: no cover - Windows o
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
     function = crypt32.CryptProtectData if encrypt else crypt32.CryptUnprotectData
-    function.argtypes = [ctypes.POINTER(Blob), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
-                         ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(Blob)]
+    function.argtypes = [
+        ctypes.POINTER(Blob),
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.POINTER(Blob),
+    ]
     function.restype = wintypes.BOOL
     buffer = ctypes.create_string_buffer(data, len(data))
     source, target = Blob(len(data), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char))), Blob()
@@ -78,7 +86,9 @@ class Vault:
         try:
             return json.loads(self.protector.open(ref, bytes(row["blob"])))
         except Exception as exc:
-            print(f"Saved key {ref}: {type(exc).__name__}: {exc}", file=sys.stderr)  # our own words, see keys.py and above
+            print(
+                f"Saved key {ref}: {type(exc).__name__}: {exc}", file=sys.stderr
+            )  # our own words, see keys.py and above
             raise AppError("A saved key cannot be read. Enter it again, or ask your administrator.") from None
 
     def drop(self, ref: str | None) -> None:
@@ -93,18 +103,32 @@ class Vault:
             blob = self.db.one("SELECT blob FROM secrets WHERE ref=?", row["ref"])
             if not blob or self.protector.master_of(old := bytes(blob["blob"])) == active:
                 continue
-            plain = PersonalProtector().open(row["ref"], old) if old[:1] == b"P" else self.protector.open(row["ref"], old)
+            plain = (
+                PersonalProtector().open(row["ref"], old) if old[:1] == b"P" else self.protector.open(row["ref"], old)
+            )
             sealed = self.protector.seal(row["ref"], plain)
             with self.db.write() as db:  # skipped if someone saved a newer value in between
-                changed += db.execute("UPDATE secrets SET blob=? WHERE ref=? AND blob=?", (sealed, row["ref"], old)).rowcount
-        with access.acting_as(access.SYSTEM):  # the keys of files that lie outside the database. Their content stays as it is
+                changed += db.execute(
+                    "UPDATE secrets SET blob=? WHERE ref=? AND blob=?", (sealed, row["ref"], old)
+                ).rowcount
+        with access.acting_as(
+            access.SYSTEM
+        ):  # the keys of files that lie outside the database. Their content stays as it is
             for row in self.db.rows("SELECT id,sealed FROM stored WHERE sealed<>''"):
                 if new := self.protector.rewrap_file("file:" + row["id"], row["sealed"].lstrip("?")):
                     with self.db.write() as db:
-                        changed += db.execute("UPDATE stored SET sealed=? WHERE id=? AND sealed=?", ("?" * row["sealed"].startswith("?") + new, row["id"], row["sealed"])).rowcount
+                        changed += db.execute(
+                            "UPDATE stored SET sealed=? WHERE id=? AND sealed=?",
+                            ("?" * row["sealed"].startswith("?") + new, row["id"], row["sealed"]),
+                        ).rowcount
         return changed
 
     def masters_in_use(self) -> set[str]:
         with access.acting_as(access.SYSTEM):
-            files = {json.loads(r["sealed"].lstrip("?"))["master"] for r in self.db.rows("SELECT sealed FROM stored WHERE sealed<>''")}
-        return files | {self.protector.master_of(bytes(r["blob"])) for r in self.db.rows("SELECT blob FROM secrets")} - {None}
+            files = {
+                json.loads(r["sealed"].lstrip("?"))["master"]
+                for r in self.db.rows("SELECT sealed FROM stored WHERE sealed<>''")
+            }
+        return files | {
+            self.protector.master_of(bytes(r["blob"])) for r in self.db.rows("SELECT blob FROM secrets")
+        } - {None}

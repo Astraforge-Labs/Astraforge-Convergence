@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The command line as a client of an AstraForge server: astraforge login, astraforge api, astraforge logout."""
+
 from __future__ import annotations
 
 import json
@@ -25,7 +26,9 @@ def login(address: str, folder: Path | None = None, browser: bool = True, wait=t
     parts = urlsplit(address)
     if parts.scheme != "https" and parts.hostname not in ("127.0.0.1", "localhost"):
         raise AppError("Use the https:// address of your AstraForge server.")
-    started = net.request_json(address + "/oauth/device", form=urlencode({"client_name": "AstraForge command line"}), allow_private=True)
+    started = net.request_json(
+        address + "/oauth/device", form=urlencode({"client_name": "AstraForge command line"}), allow_private=True
+    )
     print(f"Open {started['verification_uri']}\nand enter this code: {started['user_code']}", flush=True)
     if browser and started["verification_uri"].startswith(address + "/"):
         webbrowser.open(started["verification_uri"])
@@ -36,7 +39,9 @@ def login(address: str, folder: Path | None = None, browser: bool = True, wait=t
         if "access_token" in reply:
             path = _file(folder)
             path.parent.mkdir(parents=True, exist_ok=True)
-            blob = PersonalProtector().seal("server-login", json.dumps({"address": address, "token": reply["access_token"]}).encode())
+            blob = PersonalProtector().seal(
+                "server-login", json.dumps({"address": address, "token": reply["access_token"]}).encode()
+            )
             path.touch(mode=0o600)
             path.write_bytes(blob)
             print("Signed in.")
@@ -51,19 +56,38 @@ def login(address: str, folder: Path | None = None, browser: bool = True, wait=t
 
 def _poll(address: str, code: str) -> dict:
     form = urlencode({"grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": code}).encode()
-    with net.open_url(address + "/oauth/token", method="POST", body=form, headers={"Content-Type": "application/x-www-form-urlencoded"}, allow_private=True) as reply:
+    with net.open_url(
+        address + "/oauth/token",
+        method="POST",
+        body=form,
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        allow_private=True,
+    ) as reply:
         return json.loads(net.read_limited(reply, 100_000))
 
 
-def call(method: str, path: str, body: str | None = None, team: str | None = None, folder: Path | None = None) -> tuple[int, object]:
+def call(
+    method: str, path: str, body: str | None = None, team: str | None = None, folder: Path | None = None
+) -> tuple[int, object]:
     """The status and the answer of the server where the person has signed in. The status is 0 without a sign-in."""
     try:
         saved = json.loads(PersonalProtector().open("server-login", _file(folder).read_bytes()))
     except OSError:
         return 0, "Sign in first: astraforge login https://your-server"
-    headers = {"Authorization": "Bearer " + saved["token"], "Content-Type": "application/json", **({"AstraForge-Team": team} if team else {})}
+    headers = {
+        "Authorization": "Bearer " + saved["token"],
+        "Content-Type": "application/json",
+        **({"AstraForge-Team": team} if team else {}),
+    }
     text = sys.stdin.read() if body == "-" else body
-    with net.open_url(saved["address"] + "/api/v1/" + path.lstrip("/"), method=method.upper(), headers=headers, body=(text or "{}").encode() if method.upper() != "GET" else None, allow_private=True, timeout=60) as reply:
+    with net.open_url(
+        saved["address"] + "/api/v1/" + path.lstrip("/"),
+        method=method.upper(),
+        headers=headers,
+        body=(text or "{}").encode() if method.upper() != "GET" else None,
+        allow_private=True,
+        timeout=60,
+    ) as reply:
         return reply.status, json.loads(net.read_limited(reply))
 
 

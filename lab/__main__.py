@@ -2,6 +2,7 @@
 """python -m lab OUT.sarif [IDEAS]  attacks an isolated copy of AstraForge and writes what it found. IDEAS is a file with more requests to try
 python -m lab ideas IDEAS.json     gets the ideas that your server collected from a model
 python -m lab send OUT.sarif        sends the file to your server, which makes issues from it"""
+
 from __future__ import annotations
 
 import json
@@ -22,13 +23,18 @@ def inside(out: str, more: str = "") -> int:
         return 2
     from . import attacks
     from .copy import Copy
+
     try:
         wanted = []
         if more:
             from astraforge.modules.improve.engine import clean_ideas
+
             wanted = clean_ideas(json.loads(Path(more).read_text(encoding="utf-8")))
     except ImportError:
-        print("Ideas belong to the module improve, and it is not in this copy. Start the lab without them.", file=sys.stderr)
+        print(
+            "Ideas belong to the module improve, and it is not in this copy. Start the lab without them.",
+            file=sys.stderr,
+        )
         return 2
     except (OSError, ValueError):
         print("The file with ideas cannot be read.", file=sys.stderr)
@@ -51,6 +57,7 @@ def main(arguments: list[str]) -> int:
         return inside(*arguments[1:])
     if len(arguments) == 2 and arguments[0] == "ideas":
         from astraforge.client import call
+
         status, found = call("GET", "lab-ideas")
         if status != 200:
             print(found, file=sys.stderr)
@@ -60,7 +67,15 @@ def main(arguments: list[str]) -> int:
         return 0
     if len(arguments) == 2 and arguments[0] == "send":
         from astraforge.client import api
-        return api("POST", "scans/import", json.dumps({"repo": "astraforge/lab", "branch": "main", "text": Path(arguments[1]).read_text(encoding="utf-8")}), None)
+
+        return api(
+            "POST",
+            "scans/import",
+            json.dumps(
+                {"repo": "astraforge/lab", "branch": "main", "text": Path(arguments[1]).read_text(encoding="utf-8")}
+            ),
+            None,
+        )
     if len(arguments) not in (1, 2) or arguments[0].startswith("-"):
         print(__doc__, file=sys.stderr)
         return 2
@@ -70,7 +85,12 @@ def main(arguments: list[str]) -> int:
             if len(arguments) == 2:
                 more = [folder + "/ideas.json"]
                 Path(more[0]).write_bytes(Path(arguments[1]).read_bytes())
-            code, text = sandbox.run([sys.executable, "-m", "lab", "--inside", folder + "/found.sarif", *more], Path(folder), environment={"PYTHONPATH": str(HERE)}, readable=(HERE,))
+            code, text = sandbox.run(
+                [sys.executable, "-m", "lab", "--inside", folder + "/found.sarif", *more],
+                Path(folder),
+                environment={"PYTHONPATH": str(HERE)},
+                readable=(HERE,),
+            )
             print(text, end="")
             if (Path(folder) / "found.sarif").is_file():
                 Path(arguments[0]).write_bytes((Path(folder) / "found.sarif").read_bytes())

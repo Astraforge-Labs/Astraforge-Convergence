@@ -4,16 +4,18 @@
 It understands events, all-day events, time zones and the usual ways to repeat. What it does not understand is counted and
 said, and never guessed.
 """
+
 from __future__ import annotations
 
 import calendar
 import datetime
 import re
-from typing import Iterator, NamedTuple
+from collections.abc import Iterator
+from typing import NamedTuple
 
 from ...errors import AppError
 
-UTC, DAY = datetime.timezone.utc, datetime.timedelta(days=1)
+UTC, DAY = datetime.UTC, datetime.timedelta(days=1)
 DAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
 MOST = 5000
 
@@ -31,9 +33,15 @@ class Event(NamedTuple):
 def _lines(text: str) -> Iterator[tuple[str, dict, str]]:
     """Name, parameters and value of each line. Long lines are folded in the file."""
     for line in re.sub(r"\r?\n[ \t]", "", text).splitlines():
-        found = re.match(r'([A-Za-z0-9-]+)((?:;[A-Za-z0-9-]+=(?:"[^"]*"|[^";:,]*)(?:,(?:"[^"]*"|[^";:,]*))*)*):(.*)$', line, re.S)
+        found = re.match(
+            r'([A-Za-z0-9-]+)((?:;[A-Za-z0-9-]+=(?:"[^"]*"|[^";:,]*)(?:,(?:"[^"]*"|[^";:,]*))*)*):(.*)$', line, re.S
+        )
         if found:
-            yield found[1].upper(), {k.upper(): v.strip('"') for k, v in re.findall(r';([A-Za-z0-9-]+)=("[^"]*"|[^;:]*)', found[2])}, found[3]
+            yield (
+                found[1].upper(),
+                {k.upper(): v.strip('"') for k, v in re.findall(r';([A-Za-z0-9-]+)=("[^"]*"|[^;:]*)', found[2])},
+                found[3],
+            )
 
 
 def _plain(text: str) -> str:
@@ -89,7 +97,11 @@ def _offset(rules: list[dict], local: datetime.datetime) -> datetime.timedelta:
             month = int((re.search(r"BYMONTH=(\d+)", rule["RRULE"]) or [0, starts.month])[1])
             day = re.search(r"BYDAY=(-?\d)([A-Z]{2})", rule["RRULE"])
             for year in (local.year, local.year - 1):
-                on = _nth(year, month, int(day[1]), DAYS[day[2]]) if day and day[2] in DAYS else datetime.date(year, month, min(starts.day, 28))
+                on = (
+                    _nth(year, month, int(day[1]), DAYS[day[2]])
+                    if day and day[2] in DAYS
+                    else datetime.date(year, month, min(starts.day, 28))
+                )
                 since = datetime.datetime.combine(on, starts.time()) if on else starts
                 if since <= local:
                     break
@@ -98,11 +110,20 @@ def _offset(rules: list[dict], local: datetime.datetime) -> datetime.timedelta:
     if best:
         return best[1]
     first = next((r for r in rules if re.fullmatch(r"[+-]\d{4}", r.get("TZOFFSETTO", ""))), None)
-    return datetime.timedelta(hours=int(first["TZOFFSETTO"][1:3]), minutes=int(first["TZOFFSETTO"][3:5])) * (1 if first["TZOFFSETTO"][0] == "+" else -1) if first else datetime.timedelta(0)
+    return (
+        datetime.timedelta(hours=int(first["TZOFFSETTO"][1:3]), minutes=int(first["TZOFFSETTO"][3:5]))
+        * (1 if first["TZOFFSETTO"][0] == "+" else -1)
+        if first
+        else datetime.timedelta(0)
+    )
 
 
 def _nth(year: int, month: int, n: int, weekday: int) -> datetime.date | None:
-    days = [d for d in range(1, calendar.monthrange(year, month)[1] + 1) if datetime.date(year, month, d).weekday() == weekday]
+    days = [
+        d
+        for d in range(1, calendar.monthrange(year, month)[1] + 1)
+        if datetime.date(year, month, d).weekday() == weekday
+    ]
     return datetime.date(year, month, days[n - 1 if n > 0 else n]) if n and abs(n) <= len(days) else None
 
 
@@ -116,7 +137,11 @@ def _time(given: dict, value: str) -> Time | None:
     if re.fullmatch(r"\d{8}", value):
         return Time(datetime.datetime.strptime(value, "%Y%m%d"), "?", True)
     found = re.fullmatch(r"(\d{8}T\d{6})(Z?)", value)
-    return Time(datetime.datetime.strptime(found[1], "%Y%m%dT%H%M%S"), "" if found[2] else given.get("TZID", "?"), False) if found else None
+    return (
+        Time(datetime.datetime.strptime(found[1], "%Y%m%dT%H%M%S"), "" if found[2] else given.get("TZID", "?"), False)
+        if found
+        else None
+    )
 
 
 def read(text: str, first: float, last: float, offset: int = 0) -> tuple[list[Event], int]:
@@ -136,8 +161,9 @@ def read(text: str, first: float, last: float, offset: int = 0) -> tuple[list[Ev
         else:
             try:
                 from zoneinfo import ZoneInfo
+
                 shift = t.local.replace(tzinfo=ZoneInfo(t.zone)).utcoffset() or datetime.timedelta(0)
-            except Exception:  # noqa: BLE001, a name that this computer does not know
+            except Exception:
                 raise ValueError(t.zone) from None
         return (t.local - shift).replace(tzinfo=UTC).timestamp()
 
@@ -162,9 +188,20 @@ def read(text: str, first: float, last: float, offset: int = 0) -> tuple[list[Ev
     for got, many, start in prepared:
         try:
             end = _time(*got["DTEND"]) if "DTEND" in got else None
-            length = end.local - start.local if end and end.zone == start.zone else datetime.timedelta(seconds=utc(end) - utc(start)) if end else _length(got.get("DURATION", ({}, ""))[1]) or (DAY if start.day else datetime.timedelta(0))
-            uid, title = got.get("UID", ({}, ""))[1] or f"{got['DTSTART'][1]}{got.get('SUMMARY', ({}, ''))[1]}", _plain(got.get("SUMMARY", ({}, ""))[1])[:200] or "Event"
-            people = [_plain(g.get("CN") or re.sub(r"(?i)^mailto:", "", v))[:100] for g, v in many.get("ATTENDEE", [])][:50]
+            length = (
+                end.local - start.local
+                if end and end.zone == start.zone
+                else datetime.timedelta(seconds=utc(end) - utc(start))
+                if end
+                else _length(got.get("DURATION", ({}, ""))[1]) or (DAY if start.day else datetime.timedelta(0))
+            )
+            uid, title = (
+                got.get("UID", ({}, ""))[1] or f"{got['DTSTART'][1]}{got.get('SUMMARY', ({}, ''))[1]}",
+                _plain(got.get("SUMMARY", ({}, ""))[1])[:200] or "Event",
+            )
+            people = [_plain(g.get("CN") or re.sub(r"(?i)^mailto:", "", v))[:100] for g, v in many.get("ATTENDEE", [])][
+                :50
+            ]
             left_out = {v.strip().rstrip("Z") for _, values in many.get("EXDATE", []) for v in values.split(",")}
             for at in _repeat(start, got.get("RRULE", ({}, ""))[1], first, last, utc):
                 stamp = at.local.strftime("%Y%m%d" if at.day else "%Y%m%dT%H%M%S")
@@ -172,7 +209,17 @@ def read(text: str, first: float, last: float, offset: int = 0) -> tuple[list[Ev
                     continue
                 begin = utc(at)
                 if begin <= last and begin + length.total_seconds() >= first:
-                    out.append(Event(f"{uid}:{stamp}"[:300], title, begin, begin + max(0.0, length.total_seconds() - (1 if at.day else 0)), at.day, _plain(got.get("LOCATION", ({}, ""))[1])[:300], people))
+                    out.append(
+                        Event(
+                            f"{uid}:{stamp}"[:300],
+                            title,
+                            begin,
+                            begin + max(0.0, length.total_seconds() - (1 if at.day else 0)),
+                            at.day,
+                            _plain(got.get("LOCATION", ({}, ""))[1])[:300],
+                            people,
+                        )
+                    )
         except (ValueError, OverflowError, KeyError, IndexError, TypeError):
             strange += 1
     return sorted(out, key=lambda e: e.starts)[:MOST], strange
@@ -180,7 +227,13 @@ def read(text: str, first: float, last: float, offset: int = 0) -> tuple[list[Ev
 
 def _length(text: str) -> datetime.timedelta | None:
     found = re.fullmatch(r"\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", text)
-    return datetime.timedelta(**{k: int(v or 0) for k, v in zip(("weeks", "days", "hours", "minutes", "seconds"), found.groups())}) if found and text not in ("", "P") else None
+    return (
+        datetime.timedelta(
+            **{k: int(v or 0) for k, v in zip(("weeks", "days", "hours", "minutes", "seconds"), found.groups())}
+        )
+        if found and text not in ("", "P")
+        else None
+    )
 
 
 def _repeat(start: Time, rule: str, first: float, last: float, utc) -> Iterator[Time]:
@@ -189,7 +242,17 @@ def _repeat(start: Time, rule: str, first: float, last: float, utc) -> Iterator[
         return
     parts = dict(p.upper().split("=", 1) for p in rule.split(";") if "=" in p)
     every, freq = max(1, int(parts.get("INTERVAL", 1))), parts.get("FREQ")
-    if freq not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY") or set(parts) - {"FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "BYMONTH", "WKST", "BYSETPOS"}:
+    if freq not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY") or set(parts) - {
+        "FREQ",
+        "INTERVAL",
+        "COUNT",
+        "UNTIL",
+        "BYDAY",
+        "BYMONTHDAY",
+        "BYMONTH",
+        "WKST",
+        "BYSETPOS",
+    }:
         raise ValueError(rule)
     until, count = _time({}, parts["UNTIL"]) if "UNTIL" in parts else None, int(parts.get("COUNT", 0))
     named = [re.fullmatch(r"([+-]?\d{0,2})([A-Z]{2})", d) for d in parts.get("BYDAY", "").split(",") if d]
@@ -211,13 +274,32 @@ def _repeat(start: Time, rule: str, first: float, last: float, utc) -> Iterator[
                 month = int(parts["BYMONTH"])
             size = calendar.monthrange(year, month)[1]
             if named:
-                days = sorted({d for x in named for d in ([_nth(year, month, int(x[1]), DAYS[x[2]])] if x[1] else [datetime.date(year, month, k) for k in range(1, size + 1) if datetime.date(year, month, k).weekday() == DAYS[x[2]]]) if d})
+                days = sorted(
+                    {
+                        d
+                        for x in named
+                        for d in (
+                            [_nth(year, month, int(x[1]), DAYS[x[2]])]
+                            if x[1]
+                            else [
+                                datetime.date(year, month, k)
+                                for k in range(1, size + 1)
+                                if datetime.date(year, month, k).weekday() == DAYS[x[2]]
+                            ]
+                        )
+                        if d
+                    }
+                )
                 if "BYSETPOS" in parts and days:
                     at = int(parts["BYSETPOS"])
                     days = [days[at - 1 if at > 0 else at]] if abs(at) <= len(days) else []
             else:
                 wanted = [int(k) for k in parts.get("BYMONTHDAY", str(base.day)).split(",")]
-                days = sorted(datetime.date(year, month, k if k > 0 else size + 1 + k) for k in wanted if 0 < (k if k > 0 else size + 1 + k) <= size)
+                days = sorted(
+                    datetime.date(year, month, k if k > 0 else size + 1 + k)
+                    for k in wanted
+                    if 0 < (k if k > 0 else size + 1 + k) <= size
+                )
         for day in days:
             if day < base:
                 continue
@@ -250,9 +332,40 @@ def _text(value: str) -> str:
     return re.sub(r"([\\;,])", r"\\\1", " ".join(value.split()))
 
 
-def write(uid: str, title: str, starts: float, ends: float, *, place: str = "", text: str = "", sender: str = "", to: list[str] | None = None, stamp: float = 0, sequence: int = 0, cancelled: bool = False) -> str:
+def write(
+    uid: str,
+    title: str,
+    starts: float,
+    ends: float,
+    *,
+    place: str = "",
+    text: str = "",
+    sender: str = "",
+    to: list[str] | None = None,
+    stamp: float = 0,
+    sequence: int = 0,
+    cancelled: bool = False,
+) -> str:
     """An invitation that Outlook, Google and others can open. The same `uid` never becomes a second event, and a higher `sequence` replaces what was sent before."""
-    at = lambda t: datetime.datetime.fromtimestamp(t, UTC).strftime("%Y%m%dT%H%M%SZ")  # noqa: E731
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Astraforge Labs//AstraForge//EN", "METHOD:CANCEL" if cancelled else "METHOD:REQUEST" if sender else "METHOD:PUBLISH", "BEGIN:VEVENT", f"UID:{uid}@astraforge", f"DTSTAMP:{at(stamp or starts)}", f"DTSTART:{at(starts)}", f"DTEND:{at(ends)}", "SUMMARY:" + _text(title),
-             *(["LOCATION:" + _text(place)] if place else []), *(["DESCRIPTION:" + _text(text)] if text else []), *([f"ORGANIZER:mailto:{sender}"] if sender else []), *(f"ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{a}" for a in to or []), f"SEQUENCE:{sequence}", *(["STATUS:CANCELLED"] if cancelled else []), "END:VEVENT", "END:VCALENDAR"]
+    at = lambda t: datetime.datetime.fromtimestamp(t, UTC).strftime("%Y%m%dT%H%M%SZ")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Astraforge Labs//AstraForge//EN",
+        "METHOD:CANCEL" if cancelled else "METHOD:REQUEST" if sender else "METHOD:PUBLISH",
+        "BEGIN:VEVENT",
+        f"UID:{uid}@astraforge",
+        f"DTSTAMP:{at(stamp or starts)}",
+        f"DTSTART:{at(starts)}",
+        f"DTEND:{at(ends)}",
+        "SUMMARY:" + _text(title),
+        *(["LOCATION:" + _text(place)] if place else []),
+        *(["DESCRIPTION:" + _text(text)] if text else []),
+        *([f"ORGANIZER:mailto:{sender}"] if sender else []),
+        *(f"ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:{a}" for a in to or []),
+        f"SEQUENCE:{sequence}",
+        *(["STATUS:CANCELLED"] if cancelled else []),
+        "END:VEVENT",
+        "END:VCALENDAR",
+    ]
     return "\r\n".join(_fold(x) for x in lines) + "\r\n"

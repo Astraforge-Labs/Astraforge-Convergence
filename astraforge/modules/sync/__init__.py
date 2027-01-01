@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """Two-way sync with Jira and Azure Boards. A tab in each project, a job every two minutes, and webhooks on the server."""
+
 from __future__ import annotations
 
 from ...routing import Routes
@@ -9,7 +10,8 @@ from .engine import Syncs
 
 routes = Routes()
 # "IF NOT EXISTS" and "IF EXISTS", because early copies made these tables in the core.
-TABLES = Change("""
+TABLES = Change(
+    """
 CREATE TABLE IF NOT EXISTS syncs(
   id TEXT PRIMARY KEY, project_id TEXT NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE, connection_id TEXT NOT NULL, kind TEXT NOT NULL, settings TEXT NOT NULL, active INTEGER NOT NULL,
   cursor REAL NOT NULL, held REAL NOT NULL DEFAULT 0, ran REAL, error TEXT NOT NULL DEFAULT '', owner_id TEXT NOT NULL, owner TEXT NOT NULL, secret TEXT NOT NULL, created REAL NOT NULL);
@@ -20,8 +22,13 @@ CREATE INDEX IF NOT EXISTS sync_items_by_task ON sync_items(task_id);
 CREATE TABLE IF NOT EXISTS sync_sending(sync_id TEXT NOT NULL REFERENCES syncs(id) ON DELETE CASCADE, project_id TEXT NOT NULL, task_id TEXT NOT NULL, remote_id TEXT, created REAL NOT NULL, PRIMARY KEY(sync_id, task_id));
 CREATE TABLE IF NOT EXISTS sync_comments(item_id TEXT NOT NULL REFERENCES sync_items(id) ON DELETE CASCADE, project_id TEXT NOT NULL, remote_id TEXT NOT NULL, comment_id TEXT NOT NULL, PRIMARY KEY(item_id, remote_id));
 CREATE INDEX IF NOT EXISTS sync_comments_by_comment ON sync_comments(comment_id);
-""", "".join(f"DROP POLICY IF EXISTS own ON {t};" + rule(t, PROJECT) for t in ("syncs", "sync_items", "sync_sending", "sync_comments"))
-     + "DROP POLICY IF EXISTS sync_now ON jobs; CREATE POLICY sync_now ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind='sync');")
+""",
+    "".join(
+        f"DROP POLICY IF EXISTS own ON {t};" + rule(t, PROJECT)
+        for t in ("syncs", "sync_items", "sync_sending", "sync_comments")
+    )
+    + "DROP POLICY IF EXISTS sync_now ON jobs; CREATE POLICY sync_now ON jobs FOR INSERT WITH CHECK (person_id='system' AND kind='sync');",
+)
 
 
 def start(app) -> Syncs:
@@ -69,8 +76,21 @@ def settle_sync(app, q, id):
     return {}
 
 
-EVENTS = {"sync.hook": "Made a new webhook secret", "sync.removed": "Removed a sync", "sync.saved": "Saved a sync", "sync.settled": "Settled a conflict"}
+EVENTS = {
+    "sync.hook": "Made a new webhook secret",
+    "sync.removed": "Removed a sync",
+    "sync.saved": "Saved a sync",
+    "sync.settled": "Settled a conflict",
+}
 module = Module(
-    id="sync", name="Two-way sync", about="Keeps projects and Jira or Azure Boards the same.",
-    start=start, routes=routes, changes=(TABLES,), moves=("syncs", "sync_items", "sync_sending", "sync_comments"), events=EVENTS,
-    switch=("sync", "Two-way sync", "Jira and Azure Boards"), tab=Tab("Sync", "orchestrator", after="rules,tests"))
+    id="sync",
+    name="Two-way sync",
+    about="Keeps projects and Jira or Azure Boards the same.",
+    start=start,
+    routes=routes,
+    changes=(TABLES,),
+    moves=("syncs", "sync_items", "sync_sending", "sync_comments"),
+    events=EVENTS,
+    switch=("sync", "Two-way sync", "Jira and Azure Boards"),
+    tab=Tab("Sync", "orchestrator", after="rules,tests"),
+)

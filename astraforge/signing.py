@@ -4,6 +4,7 @@
 The server edition signs with Ed25519: anyone with the public key can check it, for example with OpenSSL.
 The personal edition has no packages, so it uses a keyed hash that only this copy of AstraForge can check.
 """
+
 from __future__ import annotations
 
 import base64
@@ -33,6 +34,7 @@ class Signer:
 
     def _private(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
         return Ed25519PrivateKey.from_private_bytes(bytes.fromhex(self._key()))
 
     def sign(self, data: bytes) -> str:
@@ -47,6 +49,7 @@ class Signer:
         if kind != "ed25519" or not self.db.shared:
             return False
         from cryptography.exceptions import InvalidSignature
+
         try:
             self._private().public_key().verify(base64.b64decode(value), data)
             return True
@@ -58,6 +61,7 @@ class Signer:
         if not self.db.shared:
             return ""
         from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+
         return self._private().public_key().public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo).decode()
 
 

@@ -27,4 +27,19 @@ Before 1.0, a change of the second number can change how something works. From 1
 3. Follow the update steps for your installation in `docs/SERVER.md` or `docs/AZURE.md`. Each makes a backup.
 4. Open Administration, System, and check that nothing needs attention.
 
-The version before works on the new tables, so you can go back without a restore until you update again. Going back further needs the backup.
+On a server, the version before works on the new tables, so you can go back without a restore until you update again. Going back further needs the backup.
+
+## Your own computer: copy, restore, update
+
+Stop AstraForge first. Run these in the folder of the app. On Windows, use `py` instead of `python` if that is how you start it.
+
+```sh
+python -m astraforge backup my-work.bak      # one file with everything: work, chats, documents, files, settings
+python -m astraforge restore my-work.bak     # only into an empty data folder, so it never replaces work
+```
+
+- **Update:** make a copy, put the new version in place of the old one, and start it. Your data stays where it is.
+- **Go back to the version before:** an older version does not open data that a newer one has changed. Move the data folder away, and restore the copy from before the update.
+- **Another computer or Windows account:** your work comes along. Saved keys and passwords do not, because Windows protects them for your account. Enter them again.
+
+The data lies in `%LOCALAPPDATA%\Astraforge` on Windows, and in `~/.local/share/astraforge` elsewhere. Set `ASTRAFORGE_DATA` to use another folder.
