@@ -26,6 +26,7 @@ from .base import AT_ONCE, CAN, CREATED_AT_ONCE, Draft, Said
 from .orders import Reader
 
 NAMES = {"look": "Look only", "ask": "Ask first", "normal": "Normal", "auto": "Autonomous"}
+DRAFTS = ("code.change", "patch.update")  # only in the own working copy, and publishing it always waits for a yes
 MADE = (["POST", "/api/made"], ["POST", "/api/memories"])  # new records that are no part of a larger request
 NEARBY = "This conversation holds a file or a pasted text, and you did not name this yourself, so look at it first."
 TITLES = "The AI has read what others wrote, and you did not speak of this change yourself, so look at it first."
@@ -110,7 +111,7 @@ def why(app, groups: list[tuple], draft: Draft, said: Said | None) -> str | None
         s
         for name, ability, steps in groups
         for s in steps
-        if not (s["quiet"] or s.get("already") or _is_private(name, ability) and is_new(s))
+        if not (s["quiet"] or s.get("already") or name in DRAFTS or _is_private(name, ability) and is_new(s))
     ]
     if (said.nearby or said.titles and not free) and not all(
         _is_meant(app, said, s) or orders.speaks_of_change(app, said, s) for s in shared
@@ -134,7 +135,7 @@ def _in_own_words(app, groups: list[tuple], draft: Draft, said: Said, free: bool
     """Whether the person has typed this change themselves, so that no text of others can have asked for it."""
     made = _made_before(app, draft.objective)
     for name, ability, steps in groups:
-        steps = [s for s in steps if not s["quiet"]]
+        steps = [] if name in DRAFTS else [s for s in steps if not s["quiet"]]
         private = _is_private(name, ability)
         new = [s for s in steps if is_new(s)]
         if new and not (private and (free or not said.foreign)) and not all(orders.in_own_words(said, s) for s in new):

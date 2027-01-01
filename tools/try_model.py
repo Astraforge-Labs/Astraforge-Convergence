@@ -71,6 +71,8 @@ def ask(app, model: str, intent: dict, text: str) -> tuple[bool, str]:
     wanted = steps(app, app.plans.prepare(json.loads(line), {1: ["made", first.id, "", ""]})["id"])
     talk, plans, words = app.chat.create(model)["id"], [], ""
     for event in app.chat.send(talk, model, text):
+        if event["type"] == "limit":
+            raise UsageLimit(event["message"], event["reset_at"])
         if event["type"] == "plan":
             plans.append(event["plan"])
         words = "" if event["type"] == "again" else words + event.get("text", "")

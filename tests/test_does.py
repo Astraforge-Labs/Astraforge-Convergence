@@ -274,6 +274,11 @@ class PolicyTests(DoCase):
         with self.assertRaisesRegex(AppError, "only look"):
             self.go(self.lea, add, said)
 
+    def test_a_draft_of_code_runs_after_the_code_was_read(self):
+        """It stays in the own working copy, and publishing it asks in every level."""
+        change = next(d for d in EVERY(self) if d["do"] == "code.change")
+        self.assertEqual(self.go(self.lea, change, Said("make this faster", foreign=True))["status"], "done")
+
     def test_an_autonomous_ai_still_follows_no_text_of_others(self):
         said = Said("what does it say?", foreign=True)
         with access.acting_as(self.ben):

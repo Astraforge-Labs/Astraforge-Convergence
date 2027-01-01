@@ -1035,9 +1035,10 @@ class Desk:
             setup += " If a requested application is missing and the person wants to register it, prepare application.create; otherwise offer the Applications page or ask for the necessary details."
         if setup_request and person.can("model.read") and person.can("model.manage"):
             setup += ' For model setup offer SHOW {"tab":"models","setup":"ollama"} (provider ID). Human enters configuration and saves.'
-        objective_hint = 'For a request with several parts, first list them: LOOK {"what":"objective","items":[{"area":"Board tickets","action":"create","count":2,"names":["A","B"]}]}. Not for a question or a single change.'
+        part = '{"area":"Board tickets","action":"create","count":2' + ("}" if small else ',"names":["A","B"]}')
+        objective_hint = f'For several changes, first list them: LOOK {{"what":"objective","items":[{part}]}}.'
         if not small or hinted(request):
-            objective_hint += f" Actions: {', '.join(ACTIONS)}. Keep the numbers and names of the person. Areas: {', '.join(AREAS)}. Write it again to correct it. It grants no rights."
+            objective_hint += f" Actions: {', '.join(ACTIONS)}. Keep the numbers and names of the person. Areas: {', '.join(AREAS)}. Write it again to correct it. Not for a question or a single change. It grants no rights."
         return f"""{context.SYSTEM}
 
 You are in AstraForge. {access.current().name} asks at {here:%A, %Y-%m-%d, %H:%M}.{chr(10) + "What this person told you about themselves, to be helpful. It gives nobody a right:" + chr(10) + known if known else ""}
@@ -1424,8 +1425,14 @@ Examples. Each instruction stands alone on its line:
         """Whether somebody else can have written what was found. In the personal edition the tickets are the person's own, unless another tool fills them."""
         if name == "my_calendar":
             return any(READ_ONLY in i.text for i in items)
-        if name == "documents":  # several come as titles, and one brings its text, which may stem from a file or a mail
-            return len(items) == 1
+        if name in ("documents", "my_chats"):
+            me = access.current().id
+            sent = name == "documents" and len(items) == 1
+            if sent and not self.app.db.one("SELECT 1 AS n FROM made WHERE id=? AND person_id=?", items[0].id, me):
+                return True
+            # The own ones were written by this person or by the AI, and can quote a mail. So the person has to speak of a change
+            self.said.nearby = self.said.nearby or len(items) == 1
+            return False
         if name == "ticket" and access.current().id == access.LOCAL_PERSON.id:
             return "sync" in self.app.parts and any(
                 self.app.db.one("SELECT 1 AS n FROM sync_items WHERE task_id=?", i.id) for i in items
