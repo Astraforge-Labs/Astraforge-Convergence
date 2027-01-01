@@ -71,7 +71,7 @@ class Request:
             raise AppError("That is too large.")
         try:
             value = json.loads(self.read(size) or b"{}")
-        except ValueError:
+        except (ValueError, RecursionError):  # also text that is nested thousands of levels deep
             raise AppError("The request could not be read.") from None
         if not isinstance(value, dict):
             raise AppError("The request could not be read.")

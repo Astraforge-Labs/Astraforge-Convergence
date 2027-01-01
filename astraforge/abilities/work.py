@@ -133,6 +133,9 @@ def _tree(d: Draft, tickets, project: dict, parent, depth: int) -> None:
                 if key not in project["planned_sprints"]:
                     raise AppError("The named sprint is not part of this new project.")
                 body["sprint_id"] = {"$step": project["planned_sprints"][key]}
+        state = _find_state(design, str(t["state"]).strip().lower()) if t.get("state") else None
+        if state:
+            body["state"] = state["id"]
         if parent is not None:
             body["parent_id"] = parent if isinstance(parent, str) else {"$step": parent}
         shown = [
@@ -144,6 +147,7 @@ def _tree(d: Draft, tickets, project: dict, parent, depth: int) -> None:
                 ("Priority", t.get("priority")),
                 ("Points", body["points"]),
                 ("Below", d.steps[parent]["text"] if isinstance(parent, int) else ""),
+                ("State", state and state["name"]),
                 ("Sprint", t.get("sprint") if "planned_sprints" in project else None),
                 ("Description", body["description"]),
             )
@@ -298,20 +302,20 @@ def _show(d: Draft, name: str, value):
     return value if name != "description" else (str(value or "")[:200])
 
 
+def _find_state(design: dict, wanted: str) -> dict | None:
+    """The state of a board with this name, or the first one of the kind that the word means."""
+    kind = {"to do": 0, "in progress": 1, "review": 2, "resolved": 2, "done": 3, "closed": 3}.get(wanted)
+    return next((s for s in design["states"] if s["name"].lower() == wanted), None) or next(
+        (s for s in design["states"] if s["category"] == kind), None
+    )
+
+
 def move(d: Draft, q: dict, to=None) -> None:
     wanted, skipped, names = str(to or q.get("to") or "").strip().lower(), 0, set()
     for t in [d.ticket(i) for i in d.many(q, "ticket")]:
         design = board.read(t["design"])
         now = board.state_of(design, t["state"], t["stage"])
-        target = next((s for s in design["states"] if s["name"].lower() == wanted), None) or next(
-            (
-                s
-                for s in design["states"]
-                if s["category"]
-                == {"to do": 0, "in progress": 1, "review": 2, "resolved": 2, "done": 3, "closed": 3}.get(wanted)
-            ),
-            None,
-        )
+        target = _find_state(design, wanted)
         if not target:
             raise AppError("Name a state of this board: " + ", ".join(s["name"] for s in design["states"]) + ".")
         if target["id"] == now["id"]:

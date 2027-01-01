@@ -38,6 +38,7 @@ from .base import (
     Draft,
     Said,
     day,
+    plural,
 )
 from .catalog import ABILITIES, ALSO
 from .orders import Reader, mentions
@@ -86,6 +87,7 @@ class Plans:
         *,
         import_file: str | None = None,
         objective: str | None = None,
+        note: str = "",
     ) -> dict:
         """With `said`, what the person asked for in the chat, small changes start at once. Everything else waits for the yes."""
         name = str(data.get("do")).strip()
@@ -125,7 +127,7 @@ class Plans:
         same = {json.dumps(s["request"], sort_keys=True) for s in draft.steps}
         if said and said.done >= same:  # a model that repeats itself does not do it twice
             raise AppError("This was done already in this answer. Do not write it again, and say that it is done.")
-        why = self._why(name, ability, draft, said)
+        why = note or self._why(name, ability, draft, said)
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)
@@ -178,36 +180,43 @@ class Plans:
             raise AppError("This file could not be read completely. Fix it before importing to avoid missing rows.")
         text = self.app.files.text(record)
         if meta["look"] == "xlsx":
-            rows = work_import.read_xlsx(text)
+            rows, notes = work_import.read_xlsx(text)
         elif meta["look"] == "text" and meta["name"].lower().endswith(".csv"):
-            rows = work_import.read_csv(text)
+            rows, notes = work_import.read_csv(text)
         else:
-            raise AppError("The checklist must be an Excel or CSV file.")
+            raise AppError(
+                "I can read a plan from an Excel or a CSV file. Save this one as Excel or CSV, and attach it again."
+            )
         team = access.team_for_new("work.manage", None)
         if not actor.can("work.edit", team):
             raise Forbidden("You may not create tickets in that team.")
         self.app.projects.check_import(text, team)
-        tickets = []
-        people = self.app.people.who_can("work.read", team)
+        tickets, unknown = [], []
+        people = {p["name"].casefold(): p["name"] for p in self.app.people.who_can("work.read", team)}
         for row in rows:
             safe = {}
-            for field in ("title", "description"):
+            for field in ("title", "description", "phase"):
                 value, hidden = self.app.careful.clean(row[field], team, None)
                 safe[field] = value + (" [Sensitive data removed]" if hidden else "")
                 if self.app.db.shared:
                     self.app.careful.share(safe[field], team, False)
-            requested_owner = row["owner"]
-            matches = (
-                [p for p in people if p["name"].casefold() == requested_owner.casefold()] if requested_owner else []
-            )
-            owner = matches[0]["name"] if len(matches) == 1 else ""
-            if requested_owner and not owner:
-                safe["description"] += "\nAssignee not resolved; left unassigned."
-            tickets.append({**safe, "priority": row["priority"], "due": day(row["due"]), "owner": owner})
+            owner = people.get(row["owner"].casefold(), "")  # only an exact name, so that nobody gets work by a guess
+            if row["owner"] and not owner:
+                safe["description"] += f"\nOwner in the file: {row['owner']}"
+                unknown.append(row["owner"])
+            keep = {k: row[k] for k in ("priority", "state", "number", "points")}
+            tickets.append({**safe, **keep, "due": day(row["due"]), "owner": owner})
+        if unknown:
+            names = list(dict.fromkeys(unknown))
+            notes.append(f"Nobody here has the name {', '.join(names[:10])}, so these tickets have no owner yet.")
+        ambiguous = sum(bool(r["date_note"]) for r in rows)
+        if ambiguous:
+            notes.append(f"{plural(ambiguous, 'date')} could not be read for sure. The tickets say which.")
         # Compiles the existing project creation and existing durable approval.
         # Do not take the model's claimed row count or execution instructions.
         name = str(data.get("name") or "").strip()[:80]
         plan_data = {"do": "project.create", "name": name, "code": data.get("code"), "tickets": tickets}
+        about = " ".join([f"The file has {plural(len(rows), 'open row')}.", *notes])
         actions = [plan_data]
         if data.get("start") or data.get("end"):
             try:
@@ -228,6 +237,7 @@ class Plans:
             actions.append(
                 {"do": "list.add", "tasks": [{"text": f"Review {name} checklist", "due": day(data.get("end"))}]}
             )
+        plan_data["tickets"] = work_import.tree(tickets)
         track = None
         if data.get("track_goal") is True:
             if "goals" not in self.app.parts or not actor.can("goal.run", team):
@@ -247,10 +257,20 @@ class Plans:
                 import_file=record,
                 track_goal=track,
                 objective=objective,
+                note=about,
             )
             if len(actions) > 1 or track
             else self.prepare(
-                plan_data, known, offset, conversation, life, source, said=None, import_file=record, objective=objective
+                plan_data,
+                known,
+                offset,
+                conversation,
+                life,
+                source,
+                said=None,
+                import_file=record,
+                objective=objective,
+                note=about,
             )
         )
 
@@ -268,6 +288,7 @@ class Plans:
         track_goal: dict | None = None,
         objective: str | None = None,
         said: Said | None = None,
+        note: str = "",
     ) -> dict:
         """Compile compatible reversible actions to one persistent plan.
 
@@ -359,7 +380,7 @@ class Plans:
             draft.title = draft.label = "Create work and track goal"
         why = self._why("plan.batch", None, draft, said, groups=groups, batch=True)
         direct = why is None
-        why = why or ""
+        why = note or why or ""
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)

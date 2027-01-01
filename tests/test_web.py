@@ -58,12 +58,13 @@ class Contract:
             (400, "POST", "/api/projects", {"name": ""}),
             (400, "POST", "/api/projects", b"{bad"),
             (400, "POST", "/api/projects", b"[]"),
+            (400, "POST", "/api/projects", b'{"a":' + b"[" * 200000 + b"]" * 200000 + b"}"),  # nested too deep to read
             (404, "GET", "/api/none", None),
             (404, "PUT", "/api/projects", {}),
             (404, "GET", "/none", None),
             (404, "POST", "/", {}),
         ):
-            with self.subTest(path=path, body=body):
+            with self.subTest(path=path, body=str(body)[:40]):
                 found = self.ask(method, path, body)
                 self.assertEqual(found[0], status)
                 self.assertTrue(json.loads(found[1])["error"])

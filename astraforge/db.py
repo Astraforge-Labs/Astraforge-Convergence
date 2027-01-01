@@ -680,6 +680,36 @@ class Database:
                 "INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value)
             )
 
+    @staticmethod
+    def restore(source: Path, folder: Path) -> Path:
+        """Puts a copy of the personal edition into a data folder that holds no work yet, after a check of the file."""
+        target = folder / "astraforge.sqlite3"
+        if target.exists():
+            raise SystemExit(f"{folder} holds data already, and nothing was changed. Move that folder away first.")
+        if not source.is_file():
+            raise SystemExit(f"{source} was not found.")
+        try:
+            with closing(sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)) as db:
+                sound = db.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+                known = db.execute("SELECT 1 FROM sqlite_master WHERE name='settings'").fetchone()
+                version = db.execute("PRAGMA user_version").fetchone()[0]
+                if not sound or not known or not version:
+                    raise SystemExit(f"{source} is damaged, or no copy of AstraForge.")
+                if version > len(MIGRATIONS):
+                    raise SystemExit("This copy was made by a newer version of AstraForge. Update the app first.")
+                folder.mkdir(parents=True, exist_ok=True)
+                if sys.platform != "win32":
+                    folder.chmod(0o700)
+                unfinished = target.with_name(target.name + ".part")
+                unfinished.unlink(missing_ok=True)
+                os.close(os.open(unfinished, os.O_WRONLY | os.O_CREAT, 0o600))
+                with closing(sqlite3.connect(unfinished)) as copy:
+                    db.backup(copy)
+                unfinished.replace(target)
+        except sqlite3.DatabaseError:
+            raise SystemExit(f"{source} is damaged, or no copy of AstraForge.") from None
+        return target
+
     def backup(self, destination: Path) -> None:
         if destination.exists():
             raise SystemExit(f"{destination} already exists. Choose a new file name.")

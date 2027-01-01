@@ -95,6 +95,57 @@ class PersonalUpgradeTests(unittest.TestCase):
                 db.Database(Path(folder))
 
 
+class PersonalCopyTests(unittest.TestCase):
+    """A copy that cannot be used is no backup."""
+
+    def setUp(self):
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=True)))
+        self.copy = self.folder / "copy.bak"
+        made = db.Database(self.folder / "one")
+        made.set_setting("appearance", "mine")
+        made.backup(self.copy)
+
+    def test_a_copy_comes_back_in_an_empty_folder(self):
+        db.Database.restore(self.copy, self.folder / "two")
+        self.assertEqual(db.Database(self.folder / "two").setting("appearance"), "mine")
+        if os.name != "nt":
+            self.assertEqual((self.folder / "two" / "astraforge.sqlite3").stat().st_mode & 0o777, 0o600)
+
+    def test_it_never_replaces_work(self):
+        with self.assertRaisesRegex(SystemExit, "holds data already"):
+            db.Database.restore(self.copy, self.folder / "one")
+
+    def test_a_file_that_is_no_copy_is_refused(self):
+        newer = self.folder / "newer.bak"
+        newer.write_bytes(self.copy.read_bytes())
+        with closing(sqlite3.connect(newer)) as file:
+            file.execute("PRAGMA user_version=9999")
+        other = self.folder / "other.bak"
+        other.write_bytes(b"hello" * 2000)
+        empty = self.folder / "empty.bak"
+        empty.write_bytes(b"")
+        for file, why in (
+            (newer, "newer version"),
+            (other, "damaged"),
+            (empty, "damaged"),
+            (self.folder / "x", "not found"),
+        ):
+            with self.subTest(file.name), self.assertRaisesRegex(SystemExit, why):
+                db.Database.restore(file, self.folder / "three")
+            self.assertFalse((self.folder / "three" / "astraforge.sqlite3").exists())
+
+    def test_the_commands(self):
+        from unittest.mock import patch
+
+        from astraforge.__main__ import main
+
+        with patch.dict(os.environ, {"ASTRAFORGE_DATA": str(self.folder / "four")}):
+            os.environ.pop("ASTRAFORGE_DATABASE", None)
+            self.assertEqual(main(["restore", str(self.copy)]), 0)
+            self.assertEqual(main(["backup", str(self.folder / "again.bak")]), 0)
+        self.assertTrue((self.folder / "again.bak").exists())
+
+
 @unittest.skipUnless(ON_POSTGRES, "needs ASTRAFORGE_TEST_PG")
 class PostgresTests(unittest.TestCase):
     def setUp(self):

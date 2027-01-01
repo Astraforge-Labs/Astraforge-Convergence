@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     keys.add_argument("file", type=Path, nargs="?", help="for create")
     history = commands.add_parser("history", help="look for changed or removed events in the history")
     history.add_argument("action", choices=["check"])
-    restore = commands.add_parser("restore", help="server edition: put a backup into an empty database")
+    restore = commands.add_parser("restore", help="put a copy back, only where no data is yet")
     restore.add_argument("file", type=Path)
     restore.add_argument(
         "--through", default="", metavar="COMMAND", help='the program that opens it again, such as "age -d -i FILE"'
@@ -142,6 +142,13 @@ def main(argv: list[str] | None = None) -> int:
         from .modules import command as list_modules
 
         return list_modules()
+    if args.command == "restore" and not os.environ.get("ASTRAFORGE_DATABASE"):
+        from .db import Database, default_folder
+
+        if args.through:
+            parser.error("--through is for the server edition. Decrypt the file first.")
+        print(f"Restored to {Database.restore(args.file, default_folder())}. Start AstraForge as usual.")
+        return 0
     if args.command in ("server", "restore", "move"):
         from . import install
 
