@@ -320,7 +320,7 @@ class Planning:
         person, found = access.current(), []
         with access.acting_as(access.SYSTEM):
             rows = self.db.rows(
-                f"SELECT n.id AS link,n.task_id AS mine,t.id,t.project_id,t.number,t.title,t.stage,t.due,p.name AS project,p.team_id,p.shares,t.closed+p.closed AS closed FROM task_needs n JOIN tasks t ON t.id=n.{side} JOIN projects p ON p.id=t.project_id WHERE {where} ORDER BY n.created",  # astraforge-ignore: python-sql-text the added parts are our own text
+                f"SELECT n.id AS link,n.task_id AS mine,t.id,t.project_id,t.number,t.title,t.stage,t.due,p.name AS project,p.code,p.team_id,p.shares,t.closed+p.closed AS closed FROM task_needs n JOIN tasks t ON t.id=n.{side} JOIN projects p ON p.id=t.project_id WHERE {where} ORDER BY n.created",  # astraforge-ignore: python-sql-text the added parts are our own text
                 *values,
             )
         mine = (
@@ -344,6 +344,7 @@ class Planning:
                     "id": r["id"] if sees else None,
                     "project_id": r["project_id"] if sees else None,
                     "project": r["project"] if sees else "Confidential" if r["closed"] else "Another team",
+                    "code": r["code"] if sees else None,
                     "number": r["number"] if sees else None,
                     "title": r["title"]
                     if what in ("all", "title")

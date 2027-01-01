@@ -158,7 +158,7 @@ EXPECTED = {
     "POST /api/careful/wrong": "app.use",
     "GET /api/ai/policy": "model.read",
     "PUT /api/ai/policy": "app.ai",
-    "GET /api/ai/usage": "report.read",
+    "GET /api/ai/usage": "model.read",
     "PUT /api/ai/limits/<id>": "app.ai",
     "GET /api/tokens": "app.use",
     "POST /api/tokens": "app.use",

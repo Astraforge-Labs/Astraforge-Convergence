@@ -273,6 +273,7 @@ async function reload() {
 
 const TYPE = {epic: "Epic", feature: "Feature", story: "Story", task: "Task", bug: "Bug", finding: "Finding"},
   LEVEL = {epic: 0, feature: 1, story: 2, task: 3, bug: 3, finding: 3};
+const keyOf = t => `${project.code}-${t.number}`; // the number that people write, such as PAY-12
 const own = (t, f) => {
   const v = t.fields?.[f.id];
   return v === undefined ? "" : f.kind === "checkbox" ? (v ? "Yes" : "No") : String(v);
@@ -306,7 +307,7 @@ function card(task) {
         show.has("type") && project.design.types.length > 1
           ? h("span", {class: "task-type", "data-type": task.type}, TYPE[task.type])
           : null,
-        h("span", {class: "task-key"}, `#${task.number}`),
+        h("span", {class: "task-key"}, keyOf(task)),
         show.has("points") && task.points ? h("span", {}, `${task.points} ${task.points === 1 ? "pt" : "pts"}`) : null,
         show.has("links") && task.links.length ? icon("git-branch", true) : null,
         task.blocked && task.stage < 3 ? h("span", {class: "late"}, "Waiting") : null,
@@ -355,7 +356,7 @@ function matches(t) {
     (!owner || (t.owner || "").toLowerCase().includes(owner.toLowerCase())) &&
     (!kinds || t.type === kinds) &&
     (!sprintOnly || t.sprint_id === running()?.id) &&
-    (t.title + t.owner + "#" + t.number + project.design.fields.map(f => own(t, f)).join(" ")).toLowerCase().includes(q)
+    (t.title + t.owner + keyOf(t) + project.design.fields.map(f => own(t, f)).join(" ")).toLowerCase().includes(q)
   );
 }
 function group(t) {
@@ -639,7 +640,7 @@ function taskFields(task = {}) {
       h("option", {value: ""}, "None"),
       ...project.tasks
         .filter(t => LEVEL[t.type] < LEVEL[kind.value] && t.id !== task.id)
-        .map(t => h("option", {value: t.id, selected: t.id === now}, `#${t.number} ${t.title}`.slice(0, 80))),
+        .map(t => h("option", {value: t.id, selected: t.id === now}, `${keyOf(t)} ${t.title}`.slice(0, 80))),
     );
     parent.closest("label")?.toggleAttribute("hidden", parent.options.length < 2);
   };
@@ -766,7 +767,7 @@ function taskPanel(whole) {
     );
   const below = project.tasks.filter(t => t.parent_id === task.id);
   return panel(
-    `${TYPE[task.type]} #${task.number}`,
+    `${TYPE[task.type]} ${keyOf(task)}`,
     h(
       "a",
       {class: "btn", href: `#orchestrator/${project.id}/ticket/${task.id}`},
@@ -780,7 +781,7 @@ function taskPanel(whole) {
           {class: "side-list"},
           h("h3", {}, `${below.filter(t => t.stage === 3).length} of ${below.length} items below are done`),
           below.map(t =>
-            h("button", {type: "button", class: "link truncate", onclick: () => pick(t)}, `#${t.number} ${t.title}`),
+            h("button", {type: "button", class: "link truncate", onclick: () => pick(t)}, `${keyOf(t)} ${t.title}`),
           ),
         )
       : null,
@@ -1037,7 +1038,7 @@ export async function open(id, view, ticket) {
 /** Lets other sections attach a result to a task. */
 export async function linkTask(kind, label, target) {
   const all = (await Promise.all((await get("/projects")).map(p => get("/projects/" + p.id)))).flatMap(p =>
-    p.tasks.filter(t => t.stage < 3).map(t => [t.id, `${p.name}: #${t.number} ${t.title}`.slice(0, 110)]),
+    p.tasks.filter(t => t.stage < 3).map(t => [t.id, `${p.name}: ${p.code}-${t.number} ${t.title}`.slice(0, 110)]),
   );
   if (!all.length)
     return dialog(

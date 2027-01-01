@@ -85,6 +85,47 @@ class CarefulTests(PeopleCase):
             )
         )
 
+    def test_nobody_has_to_choose_a_team_before_a_question(self):
+        """A new person has their own place and one team, a manager has two teams, and an administrator has all."""
+        with access.acting_as(self.ada):
+            shared = self.add_model(context=32000, max_sensitivity="internal", team="*")
+        control, model = self.app.models.control, self.app.models.get
+        done = lambda who: {s["id"]: s["done"] for s in self.call(who, "GET", "/api/home")["steps"]}
+        self.assertTrue(done(self.person("Kim", ("tech_lead", self.blue)))["model"])  # one for everyone counts
+        new = self.person("New", ("member", access.OWN))
+        dev = self.person("Dev", ("member", access.OWN), ("developer", self.red))
+        two = self.person("Marc", ("manager", self.red), ("manager", self.blue))
+        for who, teams in (
+            (new, {access.OWN}),
+            (dev, {self.red}),
+            (two, {self.red, self.blue}),
+            (self.ada, {EVERYWHERE}),
+        ):
+            with self.subTest(who.name):
+                with access.acting_as(who):
+                    self.assertIn(control.team_for(model(shared)), teams)
+                    talk = self.app.chat.create(shared)["id"]
+                asked = {"model": shared, "text": "How are you?"}
+                said = list(self.call(who, "POST", f"/api/conversations/{talk}/send", asked))
+                self.assertNotIn("error", json.dumps(said))
+        with access.acting_as(self.ada):
+            names = {r["team_name"] for r in control.usage()["rows"]}
+            self.assertLessEqual({"The whole organization", "People without a team"}, names)  # she sets the limits
+            control.set_limit(self.red, 1, None)
+        with access.acting_as(two):  # one team has used up its month, and the other one has not
+            self.assertEqual(control.team_for(model(shared)), self.blue)
+        with access.acting_as(dev), self.assertRaisesRegex(Forbidden, "reached its AI limit"):
+            control.allow(model(shared), control.team_for(model(shared)), "internal")
+
+    def test_without_a_chosen_team_the_strictest_rule_of_all_teams_counts(self):
+        two = self.person("Marc", ("manager", self.red), ("manager", self.blue))
+        self.rules(rules={"card": {"action": "warn", "upto": "restricted"}}, teams={self.blue: {"card": "hide"}})
+        text, hidden = "Card 4111 1111 1111 1111", self.careful.clean
+        with access.acting_as(two):
+            self.assertNotIn("4111", hidden(text, self.red, "internal")[0])
+        with access.acting_as(two.within(self.red)):
+            self.assertIn("4111", hidden(text, self.red, "internal")[0])
+
     def reached(self) -> str:
         return "".join(json.dumps(r["json"], ensure_ascii=False) for r in self.net.requests)
 

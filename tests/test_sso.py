@@ -268,6 +268,21 @@ class SignOnTests(SignOnCase):
             self.sign_in()
         self.assertEqual(self.people(), ["Ada", "Asha local"])
 
+    def test_two_people_without_the_expected_identifier_stay_two(self):
+        """A provider that does not send the claim which matches provisioned people must never mix them up."""
+        for choice in ("everyone", "mapped"):
+            self.sso.save({**self.settings, "add_people": choice, "match_claim": "oid"}, self.provider)
+            for missing in ({}, {"oid": None}, {"oid": ""}, {"oid": ["x"]}):
+                with self.subTest(choice=choice, missing=missing):
+                    who = []
+                    for name in ("Lea", "Dev"):
+                        sub = f"{name}-{choice}-{json.dumps(missing)}"
+                        email = f"{abs(hash(sub))}@example.com"
+                        self.idp.change = {"sub": sub, "name": name, "email": email, **missing}
+                        who.append(self.sign_in())
+                    self.assertEqual([w.name for w in who], ["Lea", "Dev"])
+                    self.assertNotEqual(who[0].id, who[1].id)
+
     def test_only_provisioned_people_when_adding_is_off(self):
         self.sso.save({**self.settings, "add_people": False, "match_claim": "oid"}, self.provider)
         self.idp.change = {"oid": "o-1"}
@@ -276,6 +291,16 @@ class SignOnTests(SignOnCase):
         self.assertEqual(self.sign_in().id, known)
         self.app.people.set_status(known, "disabled")
         self.refused()
+
+    def test_a_provisioned_person_without_a_mapped_group_stays_out_where_only_groups_open_the_door(self):
+        self.app.people.add_person("Ben", "ben@example.com", f"{self.provider}:o-2")
+        self.idp.change = {"sub": "ben", "oid": "o-2", "email": "ben@example.com", "groups": []}
+        for choice in ("nobody", "mapped"):
+            with self.subTest(choice):
+                self.sso.save({**self.settings, "add_people": choice, "match_claim": "oid"}, self.provider)
+                self.refused()
+        self.sso.save({**self.settings, "add_people": "everyone", "match_claim": "oid"}, self.provider)
+        self.assertEqual(self.sign_in().name, "Ben")
 
     def test_too_many_entra_groups_is_explained(self):
         self.idp.change = {"groups": None, "_claim_names": {"groups": "src1"}}

@@ -33,7 +33,7 @@ def page(app, modules: bool = True) -> dict:
 
     card.put = cards.append  # for a card that is not a list of rows
     ticket = lambda r: {
-        "text": f"#{r['number']} {r['title']}",
+        "text": f"{r['code']}-{r['number']} {r['title']}",
         "note": r["name"],
         "due": r["due"],
         "late": bool(r["due"] and r["due"] < today),
@@ -118,7 +118,7 @@ def page(app, modules: bool = True) -> dict:
             "Your tickets",
             "work.read",
             "p.team_id",
-            "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage<3 AND (t.owner_id=? OR ?='local' AND lower(t.owner) IN ('you','me')) ORDER BY t.stage DESC,CASE WHEN t.due IS NULL THEN 1 ELSE 0 END,t.due,t.priority DESC LIMIT 200",
+            "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name,p.code FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage<3 AND (t.owner_id=? OR ?='local' AND lower(t.owner) IN ('you','me')) ORDER BY t.stage DESC,CASE WHEN t.due IS NULL THEN 1 ELSE 0 END,t.due,t.priority DESC LIMIT 200",
             ticket,
             "No open ticket has your name.",
             who,
@@ -130,7 +130,7 @@ def page(app, modules: bool = True) -> dict:
             "Tickets with failing tests or runs",
             "work.read",
             "p.team_id",
-            "SELECT DISTINCT t.id,t.project_id,t.number,t.title,t.due,p.name,w.label,w.status FROM linked_work w JOIN tasks t ON t.id=w.task_id JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage<3 AND w.kind IN ('test','run') AND (w.status LIKE '%fail%' AND w.status NOT LIKE '0 %') AND w.time>? ORDER BY t.number LIMIT 200",  # astraforge-ignore: python-sql-text a name, not SQL
+            "SELECT DISTINCT t.id,t.project_id,t.number,t.title,t.due,p.name,p.code,w.label,w.status FROM linked_work w JOIN tasks t ON t.id=w.task_id JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage<3 AND w.kind IN ('test','run') AND (w.status LIKE '%fail%' AND w.status NOT LIKE '0 %') AND w.time>? ORDER BY t.number LIMIT 200",  # astraforge-ignore: python-sql-text a name, not SQL
             lambda r: {**ticket(r), "note": f"{r['label']}: {r['status']}"},
             "No linked test or run has failed in the last two weeks.",
             time.time() - 14 * 86400,
@@ -157,7 +157,7 @@ def page(app, modules: bool = True) -> dict:
             "Late or without an owner",
             "work.plan",
             "p.team_id",
-            "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage IN (0,1,2) AND (t.due<? OR t.stage>0 AND t.owner='') ORDER BY t.due LIMIT 200",
+            "SELECT t.id,t.project_id,t.number,t.title,t.due,p.name,p.code FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} AND t.stage IN (0,1,2) AND (t.due<? OR t.stage>0 AND t.owner='') ORDER BY t.due LIMIT 200",
             ticket,
             "Every running ticket has an owner and is on time.",
             today,
@@ -276,9 +276,10 @@ def steps(app) -> list[dict]:
 
     def has(table: str, right: str) -> bool:
         where, teams = access.only(right)
+        everybody = "team_id='*'" if table in ("models", "connections") else "1=0"  # one for the whole organization
         return bool(
             db.one(
-                f"SELECT 1 AS x FROM {table} WHERE {where} LIMIT 1",  # astraforge-ignore: python-sql-text fixed names of tables and our own text with ? marks
+                f"SELECT 1 AS x FROM {table} WHERE {where} OR {everybody} LIMIT 1",  # astraforge-ignore: python-sql-text fixed names of tables and our own text with ? marks
                 *teams,
             )
         )

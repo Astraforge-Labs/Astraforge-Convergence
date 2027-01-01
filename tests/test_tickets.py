@@ -322,7 +322,7 @@ class MessageTests(TicketCase):
         self.run_jobs()
         self.assertEqual(
             net.requests[0]["json"]["text"],
-            f"#1: Backlog to In progress\nhttps://a.example.com/#orchestrator/{self.project}/ticket/{self.task}",
+            f"PAY-1: Backlog to In progress\nhttps://a.example.com/#orchestrator/{self.project}/ticket/{self.task}",
         )
         self.channel(url="", titles=True)
         self.call(self.ben, "POST", f"/api/tasks/{self.task}/move", {"stage": 2})
@@ -361,9 +361,9 @@ class SearchTests(TicketCase):
         self.call(self.ben, "POST", f"/api/tasks/{self.task}/comments", {"text": "The cookie expires early"})
         self.call(self.asha, "POST", "/api/applications", {"name": "Login shop", "repositories": "o/r"})
         for text, titles in (
-            ("login", {"#1 Fix the login", "Login shop"}),
-            ("cookie early", {"#1 Fix the login"}),
-            ("pay-1", {"#1 Fix the login"}),
+            ("login", {"PAY-1 Fix the login", "Login shop"}),
+            ("cookie early", {"PAY-1 Fix the login"}),
+            ("pay-1", {"PAY-1 Fix the login"}),
             ("100%", set()),
             ("_", set()),
         ):

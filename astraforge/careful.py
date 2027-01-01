@@ -334,7 +334,11 @@ class Careful:
         """The rule for everyone and the rule of the team. The stricter one counts. A rule for models up to a level leaves out better ones."""
         rule = rules["rules"].get(kind, {"action": WARN, "upto": SENSITIVITY[-1]})
         everyone = rule["action"] if level is None or LEVEL[level] <= LEVEL[rule["upto"]] else OFF
-        return max(everyone, rules["teams"].get(team, {}).get(kind, OFF), key=ACTIONS.index)
+        teams = {team}
+        if level is not None:  # text for a model can come from any team that this person looks at now
+            mine = access.current().rights
+            teams |= rules["teams"].keys() if access.EVERYWHERE in mine else mine.keys()
+        return max([everyone, *(rules["teams"].get(t, {}).get(kind, OFF) for t in teams)], key=ACTIONS.index)
 
     # -- finding ------------------------------------------------------------------------
     def find(self, text: str, rules: dict | None = None) -> list[tuple[int, int, str]]:
@@ -396,7 +400,7 @@ class Careful:
                     "careful.stopped",
                     place,
                     _names(k["name"] for k in stopped),
-                    "" if team in ("", access.PERSONAL_TEAM) else team,
+                    "" if team in access.NO_TEAM else team,
                 )
             raise Forbidden(
                 f"This holds {_names(k['name'] for k in stopped)}. A rule of your organization does not let that go to {to}. Take it out and try again."

@@ -469,12 +469,13 @@ class Notices:
     def _post(self, channel: str, number: int, title: str, text: str, place: str) -> dict:
         """Titles leave only when the team chose that, because a channel can hold people who may not see the project."""
         row = self.db.one(
-            "SELECT c.*,p.name FROM project_channels c JOIN projects p ON p.id=c.project_id WHERE c.id=?", channel
+            "SELECT c.*,p.name,p.code FROM project_channels c JOIN projects p ON p.id=c.project_id WHERE c.id=?",
+            channel,
         )
         if not row:
             return {}
         plain = lambda value: re.sub(r"[<>&*_`\[\]@]", " ", value)[:200]
-        line = f"#{number} {plain(title) if row['titles'] else ''}".strip() + f": {plain(text)}"
+        line = f"{row['code']}-{number} {plain(title) if row['titles'] else ''}".strip() + f": {plain(text)}"
         body = (
             {"text": f"{line}\n{self.url}/#{place}"}
             if row["kind"] == "slack"
@@ -526,9 +527,9 @@ def search(app, text: str) -> list[dict]:
         "work.read",
         "p.team_id",
         ("t.title", "t.description", "p.code || '-' || t.number", "p.name"),
-        "SELECT t.id,t.project_id,t.title,t.number,p.name,p.team_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} ORDER BY t.updated DESC LIMIT 12",
+        "SELECT t.id,t.project_id,t.title,t.number,p.name,p.code,p.team_id FROM tasks t JOIN projects p ON p.id=t.project_id WHERE {where} ORDER BY t.updated DESC LIMIT 12",
         lambda r: {
-            "title": f"#{r['number']} {r['title']}",
+            "title": f"{r['code']}-{r['number']} {r['title']}",
             "kind": r["name"],
             "place": ticket.format(**r),
             "team": r["team_id"],
@@ -539,9 +540,9 @@ def search(app, text: str) -> list[dict]:
         "work.read",
         "p.team_id",
         ("c.text",),
-        "SELECT t.id,t.project_id,t.title,t.number,p.team_id,c.author FROM comments c JOIN tasks t ON t.id=c.task_id JOIN projects p ON p.id=t.project_id WHERE {where} ORDER BY c.created DESC LIMIT 6",
+        "SELECT t.id,t.project_id,t.title,t.number,p.code,p.team_id,c.author FROM comments c JOIN tasks t ON t.id=c.task_id JOIN projects p ON p.id=t.project_id WHERE {where} ORDER BY c.created DESC LIMIT 6",
         lambda r: {
-            "title": f"#{r['number']} {r['title']}",
+            "title": f"{r['code']}-{r['number']} {r['title']}",
             "kind": f"Comment by {r['author']}",
             "place": ticket.format(**r),
             "team": r["team_id"],

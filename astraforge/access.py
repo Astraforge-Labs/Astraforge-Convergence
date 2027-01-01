@@ -122,6 +122,7 @@ APPROVAL_RIGHTS = {
 EVERYWHERE = "*"
 PERSONAL_TEAM = "personal"
 OWN = "own"  # no team at all: somebody who has only their own chats, to-dos, calendar and files
+NO_TEAM = ("", PERSONAL_TEAM, OWN, EVERYWHERE)  # stands where a team could stand, and is none
 REFUSED = "You do not have access to do this."
 
 # What a role for one project can give. Whoever has one is not in the team and sees nothing else of it

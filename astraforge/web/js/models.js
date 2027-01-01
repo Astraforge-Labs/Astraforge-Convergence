@@ -485,7 +485,7 @@ function usageView() {
                 h("td", {class: "num"}, l.person_tokens?.toLocaleString() || "None"),
                 h("td", {class: "num"}, money(t.cost)),
                 h("td", {class: "num"}, l.cost ? money(l.cost) : "None"),
-                may("app.ai")
+                may("app.ai") && !["*", "own"].includes(id)
                   ? h(
                       "td",
                       {},
@@ -720,7 +720,7 @@ function rulesView() {
 function render() {
   const names = [
     ["models", "Models"],
-    ...(may("report.read") ? [["usage", "Usage"]] : []),
+    ...(seesUse() ? [["usage", "Usage"]] : []),
     ...(may("app.ai") ? [["rules", "Rules"]] : []),
   ];
   if (tab !== "models")
@@ -816,10 +816,11 @@ export async function openSetup(id, done) {
   if (p.kind === "chatgpt" && !signedIn) await signIn(done);
   else setUp(p, done);
 }
+const seesUse = () => may("report.read") || may("app.ai"); // whoever sets the limits must see what they are for
 export async function open(view) {
   tab = ["usage", "rules"].includes(view) ? view : "models";
   await loadCatalog();
-  if (tab === "usage" && may("report.read")) usage = await get("/ai/usage");
+  if (tab === "usage" && seesUse()) usage = await get("/ai/usage");
   else if (tab === "rules" && may("app.ai"))
     [policy, careful] = await Promise.all([get("/ai/policy"), get("/careful")]);
   else tab = "models";

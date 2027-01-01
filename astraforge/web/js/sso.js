@@ -388,7 +388,7 @@ function newcomers() {
       {
         submit: async () => {
           const own = team.value === "own";
-          await put("/identity/newcomers", {team: team.value, role: own ? "member" : role.value});
+          await put("/identity/newcomers", {place: team.value, role: own ? "member" : role.value});
           toast("Saved");
           await again();
         },

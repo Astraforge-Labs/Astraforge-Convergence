@@ -48,6 +48,16 @@ class LiveTests(PeopleCase):
             db.execute("DELETE FROM memberships WHERE person_id=?", (self.ben.id,))
         self.assertEqual((self.hears(self.ben)["changed"], self.hears(self.eve)["changed"]), ([], ["work"]))
 
+    def test_an_open_page_hears_that_its_own_rights_changed(self):
+        before, other = self.hears(self.ben)["rights"], self.hears(self.eve)["rights"]
+        self.assertEqual(self.hears(self.ben)["rights"], before)
+        self.people.give(self.ben.id, "qa", self.blue)
+        self.assertNotEqual(self.hears(self.ben)["rights"], before)
+        self.assertEqual(self.hears(self.eve)["rights"], other)
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:
+            db.execute("DELETE FROM memberships WHERE person_id=? AND role_id='qa'", (self.ben.id,))
+        self.assertEqual(self.hears(self.ben, 0)["rights"], before)
+
     def test_a_confidential_item_is_news_only_for_the_people_on_its_list(self):
         with access.acting_as(access.SYSTEM), self.app.db.write() as db:
             db.execute("INSERT INTO named VALUES('ticket','t1',?,1)", (self.lea.id,))

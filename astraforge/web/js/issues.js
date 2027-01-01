@@ -442,7 +442,7 @@ export async function issuePanel(id, again) {
         ? h(
             "a",
             {class: "btn", href: `#orchestrator/${i.task.project_id}/ticket/${i.task.id}`},
-            `Open ticket #${i.task.number}`,
+            `Open ticket ${i.task.code}-${i.task.number}`,
           )
         : i.state === "open" && may("work.edit")
           ? button("Add to board", toTask, {kind: "primary", symbol: "plus"})
