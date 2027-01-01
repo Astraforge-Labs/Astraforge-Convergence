@@ -3,7 +3,7 @@
 Thank you for helping.
 
 1. For anything larger than a small fix, open an issue first so we can agree on it.
-2. Run the tests: `python -m unittest`. They need nothing installed and do not use the internet. One test also checks YAML if PyYAML is present.
+2. Run the tests: `python -m unittest`. They need nothing installed and do not use the internet. One test also checks YAML if PyYAML is present. `ruff check . && ruff format --check .` and `prettier --check "astraforge/**/*.{js,css}"` check the style, in the versions that the Check workflow names.
 3. Open a pull request and write "I agree to the contributor agreement". Read [CLA.md](CLA.md) first.
 
 ## Rules for the code
@@ -17,6 +17,8 @@ Thank you for helping.
 - Every feature must work with a keyboard, in light and dark, and on a narrow window.
 - Errors say what happened and what to do next.
 - Add a test for each fix that fails without it.
+- A new request that changes something goes into [docs/actions.csv](docs/actions.csv), with whether the chat can do it.
+- An ability of the AI prepares exact requests and nothing else. `Plans._why` decides whether it waits for a yes, never the model.
 
 | File | Purpose |
 | --- | --- |
@@ -37,6 +39,9 @@ Thank you for helping.
 | `jobs.py` | Background work. Every handler must be safe to repeat |
 | `teamserver.py`, `postgres.py`, `keys.py` | Web server, database and key encryption of the server edition |
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
+| `ask.py`, `answering.py`, `objectives.py` | What the AI can look up, one answer from the question to the end, and what is still open of a request |
+| `abilities/` | What the AI can change. `catalog.py` lists it, `orders.py` reads what the person has asked for, `plans.py` runs and undoes it |
+| `work_import.py`, `ideas.py` | Project plans from a file, and the ideas under the question box |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |
 | `home.py` | The first page and the first steps |

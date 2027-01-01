@@ -6,13 +6,17 @@ Version 0.1 was for one person on one Windows PC. This one also runs on a server
 
 ## New
 
-- **Teams:** 13 roles, company sign-in, provisioning, and work that other teams cannot see.
+- **The chat does the work:** say what you need, and it plans, makes, moves, closes, imports and hands out, with an Undo. It asks before what reaches others or cannot be taken back.
+- **Teams:** 22 roles, guests, company sign-in, provisioning, and work that other teams cannot see.
 - **Planning:** your own states, fields, sprints and rules, and two-way sync with Jira and Azure Boards.
 - **Security:** one entry for each issue from many scanners, deadlines, exceptions with an end, and proof that a fix worked.
 - **Releases:** reviewed infrastructure plans, approvals for exactly one commit, freezes, and signed evidence.
 - **Reports:** totals with a written definition, without numbers about single people.
 - **Running it:** installation for containers, Linux, Windows Server and Azure, updates without a pause, backup and restore.
 - **First steps:** an example to look around in, without a key or an account.
+
+- **Protection of data:** legal hold, investigations by two people, a check for passwords and card numbers, and a feed for security tools.
+- **Together:** messages between colleagues, team files, mail that needs you, requests to other teams, duties and audits.
 
 ## Fixed since 0.1
 

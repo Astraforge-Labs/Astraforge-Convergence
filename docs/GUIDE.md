@@ -6,7 +6,7 @@ Sign in, then open **Home**. It lists what waits for you. Press Ctrl K anywhere 
 
 ## Everyone: ask first
 
-Write what you need on the first page, or press **Ask** on any page. Examples that need no special words:
+Write what you need on the first page, or press **Ask** on any page. Under the box stand up to three ideas that fit your role and your work of today. Examples that need no special words:
 
 - "What is late, and who has it?"
 - "Close all tickets of the epic PAY-3 and tell their owners"
@@ -15,16 +15,21 @@ Write what you need on the first page, or press **Ask** on any page. Examples th
 - "Find our critical issues, give them to their owners, prove the fixes, and tell me when we can release"
 - "Where do we check the password in the shop?"
 - "What do attackers use that we still have?"
+- "Set up this project" with an Excel or CSV plan beside it
+- "Lock the live shop until the incident is over" or "Add the column Testing after In progress"
+- "These are the test results for acme/shop" with the file beside it
 
 Pages change by themselves within a few seconds when a colleague changes something. When you are writing, *Show what is new* waits at the top until you want it.
 
 A page or a view opens with a bar that says what is shown, and one button shows everything again.
 
-**What the AI does by itself.** Small things that can be taken back happen at once: your list, your own calendar, and making, moving, changing or deleting tickets, sprints and goals. Each has an Undo beside it for ten minutes, and later you can write "undo what you did to the payment tickets". What someone has changed since is never overwritten without asking you.
+**What the AI does by itself.** When you name what should change, small things that can be taken back happen at once: your list, your own calendar, and making, moving, changing or deleting tickets, sprints and goals. Name several in one sentence if you like: "close PAY-3 and PAY-7, and give PAY-9 to Ben". Each has an Undo beside it for ten minutes, and later you can write "undo what you did to the payment tickets". What someone has changed since is never overwritten without asking you.
 
-**What it asks first.** Messages and invitations to people, changes in GitHub, Jira or another tool, closing a sprint, deleting a project, emptying the bin, more than 20 changes at once, and changes that others can see after it has read long text that other people wrote. When something cannot be taken back, it says exactly what is lost.
+**When you ask for more than one step,** it keeps a list of what you asked for, and says at the end what is done, what is open, and why. *Continue* goes on with what is open, also after a stop or when your model had no answers left.
 
-**What it never does.** Approve a release, an exception or a change, change rights, or show a saved key.
+**What it asks first.** Messages and invitations to people, changes in GitHub, Jira or another tool, closing a sprint, deleting a project, emptying the bin, locks and freezes, more than 20 changes to existing items at once, a whole project plan from a file, and changes that stand only in a file or a pasted text and not in your own words. It also asks when it is not sure which item you mean. When something cannot be taken back, it says exactly what is lost.
+
+**What it never does.** Approve a release, an exception or a change, change rights, or show a saved key. For keys it opens a secure form, and the key never stands in the chat. [The list of every change](actions.csv) says for each one whether the chat can do it.
 
 What you delete stays in **Settings, Bin** for 30 days. To be asked before every change, turn on "Ask me before everything" in **Settings, Your day**. An administrator can turn this on for everyone under **AI models, Rules**. Without a model, the same things are in the menu.
 
@@ -80,6 +85,7 @@ With your own account in GitHub or another tool, choose **Connections**, then th
 
 ## Scrum master and application lead
 
+- **Bring your plan:** give the chat an Excel or CSV file from MS Project, Excel or Jira. It reads tasks, phases, owners, dates and states, shows what it would make, and builds the project after one yes. A row that it cannot read is named. Importing the same file twice makes nothing double.
 - **Plan:** order the backlog, fill a sprint, start it, and close it with a report. A ticket can wait for a ticket of another team.
 - The gear above the board changes states, limits, fields and allowed moves.
 - **Rules** do small steps by themselves. Start with a template.
@@ -134,7 +140,7 @@ Start with [the short guide for administrators](ADMIN.md).
 
 1. **Teams:** make teams, invite people, or connect the company sign-in.
 2. **Models:** add a model for everyone, choose what data it may see, and set limits.
-3. **Teams, Roles:** 17 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
+3. **Teams, Roles:** 22 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
 4. **Models, Rules:** what the AI may see and do, and a stop switch for all of it.
 5. **Teams, People:** give a role in one team, in every team of a division, or everywhere. When someone leaves, choose *Disable* and then *Hand over work*, so that connections, service accounts and syncs go on.
 6. **Administration, Kept data:** how long chats, files and other personal data stay, and the space for files.
