@@ -358,14 +358,14 @@ class AnswerTests(AskCase):
             self.model = self.add_model(context=32000)
             self.chat = self.app.chat.create(self.model)["id"]
 
-    def ask(self, *replies, who=None, text="What is late?", model=None, chat=None):
+    def ask(self, *replies, who=None, text="What is late?", model=None, chat=None, **more):
         self.say[:] = replies
         events = list(
             self.call(
                 who or self.lea,
                 "POST",
                 f"/api/conversations/{chat or self.chat}/send",
-                {"model": model or self.model, "text": text},
+                {"model": model or self.model, "text": text, **more},
             )
         )
         with access.acting_as(who or self.lea):
