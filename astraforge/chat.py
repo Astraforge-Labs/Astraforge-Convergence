@@ -29,6 +29,7 @@ from .history import changes, log
 from .vault import Vault
 
 ATTACHED = "--- Attached: "  # the page puts files behind the words of the person, each with this line. What stands behind it was written by someone else
+ENDED = {"done": "Done", "undone": "Taken back", "refused": "Not done", "expired": "Not done", "running": "Started"}
 TOLD = 6000  # letters of the instructions of a folder
 PICTURES, MOST_MEDIA = 10, 10_000_000  # pictures that a model gets at once, and bytes of one scanned PDF
 
@@ -388,8 +389,25 @@ class Chat:
                 conversation,
             )
         ]
+        self._settle(conversation, row["messages"])
         row["objective"] = self.objectives.latest(conversation)
         return row
+
+    def _settle(self, conversation: str, messages: list[dict]) -> None:
+        """An answer that asked for a yes says so no longer when the person has answered. The card shows what came of it."""
+        plans = {
+            p["id"]: p
+            for p in self.db.rows(
+                "SELECT id,title,status FROM plans WHERE conversation_id=? AND direct=0", conversation
+            )
+        }
+        for m in messages:
+            own = [plans[p] for p in m["work"].get("plans", []) if p in plans]
+            if m["role"] != "assistant" or not own or any(p["status"] == "waiting" for p in own):
+                continue
+            text = speech.settled(m["content"])
+            if text != m["content"]:
+                m["content"] = text or " ".join(f"{ENDED.get(p['status'], 'Ended')}: {p['title']}." for p in own)
 
     def create(self, model_id: str | None, folder: str | None = None) -> dict:
         row, now = {"id": new_id(), "title": "New conversation"}, time.time()

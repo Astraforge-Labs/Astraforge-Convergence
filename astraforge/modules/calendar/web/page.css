@@ -128,7 +128,11 @@ span.cal-item {
   --fill: var(--cool-soft);
   --ink: var(--cool);
 }
-[data-kind="deadline"],
+[data-kind="deadline"] {
+  --fill: var(--accent-soft);
+  --ink: var(--accent);
+}
+[data-kind="deadline"][data-late],
 [data-kind="freeze"] {
   --fill: var(--danger-soft);
   --ink: var(--danger);

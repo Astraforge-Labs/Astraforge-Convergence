@@ -463,8 +463,33 @@ class Plans:
         ]
         reserve(db, dict(record), prior, [], reviewing=json.loads(row["steps"]))
 
-    def _is_clear_project(self, project: str, said: Said) -> bool:
+    def _is_named_parent(self, ticket, said: Said) -> bool:
+        """ "Phase 2" says enough when only one ticket that this person may change is called that, or "Phase 2: Integrations"."""
+        if not isinstance(ticket, str):
+            return False
+        able = {r["id"]: r for r in self.db.rows("SELECT id,code,team_id FROM projects")}
+        row = self.db.one("SELECT project_id,number,title FROM tasks WHERE id=?", ticket)
+        if not row or row["project_id"] not in able:
+            return False
+        if mentions(said.request, f"{able[row['project_id']]['code']}-{row['number']}"):
+            return True
+        short = row["title"].split(":")[0].strip()
+        if not mentions(said.request, short):
+            return False
+        like = short.casefold().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        same = [
+            r["id"]
+            for r in self.db.rows("SELECT id,title,project_id FROM tasks WHERE lower(title) LIKE ? ESCAPE '\\'", like)
+            if r["title"].split(":")[0].strip().casefold() == short.casefold()
+            and r["project_id"] in able
+            and access.current().can("work.edit", able[r["project_id"]]["team_id"])
+        ]
+        return same == [ticket]
+
+    def _is_clear_project(self, project: str, said: Said, parent=None) -> bool:
         """New work goes where the person says, to the project that is open, or to the only one that they have."""
+        if self._is_named_parent(parent, said):
+            return True
         if project == said.opened:
             return True
         able = [
@@ -596,7 +621,7 @@ class Plans:
                             else None
                         )
                         if parent:
-                            if not self._is_clear_project(parent[1], said):
+                            if not self._is_clear_project(parent[1], said, step["request"][2].get("parent_id")):
                                 return "You did not say which project, so check that this one is right."
                         if batch and ((category(step), step_action(step)) not in permitted or not step["back"]):
                             return "These changes belong together, so look at them first."

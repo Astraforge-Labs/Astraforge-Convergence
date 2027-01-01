@@ -160,6 +160,25 @@ def so_far(reply: str) -> str:
     return text
 
 
+PENDING = re.compile(  # what is no longer true when the person has answered
+    r"\b(?:click|press|tap|confirm|confirmation|waits?|waiting|awaiting|approv\w*|your yes|say yes)\b"
+    r"|\b(?:not|none|nothing|no)\b[^.!?]{0,80}\b(?:created|changed|done|made|added|started|moved|deleted|closed|imported)\b",
+    re.I,
+)
+
+
+def settled(text: str) -> str:
+    """The answer without the sentences that ask for a yes, for the time after it. Lists, tables and code stay as they are."""
+    lines = []
+    for line in text.split("\n"):
+        kept = line
+        if not re.match(r"\s*(?:[-*|>#`]|\d+\.)", line):
+            kept = " ".join(s for s in re.split(r"(?<=[.!?])\s+", line) if not PENDING.search(s))
+        if kept.strip() or not line.strip():
+            lines.append(kept)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def clean(text: str) -> str:
     """A saved answer without instructions, also one from a version that let them through."""
     said, found = split(text)

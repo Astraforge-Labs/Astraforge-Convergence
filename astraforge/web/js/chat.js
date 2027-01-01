@@ -1263,7 +1263,9 @@ document.addEventListener("objective-plan", async event => {
   if (!id || stopper) return;
   try {
     const updated = await get("/conversations/" + id);
-    if (current?.id !== id || stopper || !updated.objective?.plans.includes(event.detail.id)) return;
+    if (current?.id !== id || stopper || !updated.messages.some(m => m.work?.plans?.includes(event.detail.id))) return;
+    current.messages = updated.messages; // an answer that asked for a yes does not ask any more
+    if (!updated.objective?.plans.includes(event.detail.id)) return render();
     current.objective = updated.objective;
     if (
       event.detail.done &&

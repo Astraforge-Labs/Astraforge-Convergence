@@ -1270,7 +1270,7 @@ Examples. Each instruction stands alone on its line:
         ]
         if plan["status"] == "waiting":
             self.waits = True
-            return f"Not done yet. It waits for the yes of the person: {plan['title']}. {plan['why']} {notes} The person sees each change below your answer. Say in one or two short sentences what waits for the yes."
+            return f"Not done yet. It waits for the yes of the person: {plan['title']}. {plan['why']} {notes} The person sees each change below your answer. Say in one or two short sentences what waits for the yes. Name no button, and do not say that nothing was created yet: the card says that."
         if plan["status"] in ("running", "undoing"):
             return f"It has started and goes on by itself: {plan['title']}. Say so in one short sentence."
         good = plan["done"] if plan["status"] != "undone" else sum(c["state"] == "undone" for c in plan["changes"])
