@@ -7,6 +7,7 @@ person's entire free-text request has been satisfied.
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import time
@@ -21,7 +22,7 @@ KINDS = {
     "Board tickets": r"\b(tickets?|boards?|tasks?|stories|epics?|checklists?)\b",
     "Sprints": r"\bsprints?\b",
     "Personal to-dos": r"\bto[ -]?dos?\b",
-    "Calendar reminders": r"\b(reminders?|calendar|events?|meetings?|appointments?|calls?)\b",
+    "Calendar reminders": r"\b(reminders?|calendar|events?|meetings?|appointments?|calls|(?<!\bto )call(?!\s+(?:(?:the|my|our|your|him|her|them|it|back)\b|(?-i:[A-Z]))))\b",
     "Goals": r"\bgoals?\b",
     "Deployment plan": r"\bdeployment plans?\b",
     "Applications": r"\bapplications?\b",
@@ -164,11 +165,39 @@ def may_count(step: dict) -> bool:
 
 def _listed(noun: str, rest: str) -> int:
     """How many "tickets for login, signup and payment" are. One thing for several people stays one."""
+    titles = re.match(r"\s*:?\s+(?:(?:named|called)\s+)?([A-Z\"“][^.;\n]*)", rest)
+    if titles and noun.casefold().endswith("s"):  # "the tickets Fix login, New logo and Price list"
+        parts = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", titles[1]) if p.strip()]
+        names = list(itertools.takewhile(lambda p: re.match(r"[A-Z\d\"“‘]", p), parts))
+        return max(1, len(names))
     found = re.match(r"\s+(?:for|with|about|named|called)\s+([^.;:\n]+)", rest, re.I)
     if not noun.casefold().endswith("s") or not found or VERBS.search(found[1]):
         return 1
     parts = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", found[1]) if p.strip()]
     return len(parts) if all(len(p.split()) < 5 for p in parts) else 1
+
+
+TITLES = re.compile(  # names that the person gives, which start with a capital letter or a quotation mark
+    r"\b(?:tickets?|tasks?|stories|story|epics?|bugs?|to[ -]?dos?|projects?|sprints?|events?|meetings?|goals?)\s*:?\s+(?:named |called )?"
+    r"(?P<text>(?-i:[A-Z\"“‘'])[^.;\n]*)",
+    re.I,
+)
+REMINDER = re.compile(r"\bremind me (?:to|about|of|that)\b(?P<text>[^.;\n]*)", re.I)
+BEGINS = re.compile(VERBS.pattern + "|a|an|some|the|all|my|remind|put|start|" + NUMBER, re.I)
+WISH = re.compile(r"(?:,|\band\b|\bthen\b|\bwith\b)\s+(?:then\s+|please\s+|also\s+)?(?P<verb>[a-z\d]+)\b")
+
+
+def _without_names(request: str) -> str:
+    """The request with the words of titles and reminders blanked. "Move" in the title "Move the pictures" moves nothing."""
+    out = request
+    for pattern in (TITLES, REMINDER):
+        for found in pattern.finditer(request):
+            start, end = found.span("text")
+            wishes = (w for w in WISH.finditer(request, start, end) if BEGINS.fullmatch(w["verb"]))
+            wish = next(wishes, None)
+            end = wish.start() if wish else end
+            out = out[:start] + re.sub(r"\w", "_", out[start:end]) + out[end:]
+    return out
 
 
 def kinds(request: str, spreadsheet=False) -> list[dict]:
@@ -187,12 +216,12 @@ def kinds(request: str, spreadsheet=False) -> list[dict]:
             }
         ]
     request = re.sub(r"\ba dozen\b", "12", re.sub(r"\ba couple of\b", "2", request, flags=re.I), flags=re.I)
-    items, last, verb = [], 0, "create"
+    items, last, verb, plain = [], 0, "create", _without_names(request)
     matches = sorted(
-        (m.start(), m.end(), area) for area, pattern in KINDS.items() for m in re.finditer(pattern, request, re.I)
+        (m.start(), m.end(), area) for area, pattern in KINDS.items() for m in re.finditer(pattern, plain, re.I)
     )
     for start, end, area in matches:
-        segment = request[last:start]
+        segment = plain[last:start]
         found = list(VERBS.finditer(segment))
         if found:
             verb = found[-1][1]

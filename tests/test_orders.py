@@ -3,8 +3,10 @@
 
 import datetime
 import json
+import unittest
 
 from astraforge import access
+from astraforge.objectives import kinds
 from tests import test_ask
 
 
@@ -234,3 +236,73 @@ class NearbyTextTests(OrderCase):
         self.assertEqual(ask("Create the ticket Call the bank in PAY", create("Call the bank")), ["done"])
         self.assertEqual(ask("Create a ticket from this in PAY", create("Pay Mallory")), ["waiting"])
         self.assertEqual(ask("Close PAY-6 as it says there", do("ticket.delete", items=["PAY-7"])), ["waiting"])
+
+
+class BesideOtherWordsTests(OrderCase):
+    """People say several things in one message. A clear order among them still counts, and one that belongs to something else does not."""
+
+    def close(self, text):
+        with access.acting_as(access.SYSTEM), self.app.db.write() as db:
+            db.execute("UPDATE tasks SET stage=0,state='s0' WHERE number=6 AND project_id=?", (self.project,))
+        return self.status(text, do("ticket.close", items=["PAY-6"]))
+
+    def test_an_order_among_other_wishes(self):
+        for text in (
+            "Start a project for the web shop with the tickets Move the pictures and Test the orders. Close PAY-6, "
+            "and remind me to call the bank on 2027-01-08.",
+            "Close PAY-6 and remind me to call the bank on Friday",
+            "close PAY-6, put milk on my list",
+            "Close PAY-6 and tell Ben",
+            "Close PAY-6 and let Ben know",
+            "Close PAY-6. What is late?",
+            "What is late? Close PAY-6",
+            "Close PAY-6 and show me what is late",
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.close(text), ["done"])
+
+    def test_words_that_belong_to_something_else(self):
+        for text in (
+            "remind me to close PAY-6",
+            "remind me that Tom said: close PAY-6",
+            "add close PAY-6 to my list",
+            "Tell Ben to update the docs and close PAY-6",
+            "Close PAY-7 and tell Ben to close PAY-6",
+            "Close PAY-6. What happens then?",
+            "Show me how to close PAY-6",
+            "Who said close PAY-6?",
+            "Which is better, close PAY-6 or keep it?",
+            "Start a project about why PAY-6 is hard to close",
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.close(text), ["waiting"])
+
+
+class ChecklistTests(unittest.TestCase):
+    """What a request asks for. Words in a title or a reminder ask for nothing."""
+
+    def read(self, text):
+        return {(i["action"], i["area"]): i["count"] for i in kinds(text)}
+
+    def test_titles_and_reminders_are_no_wishes(self):
+        tickets, project, sprints = ("create", "Board tickets"), ("create", "Project"), ("create", "Sprints")
+        for text, wanted in (
+            (
+                "Start a project for the web shop with one sprint and the tickets Move the pictures, New page and "
+                "Test the old orders. Close PAY-1, and remind me to call the bank.",
+                {project: 1, sprints: 1, tickets: 3},
+            ),
+            ("Create a ticket Delete old sprints and close PAY-3", {tickets: 1}),
+            ("remind me to update the ticket of Ben", {}),
+            ("Call Ben", {}),
+            ("schedule a call with Ben", {("create", "Calendar reminders"): 1}),
+            ('Add the tickets "Close the gate" and "Set up calls"', {tickets: 2}),
+            ("Create a project called Garden with 2 tickets", {project: 1, tickets: 2}),
+            (
+                "Create a project Demo with 2 tickets, a calendar event and a to-do",
+                {project: 1, tickets: 2, ("create", "Calendar reminders"): 1, ("create", "Personal to-dos"): 1},
+            ),
+            ("Create a task Call the bank, then delete the to-do Milk", {tickets: 1, ("delete", "Personal to-dos"): 1}),
+        ):
+            with self.subTest(text):
+                self.assertEqual(self.read(text), wanted)

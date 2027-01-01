@@ -94,10 +94,28 @@ ORDERS = (
 )
 HEDGE = re.compile(r"\b(?:if|when|once|after|unless|until|before|maybe|perhaps|whether|should|might)\b", re.I)
 CREATE = re.compile(
-    r"(?P<op>create|add|make|open|log|raise|set up|plan|put|book|schedule|register) (?:me |us )?(?:a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\d+|some|the)\b"
+    r"(?P<op>create|add|make|open|log|raise|set up|plan|put|book|schedule|register|start|begin|prepare|build) (?:me |us )?(?:a|an|another|one|two|three|four|five|six|seven|eight|nine|ten|\d+|some|the)\b"
     r".*?\b(?:tickets?|tasks?|bugs?|stor(?:y|ies)|epics?|projects?|sprints?|events?|meetings?|calls?|appointments?|reminders?|to-?dos?|applications?|environments?)\b.*",
     re.I | re.S,
 )
+
+NOTE = re.compile(  # something new for the own list or calendar, without naming a kind
+    r"(?P<op>remind) me (?:to|about|of|on|at|in|that|tomorrow|today|every)\b.+"
+    r"|(?P<op2>put|add|write|note) .+ (?:on|to|in|into) my (?:own )?(?:to-?do list|list|to-?dos|calendar)(?: (?:for|on|at)\b.+)?",
+    re.I | re.S,
+)
+
+LOOK = re.compile(  # a question beside an order, as long as it does not ask about that order
+    r"(?:(?:show|list|find|display|search|summari[sz]e)|what(?:['’]s| is| are)|which|who(?:['’]s| is| has)|how many)\b.+\??",
+    re.I | re.S,
+)
+DOUBT = re.compile(
+    r"\b(?:it|that|this|them|then|happens?|really|sure|mean|not|why|delete|remove|erase|close|move|assign|change|set|cancel|undo)\b",
+    re.I,
+)
+TELL = re.compile(
+    r"(?:tell|inform|notify|message|ask)\b.+|let\b.+\bknow\b.*", re.I | re.S
+)  # only at the end, because what follows can be the message
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 MONTHS = {
@@ -243,6 +261,8 @@ class Reader:
         if key in seen:
             return seen[key]
         ways = self._one(text, before)
+        if before and TELL.fullmatch(text.words.strip()) and not HEDGE.search(text.words):
+            ways.append([])
         for mark in BOUNDARY.finditer(text.words):
             if not text.words[mark.end() :].strip():
                 continue
@@ -258,6 +278,8 @@ class Reader:
     def _one(self, text: Text, before: frozenset) -> list[list[Order]]:
         """A text as one order. A courtesy holds no order, and a text that is not understood gives no way at all."""
         if not text.words.strip() or POLITE.fullmatch(text.words):
+            return [[]]
+        if LOOK.fullmatch(text.words.strip()) and not HEDGE.search(text.words) and not DOUBT.search(text.words):
             return [[]]
         start = LEAD.match(text.words).end()
         if text.words.rstrip().endswith("?") and not ASKED.search(text.words[:start]):
@@ -277,7 +299,7 @@ class Reader:
                 order = Order(act, items, found.get("value") or "", clean(found.get("field") or ""))
                 if items and self._makes_sense(act, found) and [order] not in ways:
                     ways.append([order])
-        made = CREATE.fullmatch(text.words)
+        made = CREATE.fullmatch(text.words) or NOTE.fullmatch(text.words)
         if made and self._is_typed(made, text) and not HEDGE.search(text.words):
             ways.append([Order("create", self.created)])
         return ways
