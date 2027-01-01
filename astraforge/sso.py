@@ -16,6 +16,7 @@ import re
 import secrets
 import threading
 import time
+from typing import NamedTuple
 from urllib.parse import urlencode, urlsplit
 
 import jwt
@@ -46,6 +47,41 @@ NOT_CONNECTED = (
     + " You have an account with a password here? Sign in with it, and connect your company sign-in in Settings, Account."
 )
 STOPPED = "The sign-in could not be completed. Start again."
+ENTRA = "https://login.microsoftonline.com/"
+KINDS = {  # what each kind sends: the claim with groups or roles, and the one that provisioning knows a person by
+    "entra": ("roles", "oid"),
+    "okta": ("groups", "sub"),
+    "other": ("groups", "sub"),
+}
+
+
+class Tested(NamedTuple):
+    """What came back from a test. Nobody was signed in."""
+
+    lines: list[str]
+
+
+def issuer_of(kind: str, place: str) -> str:
+    """The address of the provider, from what an administrator knows: the tenant ID of Entra, or the address of Okta."""
+    place = str(place or "").strip()
+    if kind == "entra" and not place.startswith("https://"):
+        if not re.fullmatch(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", place):
+            raise AppError("Enter the tenant ID. In Entra ID it stands under Overview, and looks like 1b4e28ba-2fa1-…")
+        return f"{ENTRA}{place.lower()}/v2.0"
+    if kind == "okta":
+        place = re.sub(r"-admin(\.okta(?:preview|-emea)?\.com)", r"\1", place).rstrip("/")
+        place = place if "://" in place or not place else "https://" + place
+    parts = urlsplit(place)
+    if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment or parts.username:
+        raise AppError("Enter the address of the provider, starting with https://.")
+    return place
+
+
+def place_of(kind: str, issuer: str) -> str:
+    """The same the other way round, for the form."""
+    if kind == "entra" and issuer.startswith(ENTRA):
+        return issuer[len(ENTRA) :].split("/")[0]
+    return issuer.removeprefix("https://") if kind == "okta" else issuer
 
 
 class Directory:
@@ -140,13 +176,23 @@ class SignOn:
     # -- administration -----------------------------------------------------------
     def list(self) -> dict:
         rows = self.db.rows(
-            "SELECT id,name,issuer,client_id,claim,match_claim,add_people,enabled FROM identity_providers ORDER BY lower(name)"
+            "SELECT id,kind,name,issuer,client_id,claim,match_claim,add_people,enabled,tested FROM identity_providers ORDER BY lower(name)"
         )
+        ways = self.accounts.ways
+        rule, people = ways.rule(), ways.everyone()
         return {
             "redirect": self.redirect,
+            "only": {
+                **rule,
+                "shut_out": [] if rule["on"] else ways.shut_out(people, rule={"on": True, "emergency": []}),
+                "able": [{"id": p["id"], "name": p["name"]} for p in people if p["administrator"] and p["password"]],
+            },
             "providers": [
                 {
                     **r,
+                    "place": place_of(r["kind"], r["issuer"]),
+                    "people": sum(r["id"] in p["providers"] for p in people),
+                    "shut_out": ways.shut_out(people, r["id"]) if r["enabled"] else [],
                     "add_people": bool(r["add_people"]),
                     "enabled": bool(r["enabled"]),
                     "mappings": self.directory.mappings(r["id"]),
@@ -160,36 +206,34 @@ class SignOn:
             return self.db.rows("SELECT id,name FROM identity_providers WHERE enabled=1 ORDER BY lower(name)")
 
     def save(self, data: dict, provider: str | None = None) -> dict:
-        name, issuer, client = (str(data.get(k) or "").strip() for k in ("name", "issuer", "client_id"))
-        claim, match = (str(data.get(k) or d).strip() for k, d in (("claim", "groups"), ("match_claim", "sub")))
-        parts = urlsplit(issuer)
-        if (
-            not name
-            or not client
-            or parts.scheme != "https"
-            or not parts.hostname
-            or parts.query
-            or parts.fragment
-            or parts.username
-        ):
-            raise AppError("Enter a name, the issuer address, starting with https://, and the client ID.")
+        """Keeps the settings. A new provider is off, and `switch` turns it on after a test."""
+        old = provider and self._row(provider)
+        kind = str(data.get("kind") or (old["kind"] if old else "other"))
+        if kind not in KINDS:
+            raise AppError("Choose Entra ID, Okta or another provider.")
+        name, client = (str(data.get(k) or "").strip() for k in ("name", "client_id"))
+        claim, match = (
+            str(data.get(k) or d).strip() for k, d in zip(("claim", "match_claim"), KINDS[kind], strict=True)
+        )
+        issuer = issuer_of(kind, data.get("issuer") or data.get("place"))
+        if not name or not client:
+            raise AppError("Enter a name and the client ID.")
         if not re.fullmatch(r"[\w:./-]{1,100}", claim) or not re.fullmatch(r"\w{1,60}", match):
             raise AppError("The name of a claim is not valid.")
         self._configuration(issuer, fresh=True)  # a wrong address is noticed now and not at the first sign-in
-        old = provider and self._row(provider)
-        ref = (
-            self.vault.put({"secret": str(data["secret"]).strip()}, old and old["secret_ref"])
-            if data.get("secret")
-            else old and old["secret_ref"]
-        )
+        secret = str(data.get("secret") or "").strip()
+        known = self.vault.get(old["secret_ref"]).get("secret", "") if old and old["secret_ref"] else ""
+        ref = self.vault.put({"secret": secret}, old and old["secret_ref"]) if secret else old and old["secret_ref"]
+        same = old and (old["issuer"], old["client_id"], known) == (issuer, client, secret or known)
         values = {
+            "kind": kind,
             "name": name[:80],
             "issuer": issuer,
             "client_id": client[:200],
             "claim": claim,
             "match_claim": match,
             "add_people": int(bool(data.get("add_people"))),
-            "enabled": int(bool(data.get("enabled", True))),
+            "tested": old["tested"] if same else None,  # other credentials have to show that they work
         }
         names = {r["id"]: r["name"] for r in self.db.rows("SELECT id,name FROM roles")}
         with self.db.write() as db:
@@ -200,13 +244,13 @@ class SignOn:
                 ):
                     raise Conflict("People already signed in through this issuer. Add the new one as another provider.")
                 db.execute(
-                    "UPDATE identity_providers SET name=?,issuer=?,client_id=?,claim=?,match_claim=?,add_people=?,enabled=?,secret_ref=? WHERE id=?",
+                    "UPDATE identity_providers SET kind=?,name=?,issuer=?,client_id=?,claim=?,match_claim=?,add_people=?,tested=?,secret_ref=? WHERE id=?",
                     (*values.values(), ref, provider),
                 )
             else:
                 provider = new_id()
                 db.execute(
-                    "INSERT INTO identity_providers(id,name,issuer,client_id,claim,match_claim,add_people,enabled,secret_ref,created) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO identity_providers(id,kind,name,issuer,client_id,claim,match_claim,add_people,tested,secret_ref,created,enabled) VALUES(?,?,?,?,?,?,?,?,?,?,?,0)",
                     (provider, *values.values(), ref, time.time()),
                 )
             given = [m for m in data.get("mappings") or [] if isinstance(m, dict)]
@@ -215,8 +259,6 @@ class SignOn:
             log(
                 db, "provider.saved", name, item=provider, after={**values, "mappings": len(data.get("mappings") or [])}
             )
-        if not values["enabled"]:
-            self._end_sessions(provider)
         if strong:  # a mapping gives a role to everyone in a group of the directory
             waits = self.people.second.need(
                 "signin.mappings",
@@ -230,6 +272,37 @@ class SignOn:
                 return {"id": provider, **waits}
             self.map(provider, given)
         return {"id": provider}
+
+    def switch(self, provider: str, on: bool) -> dict:
+        """Turns a way to sign in on or off. On needs a test that has passed, and off may leave no administrator outside."""
+        row = self._row(provider)
+        if on and not row["tested"]:
+            raise Conflict("Test the sign-in first. Then it can be enabled.")
+        if not on:
+            self.accounts.ways.may_go(provider)
+        with self.db.write() as db:
+            db.execute("UPDATE identity_providers SET enabled=? WHERE id=?", (int(on), provider))
+            log(db, "provider.switched", row["name"], "on" if on else "off", item=provider)
+        if not on:
+            self._end_sessions(provider)
+        return {"id": provider, "enabled": on}
+
+    def only_company(self, on: bool, emergency: list | None = None) -> dict:
+        """Passwords stop for everyone but one or two administrators, or count again. That protects less, so a second person agrees."""
+        ways = self.accounts.ways
+        if not on and ways.rule()["on"] and self.people.second:
+            waits = self.people.second.need(
+                "signin.passwords",
+                access.EVERYWHERE,
+                "",
+                "Passwords count again for everyone",
+                ["People can sign in with a password of AstraForge, beside the company sign-in"],
+                {},
+            )
+            if waits:
+                return waits
+        ways.only_company(on, emergency or [])
+        return {"on": on}
 
     def _strong(self, db, provider: str, mappings: list) -> list:
         rights = {
@@ -256,6 +329,7 @@ class SignOn:
 
     def remove(self, provider: str) -> None:
         row = self._row(provider)
+        self.accounts.ways.may_go(provider)
         self._end_sessions(provider)
         source = "sso:" + provider
         with self.db.write() as db:
@@ -354,13 +428,14 @@ class SignOn:
         return found
 
     # -- signing in ------------------------------------------------------------------------
-    def start(self, provider: str, connect: str = "", invitation: str = "") -> tuple[str, str]:
+    def start(self, provider: str, connect: str = "", invitation: str = "", test: str = "") -> tuple[str, str]:
         """Returns the address of the provider, and a value for a cookie that ties the reply to this browser.
 
         `connect` is a person who has just proven who they are, and wants to sign in this way too. `invitation` is the secret of one.
+        `test` is the administrator who wants to see whether it works, also before it is enabled.
         """
         with access.acting_as(access.SYSTEM):
-            row = self.db.one("SELECT * FROM identity_providers WHERE id=? AND enabled=1", provider)
+            row = self._usable(provider, bool(test))
             if not row:
                 raise NotFound("That way to sign in does not exist any more.")
             if self.db.one("SELECT count(*) AS n FROM sso_attempts WHERE expires>?", time.time())["n"] > 20000:
@@ -373,7 +448,7 @@ class SignOn:
                     (digest(state), row["id"], digest(browser), time.time() + TRY),
                 )
             self.vault.put(
-                {"nonce": nonce, "verifier": verifier, "connect": connect, "invitation": invitation},
+                {"nonce": nonce, "verifier": verifier, "connect": connect, "invitation": invitation, "test": test},
                 "sso-" + digest(state),
             )
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
@@ -391,7 +466,12 @@ class SignOn:
             }
         ), browser
 
-    def finish(self, query: dict, browser: str | None, old_session: str | None) -> str:
+    def _usable(self, provider: str, test: bool) -> dict | None:
+        row = self.db.one("SELECT * FROM identity_providers WHERE id=?", provider)
+        return row if row and (row["enabled"] or test) else None
+
+    def finish(self, query: dict, browser: str | None, old_session: str | None) -> str | Tested:
+        """The person comes back. The answer is their new session, or what a test has found."""
         state = str(query.get("state") or "")
         with access.acting_as(access.SYSTEM):
             with self.db.write() as db:
@@ -408,13 +488,19 @@ class SignOn:
                 raise Refused(STOPPED)
             kept = self.vault.get("sso-" + digest(state))
             self.vault.drop("sso-" + digest(state))
-            row = self.db.one("SELECT * FROM identity_providers WHERE id=? AND enabled=1", attempt["provider_id"])
+            row = self._usable(attempt["provider_id"], bool(kept.get("test")))
             if not row or "iss" in query and query["iss"] != row["issuer"]:
                 raise Refused(STOPPED)
             if query.get("error") or not query.get("code"):
-                raise Refused("The sign-in was cancelled or refused by your company's sign-in page.")
+                code = re.search(r"AADSTS\d{4,8}", str(query.get("error_description") or ""))
+                raise Refused(
+                    "The sign-in was cancelled or refused by your company's sign-in page."
+                    + (f" Entra ID calls the reason {code[0]}." if code else "")
+                )
             found = self.claims(row, self._exchange(row, str(query["code"]), kept["verifier"]), kept["nonce"])
             values = self._values(row, found)
+            if kept.get("test"):
+                return self._passed(row, found, values, kept["test"])
             if kept.get("connect") or kept.get("invitation"):
                 person = self._connect(row, found, kept.get("connect"), kept.get("invitation"))
             else:
@@ -430,6 +516,35 @@ class SignOn:
         self.accounts.end(old_session)
         self.accounts.note(person, "account.signed_in", f"through {row['name']}")
         return self.accounts.session(person, row["id"])
+
+    def _passed(self, row: dict, claims: dict, values: set[str], tester: str) -> Tested:
+        """Everything that a real sign-in checks was right. Says who came back and what they would get, and changes nobody."""
+        with self.db.write() as db:
+            # not when somebody has changed the credentials in the meantime
+            db.execute(
+                "UPDATE identity_providers SET tested=? WHERE id=? AND client_id=? AND issuer=?",
+                (time.time(), row["id"], row["client_id"], row["issuer"]),
+            )
+        self.accounts.note(tester, "provider.tested", row["name"])
+        known = self.db.one(
+            "SELECT p.name FROM identities i JOIN people p ON p.id=i.person_id WHERE i.provider_id=? AND i.subject=?",
+            row["id"],
+            claims["sub"],
+        )
+        who = claims.get("name") or claims.get("preferred_username") or claims.get("email") or "somebody without a name"
+        address = claims.get("email") or claims.get("preferred_username") or ""
+        gives = sorted(values & {m["value"] for m in self.directory.mappings(row["id"])})
+        return Tested(
+            [
+                f"{row['name']} says that you are {who}{f' ({address})' if address and address != who else ''}.",
+                f"This account opens the account of {known['name']} here."
+                if known
+                else "This account is not connected to anybody here yet. Each person connects theirs under Settings, Account.",
+                f"Groups or roles that give something here: {', '.join(gives)}."
+                if gives
+                else "No group or role of this account gives something here. Roles are given under Teams then.",
+            ]
+        )
 
     def _exchange(self, row: dict, code: str, verifier: str) -> str:
         configuration = self._configuration(row["issuer"])
@@ -521,7 +636,9 @@ class SignOn:
         person, source, ours = access.current().id, "sso:" + provider, provider + ":%"
         with access.acting_as(access.SYSTEM):
             row = self.db.one("SELECT name FROM identity_providers WHERE id=?", provider)
-            if not self.db.one("SELECT 1 AS ok FROM credentials WHERE person_id=?", person):
+            ways = self.accounts.ways
+            me = next((p for p in ways.everyone() if p["id"] == person), None)
+            if me and not ways.gets_in(me, ways.rule(), provider):
                 raise Conflict("This is your only way to sign in, so it stays.")
             with self.db.write() as db:
                 gone = db.execute(

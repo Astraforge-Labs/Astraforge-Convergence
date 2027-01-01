@@ -98,7 +98,13 @@ def page(status: int, title: str, text: str) -> Response:
     """A plain page. Both texts must be our own words, not something a person typed."""
     return Response(
         status,
-        f'<!doctype html><html lang="en"><meta charset="utf-8"><title>AstraForge Convergence</title><h1>{title}</h1><p>{text}</p>'.encode(),
+        (
+            '<!doctype html><html lang="en" data-theme="dark"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            '<title>AstraForge Convergence</title><link rel="stylesheet" href="/astraforge.css"><link rel="stylesheet" href="/app.css">'
+            '<body class="signin"><main class="signin-card stack"><div class="signin-brand"><span class="signin-mark">'
+            '<img src="/mark.svg" alt="" width="28" height="28"></span>AstraForge Convergence</div>'
+            f"<h1>{title}</h1><p>{text}</p></main>"
+        ).encode(),
     )
 
 

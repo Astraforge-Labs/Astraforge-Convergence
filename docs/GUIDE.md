@@ -138,7 +138,7 @@ Use the role *Team owner without code* for such a team, *Support agent* for its 
 
 Start with [the short guide for administrators](ADMIN.md).
 
-1. **Teams:** make teams, invite people, or connect the company sign-in.
+1. **Teams:** make teams, invite people, or provisioning. **Administration, Single sign-on** connects Entra ID, Okta or another provider.
 2. **Models:** add a model for everyone, choose what data it may see, and set limits.
 3. **Teams, Roles:** 22 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
 4. **Models, Rules:** what the AI may see and do, and a stop switch for all of it.

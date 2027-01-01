@@ -472,6 +472,31 @@ a.btn:not(.btn-primary) {
     grid-area: 1/2;
   }
 }
+.page-wide {
+  width: min(100%, 1100px);
+  margin-inline: auto;
+  padding: var(--s8) var(--s6);
+}
+.providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: var(--s4);
+  align-items: start;
+}
+.provider {
+  display: grid;
+  gap: var(--s4);
+  padding: var(--s5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+.page-wide > .setting-group {
+  margin-top: var(--s6);
+}
+.provider .btn-row {
+  flex-wrap: wrap;
+}
 .copy-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

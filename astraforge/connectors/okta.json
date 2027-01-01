@@ -1,6 +1,6 @@
 {
   "id": "okta",
-  "name": "Okta",
+  "name": "Okta (read directory)",
   "category": "Identity",
   "docs": "https://developer.okta.com/docs/api/",
   "fields": [

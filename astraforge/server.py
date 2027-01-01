@@ -253,6 +253,7 @@ class App:
         self.tokens = Tokens(self.db, self.people, url)
         self.tokens.notices, self.scim.tell = self.notices, self.tell
         self.second.handle("person.reset", ("org.manage",), lambda item, p: self.accounts.make_reset(item))
+        self.second.handle("signin.passwords", ("org.signin",), lambda item, p: self.sso.only_company(False))
         self.second.handle("signin.mappings", ("org.signin",), lambda item, p: self.sso.map(item, p["mappings"]))
         self.jobs.every("history.seal", 60, lambda payload, job: {"sealed": self.history.seal()})
         for name, seconds, service in (
@@ -576,6 +577,17 @@ def change_provider(app, q, id):
 def remove_provider(app, q, id):
     sso(app).remove(id)
     return {}
+
+
+@route("PUT", "/api/identity/providers/<id>/enabled", "org.signin")
+def switch_provider(app, q, id):
+    return sso(app).switch(id, bool(q.get("on")))
+
+
+@route("PUT", "/api/identity/only-company", "org.signin")
+def only_company(app, q):
+    emergency = q.get("emergency")
+    return sso(app).only_company(bool(q.get("on")), emergency if isinstance(emergency, list) else [])
 
 
 @route("GET", "/api/identity/provisioning", "org.signin")

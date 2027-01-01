@@ -30,8 +30,10 @@ from .errors import AppError, Conflict, Forbidden, NotFound
 from .history import log
 from .people import ADMIN, People
 from .vault import Vault
+from .ways import ONLY, Ways
 
 SESSION, IDLE, ENROLMENT, RESET, STEP = 8 * 3600, 30 * 60, 15 * 60, 24 * 3600, 30
+FRESH = 10 * 60  # how long a sign-in through the company proves who somebody is
 WINDOW, PER_PAIR, PER_CLIENT, PER_LOGIN = 15 * 60, 5, 50, 30
 
 
@@ -140,7 +142,7 @@ def code_at(secret: bytes, step: int) -> str:
 
 class Accounts:
     def __init__(self, db: Database, vault: Vault, people: People, hasher: PasswordHasher | None = None):
-        self.db, self.vault, self.people = db, vault, people
+        self.db, self.vault, self.people, self.ways = db, vault, people, Ways(db, people)
         self.hasher = hasher or PasswordHasher()
         self.nobody = self.hasher.hash(
             secrets.token_urlsafe(16)
@@ -173,6 +175,8 @@ class Accounts:
             )
         if not row:
             raise NotFound("This invitation is not valid any more. Ask for a new one.")
+        if self.ways.rule()["on"]:
+            raise Refused(ONLY)
         return self._begin(
             "join", password, {"secret": secret, "name": row["name"], "email": self._login(row["email"])}
         )
@@ -200,6 +204,7 @@ class Accounts:
                 "on the server itself, without a second person",
                 item=person["id"],
             )
+        self.ways.rescued(person["id"])
         return person["name"], secret
 
     def _private(self, person: str) -> list[str]:
@@ -215,6 +220,8 @@ class Accounts:
         row = self.db.one("SELECT name FROM people WHERE id=? AND status='active'", person)
         if not row:
             raise NotFound("That person does not exist.")
+        if not self.ways.password_counts(person):
+            raise AppError("Your organization uses only the company sign-in, so a new password would not count.")
         holder = self.people.actor(person)
         strong = self.people.strong(set().union(*holder.rights.values()) if holder and holder.rights else ())
         private = self._private(person)
@@ -246,13 +253,15 @@ class Accounts:
     def begin_reset(self, secret: str, password: str) -> dict:
         with access.acting_as(access.SYSTEM):
             row = self.db.one(
-                "SELECT c.login,p.email,p.name FROM resets r JOIN people p ON p.id=r.person_id LEFT JOIN credentials c ON c.person_id=p.id "
+                "SELECT r.person_id,c.login,p.email,p.name FROM resets r JOIN people p ON p.id=r.person_id LEFT JOIN credentials c ON c.person_id=p.id "
                 "WHERE r.secret_hash=? AND r.expires>? AND p.status='active'",
                 digest(secret),
                 time.time(),
             )
         if not row:
             raise NotFound("This link is not valid any more. Ask for a new one.")
+        if not self.ways.password_counts(row["person_id"]):
+            raise Refused(ONLY)
         # someone who came only through the company gets a password for the address that is known
         email = row["login"] or self._login(row["email"])
         return self._begin("reset", password, {"secret": secret, "name": row["name"], "email": email})
@@ -387,6 +396,9 @@ class Accounts:
             if row:
                 self.note(row["person_id"], "account.failed", "refused")
             raise Refused("The email address, password or code is not right.")
+        if not self.ways.password_counts(row["person_id"]):
+            self.note(row["person_id"], "account.failed", "only the company sign-in counts")
+            raise Refused(ONLY)
         with access.acting_as(access.SYSTEM), self.db.write() as db:
             db.execute("DELETE FROM attempts WHERE login=? AND client=?", (digest(login), client))
             if self.hasher.check_needs_rehash(row["password"]):
@@ -533,6 +545,7 @@ class Accounts:
         return {
             "through_company": bool(this and this["provider_id"]),
             "login": row and row["login"],
+            "password_counts": bool(row) and self.ways.password_counts(person),
             "changed": row and row["changed"],
             "recovery_codes": left,
             "sessions": active,
@@ -566,21 +579,41 @@ class Accounts:
         self.note(person, "account.password")
 
     def confirm(self, token: str | None, password: str, code: str, client: str) -> str:
-        """The person of this session, after they have shown their password and a code once more. For a change of how they sign in."""
+        """The person of this session, after they have shown who they are once more. For a change of how they sign in.
+
+        With a password they type it, and a code. Without one they have to have come through their company just now.
+        """
         who = self.who(token)
         if not who:
             raise Refused("Sign in first.")
         self._limit("change-" + who.id, client)
         with access.acting_as(access.SYSTEM):
             row = self.db.one("SELECT * FROM credentials WHERE person_id=?", who.id)
-        if not row or not self._password_is(row["password"], password) or not self._second_factor(row, code):
+        if not row or not self.ways.password_counts(who.id):
+            if not self._just_came():
+                raise Refused("Sign in through your company again, and then connect this within ten minutes.")
+            return who.id
+        if not self._password_is(row["password"], password) or not self._second_factor(row, code):
             self._failed("change-" + who.id, client)
             raise Refused("The password or code is not right.")
         return who.id
 
+    def _just_came(self) -> bool:
+        """Whether this very session began through the company a few minutes ago."""
+        with access.acting_as(access.SYSTEM):
+            return bool(
+                self.db.one(
+                    "SELECT 1 AS ok FROM sessions WHERE id=? AND provider_id IS NOT NULL AND created>?",
+                    _this.get(),
+                    time.time() - FRESH,
+                )
+            )
+
     def drop_password(self) -> None:
         """From here on only the company sign-in counts. It has to work in this very session, and one administrator keeps a password."""
-        person = access.current().id
+        person, rule = access.current().id, self.ways.rule()
+        if rule["on"] and person in rule["emergency"]:
+            raise Conflict("You are an emergency administrator, so you keep your password.")
         with access.acting_as(access.SYSTEM):
             way = self.db.one(
                 "SELECT p.id FROM sessions s JOIN identity_providers p ON p.id=s.provider_id AND p.enabled=1 JOIN identities i ON i.provider_id=p.id AND i.person_id=s.person_id WHERE s.id=? AND s.person_id=?",

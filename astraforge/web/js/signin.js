@@ -96,7 +96,7 @@ const companies = (more = {}) =>
           }
         },
       },
-      `Continue with ${p.name}`,
+      `Login with ${p.name}`,
     ),
   );
 function begin(kind, secret) {

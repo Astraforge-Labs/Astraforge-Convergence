@@ -536,6 +536,14 @@ CREATE INDEX objectives_by_conversation ON objectives(person_id, conversation_id
 ALTER TABLE plans ADD COLUMN objective_id TEXT REFERENCES objectives(id) ON DELETE SET NULL;
 CREATE INDEX plans_by_objective ON plans(objective_id);
 """,
+    """
+-- Which kind of provider it is, and when a test of its sign-in has passed. Those that are in use already have shown that they work.
+ALTER TABLE identity_providers ADD COLUMN kind TEXT NOT NULL DEFAULT 'other';
+ALTER TABLE identity_providers ADD COLUMN tested REAL;
+UPDATE identity_providers SET kind='entra' WHERE issuer LIKE 'https://login.microsoftonline.com/%';
+UPDATE identity_providers SET kind='okta' WHERE issuer LIKE 'https://%.okta.com%';
+UPDATE identity_providers SET tested=created WHERE enabled=1;
+""",
 ]
 
 

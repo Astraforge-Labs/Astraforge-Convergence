@@ -105,7 +105,7 @@ def _email(value) -> str:
 
 class People:
     def __init__(self, db: Database):
-        self.db = db
+        self.db, self.ways = db, None  # `ways` is set where people have accounts
         with access.acting_as(access.SYSTEM), db.write() as open_db:
             before = {r["id"]: r for r in open_db.execute("SELECT id,name,permissions FROM roles").fetchall()}
             for role, (name, rights) in BUILT_IN.items():
@@ -462,6 +462,8 @@ class People:
         gone = [r for r in able if r["person_id"] == person and role in ("", r["role_id"])]
         if gone and len(gone) == len(able):
             raise Conflict("This is the last platform administrator. Give the role to someone else first.")
+        if self.ways:
+            self.ways.keep(person, role)
 
     # -- a role for one project -------------------------------------------------------
     def _project(self, project: str):

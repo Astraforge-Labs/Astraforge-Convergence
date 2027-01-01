@@ -65,7 +65,7 @@ A limit against visitors who are not signed in belongs into your proxy. `deploy/
 ## Ways to sign in
 
 1. Password and authenticator code. A recovery code replaces the authenticator code once.
-2. Company sign-in with OpenID Connect. SAML works through Keycloak. The strength is set at the provider.
+2. Company sign-in with OpenID Connect. A provider counts only after a test, passwords can be ended for everyone but one or two emergency administrators, and the last way in for an administrator stays. SAML works through Keycloak. The strength is set at the provider.
 3. A token, a device code or client credentials, for the API only.
 4. In the personal edition: the key from the launcher, only from the same computer.
 

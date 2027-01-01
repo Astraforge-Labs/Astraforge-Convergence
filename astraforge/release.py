@@ -106,7 +106,7 @@ def system(app) -> dict:
     for text, count in (
         (" jobs failed for good. See the list below.", len(found["dead"])),
         (" connections do not work. Their teams can test them.", found["failing_connections"]),
-        (" provisioning tools are paused. See Teams, Company sign-in.", found["paused_provisioning"]),
+        (" provisioning tools are paused. See Teams, Provisioning.", found["paused_provisioning"]),
         (" events of the history are not sealed.", found["unsealed"]),
     ):
         if count:
