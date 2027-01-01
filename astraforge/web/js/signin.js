@@ -207,7 +207,7 @@ fetch("/auth/look")
     );
     if (look.providers?.length) {
       providers = look.providers;
-      if (!location.hash || location.hash.startsWith("#join=")) route();
+      if (!/^#(setup|reset=)/.test(location.hash)) route(); // a link to a page inside, such as #home, shows the sign-in too
     }
     if (look.name) {
       $("#brandName").textContent = look.name;
