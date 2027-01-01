@@ -321,6 +321,39 @@ def _applications(app, q: dict) -> tuple[list[Item], int]:
     )
 
 
+def _people(app, q: dict) -> tuple[list[Item], int]:
+    """Who is in the teams that this person may see, with their roles. Never an address or anything private."""
+    words, out = str(q.get("text") or "").casefold().split(), []
+    for team in app.people.structure()["teams"]:
+        found: dict[str, list[str]] = {}
+        for m in app.people.members(team["id"]):
+            if m["status"] == "active":
+                found.setdefault(m["name"], []).append(m["role_name"])
+        for name, roles in found.items():
+            line = f"{name} | {team['name']} | {', '.join(roles)}"
+            if all(w in line.casefold() for w in words):
+                out.append(Item(line, raw=True))
+    return out[:60], len(out)
+
+
+def _environments(app, q: dict) -> tuple[list[Item], int]:
+    """Where releases go, and what holds them back there."""
+    page, words = app.releases.overview(), str(q.get("text") or "").casefold().split()
+    day = lambda moment: (
+        f"{datetime.datetime.fromtimestamp(moment + int(q.get('offset') or 0) * 60, datetime.UTC):%Y-%m-%d %H:%M}"
+    )
+    names = {p["id"]: p["name"] for p in page["environments"]}
+    lines = [
+        f"Environment {p['name']} | {p['repo']} | {p['approvals']} approvals | {'locked: ' + p['locked'] if p['locked'] else 'open'}"
+        for p in page["environments"]
+    ] + [
+        f"Freeze {f['name']} | {names.get(f['environment'], 'all environments')} | {day(f['starts'])} to {day(f['ends'])}"
+        for f in page["freezes"]
+    ]
+    out = [Item(x, raw=True) for x in lines if all(w in x.casefold() for w in words)]
+    return out[:60], len(out)
+
+
 def _test_rows(q: dict) -> Rows:
     return Rows(
         "work.read",
@@ -586,6 +619,8 @@ LOOKS = {
     ),
     "tests": Look("Test runs", "work.read", "text, failed (true), days", _tests, _test_rows, True),
     "applications": Look("Applications", "application.read", "text", _applications, _application_rows),
+    "people": Look("People and their roles", "team.read", "text (a name, a team or a role)", _people),
+    "environments": Look("Environments and freezes", "pipeline.read", "text", _environments),
     "repositories": Look("Repositories", "code.read", "text", coding.repositories),
     "code": Look(
         "Code",

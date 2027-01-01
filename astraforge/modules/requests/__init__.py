@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from ...abilities import Ability
 from ...ask import Item, Look
-from ...errors import AppError
+from ...errors import AppError, Missing
 from ...routing import Routes
 from ...rowrules import PERSON, area, rule
 from .. import Change, Module, Page
@@ -75,6 +75,17 @@ def send(d, q: dict) -> None:
     d.title, d.label = f"Send a request to {found[0]['name']}", "Send it"
 
 
+def reply(d, q: dict) -> None:
+    own = [r for r in d.app.part("requests").page()["own"]]
+    found, text = d.among(own, q.get("request"), "request", "title"), str(q.get("text") or "").strip()[:5000]
+    if not text:
+        raise Missing("It needs a text.", f"What should I add to “{found['title']}”?")
+    d.add(
+        found["title"], "POST", f"/api/requests/{found['id']}/words", {"text": text}, fields=[["Message", None, text]]
+    )
+    d.title, d.label = f"Write to {found['desk']}", "Send it"
+
+
 def start(app) -> Requests:
     service = Requests(app)
     app.projects.listeners.append(service.moved)
@@ -91,6 +102,15 @@ def start(app) -> Requests:
         "The team can close the request again.",
         "The other team reads this.",
         says="ask request report need want broken help support tell send",
+    )
+    app.plans.abilities["request.reply"] = Ability(
+        "Add a message to an own request",
+        "app.use",
+        "request (its title), text",
+        reply,
+        "This cannot be undone.",
+        "The other team reads this.",
+        says="tell add reply answer write say request still",
     )
     return service
 

@@ -64,7 +64,7 @@ BUILT_IN = {
         ),
         ("auditor", "Auditor", _READ),
         ("investigator", "Legal and investigations", "app.use team.read application.read case.manage"),
-        ("compliance", "Compliance", f"{_READ} work.comment access.review"),
+        ("compliance", "Compliance", f"{_READ} ai.change work.comment access.review"),
         ("intern", "Intern", f"{_BASE} model.use ai.change work.comment work.edit code.read code.edit"),
         ("support", "Support agent", f"{_BASE} {_AI} {_WORK}"),
         (

@@ -566,3 +566,65 @@ def event(d: Draft, q: dict) -> None:
         back=["DELETE", "/api/events/$id", {}],
     )
     d.title, d.label = f"Put “{title}” into your calendar", "Add it"
+
+
+def share_made(d: Draft, q: dict) -> None:
+    """Gives the people of a team the link to an own document, table or view."""
+    found = d.among(d.app.day.made(), words_of(q, "item", "title"), "document", "title")
+    teams = [t for t in d.app.people.structure()["teams"] if access.current().can("work.edit", t["id"])]
+    team = d.among(teams, words_of(q, "team"), "team")
+    path = f"/api/made/{found['id']}/share"
+    d.add(
+        found["title"],
+        "POST",
+        path,
+        {"team": team["id"]},
+        ["made", found["id"]],
+        [["Open for", "only you", team["name"]]],
+        back=["POST", path, {"team": ""}],
+    )
+    d.title = d.label = f"Share “{found['title']}” with {team['name']}"
+
+
+DAY = {
+    "from": "The day starts",
+    "to": "The day ends",
+    "suggestions": "Suggestions",
+    "sentence": "The sentence on the home page",
+    "ask": "A yes before every change",
+}
+
+
+def day_settings(d: Draft, q: dict) -> None:
+    """The own day and home page. A yes before every change can be turned on here. Only the person turns it off, in the settings."""
+    old, wanted = d.app.day.settings(), {k: q[k] for k in DAY if k in q}
+    if wanted.get("ask") is False:
+        raise AppError("The person turns that off in Settings, General.")
+    new = {**old, **wanted}
+    show = lambda k, v: f"{int(v):02}:00" if k in ("from", "to") else "on" if v else "off"
+    shown = [[DAY[k], show(k, old[k]), show(k, new[k])] for k in wanted if new[k] != old[k]]
+    if not shown:
+        raise AppError(f"Say what changes: {', '.join(DAY)}.")
+    d.add(
+        "Your day",
+        "PUT",
+        "/api/day/settings",
+        wanted,
+        fields=shown,
+        back=["PUT", "/api/day/settings", {k: old[k] for k in wanted}],
+    )
+    d.title = d.label = "Change your day"
+
+
+def feedback(d: Draft, q: dict) -> None:
+    title, text = words_of(q, "title")[:200], words_of(q, "text")[:5000]
+    if not title:
+        raise Missing("It needs a title.", "What should be better, in a few words?")
+    d.add(
+        title,
+        "POST",
+        "/api/feedback",
+        {"title": title, "text": text, "kind": str(q.get("kind") or "idea")},
+        fields=[["Details", None, text]] if text else [],
+    )
+    d.title, d.label = "Send feedback about AstraForge", "Send it"

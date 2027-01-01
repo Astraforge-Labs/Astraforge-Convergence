@@ -393,6 +393,10 @@ class YesTests(PlanCase):
                 "sheet.change",
                 "bin.restore",
                 "bin.empty",
+                "scan.import",
+                "freeze.end",
+                "application.change",
+                "made.share",
             },
             set(ABILITIES),
         )
@@ -1018,6 +1022,13 @@ def EVERY(self) -> list[dict]:
         {"do": "memory.add", "text": "x"},
         {"do": "document.make", "title": "x", "text": "x"},
         {"do": "sheet.make", "title": "x", "rows": [["x", 1]]},
+        {"do": "project.change", "project": "Payments", "name": "Payments and refunds"},
+        {"do": "board.change", "project": "Payments", "add": ["Testing"]},
+        {"do": "ticket.watch", "items": [1]},
+        {"do": "day.change", "from": 9},
+        {"do": "freeze.add", "name": "Holidays", "starts": "2031-12-20", "ends": "2031-12-31"},
+        {"do": "environment.lock", "environment": "Live", "reason": "Moving house"},
+        {"do": "feedback.send", "title": "Nice"},
     ]
 
 

@@ -572,3 +572,86 @@ def run_sprint(d: Draft, q: dict) -> None:
         ["project", project["id"]],
         [["Open tickets", None, f"{left}{'' if start else ', they go back to the backlog'}"]],
     )
+
+
+def change_project(d: Draft, q: dict) -> None:
+    """Its name and its short name. The board has an own ability."""
+    p = d.project(q.get("project") or q.get("item"))
+    row = d.app.db.one("SELECT name,code,application_id AS application FROM projects WHERE id=?", p["id"])
+    new = {**row}
+    if q.get("name"):
+        new["name"] = " ".join(str(q["name"]).split())[:80]
+    if q.get("code"):
+        new["code"] = str(q["code"]).upper()[:10]
+    shown = [[label, row[k], new[k]] for k, label in (("name", "Name"), ("code", "Short name")) if new[k] != row[k]]
+    if not shown:
+        raise AppError("Say what changes: name or code.")
+    path = f"/api/projects/{p['id']}"
+    d.add(row["name"], "PUT", path, new, ["project", p["id"]], shown, back=["PUT", path, row])
+    d.title = d.label = f"Change the project {row['name']}"
+
+
+def change_board(d: Draft, q: dict) -> None:
+    """New, renamed or empty columns. A column with tickets is never removed here, because an undo could not fill it again."""
+    p = d.project(q.get("project"))
+    old = board.read(d.app.db.one("SELECT design FROM projects WHERE id=?", p["id"])["design"])
+    states, shown = [dict(s) for s in old["states"]], []
+    place = lambda name: next(
+        (i for i, s in enumerate(states) if s["name"].casefold() == str(name or "").strip().casefold()), None
+    )
+    names = ", ".join(s["name"] for s in states)
+    for one in q.get("add") or []:
+        one = one if isinstance(one, dict) else {"name": one}
+        name, after = " ".join(str(one.get("name") or "").split())[:60], place(one.get("after"))
+        if not name or place(name) is not None:
+            raise AppError(f"A new column needs a name that is not there yet. There are: {names}.")
+        at = len(states) - 1 if after is None else after + 1  # before the last one, which usually means done
+        kind = states[max(0, at - 1)]["category"]
+        states.insert(at, {"id": "", "name": name, "category": min(kind, 2) or 1})
+        shown.append(["New column", None, name])
+    for before, after in (q.get("rename") or {}).items() if isinstance(q.get("rename"), dict) else []:
+        at = place(before)
+        if at is None:
+            raise AppError(f"There is no column {before}. There are: {names}.")
+        states[at]["name"] = " ".join(str(after).split())[:60]
+        shown.append(["Column", before, states[at]["name"]])
+    for name in q.get("remove") or []:
+        at = place(name)
+        if at is None:
+            raise AppError(f"There is no column {name}. There are: {names}.")
+        held = d.app.db.one(
+            "SELECT count(*) AS n FROM tasks WHERE project_id=? AND state=?", p["id"], states[at]["id"]
+        )["n"]
+        if held:
+            raise AppError(f"{states[at]['name']} holds {plural(held, 'ticket')}. Move them first.")
+        shown.append(["Column", states.pop(at)["name"], "removed"])
+    if not shown:
+        raise AppError('Say what changes: add: [{"name", "after"}], rename: {"old": "new"} or remove: ["name"].')
+    path = f"/api/projects/{p['id']}/design"
+    d.add(
+        p["name"],
+        "PUT",
+        path,
+        {**old, "states": states},
+        ["project", p["id"]],
+        shown,
+        back=["PUT", path, {**old, "version": old["version"] + 1}],
+    )
+    d.title = d.label = f"Change the board of {p['name']}"
+
+
+def watch(d: Draft, q: dict) -> None:
+    """Whoever watches a ticket hears about its changes. Only the person who asks is affected."""
+    on = q.get("on") not in (False, "false", "no", 0)
+    for t in [d.ticket(i, "work.read") for i in d.many(q, "ticket")]:
+        path = f"/api/tasks/{t['id']}/watch"
+        d.add(
+            t["title"],
+            "POST",
+            path,
+            {"on": on},
+            ["ticket", t["id"]],
+            [["Watching", "no" if on else "yes", "yes" if on else "no"]],
+            back=["POST", path, {"on": not on}],
+        )
+    d.title = d.label = f"{'Watch' if on else 'Stop watching'} {plural(len(d.steps), 'ticket')}"

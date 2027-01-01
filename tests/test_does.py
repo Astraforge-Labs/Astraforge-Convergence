@@ -78,6 +78,13 @@ class PolicyTests(DoCase):
         "code.publish",
         "release.ask",
         "bin.empty",
+        "board.change",
+        "scan.import",
+        "freeze.add",
+        "freeze.end",
+        "environment.lock",
+        "made.share",
+        "feedback.send",
     }  # each new ability has to be put on one side, here
 
     def test_the_list_of_what_always_asks(self):
@@ -88,6 +95,8 @@ class PolicyTests(DoCase):
             {n for n, a in ABILITIES.items() if a.own},
             {
                 "code.change",
+                "ticket.watch",
+                "day.change",
                 "list.add",
                 "list.change",
                 "list.done",

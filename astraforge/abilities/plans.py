@@ -53,6 +53,8 @@ MARKS = {
     "comment": "SELECT text FROM comments WHERE id=?",
     "need": "SELECT other_task FROM task_needs WHERE id=?",
     "project": "SELECT (SELECT count(*) FROM tasks t WHERE t.project_id=p.id) AS tickets FROM projects p WHERE p.id=?",
+    "settings": "SELECT name,code,design FROM projects WHERE id=?",
+    "applications": "SELECT name,description,owner,importance,sensitivity,stage FROM applications WHERE id=?",
     "made": "SELECT version FROM made WHERE id=?",
 }
 
@@ -68,11 +70,14 @@ class Plans:
     def able(self) -> list[str]:
         """What this person may do through the AI. Their own rights always count too."""
         me = access.current()
-        return (
-            [n for n, a in self.abilities.items() if me.can(a.right)]
-            if me.can("ai.change") and not self.app.models.control.stopped()
-            else []
-        )
+        if self.app.models.control.stopped():
+            return []
+        return [n for n, a in self.abilities.items() if self._may(me, a)]
+
+    @staticmethod
+    def _may(me: access.Actor, ability: Ability) -> bool:
+        """The right "ai.change" is about work that others share. What belongs to the person needs no more than the chat itself."""
+        return me.can(ability.right) and (ability.own or me.can("ai.change"))
 
     # -- making ---------------------------------------------------------------------------
     def prepare(
@@ -100,7 +105,7 @@ class Plans:
         ability = self.abilities.get(name)
         if self.app.models.control.stopped():
             raise AppError(STOPPED)
-        if not access.current().can("ai.change"):
+        if not access.current().can("ai.change") and not (ability and ability.own):
             raise Forbidden(
                 "Your role lets you ask the AI, but not change anything through it. You can make this change yourself in the tab."
             )
@@ -299,8 +304,6 @@ class Plans:
         """
         if self.app.models.control.stopped():
             raise AppError(STOPPED)
-        if not access.current().can("ai.change"):
-            raise Forbidden("Your role cannot change work through the AI.")
         actions = data.get("actions")
         if not isinstance(actions, list) or not (1 if track_goal else 2) <= len(actions) <= BATCH_ACTIONS:
             raise AppError(f"A batch needs 2 to {BATCH_ACTIONS} actions.")
@@ -313,7 +316,7 @@ class Plans:
                 raise AppError("Each action in a batch must be an object.")
             name = str(action.get("do"))
             ability = self.abilities.get(name)
-            if name not in BATCH_SAFE or not ability or not access.current().can(ability.right):
+            if name not in BATCH_SAFE or not ability or not self._may(access.current(), ability):
                 raise AppError("That action is not available in this batch. No changes were made.")
             if name == "ticket.change" and set(action.get("set") or {}) != {"owner"}:
                 raise AppError("Only assignment is supported as a ticket change in a batch.")
@@ -810,11 +813,13 @@ class Plans:
         if step["check"] and step["check"]["kind"] == "draft":
             return {"kind": "draft", "id": step["check"]["id"]}
         found = re.match(
-            r"/api/(tasks|todos|events|memories|sprints|bin|comments|needs|projects|made)/([^/]+)",
+            r"/api/(tasks|todos|events|memories|sprints|bin|comments|needs|projects|made|applications)/([^/]+)",
             step["back"][1].replace("$id", step["result"].get("id") or "-"),
         )
         if not found:
             return None
+        if found[1] == "projects" and step["back"][0] == "PUT":  # its name or its board, and not what it holds
+            return {"kind": "settings", "id": found[2]}
         if found[1] == "tasks" and step["back"][1].endswith("/needs"):
             return None
         return {

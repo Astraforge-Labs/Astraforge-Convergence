@@ -281,6 +281,24 @@ class Draft:
             raise AppError("Nothing fits to that.")
         return list({r["id"]: r for r in found}.values())
 
+    def among(self, rows: list[dict], value, what: str, column: str = "name") -> dict:
+        """The row that a name or a number means. With a choice, the person is asked instead of a guess."""
+        name = " ".join(str(value or "").casefold().split())
+        number = name.strip("[] ")
+        known = self.known.get(int(number), ["", ""])[1] if number.isdigit() else ""
+        fits = (
+            [r for r in rows if r["id"] in (known, name)]
+            or [r for r in rows if str(r[column]).casefold() == name]
+            or [r for r in rows if name and name in str(r[column]).casefold()]
+            or (rows if len(rows) == 1 and not name else [])
+        )
+        if len(fits) == 1:
+            return fits[0]
+        if not rows:
+            raise AppError(f"There is no {what} here that you may see.")
+        choice = ", ".join(str(r[column]) for r in (fits or rows)[:8])
+        raise Missing(f"It is not clear which {what} is meant.", f"Which {what} do you mean: {choice}?")
+
     def at(self, moment: float) -> datetime.datetime:
         """A moment in the time of the person."""
         return datetime.datetime.fromtimestamp(moment, datetime.UTC) + datetime.timedelta(minutes=self.offset)

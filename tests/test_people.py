@@ -27,7 +27,7 @@ CAN = {  # the reviewed table: what each role may do, beyond opening the app and
     "cloud_reviewer": "model.read model.use ai.change goal.run application.read work.read connection.read connection.use code.read scan.read pipeline.read change.review",
     "auditor": "model.read model.use report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read scan.read pipeline.read",
     "investigator": "application.read case.manage",
-    "compliance": "model.read model.use access.review report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read work.comment scan.read pipeline.read",
+    "compliance": "model.read model.use access.review report.read report.security report.release history.read history.export evidence.read evidence.export application.read work.read work.comment scan.read pipeline.read ai.change",
     "intern": "model.read model.use ai.change application.read work.read work.comment work.edit code.read code.edit",
     "support": "model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete",
     "team_owner": "team.manage access.review report.read model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete work.plan work.manage",

@@ -1474,7 +1474,7 @@ def import_scan(app, q):
         "id": app.cops.import_sarif(
             str(q.get("repo", "")),
             str(q.get("branch", "")),
-            str(q.get("text", "")),
+            app.files.content(str(q["file"])).decode("utf-8", "replace") if q.get("file") else str(q.get("text", "")),
             q.get("team"),
             str(q.get("commit") or "")[:64],
         )

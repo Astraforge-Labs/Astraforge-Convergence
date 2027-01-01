@@ -53,6 +53,7 @@ ORDERS = (
     ("name", rf"i (?P<op>don['’]?t need|do not need|no longer need) (?P<target>.+?)(?: {GONE})?"),
     ("done", rf"(?P<op>tick off|check off|tick|complete|finish|close|resolve) (?P<target>.+?){LIST}"),
     ("done", r"i(?:['’]m| am)? (?P<op>done with|finished with|finished|completed) (?P<target>.+?)"),
+    ("watch", r"(?P<op>watch|follow|unwatch|stop watching|stop following) (?P<target>.+?)"),
     ("reopen", r"(?P<op>reopen|open again) (?P<target>.+?)"),
     ("start", r"(?:i )?(?P<op>started|start|started work on|start work on) (?P<target>.+?)"),
     ("owner", r"(?P<op>assign|reassign|give|hand) (?P<target>.+?) to (?P<value>.+?)"),
@@ -469,6 +470,8 @@ class Reader:
             return general and re.fullmatch(r"(\d+)(?: points?)?", value) is not None and value.split()[0] == str(new)
         if field == "Sprint":
             return general and self._is_sprint(value, str(new), step)
+        if field == "Watching":
+            return act == "watch"
         if field == "Comment":
             return act == "comment" and same()
         if field == "Waits for":

@@ -7,8 +7,8 @@ import datetime
 import re
 
 from .. import access
-from ..errors import AppError, Conflict
-from .base import Draft, day, plural
+from ..errors import AppError, Conflict, Missing
+from .base import Draft, day, plural, words_of
 
 
 def give(d: Draft, q: dict) -> None:
@@ -244,3 +244,98 @@ def new_environments(d: Draft, q: dict) -> None:
             team=team,
         )
     d.title, d.label = f"Create {plural(len(names), 'protected environment')}", "Create environments"
+
+
+def import_scan(d: Draft, q: dict) -> None:
+    """The result of another scanner, from a file that the person has attached."""
+    file = d.app.files.get(d.one(q.get("file"), "upload"))
+    repo, branch = str(q.get("repository") or "").strip(), str(q.get("branch") or "main").strip()
+    if "/" not in repo:
+        raise Missing("The repository is missing.", "For which repository is this scan, such as owner/name?")
+    d.add(
+        file["name"],
+        "POST",
+        "/api/scans/import",
+        {"repo": repo, "branch": branch, "file": file["id"]},
+        fields=[["Repository", None, repo], ["Branch", None, branch]],
+    )
+    d.title, d.label = f"Import the scan for {repo}", "Import it"
+
+
+def _places(d: Draft) -> dict:
+    return d.app.releases.overview()
+
+
+def add_freeze(d: Draft, q: dict) -> None:
+    """A time in which nobody releases, for one environment or for all of the team."""
+    name, starts, ends = (
+        words_of(q, "name", "title")[:100] or "Freeze",
+        str(q.get("starts") or ""),
+        str(q.get("ends") or ""),
+    )
+    if not starts or not ends:
+        raise Missing("It needs a start and an end.", "From when until when should nobody release?")
+    place = d.among(_places(d)["environments"], q["environment"], "environment") if q.get("environment") else None
+    moment = lambda value, last: _clock(value if len(value) > 10 else f"{value}T{'23:59' if last else '00:00'}", d)
+    first, last = moment(starts, False), moment(ends, True)
+    d.add(
+        name,
+        "POST",
+        "/api/freezes",
+        {"name": name, "starts": first, "ends": last, "environment": place and place["id"]},
+        fields=[
+            ["From", None, starts],
+            ["Until", None, ends],
+            ["For", None, place["name"] if place else "all environments"],
+        ],
+        back=["DELETE", "/api/freezes/$id", {}],
+    )
+    d.title = d.label = f"Add the freeze {name}"
+
+
+def _clock(value: str, d: Draft) -> str:
+    """A moment that the person names in their own time, in UTC."""
+    try:
+        found = datetime.datetime.fromisoformat(value)
+    except ValueError:
+        raise AppError("Write a moment like 2027-01-19T14:00.") from None
+    return (found.replace(tzinfo=datetime.UTC) - datetime.timedelta(minutes=d.offset)).isoformat()
+
+
+def end_freeze(d: Draft, q: dict) -> None:
+    freeze = d.among(_places(d)["freezes"], words_of(q, "name", "freeze", "item"), "freeze")
+    d.add(freeze["name"], "DELETE", f"/api/freezes/{freeze['id']}", {}, team=freeze["team"])
+    d.title = d.label = f"End the freeze {freeze['name']}"
+
+
+def lock_environment(d: Draft, q: dict) -> None:
+    place = d.among(_places(d)["environments"], words_of(q, "environment", "name", "item"), "environment")
+    reason = words_of(q, "reason")[:300]
+    if not reason:
+        raise Missing("It needs a reason.", f"Why should nobody release to {place['name']}?")
+    path = f"/api/environments/{place['id']}/lock"
+    d.add(place["name"], "POST", path, {"reason": reason}, fields=[["Locked", None, reason]], back=["POST", path, {}])
+    d.title = d.label = f"Lock {place['name']}"
+
+
+APPLICATION = {
+    "name": "Name",
+    "description": "Description",
+    "owner": "Owner",
+    "importance": "Importance",
+    "sensitivity": "Sensitivity",
+    "stage": "Stage",
+}
+
+
+def change_application(d: Draft, q: dict) -> None:
+    wanted = q.get("set") if isinstance(q.get("set"), dict) else {k: q[k] for k in APPLICATION if k in q}
+    found = d.among(d.app.applications.list()["applications"], words_of(q, "application", "item"), "application")
+    old = d.app.applications.get(found["id"])
+    new = {**old, **{k: v for k, v in wanted.items() if k in APPLICATION}}
+    shown = [[label, old[k], new[k]] for k, label in APPLICATION.items() if str(new[k]) != str(old[k])]
+    if not shown:
+        raise AppError(f"set holds one or more of: {', '.join(APPLICATION)}.")
+    path = f"/api/applications/{old['id']}"
+    d.add(old["name"], "PUT", path, new, ["application", old["id"]], shown, back=["PUT", path, old])
+    d.title = d.label = f"Change the application {old['name']}"

@@ -8,7 +8,7 @@ import datetime
 from ...abilities import Ability
 from ...ask import Item, Look
 from ...day import clock
-from ...errors import AppError
+from ...errors import AppError, Missing
 from ...focus import Page as Shown
 from ...places import KINDS
 from ...routing import Routes
@@ -98,6 +98,21 @@ def invite(d, q: dict) -> None:
     d.title, d.label = f"Invite {len(to)} {'person' if len(to) == 1 else 'people'} to {title}", "Send the invitation"
 
 
+def away(d, q: dict) -> None:
+    first, last = str(q.get("starts") or ""), str(q.get("ends") or q.get("starts") or "")
+    if not first:
+        raise Missing("The days are missing.", "From when until when are you away?")
+    d.add(
+        "Away",
+        "POST",
+        "/api/calendar/away",
+        {"starts": first, "ends": last},
+        fields=[["From", None, first], ["Until", None, last]],
+        back=["DELETE", "/api/calendar/away/$id", {}],
+    )
+    d.title = d.label = "Say that you are away"
+
+
 def start(app) -> Calendar:
     found = Calendar(app)
     app.day.private.append("calendar_links")
@@ -115,6 +130,14 @@ def start(app) -> Calendar:
         invite,
         "Delete the event to take the invitation back. The people get a message then.",
         "This sends mail to other people.",
+    )
+    app.plans.abilities["away.add"] = Ability(
+        "Say when the person is away",
+        "work.edit",
+        "starts, ends (the first and the last day, 2027-01-19)",
+        away,
+        asks="Your team sees it in the calendar.",
+        says="away holiday vacation leave off sick absent out travel",
     )
     app.focus.pages["calendar"] = Shown("Calendar", "app.use", "calendar", {})
     app.steps.append(
