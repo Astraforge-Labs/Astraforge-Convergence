@@ -302,6 +302,17 @@ class SignOnTests(SignOnCase):
         self.sso.save({**self.settings, "add_people": "everyone", "match_claim": "oid"}, self.provider)
         self.assertEqual(self.sign_in().name, "Ben")
 
+    def test_somebody_with_an_account_hears_that_also_where_nobody_new_is_added(self):
+        """It said only that nobody had given them access, and an administrator looked for the mistake in the wrong place."""
+        self.app.people.add_person("Ben", "ben@example.com")
+        self.idp.change = {"sub": "ben", "oid": "o-2", "email": "Ben@example.com", "groups": []}
+        for choice in ("nobody", "mapped", "everyone"):
+            with self.subTest(choice):
+                self.sso.save({**self.settings, "add_people": choice}, self.provider)
+                with self.assertRaisesRegex(Exception, "account with your address here already"):
+                    self.sign_in()
+        self.assertEqual(self.people().count("Ben"), 1)
+
     def test_too_many_entra_groups_is_explained(self):
         self.idp.change = {"groups": None, "_claim_names": {"groups": "src1"}}
         with self.assertRaisesRegex(AppError, "app roles"):

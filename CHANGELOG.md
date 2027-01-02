@@ -21,6 +21,7 @@
 
 ### Everything else
 
+- Somebody who has an account already and presses the company sign-in button before connecting it now always reads exactly that, and what to do. It could say that nobody had given them access.
 - **A new role counts at once.** Whoever has the app open gets the new menu within seconds, without signing in again, and reads that their access has changed.
 - **A page that your role does not include says so,** and no longer shows an error about a conversation.
 - Fixed: in the server edition, a question in the chat was refused with "Choose a team first" when somebody had their own place and one team, or several teams, or all. Now it counts for a team of theirs that may use the model, and the strictest rule for sensitive data of their teams applies.

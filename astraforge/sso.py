@@ -47,7 +47,7 @@ NOT_CONNECTED = (
     + " You have an account with a password here? Sign in with it, and connect your company sign-in in Settings, Account."
 )
 THERE_ALREADY = (
-    "There is an account with your address here already. Sign in the way you did before, then open Settings, Account, and connect this company sign-in. "
+    "There is an account with your address here already. Sign in the way you did before, then open Settings, Account, and connect your company sign-in. "
     "After that, this button opens the same account."
 )
 STOPPED = "The sign-in could not be completed. Start again."
@@ -702,13 +702,15 @@ class SignOn:
         email = str(claims.get("email") or claims.get("preferred_username") or "")
         outside = self._outside(row, claims)
         provisioned = outside and self.db.one("SELECT id,status FROM people WHERE external_id=?", outside)
-        if provisioned and provisioned["status"] != "active" or not provisioned and not self._may_start(row, values):
-            raise Refused(NOT_CONNECTED)  # nothing is stored about someone without access
-        if not provisioned and "@" in email:
+        if provisioned and provisioned["status"] != "active":
+            raise Refused(NOT_CONNECTED)
+        if not provisioned:
             # A second, empty account would take the place of the one that this person has. Joining them by the address would be unsafe
-            same = self.db.rows("SELECT status FROM people WHERE lower(email)=lower(?)", email)
+            same = self.db.rows("SELECT status FROM people WHERE lower(email)=lower(?)", email) if "@" in email else []
             if any(p["status"] == "active" for p in same):
                 raise Refused(THERE_ALREADY)
+            if not self._may_start(row, values):
+                raise Refused(NOT_CONNECTED)  # nothing is stored about someone without access
             if same:  # turned off here, which a new account must not get around
                 raise Refused(NO_ACCESS)
         person = (
