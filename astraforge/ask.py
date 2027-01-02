@@ -1250,7 +1250,8 @@ Examples. Each instruction stands alone on its line:
                 plan = self.app.plans.prepare(
                     data, self.refs, self.offset, self.conversation, said=self.said, objective=self.objective
                 )
-                self.plans.append(plan["id"])
+                if plan["id"] not in self.plans:  # more of the same joins the plan that waits already
+                    self.plans.append(plan["id"])
                 self.trouble = ""  # an earlier attempt that did not work is settled by this one
                 made = "".join(f" It is [{self._keeps(c)}]." for c in plan["changes"] if c.get("made"))
                 return self._told(plan) + (

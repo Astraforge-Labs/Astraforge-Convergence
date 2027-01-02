@@ -27,6 +27,7 @@ import {
   together,
 } from "./ui.js";
 import {planCard} from "./agree.js";
+import {homeMood, robotPlace} from "./robot.js";
 
 const SYMBOL = {
   second: "users",
@@ -686,6 +687,7 @@ function centre(day, {box, again, ask, write, missing, models}) {
   return h(
     "div",
     {class: "day-centre"},
+    box ? robotPlace(homeMood(!!models, !!day.plans?.length)) : null,
     h("div", {}, h("h1", {class: "day-title"}, s.title), s.text ? h("p", {class: "day-text"}, s.text) : null),
     day.plans?.length
       ? h(

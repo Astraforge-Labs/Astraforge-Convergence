@@ -69,7 +69,7 @@ def _can_go_back(step: dict) -> bool:
     return bool(step["back"] or step.get("already") or step["quiet"])
 
 
-def _deletes(name: str) -> bool:
+def deletes(name: str) -> bool:
     return name.endswith((".delete", ".remove"))
 
 
@@ -94,7 +94,7 @@ def why(app, groups: list[tuple], draft: Draft, said: Said | None) -> str | None
     for _, ability, steps in groups:
         if ability.asks and not ((free or alone) and ability.undo == CAN and all(_can_go_back(s) for s in steps)):
             return ability.asks
-    gone = [(name, [s for s in steps if not s["quiet"]]) for name, _, steps in groups if _deletes(name)]
+    gone = [(name, [s for s in steps if not s["quiet"]]) for name, _, steps in groups if deletes(name)]
     many = sum(len(steps) for _, steps in gone)
     if many > 1 and not free and not orders.clear(app, said, gone):
         return f"This deletes {many} items, so look at them first."
@@ -143,7 +143,7 @@ def _in_own_words(app, groups: list[tuple], draft: Draft, said: Said, free: bool
         old = [
             s for s in steps if not is_new(s) and not s.get("already") and (s.get("item") or {}).get("id") not in made
         ]
-        if private and not said.foreign and not _deletes(name):
+        if private and not said.foreign and not deletes(name):
             old = [s for s in old if orders.names_of(app, s)]  # all but the name of a chat or a file
         if (
             old

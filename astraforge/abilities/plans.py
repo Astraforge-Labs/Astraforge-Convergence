@@ -30,6 +30,7 @@ from .base import (
     CAN,
     GONE,
     LIFE,
+    MOST,
     RESCUE,
     SHORT,
     Ability,
@@ -130,6 +131,8 @@ class Plans:
         if said and said.done >= same:  # a model that repeats itself does not do it twice
             raise AppError("This was done already in this answer. Do not write it again, and say that it is done.")
         why = note or rules.why(self.app, [(name, ability, draft.steps)], draft, said)
+        if said and why is not None and self._join(said.waiting.get(name, ""), ability, draft, why, objective):
+            return self.get(said.waiting[name])
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)
@@ -155,7 +158,41 @@ class Plans:
         if why is None:
             said.count, said.done = said.count + len(draft.steps), said.done | same
             self._start(plan, "plan.asked")
+        elif said and not rules.deletes(name):  # each deletion keeps its own card, so that one too many can be refused
+            said.waiting[name] = plan
         return self.get(plan)
+
+    def _join(self, plan: str, ability: Ability, draft: Draft, why: str, objective: str | None) -> bool:
+        """Puts more of the same into the plan of this answer that waits already, so that the person is asked once and not each time."""
+        if not plan or any("needs" in s or '"$step"' in json.dumps(s["request"]) for s in draft.steps):
+            return False
+        with self.db.write() as db:
+            self.db.lock(db, "plans", plan)
+            row = self._row(db, plan)
+            steps = json.loads(row["steps"])
+            teams = {s["team"] for s in steps + draft.steps}
+            if (
+                row["status"] != "waiting"
+                or (row["why"], row["undo"], bool(row["slow"])) != (why, draft.undo, draft.slow)
+                or len(teams) > 1
+                or len(steps) + len(draft.steps) > MOST
+            ):
+                return False
+            if any(s["request"] == old["request"] for s in draft.steps for old in steps):
+                raise AppError("This was prepared already in this answer. Do not write it again. It waits for the yes.")
+            self._once(db, objective, draft.steps)
+            steps += draft.steps
+            count = sum(not s["quiet"] for s in steps)
+            db.execute(
+                "UPDATE plans SET steps=?,title=?,label=? WHERE id=?",
+                (
+                    json.dumps(steps),
+                    (draft.several or ability.title + " ({})").format(count)[:300],
+                    f"Yes to all {count}",
+                    plan,
+                ),
+            )
+        return True
 
     def _import_checklist(
         self,
@@ -502,7 +539,13 @@ class Plans:
 
     # -- the yes ----------------------------------------------------------------------------
     def _take(
-        self, plan: str, now: tuple[str, ...], next_: str, event: str = "plan.agreed", job: dict | None = None
+        self,
+        plan: str,
+        now: tuple[str, ...],
+        next_: str,
+        event: str = "plan.agreed",
+        job: dict | None = None,
+        seen: int | None = None,
     ) -> dict:
         """Changes the state once, also when two servers or two clicks ask at the same moment."""
         with self.db.write() as db:
@@ -513,6 +556,8 @@ class Plans:
                 raise Conflict("This was answered already." if row["status"] != "waiting" else "This has not started.")
             if row["status"] == "waiting" and row["expires"] < time.time():
                 raise Conflict("This waited too long. Ask again, so that you see what is true now.")
+            if seen is not None and seen != sum(not s.get("quiet") for s in json.loads(row["steps"])):
+                raise Conflict("More was added to this while you read it. Look at all of it, and say yes then.")
             if next_ == "running" and row.get("objective_id"):
                 self._once(db, row["objective_id"], json.loads(row["steps"]), plan)
             db.execute("UPDATE plans SET status=? WHERE id=?", (next_, plan))
@@ -531,17 +576,18 @@ class Plans:
                 )
         return row
 
-    def yes(self, plan: str) -> dict:
+    def yes(self, plan: str, seen: int | None = None) -> dict:
+        """`seen` is how many changes the card has shown. The yes counts for exactly those."""
         if access.through_token():
             raise AppError("A yes is given in AstraForge itself, after someone has looked at the changes.")
         if self.app.models.control.stopped():
             raise AppError(STOPPED)
-        self._start(plan, "plan.agreed")
+        self._start(plan, "plan.agreed", seen)
         return self.get(plan)
 
-    def _start(self, plan: str, event: str) -> None:
+    def _start(self, plan: str, event: str, seen: int | None = None) -> None:
         job = {"back": False, "all": False}
-        self._now(plan, self._take(plan, ("waiting",), "running", event, job), job)
+        self._now(plan, self._take(plan, ("waiting",), "running", event, job, seen), job)
 
     @staticmethod
     def _job_name(plan: str, job: dict) -> str:

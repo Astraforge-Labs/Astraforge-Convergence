@@ -154,6 +154,7 @@ class CodeTests(unittest.TestCase):
                 "menu",
                 "menuOpen",
                 "talk",
+                "robot",  # only whether it sleeps, is awake or is hidden
             },
             "look at each new name: it must not hold work or keys",
         )

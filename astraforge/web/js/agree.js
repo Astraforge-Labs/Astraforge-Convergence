@@ -182,7 +182,13 @@ export function planCard(given) {
     }
   };
   const go = (what, body) => async () => {
-    const result = await post(`/plans/${id}/${what}`, body);
+    let result;
+    try {
+      result = await post(`/plans/${id}/${what}`, body);
+    } catch (error) {
+      await load(); // more may have been added to it
+      throw error;
+    }
     if (what === "yes") approvedHere = true;
     if (what === "no") document.dispatchEvent(new CustomEvent("objective-plan", {detail: {id, done: false}}));
     draw(result);
@@ -194,6 +200,8 @@ export function planCard(given) {
   }; // something may have changed since, and then the link goes
   function draw(p) {
     clearTimeout(timer);
+    if (last?.status !== p.status || !box.childElementCount)
+      document.dispatchEvent(new CustomEvent("plan-state", {detail: {id, waits: p.status === "waiting"}}));
     last = p;
     const waiting = p.status === "waiting",
       busy = ["running", "undoing"].includes(p.status),
@@ -268,7 +276,10 @@ export function planCard(given) {
               "div",
               {class: "btn-row"},
               waiting
-                ? [button(p.label, go("yes"), {kind: lost ? "danger" : "primary"}), button("No", go("no"))]
+                ? [
+                    button(p.label, go("yes", {seen: p.total}), {kind: lost ? "danger" : "primary"}),
+                    button("No", go("no")),
+                  ]
                 : null,
               p.status === "running" ? button("Stop", go("stop")) : null,
               p.can_force ? button("Bring it back anyway", go("undo", {all: true})) : null,

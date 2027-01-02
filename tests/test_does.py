@@ -153,6 +153,19 @@ class PolicyTests(DoCase):
             self.app.models.control.set_policy({"own_models": True, "unknown_as": "internal", "level": "ask"})
         self.assertIn("organization", self.go(self.ben, {"do": "list.add", "text": "x"})["why"])
 
+    def test_the_same_kind_of_change_asks_once_in_an_answer(self):
+        said = NOW()
+        said.pasted = True  # then all of it waits
+        first = self.go(self.lea, {"do": "list.add", "text": "Call Ben"}, said)
+        other = self.go(self.lea, {"do": "calendar.add", "title": "Dentist", "starts": f"{AT:%Y-%m-%dT%H:%M}"}, said)
+        both = self.go(self.lea, {"do": "list.add", "text": "Write to Ada"}, said)
+        self.assertEqual([p["status"] for p in (first, other, both)], ["waiting"] * 3)
+        self.assertEqual((both["id"], both["total"], other["id"] != first["id"]), (first["id"], 2, True))
+        self.assertEqual(self.yes(self.lea, both)["done"], 2)
+        self.assertEqual(sorted(t["text"] for t in self.rows("todos")), ["Call Ben", "Write to Ada"])
+        undone = self.call(self.lea, "POST", f"/api/plans/{both['id']}/undo")
+        self.assertEqual((undone["status"], self.rows("todos")), ("undone", []))
+
     def test_many_changes_wait(self):
         with access.acting_as(self.lea):
             for n in range(AT_ONCE + 1):

@@ -1032,7 +1032,7 @@ def plan(app, q, id):
 
 @route("POST", "/api/plans/<id>/yes", "app.use")
 def plan_yes(app, q, id):
-    return app.plans.yes(id)
+    return app.plans.yes(id, q["seen"] if type(q.get("seen")) is int else None)
 
 
 @route("POST", "/api/plans/<id>/no", "app.use")

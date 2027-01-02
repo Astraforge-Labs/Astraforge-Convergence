@@ -1242,6 +1242,58 @@ button.chip {
   width: 100%;
   margin-inline: auto;
 }
+/* The robot. Its picture is clear behind it, so it stands on the page itself. */
+.robot {
+  position: relative;
+  height: 220px;
+  margin-bottom: calc(-1 * var(--s3));
+}
+.robot canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.robot canvas:active {
+  cursor: grabbing;
+}
+.robot .icon-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+}
+.robot:hover .icon-btn,
+.robot .icon-btn:focus-visible {
+  opacity: 1;
+}
+@media (max-width: 720px) {
+  .robot {
+    height: 168px;
+  }
+}
+@media (hover: none) {
+  .robot .icon-btn {
+    opacity: 1;
+  }
+}
+.composer-wrap:has(.robot-small) {
+  position: relative;
+}
+.robot-small {
+  position: absolute;
+  right: var(--s6);
+  bottom: calc(100% - var(--s2) - 9px);
+  width: 160px;
+  height: 138px;
+  margin: 0;
+  pointer-events: none;
+}
+.scroll:has(+ .composer-wrap .robot-small) .thread {
+  padding-bottom: 144px;
+}
 .day-title {
   font-size: clamp(26px, 3vw, 44px);
   font-stretch: 125%;
