@@ -719,6 +719,9 @@ td.wrap {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+td.words {
+  min-width: 11rem;
+}
 @media (max-width: 600px) {
   .plan,
   .scroll > .plan-block {
@@ -1141,6 +1144,9 @@ code.block {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+.day-mark[data-tight] strong {
+  -webkit-line-clamp: 1;
 }
 .day-line > [data-edge="end"] {
   left: auto;

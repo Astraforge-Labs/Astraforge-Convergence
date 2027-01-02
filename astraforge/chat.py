@@ -16,6 +16,7 @@ from .ai import LEVELS, AiControl, is_local
 from .answering import Answer
 from .ask import (
     Desk,
+    named_once,
     pasted_ranges,
     request_parts,
     sent_alone,
@@ -36,7 +37,8 @@ PICTURES, MOST_MEDIA = 10, 10_000_000  # pictures that a model gets at once, and
 def _named(message: dict) -> str:
     """The text with the names of the items, because their numbers mean nothing outside of the conversation."""
     refs = message["work"].get("refs", {}) if message["work"] else {}
-    return re.sub(r"\[(\d{1,4})\](?!\()", lambda m: f"({refs[m[1]][2]})" if m[1] in refs else m[0], message["content"])
+    text = named_once(message["content"], refs, plain_text=True)
+    return re.sub(r"\[(\d{1,4})\](?!\()", lambda m: f"({refs[m[1]][2]})" if m[1] in refs else m[0], text)
 
 
 class Models:
@@ -395,6 +397,14 @@ class Chat:
         self._settle(conversation, row["messages"])
         row["objective"] = self.objectives.latest(conversation)
         return row
+
+    def shown(self, conversation: str) -> dict:
+        """The conversation as the page shows it. `plain` is an answer as it is copied or kept, without numbers."""
+        found = self.get(conversation)
+        for m in found["messages"]:
+            if refs := m["work"].get("refs"):
+                m["plain"], m["content"] = _named(m), named_once(m["content"], refs)
+        return found
 
     def _settle(self, conversation: str, messages: list[dict]) -> None:
         """An answer that asked for a yes says so no longer when the person has answered. The card shows what came of it."""

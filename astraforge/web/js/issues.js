@@ -4,6 +4,7 @@ import {
   area,
   asked,
   askedList,
+  askedMyself,
   button,
   dialog,
   empty,
@@ -517,7 +518,7 @@ export async function exceptionsView(again) {
                 h(
                   "td",
                   {},
-                  e.state === "asked" && may("risk.approve")
+                  e.state === "asked" && may("risk.approve") && !askedMyself(e)
                     ? h(
                         "div",
                         {class: "btn-row"},

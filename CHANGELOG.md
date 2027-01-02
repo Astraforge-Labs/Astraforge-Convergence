@@ -11,6 +11,8 @@
 - **The AI sees sprints and board columns,** and "connect Slack" opens the secure form, also when you call it "hook up" or correct a wrong ticket.
 - **A wrong item is not deleted.** When the model wants to delete something that you did not speak of, or one of two with the same name, it asks.
 - **A pasted prompt works.** A short request that you paste as the whole message is understood, and asks once before it changes something. A pasted mail or a longer text stays material.
+- **An answer that breaks off is asked for once more.** When that fails too, the reason stays below your question with a button to ask again. Earlier the question stood there alone. A model that puts several lines into one call is understood now.
+- **The name of a ticket stands once in an answer,** and a copied answer has names where it had numbers. The AI also reads the points, so "what is the shortest" has an answer.
 - **After your yes, the answer above the card no longer asks for it.** And naming a phase is enough to say which project you mean.
 - **A project from your plan.** An Excel or CSV file from MS Project, Excel or Jira becomes a project with phases, sprints, tickets, owners, dates and states after one yes. Rows that could not be read are named, and importing it twice makes nothing double.
 - **More of the app through the chat:** board columns, freezes, locks, applications, scans and test results from a file, reviews, audits and their questions, duties, steps for joiners and leavers, access reviews, own files, folders, sharing, your day, messages to colleagues, teams and watched repositories. [The list](docs/actions.csv) says for every change in the app whether the chat can do it.
@@ -21,6 +23,13 @@
 
 ### Everything else
 
+- **A legal hold and an investigation can be agreed to.** The page *Second person* did not open for the people who may do that, so both waited for nothing. Whoever asked for an investigation now sees that it waits.
+- **Nobody is offered a decision about what they asked for themselves.** The buttons stood there for a change, a release and an exception, and the server refused them.
+- **The list of releases fits the window,** so *Approve*, *Start* and *Finish* are there without moving the table.
+- **Labels on the arc of your day no longer cover each other,** also when several things happen within minutes.
+- A tech lead can add an own model of a provider, such as Ollama, also when the organization provides one of the same kind.
+- A release shows the ServiceNow button only when ServiceNow is connected.
+- Somebody who has an account already and presses the company sign-in button before connecting it now always reads exactly that, and what to do. It could say that nobody had given them access.
 - **A new role counts at once.** Whoever has the app open gets the new menu within seconds, without signing in again, and reads that their access has changed.
 - **A page that your role does not include says so,** and no longer shows an error about a conversation.
 - Fixed: in the server edition, a question in the chat was refused with "Choose a team first" when somebody had their own place and one team, or several teams, or all. Now it counts for a team of theirs that may use the model, and the strictest rule for sensitive data of their teams applies.

@@ -907,7 +907,7 @@ def new_conversation(app, q):
 
 @route("GET", "/api/conversations/<id>", "model.use")
 def conversation(app, q, id):
-    return app.chat.get(id)
+    return app.chat.shown(id)
 
 
 @route("PUT", "/api/conversations/<id>", "model.use")

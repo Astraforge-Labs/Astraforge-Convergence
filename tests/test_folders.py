@@ -186,7 +186,7 @@ class ShareTests(TalkCase):
         self.say(chat, "A secret question")
         found = self.app.day.open(made)
         self.assertTrue(found["shared"])
-        self.assertIn("Payments (Payments).", found["content"]["text"])
+        self.assertIn("\n\nPayments.", found["content"]["text"])  # the name once, and not "Payments (Payments)"
         self.assertNotIn("secret question", found["content"]["text"])
         with self.assertRaisesRegex(AppError, "Choose a team"):
             self.ask("POST", f"/api/conversations/{chat}/share", {})

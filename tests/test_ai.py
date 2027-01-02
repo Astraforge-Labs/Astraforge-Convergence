@@ -275,6 +275,15 @@ class ProviderTests(AppCase):
                     list(providers.stream(model, "test-key", "SYSTEM", [], native=True))
             fake.__exit__()
 
+    def test_a_call_with_several_lines_is_read(self):
+        """Some models put more than one line into one call. An answer was lost by that."""
+        one, two = 'LOOK {"what": "tickets"}', 'LOOK {"what": "releases", "text": "a } b"}'
+        line = lambda text: providers._call_line(json.dumps({"instruction": text}))
+        self.assertEqual(line(one), one)
+        self.assertEqual(line(f"{one}\n{two}"), f"{one}\n{two}")
+        for wrong in ("", "hello", f"{one} and then", f"{one}\nRUN {{}}", 'DO {"do": ', "DO [1]"):
+            self.assertIsNone(line(wrong), wrong)
+
     def test_a_refusal_and_many_calls_are_answers_too(self):
         model = {"model": "test", "max_output": 1024, "context": 32000}
         model |= {"provider": "chatgpt", "base_url": providers.BY_ID["chatgpt"]["base"]}

@@ -36,6 +36,10 @@ class ServiceError(AppError):
         self.upstream_status = upstream_status
 
 
+class Broken(ServiceError):
+    """An answer of a model ended in the middle or came in a form that cannot be used. A second attempt often works."""
+
+
 class UsageLimit(ServiceError):
     """A provider's limit, with a validated optional reset timestamp (UTC seconds)."""
 
