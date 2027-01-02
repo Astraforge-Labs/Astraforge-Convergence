@@ -1,6 +1,6 @@
 # Working with other services
 
-Everything here was built from the documentation of each service and tested against stand-ins. None of it was tried with a real account yet. Start with a test project.
+Everything here follows the public documentation of each service and was tested against simulated services. None of it has been tested with a live account yet. Start with a test project.
 
 ## Sync with Jira or Azure Boards
 
@@ -86,3 +86,16 @@ A key can be replaced under **Change** without setting up the connection again.
 ## Visual Studio Code
 
 The folder `editors/vscode` holds an extension that shows issues in the code, your tickets, and whether a fix worked. See its README. It is not in the Marketplace.
+
+## Permissions of a GitHub token
+
+For GitHub, use a [fine-grained token](https://github.com/settings/personal-access-tokens) for the repositories you choose:
+
+| Permission | Level | Used for |
+| --- | --- | --- |
+| Contents | Read and write | Open files, create a branch |
+| Pull requests | Read and write | Create draft pull requests |
+| Actions | Read and write | Show test results and runs, start a run |
+| Commit statuses | Read | Show results from other test services |
+| Issues | Read and write | Import issues to the board, create an issue |
+| Workflows | Read and write | Only if you publish pipeline files |

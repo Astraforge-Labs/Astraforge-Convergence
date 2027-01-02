@@ -17,8 +17,7 @@ LIFE, MOST, AT_ONCE = (
     500,
     20,
 )  # how long a yes is possible, changes in one plan, and how many run while the person waits or without a yes
-# The first compound-plan slice deliberately accepts only existing creation
-# abilities. It cannot dispatch arbitrary routes or approve another action.
+# What a batch may hold: new records and small changes to tickets. It cannot call other routes or approve anything.
 BATCH_CREATIONS = frozenset(("project.create", "ticket.create", "sprint.create", "list.add", "calendar.add"))
 BATCH_ACTIONS = 20
 CREATED_AT_ONCE = 100  # new records that one answer may make without a yes

@@ -6,6 +6,8 @@ Thank you for helping.
 2. Run the tests: `python -m unittest`. They need nothing installed and do not use the internet. One test also checks YAML if PyYAML is present. `ruff check . && ruff format --check .` and `prettier --check "astraforge/**/*.{js,css}"` check the style, in the versions that the Check workflow names.
 3. Open a pull request and write "I agree to the contributor agreement". Read [CLA.md](CLA.md) first.
 
+Read [the architecture](docs/ARCHITECTURE.md) before a larger change.
+
 ## Rules for the code
 
 - A service that loads a record calls `access.reach` with the team of the record. A list uses `access.only`. A new record gets its team from `access.team_for_new`.
@@ -22,7 +24,7 @@ Thank you for helping.
 
 | File | Purpose |
 | --- | --- |
-| `sso.py` | Company sign-in with OpenID Connect, and roles from groups |
+| `sso.py` | Single sign-on with OpenID Connect, and roles from groups |
 | `scim.py` | Provisioning with SCIM 2.0 |
 | `keys.py`, `keyservice.py` | Sealing of saved keys, with a key file, Azure Key Vault or HashiCorp Vault |
 | `tokens.py`, `client.py`, `openapi.py` | Tokens, service accounts, device sign-in, the command line client and the API description |

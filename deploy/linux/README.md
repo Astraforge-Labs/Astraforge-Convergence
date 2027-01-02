@@ -27,7 +27,7 @@ The app goes to `/opt/astraforge`, the settings to `/etc/astraforge`. Run the sa
 3. Open **Settings, First setup**.
 4. Copy the master key to a safe place, and plan a daily backup. Try to restore one before you rely on it.
 
-[docs/SERVER.md](../../docs/SERVER.md) holds the rest: files, backup and restore, updates without a pause, sizes, and what to do when something is wrong.
+[docs/SERVER.md](../../docs/SERVER.md) holds the rest: files, backup and restore, zero-downtime updates, sizes, and what to do when something is wrong.
 
 ## Test of this kit
 

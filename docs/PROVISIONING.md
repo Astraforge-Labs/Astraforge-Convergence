@@ -1,8 +1,8 @@
-# Company sign-in and provisioning
+# Single sign-on and provisioning
 
-AstraForge works with OpenID Connect for sign-in and SCIM 2.0 for provisioning. You set up the sign-in under **Administration, Single sign-on**, and provisioning under **Teams, Provisioning**, as a platform administrator. Keep one or two administrators with a password for the day when the company sign-in does not work.
+AstraForge uses OpenID Connect for single sign-on (SSO) and SCIM 2.0 for provisioning. Accounts can be created at the first sign-in (just-in-time provisioning), by SCIM, or by invitation. You set up the sign-in under **Administration, Single sign-on**, and provisioning under **Teams, Provisioning**, as a platform administrator. Keep one or two administrators with a password for the day when single sign-on does not work.
 
-These steps follow the public documentation of each product. They were tested with stand-ins that send the same messages, and not yet with a real tenant.
+These steps follow the public documentation of each product. They were tested with simulated services that send the same messages. Keycloak was tested as a real server, and sign-in with Entra ID in one test tenant. Okta, SailPoint and SCIM from Entra ID have not been tested live yet.
 
 ## How access is decided
 
@@ -10,7 +10,7 @@ These steps follow the public documentation of each product. They were tested wi
 - Everyone whom your provider lets in gets an account at the first sign-in. Nobody has to be invited in AstraForge first. You can limit this to people with a mapped role, or turn it off, in the settings of the provider.
 - New people start with what **Administration, Single sign-on, What new people start with** says: only their own chat, to-dos, calendar and files, or a role in a team that you choose, such as a team called Everyone. Mapped roles come on top. **Teams, People** shows who is new and has nothing else yet.
 - A new role counts with the next click. To see its sections in the menu, reload the page.
-- Roles from the company and roles given by hand are kept apart. A sync never removes a role that someone gave by hand, except through a governance tool.
+- Roles from the identity provider and roles given by hand are kept apart. A sync never removes a role that someone gave by hand, except through a governance tool.
 - Disabling a person ends their sessions at once. Their work and history stay.
 - AstraForge never lets a tool remove the last platform administrator.
 - A tool that takes access from more than 10 people and more than a quarter of everyone within a day is paused. An administrator looks and resumes it.
@@ -20,15 +20,15 @@ These steps follow the public documentation of each product. They were tested wi
 - **Save as many providers as you need**, also Entra ID and Okta at the same time, or two tenants of Entra ID after a merger. The client secret is kept encrypted and is never shown again.
 - **Test sign-in** opens your provider in a window and checks everything that a real sign-in checks. It says who came back and signs nobody in. A provider can be enabled only after a test has passed. After a change of its address, client ID or secret, test it again.
 - **Enable** puts its button on the sign-in page, such as *Login with Entra SSO*. With two enabled providers there are two buttons. **Turn off** keeps the settings and signs out everyone who came through it. AstraForge names the people who then have no other way in.
-- **To move from one provider to the other**, enable both for a while. Each person opens **Settings, Account** and connects the new one. Someone without a password needs a company sign-in that is less than ten minutes old for that. Then turn the old one off. Accounts, work and roles stay.
+- **To move from one provider to the other**, enable both for a while. Each person opens **Settings, Account** and connects the new one. Someone without a password needs a single sign-on that is less than ten minutes old for that. Then turn the old one off. Accounts, work and roles stay.
 - **Only the company sign-in** ends passwords for everyone but one or two emergency administrators. Two are safer. To allow passwords again, a second administrator has to agree when there is one.
 - No change may leave you without an administrator who can sign in. If it happens all the same, `astraforge --config FOLDER server rescue EMAIL` on the server makes a way in.
 
-## From passwords to the company sign-in
+## From passwords to single sign-on
 
 People who started with a password keep their account, their work and their roles. Nothing is copied.
 
-1. Add the company sign-in as below. To manage roles in AstraForge only, leave the roles from groups empty.
+1. Add single sign-on as below. To manage roles in AstraForge only, leave the roles from groups empty.
 2. Each person signs in with their password once more, opens **Settings, Account**, and presses **Connect**. They type their password and a code, sign in at the company, and come back to the same account.
 3. They sign out and come in through **Login with …**. When that works, **Turn off my password** ends the old way.
 4. **Teams, People** shows who signs in with a password, with the company, or with both.

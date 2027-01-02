@@ -46,7 +46,7 @@ An administrator sets the most that anyone may choose under **AI models, Rules**
 
 What you delete stays in **Settings, Bin** for 30 days. Without a model, the same things are in the menu.
 
-**Try your model.** `python tools/try_model.py` asks your own model 40 everyday sentences on an empty copy with invented work, and shows which ones it understood. Your data is not touched. It uses your key or your plan, like questions that you type.
+**Try your model.** `python tools/try_model.py` asks your own model 40 everyday sentences on an empty copy with sample data, and shows which ones it understood. Your data is not touched. It uses your key or your plan, like questions that you type.
 
 ### Files, documents and tables
 
@@ -94,6 +94,28 @@ The extension for Visual Studio Code in `editors/vscode` shows issues beside the
 
 With your own account in GitHub or another tool, choose **Connections**, then the service, then *Only for me*. Nobody else sees or uses it, and your changes carry your name there.
 
+### Compare a fix branch
+
+Scan `main`, scan the fix branch, then open **Compare branches**. AstraForge separates a real fix from a deleted file and from a finding that was only silenced with a comment. If either scan was incomplete, nothing is marked as fixed.
+
+"Fixed" means the same checks no longer find the problem. The built-in rules look for common mistakes and do not replace a full scanner. Import SARIF files from CodeQL, Semgrep, Snyk or others to compare their results too.
+
+In VS Code, install Microsoft's SARIF Viewer extension to see another scanner's file in the editor. To scan a folder from its terminal, or in a pipeline:
+
+```powershell
+python -m astraforge scan C:\code\my-app --fail-on high
+```
+
+### Run tests on your computer
+
+On a PC, **Local tests** beside a project runs the tests of a folder and shows the results next to the tickets that they name. They run on a copy, without a network, without your keys and with a time limit. Linux needs nothing for this. On Windows and macOS it uses Docker Desktop, with an image that is there already. From a terminal:
+
+```powershell
+python -m astraforge test C:\code\my-app
+```
+
+These results never count as proof for a release, because the folder can hold changes that are in no commit.
+
 ## Tester
 
 **Orchestrator, Tests** lists every item with the state of its tests. A test covers a ticket when its name holds the number. Upload JUnit XML, read a run from TestRail or Azure DevOps, or let the pipeline send it.
@@ -125,7 +147,7 @@ With your own account in GitHub or another tool, choose **Connections**, then th
 - **Deploy, Releases:** set up environments, approvals, locks and freezes. A release starts with exactly the approved commit. An approval ends after 7 days, or when something important has changed. [How releases work with your pipeline](RELEASES.md).
 - Whoever approves a release sees the critical and high security issues that are open in its repository. With *No release while a critical security issue is open*, a new one stops it at once, and not only after its deadline.
 - In an emergency, a release goes past freezes and open problems. One other person still approves it, unless the environment allows it alone, and someone reviews it afterwards.
-- **Second person:** whoever weakens a protection, gives strong rights or calls a serious finding harmless needs someone else to agree.
+- **Second person:** whoever weakens a protection, grants privileged permissions or marks a serious finding as harmless needs a separate approver.
 
 ## Auditor and compliance
 
@@ -155,7 +177,7 @@ Start with [the short guide for administrators](ADMIN.md).
 
 1. **Teams:** make teams, and invite people with a role or without a team. Provisioning can add them too. **Administration, Single sign-on** connects Entra ID, Okta or another provider.
 2. **Models:** add a model for everyone, choose what data it may see, and set limits.
-3. **Teams, Roles:** 24 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
+3. **Teams, Roles:** 24 predefined roles, or copy one and change it. Privileged permissions need a second administrator, who finds your request under **Second person**.
 4. **Models, Rules:** what the AI may see and do, and a stop switch for all of it.
 5. **Teams, People:** give a role in one team, in every team of a division, or everywhere. When someone leaves, choose *Disable* and then *Hand over work*, so that connections, service accounts and syncs go on.
 6. **Administration, Kept data:** how long chats, files and other personal data stay, and the space for files.

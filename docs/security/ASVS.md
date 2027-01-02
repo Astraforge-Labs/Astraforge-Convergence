@@ -149,8 +149,8 @@ This is a review by the makers. It does not replace a review by someone else or 
 | 7.5.2 | List of sessions | Tested | `accounts.test_a_person_sees_where_they_are_signed_in_and_ends_one` |
 | 7.6.1 | Sessions and the company sign-in | Tested | `sso.test_group_changes_apply_at_the_next_sign_in_and_hand_given_roles_stay` |
 | 7.6.2 | A session needs a click | Tested | `sso.test_state_belongs_to_one_browser_and_one_try` |
-| 8.1.1 | Rules of access, written down | Read | docs/plan/ARCHITECTURE.md and docs/openapi.json |
-| 8.1.2 | Rules for single fields | Read | docs/plan/ARCHITECTURE.md, Built-in roles |
+| 8.1.1 | Rules of access, written down | Read | docs/ARCHITECTURE.md and docs/openapi.json |
+| 8.1.2 | Rules for single fields | Read | docs/ARCHITECTURE.md, Built-in roles |
 | 8.2.1 | Access to functions | Tested | `access.test_every_route_is_on_the_reviewed_list`, `people.test_each_role_against_each_permission`, `isolation.test_every_role_inside_its_own_team` |
 | 8.2.2 | Access to records | Tested | `isolation.test_every_role_with_every_request` |
 | 8.2.3 | Access to fields | Tested | `keys.test_no_route_returns_a_saved_key`, `security.test_a_manager_sees_numbers_only`, `closed.test_only_named_people_see_a_ticket_in_any_answer` |

@@ -1,8 +1,8 @@
-# Run AstraForge for your teams
+# Server guide
 
 One server with 2 processors is enough for about 300 people who work at the same time. See [Size](#size) for the measurements.
 
-The server edition is a release candidate. Use it for trials first, see [what was not tested](launch/KNOWN_GAPS.md).
+The server edition is a release candidate. Use it for trials first, see [known limitations](launch/KNOWN_GAPS.md).
 
 ## What you need
 
@@ -30,6 +30,8 @@ Test and production need a server and a database each. Never point two environme
 Back up `keys.json` once after setup and after each `keys rotate`. Keep it apart from the database backups. A backup without this file cannot open saved keys, and nobody can make the file again.
 
 ## Containers
+
+`sh deploy/container/start.sh astraforge.example.com` does all of this in one step, see [deploy/container](../deploy/container/README.md). The single steps are:
 
 ```sh
 cd deploy/container
@@ -147,7 +149,7 @@ Instead of `keys.json`, the master key can stay in Azure Key Vault or HashiCorp 
 
 To move from the key file, add `ASTRAFORGE_KEY_SERVICE` to `astraforge.env`, keep `ASTRAFORGE_KEY_FILE`, and start once. AstraForge seals every saved key again. Then remove `ASTRAFORGE_KEY_FILE`, but keep the file for as long as you keep older backups. Turn on soft delete and purge protection in the vault, because a lost key means lost secrets.
 
-## A connection to the database that nobody can read
+## TLS for the database connection
 
 When PostgreSQL runs on another machine, add `sslmode=verify-full` and `sslrootcert=/path/to/ca.pem` to `ASTRAFORGE_DATABASE` and `ASTRAFORGE_DATABASE_OWNER`. Without it, someone in the network between could read everything or answer in place of the database. `server check` and the page **System** warn you.
 
@@ -167,7 +169,7 @@ What people give to a chat, and files in tickets, lie in the database. This need
 
 Then run `astraforge --config FOLDER server check`. It writes, reads and deletes a small file. `astraforge --config FOLDER server files` moves what is there already. To move from one outside place to another, name the old one in `ASTRAFORGE_FILES_BEFORE`.
 
-- **On your own servers:** for a test or a small team, stay with the database or use a folder, because neither needs another program. When several servers share the files, use a share or your own S3 storage. We tried it with Garage 2.6.0 on one machine, without TLS and only with invented files. For Garage, set `AWS_REGION` to the `s3_region` of its settings. The address needs `https://`, except on the same machine. MinIO speaks the same way, but its free edition is no longer maintained.
+- **On your own servers:** for a test or a small team, stay with the database or use a folder, because neither needs another program. When several servers share the files, use a share or your own S3 storage. We tried it with Garage 2.6.0 on one machine, without TLS and only with sample files. For Garage, set `AWS_REGION` to the `s3_region` of its settings. The address needs `https://`, except on the same machine. MinIO speaks the same way, but its free edition is no longer maintained.
 - **AstraForge encrypts each file before it leaves the server**, with an own key for each file, and the master key protects these keys. The bucket alone shows nothing, and without the master key nobody can open the files. So the backup of `keys.json` counts for them too. A new master key does not touch the files. If a tool of yours has to read the bucket, set `ASTRAFORGE_FILES_SEALED=no`. Files from before are read as they are, and `server files` encrypts them.
 - Files in the database and the text of chats are not encrypted by AstraForge. Turn on encryption for the disk or the database.
 - Keep the bucket or container private. AstraForge never gives out a link to it. People get each file through AstraForge, which checks their rights every time.
@@ -182,7 +184,7 @@ Set `ASTRAFORGE_SCANNER` to `clamd:HOST:3310` or `clamd:/run/clamav/clamd.ctl`. 
 
 Set `ASTRAFORGE_HISTORY_COPY` to a folder on another disk or share that administrators of the database cannot change. `astraforge --config FOLDER history check` then also finds removed events.
 
-## Update without a pause
+## Zero-downtime update
 
 With containers, two versions can run side by side:
 
