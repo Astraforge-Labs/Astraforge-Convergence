@@ -1,6 +1,7 @@
 #!/bin/sh
 # The version before must keep working on the tables of this version, because both run during a blue-green update.
 # Runs the tests of the version in deploy/previous-version on a database that this version has prepared.
+# That file names a commit of main. A commit that only a feature branch holds is gone when the branch is deleted.
 set -eux
 cd "$(dirname -- "$0")/.."
 : "${ASTRAFORGE_TEST_PG:?the address of a PostgreSQL administrator}"
