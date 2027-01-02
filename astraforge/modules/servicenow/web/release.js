@@ -42,8 +42,14 @@ async function add(r, again) {
     },
   );
 }
+let connected = false;
+/** Asked each time before the releases are shown, so that nobody gets a button that leads nowhere. */
+export async function before() {
+  connected = may("connection.read") && (await get("/connections")).some(c => c.connector === "servicenow");
+}
 export function release(r, again) {
-  return (["asked", "approved", "failed"].includes(r.state) || r.emergency) &&
+  return connected &&
+    (["asked", "approved", "failed"].includes(r.state) || r.emergency) &&
     r.state !== "refused" &&
     may("connection.use")
     ? button("ServiceNow", () => add(r, again))

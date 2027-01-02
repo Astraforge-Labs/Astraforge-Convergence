@@ -38,6 +38,8 @@ export class ApiError extends Error {
 let home = "this PC";
 /** Where data and work are: this PC, or the server of the organization. */
 export const place = () => home;
+/** Nobody decides about what they have asked for. On an own computer there is nobody else. */
+export const askedMyself = item => item.own && home === "the server";
 export function setPlace(edition) {
   home = edition === "server" ? "the server" : "this PC";
 }

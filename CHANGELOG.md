@@ -23,6 +23,11 @@
 
 ### Everything else
 
+- **A legal hold and an investigation can be agreed to.** The page *Second person* did not open for the people who may do that, so both waited for nothing. Whoever asked for an investigation now sees that it waits.
+- **Nobody is offered a decision about what they asked for themselves.** The buttons stood there for a change, a release and an exception, and the server refused them.
+- **The list of releases fits the window,** so *Approve*, *Start* and *Finish* are there without moving the table.
+- **Labels on the arc of your day no longer cover each other,** also when several things happen within minutes.
+- A release shows the ServiceNow button only when ServiceNow is connected.
 - Somebody who has an account already and presses the company sign-in button before connecting it now always reads exactly that, and what to do. It could say that nobody had given them access.
 - **A new role counts at once.** Whoever has the app open gets the new menu within seconds, without signing in again, and reads that their access has changed.
 - **A page that your role does not include says so,** and no longer shows an error about a conversation.

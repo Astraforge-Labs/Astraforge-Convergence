@@ -4,6 +4,7 @@ import json
 import re
 import threading
 import unittest
+from pathlib import Path
 
 from astraforge import access, server
 from astraforge.access import Actor
@@ -354,6 +355,18 @@ class RouteTests(AppCase):
             {f"{r.method} {r.path}": " ".join(r.permissions) for r in server.ROUTES},
             EXPECTED | {k: v for f in facts() for k, v in f.routes.items()},
         )
+
+    def test_whoever_may_agree_can_open_the_page_for_it(self):
+        """A legal hold could never be agreed to, because the page did not open for the people who may do that."""
+        js = Path(server.__file__).parent / "web/js"
+        opens = re.search(
+            r'"Second person",\n\s+"users",\n\s+waiting,\n\s+\[(.*?)\]', (js / "app.js").read_text("utf-8"), re.S
+        )
+        words = (js / "waiting.js").read_text("utf-8")
+        for kind, (rights, *_) in self.app.second.kinds.items():
+            with self.subTest(kind):
+                self.assertLessEqual(set(rights), set(re.findall(r'"([a-z.]+)"', opens[1])))
+                self.assertRegex(words, rf'(?m)^  "?{re.escape(kind)}"?: "')
 
     def test_a_route_without_a_known_permission_stops_the_start(self):
         for permissions in ((), ("made.up",)):

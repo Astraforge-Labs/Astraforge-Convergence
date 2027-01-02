@@ -14,7 +14,16 @@ const KIND = {
   "person.invite": "New person",
   "person.reset": "Sign-in",
   "signin.mappings": "Rights",
+  "signin.passwords": "Sign-in",
+  "person.hand_over": "Rights",
+  "connection.access": "Connection",
+  "connection.write": "Connection",
+  "hold.start": "Legal hold",
+  "hold.end": "Legal hold",
+  "case.open": "Investigation",
   careful: "Sensitive data",
+  purview: "Sensitive data",
+  feed: "Updates",
 };
 
 function decide(w, yes, again) {

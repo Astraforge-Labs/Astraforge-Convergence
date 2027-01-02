@@ -222,22 +222,26 @@ function dayLine({events, settings}, again) {
   const from = Math.max(0, Math.floor(Math.min(settings.from, now, ...timed.map(e => Math.max(0, e.from))))),
     until = Math.min(24, Math.ceil(Math.max(settings.to, now + 0.5, ...timed.map(e => Math.min(24, e.from + 1)))));
   const at = x => Math.max(0, Math.min(100, ((x - from) / (until - from)) * 100)),
+    here = at(now),
+    near = (a, b) => Math.abs(a - b) <= 13.5, // two labels would touch
     ends = [-99, -99, -99];
   const all = [...timed.map(e => ({x: at(e.from), e})), {x: at(now)}].sort((a, b) => a.x - b.x || (a.e ? 1 : -1));
   for (const m of all) {
-    m.row = ends.findIndex(x => m.x - x > 13.5);
-    if (!m.e) m.row = Math.max(0, m.row);
+    m.row = m.e ? ends.findIndex((x, row) => !near(m.x, x) && !(row === 0 && near(m.x, here))) : 0; // the first row is for now
     if (m.row >= 0) ends[m.row] = m.x;
   }
   const marks = all.filter(m => m.row >= 0); // three rows hold what fits, and the rest stands below with its time
   whole.push(...all.filter(m => m.row < 0).map(m => ({...m.e, label: `${m.e.at} ${m.e.title}`})));
-  const item = ({x, e, row}) =>
+  const tight = m => marks.some(o => o !== m && o.row > m.row && near(o.x, m.x));
+  const item = ({x, e, row}, i) =>
     e
       ? h(
           "li",
           {
             class: `day-mark${e.ended || e.from <= now ? " past" : ""}`,
             "data-row": row,
+            "data-tight": tight(marks[i]) ? "" : null, // something stands right below
+            title: e.title,
             "data-edge": x > 86 ? "end" : null,
             vars: {"--at": x.toFixed(2) + "%", "--drop": drop(x).toFixed(0) + "px"},
           },

@@ -161,7 +161,10 @@ class Answer:
         self._cut(note)
         if self.question:
             self.finish = "failed"
-            self.words.append(("\n\n" if "".join(self.words).strip() else "") + str(exc))
+            said = "".join(self.words).strip() or (
+                self.desk.plain() if self.desk.plans else ""
+            )  # what was done comes first
+            self.words = [f"{said}\n\n{exc}" if said else str(exc)]
 
     @staticmethod
     def _waits(progress: dict) -> bool:
