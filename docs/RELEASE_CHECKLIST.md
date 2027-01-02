@@ -4,7 +4,7 @@ For maintainers, before each release. What is not verified goes into [known limi
 
 ## Quality
 
-- [ ] The Check workflow is green for the commit that is released
+- [ ] The Check workflow is green for the commit that is released. It runs by itself for pull requests and `main`, and by hand for other branches
 - [ ] The first start follows the README, in a clean folder, for both editions
 - [ ] Data from the previous version opens, and the previous version still runs on the new tables (`deploy/compatibility.sh`)
 - [ ] The main task in every section completed in a browser, in light and dark, at 1440 and 390 pixels wide
