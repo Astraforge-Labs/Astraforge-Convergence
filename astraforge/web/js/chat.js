@@ -562,9 +562,15 @@ function mood() {
   const last = current?.messages.at(-1);
   if (stopper) return "thinking";
   if (last?.finish === "failed") return "lost";
-  if (current?.objective?.items.some(i => i.state === "waiting for yes")) return "waiting";
+  if (last?.work?.plans?.some(id => asks.has(id))) return "waiting";
   return fresh ? "done" : "ready";
 }
+const asks = new Set(); // the cards on the page that wait for a yes
+document.addEventListener("plan-state", ({detail: {id, waits}}) => {
+  const before = asks.has(id);
+  asks[waits ? "add" : "delete"](id);
+  if (before !== waits && where === "page" && !stopper) robotFeels(waits ? "waiting" : before ? "done" : mood());
+});
 function render() {
   if (where === "page" && folder && !current)
     layout({
@@ -1174,7 +1180,8 @@ async function send(forced, instead, sure, more = {}) {
       painted = 0,
       warning = "",
       progress = null;
-    const parts = [];
+    const parts = [],
+      cards = new Map();
     const reader = response.body.getReader(),
       decoder = new TextDecoder();
     const paint = () => {
@@ -1223,7 +1230,11 @@ async function send(forced, instead, sure, more = {}) {
         if (event.open) going = event.place;
       }
       if (event.type === "plan") {
-        parts.push(planCard(event.plan));
+        const card = planCard(event.plan),
+          old = cards.get(event.plan.id);
+        if (old) parts[parts.indexOf(old)] = card;
+        else parts.push(card);
+        cards.set(event.plan.id, card); // more of the same goes into the card that stands there already
         if (event.plan.status !== "waiting") document.dispatchEvent(new Event("work"));
       }
       if (event.type === "look") {
@@ -1257,7 +1268,7 @@ async function send(forced, instead, sure, more = {}) {
     fresh = true;
     await refresh();
     fresh = false;
-    setTimeout(() => stopper || mood() !== "ready" || robotFeels("ready"), 4500);
+    setTimeout(() => stopper || mood() !== "ready" || robotFeels("ready"), 4500); // joy does not last
     if ((told = warning)) note(warning);
     if (going) await goThere(going);
   } catch (error) {

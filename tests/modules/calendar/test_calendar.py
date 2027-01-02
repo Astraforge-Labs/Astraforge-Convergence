@@ -10,6 +10,7 @@ import time
 import unittest
 
 from astraforge import access
+from astraforge.abilities import Said
 from astraforge.errors import AppError, Forbidden, NotFound, ServiceError
 from astraforge.modules.calendar import ics
 from tests.test_plans import TalkCase
@@ -328,6 +329,39 @@ class InviteTests(CalendarCase):
         with self.assertRaises(AppError):
             self.yes(self.lea, plan)
         self.assertEqual(len(sent), 2)
+
+    def test_a_week_of_invitations_asks_once(self):
+        sent, said = [], Said("Invite kim@example.com each day of the week at two")
+        self.app.notices.mail_settings = lambda: {
+            "host": "mail.example.com",
+            "port": 587,
+            "sender": "a@b.c",
+            "user": "",
+        }
+        self.app.notices.email = lambda to, subject, text, calendar="", reply_to="": sent.append(subject)
+        one = lambda n: {
+            "do": "calendar.invite",
+            "title": f"Review {n}",
+            "starts": f"2027-01-{18 + n}T14:00",
+            "ends": f"2027-01-{18 + n}T15:00",
+            "to": ["kim@example.com"],
+        }
+        with access.acting_as(self.lea):
+            made = [self.app.plans.prepare(one(n), {}, 0, said=said) for n in range(7)]
+            self.assertEqual(len({p["id"] for p in made}), 1)
+            plan = made[-1]
+            self.assertEqual((plan["title"], plan["label"]), ("Send 7 invitations", "Yes to all 7"))
+            self.assertEqual([c["text"] for c in plan["changes"]], [f"Invite to: Review {n}" for n in range(7)])
+            with self.assertRaisesRegex(AppError, "prepared already"):
+                self.app.plans.prepare(one(3), {}, 0, said=said)
+            self.assertEqual(sent, [])
+            with self.assertRaisesRegex(AppError, "More was added"):  # the yes counts only for what was on the card
+                self.app.plans.yes(plan["id"], 6)
+            self.assertEqual(sent, [])
+            self.app.plans.yes(plan["id"], 7)
+            self.assertEqual(len(sent), 7)
+            after = self.app.plans.prepare(one(8), {}, 0, said=said)  # the card was answered, so this is a new one
+            self.assertEqual((after["id"] != plan["id"], after["total"]), (True, 1))
 
     def test_without_a_mail_server_there_is_a_file(self):
         made = self.call(

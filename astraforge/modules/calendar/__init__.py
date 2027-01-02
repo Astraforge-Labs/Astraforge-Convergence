@@ -96,6 +96,7 @@ def invite(d, q: dict) -> None:
         ],
     )
     d.title, d.label = f"Invite {len(to)} {'person' if len(to) == 1 else 'people'} to {title}", "Send the invitation"
+    d.several = "Send {} invitations"
 
 
 def away(d, q: dict) -> None:

@@ -75,6 +75,7 @@ class Said:
         self.offset = 0
         self.undo_previous = False
         self.count, self.done = 0, set()  # changes without a yes in this answer, and what they were
+        self.waiting: dict[str, str] = {}  # by ability: the plan of this answer that waits for a yes
 
     def spoke_of(self, names: list[str], now=False) -> bool:
         """Whether one word of these names came up, in any form. It tells a wrong item from the one that is meant."""
@@ -101,6 +102,7 @@ class Draft:
         self.import_file: str | None = None
         self.objective: str | None = None
         self.why = ""  # why this one waits for a yes in any case
+        self.several = ""  # the title when one answer prepares this more than once, with {} for the number
 
     def add(
         self,
