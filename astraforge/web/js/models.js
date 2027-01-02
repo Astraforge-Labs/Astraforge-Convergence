@@ -247,7 +247,7 @@ function setUp(p, done) {
     [f, more] = limits({sees: !p.local}, !!p.local),
     [r, ruleFields] = rules({}, p.local),
     [share, shareFields] = sharing();
-  const same = models.find(m => m.provider === p.id);
+  const same = models.find(m => m.provider === p.id && (m.team !== "*" || everywhere)); // the key of the organization is not theirs to use
   let known = [];
   if (same && p.key === "required") key.placeholder = `Leave empty to use the key from ${same.name}`;
   const values = () => ({
