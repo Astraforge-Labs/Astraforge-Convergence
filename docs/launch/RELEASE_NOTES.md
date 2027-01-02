@@ -1,6 +1,6 @@
-# Draft: AstraForge Convergence 1.0.0rc1
+# AstraForge Convergence 1.0.0rc1
 
-*A draft. Nothing is released.*
+A release candidate, to try and to comment on. It is not meant for production yet.
 
 Version 0.1 was for one person on one Windows PC. This one also runs on a server for teams.
 
@@ -29,4 +29,9 @@ Make a backup with `python -m astraforge backup FILE`. Then replace the program 
 
 ## Before you rely on it
 
-It is a release candidate, tested against stand-ins. Read [the known gaps](KNOWN_GAPS.md).
+- The automated tests run against stand-ins, on SQLite and PostgreSQL.
+- On 2 January 2027 a script played twelve weeks of an invented company with 23 people through the real pages of the server edition, in Docker on a Windows PC. 155 of 157 scenes worked. One needs a part that was switched off, and in one the question to the AI had two meanings.
+- In that play, a real model from OpenAI answered the questions in the chat. GitLab was a stand-in.
+- Nobody from outside has tested the security, and almost no connection was tried with a real account. The files of this release are not signed.
+
+Start with a test project, and read [the known gaps](KNOWN_GAPS.md).

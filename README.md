@@ -165,7 +165,7 @@ Two parts are optional and off: [the security lab](lab/README.md), and [the way 
 This is a release candidate. Its tests run against stand-ins, on SQLite and PostgreSQL. These things have not happened yet:
 
 - A measured test with real AI models. It has been tried with GPT Sol and a small Qwen model, and nobody has counted how often each picks the right look or change.
-- A test with a real account of any calendar, code host, sign-in provider or connected service.
+- A test with a real account of any calendar, code host or connected service. Of the sign-in providers, only Entra ID was tried, with one person in a test tenant.
 - A review by a second person, and a penetration test.
 - Use by a real team for daily work.
 

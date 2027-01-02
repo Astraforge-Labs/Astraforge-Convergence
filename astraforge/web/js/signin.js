@@ -64,7 +64,11 @@ function signIn() {
     [
       field("Email address", email),
       field("Password", password),
-      field("Authenticator code", second, "Lost your phone? Type a recovery code."),
+      field(
+        "Authenticator code",
+        second,
+        "The 6 digits that your authenticator app or password manager shows for AstraForge. Lost it? Type a recovery code.",
+      ),
     ],
     "Sign in",
     async () => {

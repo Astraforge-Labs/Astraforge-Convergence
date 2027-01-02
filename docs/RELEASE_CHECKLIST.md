@@ -66,7 +66,7 @@ Results below are for **1.0.0rc1**, checked on 1 January 2027 on Linux with Pyth
 - [x] Other websites, other addresses and requests without the launch key are refused
 - [x] The page allows no outside scripts and never builds HTML from text
 - [x] The security lab finds ten planted weaknesses, and none in the app
-- [x] 253 points of OWASP ASVS 5.0 reviewed. The 10 gaps are listed
+- [x] 253 points of OWASP ASVS 5.0 reviewed. The 3 gaps are listed
 - [x] Two builds from the same source are equal, with a parts list, and a changed package is refused
 - [ ] The release is signed with a key that is kept offline
 - [ ] **A penetration test**
