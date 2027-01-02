@@ -5,20 +5,18 @@ cd "$(dirname -- "$0")"
 [ "${CI:-}" = true ] || { echo "This deletes the AstraForge volumes on this machine. Set CI=true to run it."; exit 1; }
 trap 'docker compose ps -a; docker compose logs --tail 60 app proxy' EXIT
 docker compose --profile admin down --volumes >/dev/null 2>&1 || true
-install -d -m 700 secrets
-openssl rand -hex 24 > secrets/postgres_password
-chmod 644 secrets/postgres_password
-sudo install -d -o 10001 -m 700 backups
-printf 'ASTRAFORGE_HOST=localhost\nASTRAFORGE_ADDRESS=127.0.0.1\n' > .env   # GitHub's machines use port 443 on another local address
-docker compose build --quiet app
-docker compose run --rm setup
-docker compose up --detach --wait || { sudo ss -ltnp; sleep 20; docker compose up --detach --wait; }   # test machines sometimes hold port 443 for a moment
+sudo rm -rf .env secrets backups
+sh start.sh > first || { cat first; sudo ss -ltnp; sleep 20; sh start.sh > first; }   # test machines sometimes hold port 443 for a moment
+cat first
+grep -E 'enter this code: [^ ]{8,}$' first
 ready() { curl --silent --show-error --insecure --fail --retry 20 --retry-delay 2 --retry-all-errors https://localhost/health/ready; }
 ready
 curl --silent --insecure https://localhost/ | grep signin.js
 test "$(curl --silent --insecure --output /dev/null --write-out '%{http_code}' https://localhost/api/projects)" = 401
 docker compose logs app | grep '/#setup'
 docker compose exec -T app sh -c '! ls /owner/owner.env && ! touch /app/x'
+sh start.sh && ! sh start.sh other.example.com   # a second start changes nothing, and the address stays
+pwsh -NoProfile -File start.ps1 | tee second && grep -q 'runs at https://localhost' second
 docker compose run --rm admin server check
 docker compose run --rm admin backup /backups/one.dump
 docker compose stop app

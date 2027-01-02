@@ -1,11 +1,5 @@
 # Changelog
 
-## Next
-
-- **A robot shows what the AI is doing.** It stands on the home page and beside the chat. Without an AI model it is a small television that sleeps on the floor, with a button that leads to the models. When the first model is connected it plugs itself in, jumps up on its boosters, turns over and lands on its feet. It reads along while you write, thinks, asks for your yes, is happy when something is done, and says when the model gave no answer.
-- **One yes for many of the same.** When the AI makes the same kind of change several times in one answer, such as an invitation for each day of a week, they stand on one card. Earlier each of them asked again. Your yes counts only for what the card has shown, and each deletion keeps its own card.
-- The robot is never in the way: it stands still for people who want less movement and on computers without a graphics chip, rests when nothing happens, and *Settings, Appearance* hides it. It is drawn in your browser, and nothing is loaded from elsewhere.
-
 ## 1.0.0rc1, 2 January 2027
 
 ### The chat does the work
@@ -26,6 +20,12 @@
 - **Keys never stand in the chat.** When something needs one, the chat opens a secure form.
 - **One card for what is open** instead of a new one each time, and a question before the same work is done twice.
 - A project goal counts the real tickets, and is done only when they are.
+
+### The assistant on the page
+
+- **A robot shows what the AI is doing.** It stands on the home page and beside the chat. Without an AI model it is a small television that sleeps on the floor, with a button that leads to the models. When the first model is connected it plugs itself in, jumps up on its boosters, turns over and lands on its feet. It reads along while you write, thinks, asks for your yes, is happy when something is done, and says when the model gave no answer.
+- **One yes for many of the same.** When the AI makes the same kind of change several times in one answer, such as an invitation for each day of a week, they stand on one card. Earlier each of them asked again. Your yes counts only for what the card has shown, and each deletion keeps its own card.
+- The robot is never in the way: it stands still for people who want less movement and on computers without a graphics chip, rests when nothing happens, and *Settings, Appearance* hides it. It is drawn in your browser, and nothing is loaded from elsewhere.
 
 ### Everything else
 

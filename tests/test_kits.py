@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """The folders for each way to install, the pipeline template and the demonstration with teams."""
 
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,6 +62,81 @@ class GuideTests(unittest.TestCase):
                             for h in re.findall(r"(?m)^#+ (.+)$", found.read_text(encoding="utf-8"))
                         }
                         self.assertIn(part, heads)
+
+
+class StartTests(unittest.TestCase):
+    """The start scripts with a simulated Docker. `deploy/container/test.sh` runs them with the real one on GitHub."""
+
+    DOCKER = """import pathlib, sys
+here, said = pathlib.Path(__file__).parent, " ".join(sys.argv[1:])
+with open(here / "log", "a") as log: log.write(said + "\\n")
+if "test -f /config/astraforge.env" in said: sys.exit(not (here / "made").exists())
+if said.endswith("server check") and (here / "old").exists(): sys.exit("The database is older than this version.")
+if said.endswith("run --rm -T setup"): (here / "made").touch()
+if " logs " in said: print("Listening\\nNobody can sign in yet. Open https://localhost/#setup and use this code once:\\nCODE-1234")
+"""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.bin = Path(folder.name) / "my kit", Path(folder.name) / "bin"
+        self.folder.mkdir()
+        self.bin.mkdir()
+        for name in ("start.sh", "start.ps1"):
+            shutil.copy(ROOT / "deploy/container" / name, self.folder)
+        (self.bin / "docker.py").write_text(self.DOCKER, encoding="utf-8")
+        windows = os.name == "nt"
+        command = self.bin / ("docker.cmd" if windows else "docker")
+        command.write_text(
+            f'@"{sys.executable}" "%~dp0docker.py" %*\n'
+            if windows
+            else f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/docker.py" "$@"\n'
+        )
+        command.chmod(0o755)
+        self.how = (
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(self.folder / "start.ps1")]
+            if windows
+            else ["sh", str(self.folder / "start.sh")]
+        )
+
+    def start(self, *name):
+        env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
+        done = subprocess.run([*self.how, *name], capture_output=True, text=True, env=env, timeout=120)
+        return done.returncode, done.stdout + done.stderr
+
+    def test_the_first_start_sets_up_and_the_next_one_only_starts(self):
+        code, said = self.start()
+        self.assertEqual(code, 0, said)
+        self.assertIn("https://localhost/#setup and enter this code: CODE-1234", said)
+        self.assertEqual(
+            (self.folder / ".env").read_bytes(), b"ASTRAFORGE_HOST=localhost\nASTRAFORGE_ADDRESS=127.0.0.1\n"
+        )
+        password = (self.folder / "secrets/postgres_password").read_bytes()
+        self.assertRegex(password, rb"\A[0-9a-f]{48}\Z")
+        self.assertEqual(self.start()[0], 0)
+        self.assertEqual((self.folder / "secrets/postgres_password").read_bytes(), password)
+        log = (self.bin / "log").read_text()
+        self.assertEqual((log.count("run --rm -T setup\n"), log.count("up --detach --wait")), (1, 2))
+
+    def test_a_newer_version_saves_a_backup_before_it_updates(self):
+        (self.bin / "made").touch()
+        self.assertEqual(self.start()[0], 0)
+        self.assertNotIn("backup /backups", (self.bin / "log").read_text())
+        (self.bin / "old").touch()
+        self.assertEqual(self.start()[0], 0)
+        steps = [
+            next((n for n in ("before-update", "server update", "up --detach") if n in line), "")
+            for line in (self.bin / "log").read_text().splitlines()
+        ]
+        self.assertEqual([s for s in steps if s], ["up --detach", "before-update", "server update", "up --detach"])
+
+    def test_a_server_for_a_team_keeps_its_address(self):
+        self.assertEqual(self.start("astraforge.example.com")[0], 0)
+        self.assertEqual((self.folder / ".env").read_bytes(), b"ASTRAFORGE_HOST=astraforge.example.com\n")
+        code, said = self.start("other.example.com")
+        self.assertEqual(code, 1)
+        self.assertIn("set up as astraforge.example.com", said)
+        self.assertEqual(self.start("astraforge.example.com")[0], 0)
 
 
 class PipelineTests(unittest.TestCase):

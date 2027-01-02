@@ -1,4 +1,4 @@
-# Architecture of the team edition
+# Architecture
 
 ## Purpose
 
@@ -10,10 +10,10 @@ It goes deep in four places: application catalogue, fix verification, change rev
 
 | Subject | Decision |
 | --- | --- |
-| Editions | One codebase. `personal`: one person, Windows, SQLite, no packages. `server`: many people, PostgreSQL, packages from the `server` extra |
+| Editions | One codebase. `personal`: one person, SQLite, no packages. `server`: many people, PostgreSQL, packages from the `server` extra |
 | Choosing the edition | `ASTRAFORGE_DATABASE` holds a PostgreSQL address: server. Not set: personal. Server code is imported only in the server edition |
 | Routes | One table of route functions for both editions. A route declares its permission. A route without one is an error at start |
-| Web server | Personal: the current local server. Server: a WSGI adapter for the same routes under waitress, behind a TLS proxy |
+| Web server | Personal: a small local server. Server: a WSGI adapter for the same routes under waitress, behind a TLS proxy |
 | Database access | `Database` stays the only way to data. Plain SQL that runs on both. Differences live in one dialect class. Migrations are numbered and only go forward |
 | Database changes | Must work with the running version and the one before it. Remove a column one release after its last use |
 | Structure | organization, division, team, project. Projects, models, connections, scans and approvals carry `team_id`. Their parts, such as tasks and findings, follow their parent. Conversations, drafts, approvals and jobs belong to one person |
@@ -23,7 +23,7 @@ It goes deep in four places: application catalogue, fix verification, change rev
 | Connections | They belong to a team, or to one person with `personal`. What works for the team while people are away refuses a personal one (`Connectors.shared`) |
 | Outside access to a record | Return "not found", never "forbidden", so that names do not leak |
 | Personal edition access | One built-in person with every permission, using the same code path |
-| Roles | Sets of named permissions. The 17 built-in roles are data, and an organization can copy and change them. Nobody can give a right that they do not hold, except organization administrators |
+| Roles | Sets of named permissions. The 24 built-in roles are data, and an organization can copy and change them. Nobody can give a right that they do not hold, except organization administrators |
 | Own work | The author of a change cannot approve it, whatever roles they hold |
 | Sign-in | OIDC with code flow and PKCE. SAML through Keycloak. Local accounts with Argon2id and a time-based code, for setup and emergencies |
 | Sessions | Random token, only its SHA-256 stored. 8 hours, 30 minutes idle, new token after sign-in and after a change of rights |
@@ -35,9 +35,10 @@ It goes deep in four places: application catalogue, fix verification, change rev
 | History | Add-only events with person, time, team, action, before and after, linked by hash. Copied to outside storage when set |
 | AI | A person sees only models that their team may use. Record model, person, team, size and purpose, and never the text unless the organization turns that on |
 | ChatGPT plan sign-in | Personal edition only |
-| Findings | Imported results are the main source. Own rules fill gaps |
+| Findings | Imported results are the main source. Built-in rules fill gaps |
+| Changes through the AI | The model names an ability and what it should do. `abilities/plans.py` turns that into exact requests, `abilities/rules.py` decides whether they wait for a confirmation, and each one runs through the same route and permission check as a click |
 | Time | Stored in UTC, shown in the person's time zone |
-| Interface | The current modules, `h()`, theme variables and content security policy |
+| Interface | Plain JavaScript modules, `h()`, theme variables and content security policy |
 
 ## Allowed packages, server edition only
 
@@ -53,11 +54,11 @@ Versions are pinned with hashes in `requirements-server.txt`. For tests only: Py
 
 ## Built-in roles
 
-Executive, Manager, Product owner, Scrum master, Developer, QA engineer, DevOps engineer, Tech lead, App development lead, Security champion, AppSec lead, Cloud security reviewer, Auditor, Compliance, Access administrator, Integration owner, Platform administrator.
+Member, Executive, Manager, Product owner, Scrum master, Developer, QA engineer, DevOps engineer, Tech lead, App development lead, Security champion, AppSec lead, Cloud security reviewer, Auditor, Legal and investigations, Compliance, Intern, Support agent, Team owner without code, Partner from outside, Access administrator, IAM administrator, Integration owner, Platform administrator.
 
 The table in `tests/test_people.py` lists what each may do. A right is added only when two roles differ in it, or when an attack needs it. `WITH` in `access.py` says which right needs another one.
 
-A strong right (deciding, releasing alone, anything for the whole organization) is given with a second administrator, see `second.py`.
+A privileged permission (deciding, releasing alone, anything for the whole organization) is given with a second administrator, see `second.py`.
 
 - New projects are private to their team. Managers see tickets of their teams. Executives see totals only, and not of teams with fewer than four people.
 - Auditors and compliance read. An auditor's access has an end date.

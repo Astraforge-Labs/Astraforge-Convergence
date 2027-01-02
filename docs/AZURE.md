@@ -43,7 +43,7 @@ Rough size of each stage. Look up prices in the Azure price calculator before yo
 6. With `direct`: bind your domain and a managed certificate to the container app.
 7. Read the first setup code in Log Analytics: `ContainerAppConsoleLogs_CL | where Log_s contains "setup"`.
 
-## Updates without a pause
+## Zero-downtime updates
 
 `deploy/azure/release.sh` runs two releases side by side.
 

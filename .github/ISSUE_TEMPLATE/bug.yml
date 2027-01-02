@@ -9,7 +9,7 @@ body:
     attributes: { label: Steps to see it }
     validations: { required: true }
   - type: input
-    attributes: { label: AstraForge, Windows and Python versions }
+    attributes: { label: Edition (personal or server), AstraForge version and operating system }
     validations: { required: true }
   - type: checkboxes
     attributes:

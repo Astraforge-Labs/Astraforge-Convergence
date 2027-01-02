@@ -1,196 +1,147 @@
 # AstraForge Convergence
 
-An open-source workspace for planning, building, checking and releasing software, with the AI model you choose. Run it on your own PC, or on a server for your teams. Keep the parts you need and change the rest.
+AstraForge Convergence is an open-source, self-hosted workspace for software teams. It brings planning, code, security findings, releases and identity work into one place, and lets you work on all of it in plain language with the AI model of your choice.
 
-![The first page with the line of the day, the question, and an own list](docs/images/home.png)
+Ask "what is late, and who has it?", attach a project plan and have it turned into sprints and tickets, or ask which critical issues still block a release. Every page also works by hand, without AI.
 
-**Say what you need, in your own words.** The AI looks it up in your work and in the tools that you have connected, opens the right page, or puts a view together. It makes small changes at once and puts an Undo beside them. It asks you before it sends a message to people, changes something in another tool, or does something that cannot be taken back. Every page also works by hand and without AI.
+![The home page with the day, the assistant and a personal to-do list](docs/images/home.png)
 
-![One message becomes a project with a sprint and three tickets, closes a ticket, and puts a call on the own list, each with an Undo](docs/images/chat.png)
+> ### Project status: release candidate (1.0.0rc1)
+>
+> Use it for evaluation and for test projects, **not for production or confidential data yet**.
+>
+> - The automated tests pass on SQLite and PostgreSQL. Most external services were tested against simulated APIs, not live accounts.
+> - There has been no independent security review and no penetration test.
+> - There is no warranty and no guaranteed support.
+>
+> [Known limitations](docs/launch/KNOWN_GAPS.md) lists everything that has not been verified. Feedback is welcome in [Issues](https://github.com/Astraforge-Labs/Astraforge-Convergence/issues).
 
-*Pictures in this file show invented data, and the answers in them come from a stand-in for a model.*
+## Choose your edition
 
-| Section | What it does |
-| --- | --- |
-| **Home** | Your day, your own list, what waits for you, and one place to ask. Answers link to the exact items, and the AI sees only what you may see |
-| **Your plan becomes a project** | Give the chat an Excel or CSV file from MS Project, Excel or Jira. Phases, sprints, tickets, owners, dates and states are there after one yes |
-| **Files and documents** | Give the chat a PDF, Word, Excel or PowerPoint file or a picture. Get documents and tables back, save them as Word, Excel or PDF, and find everything again under My files |
-| **Goals** | Work that goes on for days: from a finding to its owner, the fix, the proof and the release |
-| **Views** | Pages with numbers, lists, boards and a burndown with a forecast, by asking or by hand. Pin, share, print, or make a report |
-| **Calendar** | Your events with Outlook or Google, sprints, freezes, releases, and who is away |
-| **Astra Orchestrator** | Backlog, sprints and a drag-and-drop board with your own states, fields and rules. Two-way sync with Jira and Azure Boards |
-| **Astra Workbench** | Edit files of a repository, ask AI for a change, review it, and create a draft pull request |
-| **Astra Cops** | Scan a branch, import results of other scanners, follow each issue to its deadline, and prove that a fix worked |
-| **Patching** | What is old in your repositories and on your machines, what attackers use now, and when an update fits |
-| **Astra Deploy** | Build pipeline files, review infrastructure changes, and release only what was approved and tested |
-| **Reports and Evidence** | Totals with a written definition, and signed evidence for an audit |
-| **Connections** | 45 services through one simple format |
+Both editions are the same code. You can start with the personal edition and move your work to a server later.
 
-> **Not sure which way fits you?** [Start here](docs/START_HERE.md): your own computer, a server on Linux, on Windows, with containers or in Azure, or your own pipeline. Each has its own folder and guide.
-
-## See it in ten minutes
-
-You need a computer with [Python 3.11 or newer](https://www.python.org/downloads/). No key and no account.
-
-1. Download this repository (Code, then Download ZIP) and extract it.
-2. On Windows, double-click `Start-Astraforge.cmd`. On Linux or macOS, open a terminal in the folder and run `python3 -m astraforge`. Your browser opens.
-3. The workspace is empty and yours. The first page lists the first steps.
-
-**Look around with invented data first.** In the folder, run `python docs/demo/shop.py` (on Linux and macOS `python3`). It opens a separate copy with an online shop: a running sprint, two scans and six weeks of history. It never touches your own workspace. [The tour](docs/demo/README.md) shows what to look at.
-
-Keep the black window open while you use AstraForge, and close it to stop.
-
-## Two editions, one code
-
-| | On your PC | On a server |
+| | Personal edition | Server edition |
 | --- | --- | --- |
-| For | One person | Teams, up to a few hundred people at once |
-| Needs | Python, nothing else | Linux, Windows Server or containers, and PostgreSQL |
-| Sign-in | The browser that the launcher opened | Password and authenticator, or your company sign-in (Entra ID, Okta, Keycloak and others), with provisioning |
-| Rights | Everything | 24 roles, or your own, in a team, a division or everywhere. Teams do not see each other's work, and tickets, projects and issues can be confidential |
-| Start | `Start-Astraforge.cmd` | [docs/SERVER.md](docs/SERVER.md), or [docs/AZURE.md](docs/AZURE.md) |
+| **For** | One person on one computer | Teams, with accounts and permissions |
+| **Runs on** | Windows 10 or 11, macOS, Linux | Docker, Linux, Windows Server 2022 or newer, Azure |
+| **You need** | Python 3.11 to 3.13. Nothing else | Docker with Compose, **or** Python and PostgreSQL 15 to 17 |
+| **Hardware** | Any recent computer | 2 CPU cores, 4 GB memory, 40 GB disk for up to about 300 concurrent users |
+| **Sign-in** | None. Only this computer can reach it | Password with an authenticator app, or single sign-on (Entra ID, Okta and other OpenID Connect providers) |
+| **Database** | SQLite, built in | PostgreSQL with row-level security |
+| **Time to start** | About 2 minutes | About 10 minutes for a trial |
+| **Cost** | Free | Free |
 
-Work from a PC can move into a team later.
+An AI model is optional. You can add one after the start: an API key, a ChatGPT plan (personal edition only), or a local model with Ollama or LM Studio.
 
-![A file in the chat, and the table that came back](docs/images/files.png)
+## Start the personal edition
 
-![The planning board](docs/images/board.png)
+**Option 1: download and open**
 
-## Use your own AI model
+1. Install [Python](https://www.python.org/downloads/) 3.11 or newer, if you do not have it.
+2. [Download the ZIP](https://github.com/Astraforge-Labs/Astraforge-Convergence/archive/refs/heads/main.zip) and extract it.
+3. On Windows, double-click `Start-Astraforge.cmd`. On macOS or Linux, run `python3 -m astraforge` in the folder.
 
-Open **Models**, then **Add model**. You can add several and switch between them in any conversation.
+Your browser opens with an empty workspace. Keep the window with the program open while you use it, and close it to stop.
 
-| What you have | Choose | What to do |
-| --- | --- | --- |
-| OpenAI API key | OpenAI | Paste the key, then press Find models. |
-| ChatGPT plan | ChatGPT plan | Sign in on OpenAI's page and allow AstraForge to use your plan. No API key is needed. Your plan's limits apply. |
-| Claude API key | Claude (Anthropic) | Paste a key from the Claude Console. |
-| Gemini, Mistral, DeepSeek or OpenRouter key | The matching name | Paste the key, then press Find models. |
-| Azure OpenAI | Azure OpenAI | Enter your resource address, key and deployment name. |
-| No account, free on this PC | Ollama or LM Studio | Start the program, download a model in it, then press Find models. |
-| Anything else that is OpenAI-compatible | Other compatible service | Enter the address ending in `/v1`, and a key if it needs one. |
+**Option 2: one command, without installing Python**
 
-Press **Test model** afterwards. It sends one short message, which online providers may charge for.
+With [uv](https://docs.astral.sh/uv/getting-started/installation/), which downloads Python by itself:
 
-**Can I use my Claude Pro or Max plan?** No. Anthropic does not allow other apps to use those sign-ins, so Claude needs an API key, which is billed separately.
-
-**Which model works best?** The strongest one you can connect. It chooses the right step more often and asks less. In our own first use, OpenAI's GPT Sol understood far more than a small Qwen model on a PC. Use a local model when your organization does not let its data leave.
-
-**Which local model should I pick?** One that fits your graphics memory. Set **Limits** to a context size the model and your PC can handle. If answers are cut off, raise Longest answer.
-
-## Connect your services
-
-Open **Connections**, choose a service and paste its key. Use a key with the fewest permissions you need.
-
-| Category | Services |
-| --- | --- |
-| Build and release | Argo CD, CircleCI, HCP Terraform, Jenkins, Octopus Deploy |
-| Identity | Auth0, CyberArk PAM, Microsoft Entra ID, Okta, SailPoint Identity Security Cloud |
-| Planning and code | Azure DevOps, Confluence Cloud, GitHub, GitLab, Jira Cloud, Linear, Notion |
-| Secrets | Azure Key Vault, HashiCorp Vault |
-| Cloud | Microsoft Azure, Cloudflare, DigitalOcean |
-| Testing | BrowserStack, TestRail |
-| Data | Databricks, Power BI |
-| Monitoring | Datadog, Grafana, Prometheus, Sentry |
-| Security operations | Microsoft Defender XDR, Tenable Vulnerability Management |
-| Application security | OWASP Dependency-Track, GitGuardian, Snyk, SonarQube |
-| IT service | Freshservice, Jira Service Management, PagerDuty, ServiceNow |
-| Collaboration | HubSpot, Miro, Slack |
-| AI tools | Hugging Face, Langfuse |
-
-Most connections only read. A few can also create an issue, an incident or a message. AstraForge shows you exactly what will be sent and waits for your approval each time.
-
-These connections were built from each service's published API description and tested against simulated replies. **They have not been tested against live accounts yet.** [docs/CONNECTORS.md](docs/CONNECTORS.md) lists every action and shows how to add a service with one JSON file.
-
-Jira and Azure Boards can also stay in sync with a board in both directions. Workbench, Cops and Deploy work with GitHub, GitLab and Azure Repos. [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) explains both, and signing in instead of using a key.
-
-For GitHub, use a [fine-grained token](https://github.com/settings/personal-access-tokens) for the repositories you choose:
-
-| Permission | Level | Used for |
-| --- | --- | --- |
-| Contents | Read and write | Open files, create a branch |
-| Pull requests | Read and write | Create draft pull requests |
-| Actions | Read and write | Show test results and runs, start a run |
-| Commit statuses | Read | Show results from other test services |
-| Issues | Read and write | Import issues to the board, create an issue |
-| Workflows | Read and write | Only if you publish pipeline files |
-
-## Compare a fix branch
-
-Scan `main`, scan the fix branch, then open **Compare branches**. AstraForge separates a real fix from a deleted file and from a finding that was only silenced with a comment. If either scan was incomplete, nothing is marked as fixed.
-
-"Fixed" means the same checks no longer find the problem. The built-in rules look for common mistakes and do not replace a full scanner. Import SARIF files from CodeQL, Semgrep, Snyk or others to compare their results too.
-
-In VS Code, install Microsoft's SARIF Viewer extension to see another scanner's file in the editor. To scan a folder from its terminal, or in a pipeline:
-
-```powershell
-python -m astraforge scan C:\code\my-app --fail-on high
+```sh
+uvx --from https://github.com/Astraforge-Labs/Astraforge-Convergence/archive/refs/heads/main.zip astraforge
 ```
 
-## Run your tests here
+**Explore it with sample data.** In the extracted folder, run `python docs/demo/shop.py` (`python3` on macOS and Linux). It opens a separate copy with a sample online shop: a running sprint, security scans and six weeks of history. Your own workspace is not touched. [The tour](docs/demo/README.md) takes five minutes.
 
-On a PC, **Local tests** beside a project runs the tests of a folder and shows the results next to the tickets that they name. They run on a copy, without a network, without your keys and with a time limit. Linux needs nothing for this. On Windows and macOS it uses Docker Desktop, with an image that is there already. From a terminal:
+## Start the server edition
 
-```powershell
-python -m astraforge test C:\code\my-app
-```
+You need [Docker Desktop](https://docs.docker.com/get-docker/), or Docker with Compose on Linux. Download and extract the ZIP as above.
 
-These results never count as proof for a release, because the folder can hold changes that are in no commit.
+| System | Command |
+| --- | --- |
+| Windows | Double-click `Start-Server.cmd` |
+| macOS, Linux | `sh deploy/container/start.sh` |
 
-## Reports
+The script builds the containers, sets up PostgreSQL and starts everything at **https://localhost**. It then shows a one-time code. Open the address it names, enter the code and create the first administrator. You need an authenticator app on your phone for the second factor.
 
-![Reports with a definition and a table for each chart](docs/images/reports.png)
+Your browser warns about the certificate, because it was created on your own computer. That is expected for a local trial.
 
-Each chart says what it counts and can turn into a table. There are no numbers about single people, and teams with fewer than four members stay hidden. See [docs/OPERATING.md](docs/OPERATING.md).
+**For your team:** run the same script with the name of your server, for example `sh deploy/container/start.sh astraforge.example.com`. Caddy then obtains a public certificate. [Choose an installation](docs/START_HERE.md) compares containers, Linux, Windows Server and Azure, and [the server guide](docs/SERVER.md) covers backup, updates and single sign-on.
 
-## Your data and safety
+## First steps
 
-- On a PC, everything is stored in `%LOCALAPPDATA%\Astraforge`. On a server, it is in your database. There is no tracking.
-- Keys are encrypted: for your Windows account on a PC, and with a master key outside the database on a server. On Linux and macOS, the PC edition protects them by file permissions only.
-- Your text goes to the AI provider you choose. Dependency scans send package names and versions to [osv.dev](https://osv.dev). Patching also asks [deps.dev](https://deps.dev) for versions and [endoflife.date](https://endoflife.date) for the end of support, and reads the public list of attacked weaknesses from CISA. Connections talk to the service you connected. Nothing else leaves.
-- A change in an outside service is shown first and waits for your approval.
-- Never put the PC edition on a network. It has no accounts.
-- [SECURITY.md](SECURITY.md) says what AstraForge protects against and what not. [The review](docs/security/ASVS.md) lists the proof and the known gaps.
+1. **Connect an AI model** under **Set up, AI models**. The strongest model you can connect gives the best results. Use a local model when your data must not leave your network.
+2. **Ask for something** on the home page, or attach an Excel or CSV project plan and write "set up this project".
+3. **Connect a service** such as GitHub, Jira or ServiceNow under **Set up, Connections**. Use a token with the fewest permissions.
 
-## Make it your own
+## What it can do
 
-**Leave out, replace or add whole parts.** Reports, evidence, goals, patching, the calendar, ticket rules, watched repositories, ServiceNow, the Jira and Azure Boards sync, and the improvement pipeline are modules: delete the folder and the rest still works. [docs/MODULES.md](docs/MODULES.md) shows how, with a complete example.
+![One message becomes a project with a sprint and tickets, each change with an Undo](docs/images/chat.png)
 
-Change the name and colour in **Settings**. Add a service with [one JSON file](docs/CONNECTORS.md), a pipeline starter in `astraforge/starters`, or a scanner rule in `astraforge/rules.py`. [CONTRIBUTING.md](CONTRIBUTING.md) says which file does what. The API is described in [docs/openapi.json](docs/openapi.json).
+*The pictures show sample data and simulated AI answers.*
 
-Two parts are optional and off: [the security lab](lab/README.md), and [the way from feedback to a change with an AI model](docs/IMPROVE.md).
+| Area | Capabilities |
+| --- | --- |
+| **AI chat** | Looks up and changes work in plain language, across every area below. Reads and writes Word, Excel and PDF files |
+| **Planning** (Astra Orchestrator) | Backlog, sprints, boards with your own states, fields and rules. Two-way sync with Jira and Azure Boards |
+| **Code** (Astra Workbench) | Edit repository files, ask for a change, review it and open a draft pull request |
+| **Security** (Astra Cops) | Scan branches, import SARIF and other scanner results, track remediation deadlines and verify that a fix worked |
+| **Releases** (Astra Deploy) | Pipeline templates, infrastructure change review, approvals, freezes and signed evidence |
+| **Patching** | Outdated and actively exploited components in repositories and on machines |
+| **Governance** | Role-based access control, separation of duties, access reviews, legal hold and a tamper-evident audit trail |
+| **Identity** | Single sign-on, SCIM 2.0 provisioning, and connections to Entra ID, Okta, SailPoint and CyberArk |
+| **Calendar, goals, reports** | Your day, long-running goals, dashboards and a burndown with a forecast |
+| **Connections** | [45 services](docs/CONNECTORS.md), each described in one JSON file |
 
-## What was not tested yet
+## Technical decisions
 
-This is a release candidate. Its tests run against stand-ins, on SQLite and PostgreSQL. These things have not happened yet:
+| Decision | Reason |
+| --- | --- |
+| **The model proposes, the application decides** | The AI returns a structured request. The application checks it with your own permissions, like a click. Fixed rules, never the model, decide whether it needs confirmation |
+| **Undo instead of constant confirmation** | Reversible changes that you asked for run at once and can be undone. Messages to people, changes in other systems and anything irreversible wait for your confirmation |
+| **Untrusted content gives no orders** | Files, web pages, emails and titles written by others can carry prompt injection. After reading them, the AI changes only what you named yourself |
+| **Python standard library only** in the personal edition | Nothing to install and a small supply chain. The server edition adds five packages and their dependencies, pinned by version and hash |
+| **SQLite and PostgreSQL** | No database administration for one person. On a server, PostgreSQL row-level security enforces team separation a second time, below the application |
+| **No front-end build and no CDN** | Plain JavaScript modules under a strict content security policy. The browser loads nothing from third parties |
+| **Modules you can remove** | Calendar, goals, reports, patching, sync and others are folders. Delete one, and the rest keeps working |
 
-- A measured test with real AI models. It has been tried with GPT Sol and a small Qwen model, and nobody has counted how often each picks the right look or change.
-- A test with a real account of any calendar, code host or connected service. Of the sign-in providers, only Entra ID was tried, with one person in a test tenant.
-- A review by a second person, and a penetration test.
-- Use by a real team for daily work.
+More in [the architecture](docs/ARCHITECTURE.md) and [the threat model](docs/security/THREAT_MODEL.md).
 
-Start with a test project. The full list is in [docs/launch/KNOWN_GAPS.md](docs/launch/KNOWN_GAPS.md).
+## Your data
 
-## All guides
+- The personal edition stores everything on your computer: `%LOCALAPPDATA%\Astraforge` on Windows, `~/.local/share/astraforge` elsewhere. The server edition stores it in your PostgreSQL database, and files optionally in S3 or Azure Blob Storage.
+- There is no telemetry.
+- Data leaves your system only for what you use: your AI provider receives your questions and the content needed to answer them, and connected services receive your requests. Dependency and patch checks send package names and versions to [osv.dev](https://osv.dev), [deps.dev](https://deps.dev) and [endoflife.date](https://endoflife.date), and read the list of exploited vulnerabilities from CISA. Optional integrations such as Microsoft Purview or a log export send data where you point them.
+- Saved keys are encrypted. In the personal edition on macOS and Linux, only file permissions protect them.
+- Never expose the personal edition to a network. It has no accounts.
+
+## What has been verified
+
+| Integration | Simulated tests | Live test |
+| --- | --- | --- |
+| OpenAI | Yes | A 12-week simulated organization, 13 questions in the chat |
+| Microsoft Entra ID single sign-on | Yes | One test tenant |
+| Keycloak (OpenID Connect and SAML) | Yes | Real server, in each test run |
+| Docker, Linux, Windows Server installation | | Installed, updated and restored in each test run |
+| Azure deployment | Template checks only | No |
+| Okta, SailPoint, SCIM provisioning from Entra ID | Yes | No |
+| GitHub, GitLab, Jira, Azure DevOps, ServiceNow and the other connections | Yes | No |
+| Other AI providers | Yes | No |
+
+## Documentation
 
 | Guide | For |
 | --- | --- |
 | [Guide by role](docs/GUIDE.md) | Everyone |
-| [Server](docs/SERVER.md), [Azure](docs/AZURE.md), [provisioning](docs/PROVISIONING.md), [running it over time](docs/OPERATING.md) | Whoever runs the server |
-| [Connections](docs/CONNECTORS.md), [sync, code hosts and pipelines](docs/INTEGRATIONS.md) | Whoever connects services |
-| [Releases, and what your DevOps tool does](docs/RELEASES.md) | Whoever releases software |
-| [Threat model](docs/security/THREAT_MODEL.md), [security review](docs/security/ASVS.md) | Security |
-| [Modules](docs/MODULES.md) | Whoever changes the app |
-| [Versions and support](docs/SUPPORT.md), [roadmap](docs/ROADMAP.md) | Whoever decides to use it |
+| [Installation options](docs/START_HERE.md), [server](docs/SERVER.md), [Azure](docs/AZURE.md), [operations](docs/OPERATING.md) | Whoever runs a server |
+| [Administration](docs/ADMIN.md), [single sign-on and provisioning](docs/PROVISIONING.md) | Administrators |
+| [Connections](docs/CONNECTORS.md), [integrations](docs/INTEGRATIONS.md), [releases](docs/RELEASES.md) | Whoever connects other tools |
+| [Security policy](SECURITY.md), [threat model](docs/security/THREAT_MODEL.md), [OWASP ASVS self-assessment](docs/security/ASVS.md) | Security teams |
+| [Architecture](docs/ARCHITECTURE.md), [modules](docs/MODULES.md), [contributing](CONTRIBUTING.md), [API](docs/openapi.json) | Developers |
+| [Versions and support](docs/SUPPORT.md), [roadmap](docs/ROADMAP.md), [changelog](CHANGELOG.md) | Whoever decides to use it |
 
 ## Licence
 
-AstraForge Convergence is free software under the [GNU Affero General Public License v3.0](LICENSE).
+AstraForge Convergence is free software under the [GNU Affero General Public License v3.0](LICENSE). You may use, change and sell it, also at work. If you give it to others, or let them use your changed version over a network, you must offer them its complete source code under the same licence. For a closed product, ask for a [commercial licence](COMMERCIAL.md).
 
-- You may use it, also at work and to make money, and you may change and sell it.
-- If you give someone a copy, or let others use your changed version over a network, you must offer them its complete source code under the same licence.
-- To build a closed product with it, ask for a [commercial licence](COMMERCIAL.md).
-
-The licence covers the code, not the [name and logo](TRADEMARKS.md). Other people's work is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).
+The licence does not cover the [name and logo](TRADEMARKS.md). Third-party work is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

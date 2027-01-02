@@ -4,7 +4,7 @@ For whoever runs AstraForge for a team. The details are in [SERVER.md](SERVER.md
 
 ## Before the first team
 
-1. **Two administrators.** Strong rights need a second one to agree. Alone, you can act, and the history marks it.
+1. **Two administrators.** Privileged permissions need the approval of a second one. Alone, you can act, and the history marks it.
 2. **Backup every day**, encrypted, to another machine. Keep `keys.json` somewhere else again. See [Back up and restore](SERVER.md#back-up-and-restore).
 3. **Try one restore** on another machine and write down the time.
 4. **Decide two numbers:** how much work you may lose, and how long you may be without AstraForge. With a daily backup you can lose a day. A good start for a trial is one day and four hours.

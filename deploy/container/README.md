@@ -6,40 +6,39 @@ For Docker with the Compose plugin, on any system. Nothing in this folder is nee
 
 - Docker with the Compose plugin
 - 2 processor cores and 4 GB of memory for up to 100 people
-- A name that leads to this machine. Caddy gets the certificate by itself
+- For a team: a DNS name that points to this server. Caddy obtains the certificate for a public name
 
 ## Install
 
+In the folder of AstraForge:
+
 ```sh
-cd deploy/container
-cp .env.example .env                      # set ASTRAFORGE_HOST
-install -d -m 700 secrets
-openssl rand -hex 24 > secrets/postgres_password
-chmod 644 secrets/postgres_password       # the folder protects it
-sudo install -d -o 10001 -m 700 backups
-docker compose build app
-docker compose run --rm setup
-docker compose up -d --wait
-docker compose logs app                   # shows the address and code for the first administrator
+sh deploy/container/start.sh                         # a trial on this computer, at https://localhost
+sh deploy/container/start.sh astraforge.example.com  # for a team
 ```
 
-Save the master key now: `docker compose cp app:/config/keys.json .`, move that file to a safe place, and delete it here.
+On Windows with Docker Desktop, double-click `Start-Server.cmd`, or run `deploy\container\start.ps1 astraforge.example.com` in PowerShell.
+
+The script creates a database password, builds the containers, sets up PostgreSQL and starts everything. It shows the address and a one-time code for the first administrator. Run it again to start AstraForge after a stop. It never replaces your data.
+
+[docs/SERVER.md](../../docs/SERVER.md#containers) lists the same steps one by one.
+
+**Save the master key now.** Without it, nobody can read the saved keys after a restore. In this folder, run `docker compose cp app:/config/keys.json .`, move the file to a safe place and delete it here.
 
 | Task | Command |
 |---|---|
 | Check | `docker compose run --rm admin server check` |
 | Back up | `docker compose run --rm admin backup /backups/NAME.dump` |
-| Update | Back up, get the new version, `docker compose build app`, `docker compose run --rm admin server update`, `docker compose up -d --wait` |
+| Update | Get the new version, keep the files `.env`, `secrets` and `backups` of this folder, and run the start script. It saves a backup and updates the database |
 
 ## Afterwards
 
-1. Put a TLS proxy in front of it. [docs/SERVER.md](../../docs/SERVER.md#tls-proxy) has examples.
-2. Open the address, enter the code from the log and make the first administrator.
-3. Open **Settings, First setup**.
-4. Copy the master key to a safe place, and plan a daily backup. Try to restore one before you rely on it.
+1. Open the address, enter the code from the log and make the first administrator.
+2. Open **Settings, First setup**.
+3. Copy the master key to a safe place, and plan a daily backup. Try to restore one before you rely on it.
 
-[docs/SERVER.md](../../docs/SERVER.md) holds the rest: files, backup and restore, updates without a pause, sizes, and what to do when something is wrong.
+[docs/SERVER.md](../../docs/SERVER.md) holds the rest: files, backup and restore, zero-downtime updates, sizes, and what to do when something is wrong.
 
 ## Test of this kit
 
-`test.sh` builds, starts, updates and restores in containers. It runs on GitHub for every change.
+`test.sh` installs with both start scripts, updates and restores. It runs on GitHub for every change. **Do not run it on a server with data.**
