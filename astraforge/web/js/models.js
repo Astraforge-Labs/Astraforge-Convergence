@@ -35,6 +35,8 @@ let models = [],
   signedIn = false,
   selected = null;
 const provider = id => providers.find(p => p.id === id);
+/** The provider of a saved model. It can be one that this edition does not offer, and the page must open all the same. */
+const providerOf = m => provider(m.provider) || {id: m.provider, name: m.provider, logo: "", kind: m.provider, key: ""};
 const isLocal = m => /^https?:\/\/(127\.|localhost|\[::1\])/.test(m.base_url);
 
 const LEVELS = [
@@ -331,7 +333,7 @@ function setUp(p, done) {
 }
 function modelPanel() {
   const m = selected,
-    p = provider(m.provider),
+    p = providerOf(m),
     name = input({value: m.name}),
     key = input({type: "password", autocomplete: "new-password", placeholder: "Leave empty to keep the saved key"}),
     [f, more] = limits(m, !!p.local),
@@ -774,12 +776,7 @@ function render() {
                   h(
                     "td",
                     {},
-                    h(
-                      "span",
-                      {class: "row"},
-                      logo(provider(m.provider).logo, provider(m.provider).name),
-                      provider(m.provider).name,
-                    ),
+                    h("span", {class: "row"}, logo(providerOf(m).logo, providerOf(m).name), providerOf(m).name),
                   ),
                   h("td", {class: "mono"}, h("span", {class: "truncate"}, m.model)),
                   h("td", {}, isLocal(m) ? `On ${place()}` : "Online"),
