@@ -47,7 +47,7 @@ Keep the black window open while you use AstraForge, and close it to stop.
 | For | One person | Teams, up to a few hundred people at once |
 | Needs | Python, nothing else | Linux, Windows Server or containers, and PostgreSQL |
 | Sign-in | The browser that the launcher opened | Password and authenticator, or your company sign-in (Entra ID, Okta, Keycloak and others), with provisioning |
-| Rights | Everything | 22 roles, or your own, in a team, a division or everywhere. Teams do not see each other's work, and tickets, projects and issues can be confidential |
+| Rights | Everything | 24 roles, or your own, in a team, a division or everywhere. Teams do not see each other's work, and tickets, projects and issues can be confidential |
 | Start | `Start-Astraforge.cmd` | [docs/SERVER.md](docs/SERVER.md), or [docs/AZURE.md](docs/AZURE.md) |
 
 Work from a PC can move into a team later.
@@ -165,7 +165,7 @@ Two parts are optional and off: [the security lab](lab/README.md), and [the way 
 This is a release candidate. Its tests run against stand-ins, on SQLite and PostgreSQL. These things have not happened yet:
 
 - A measured test with real AI models. It has been tried with GPT Sol and a small Qwen model, and nobody has counted how often each picks the right look or change.
-- A test with a real account of any calendar, code host, sign-in provider or connected service.
+- A test with a real account of any calendar, code host or connected service. Of the sign-in providers, only Entra ID was tried, with one person in a test tenant.
 - A review by a second person, and a penetration test.
 - Use by a real team for daily work.
 

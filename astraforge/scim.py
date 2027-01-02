@@ -386,7 +386,7 @@ class Scim:
                 if method != "GET" and client["paused"]:
                     raise Problem(
                         503,
-                        "Changes are paused, because this tool removed access from unusually many people. An administrator can look and resume under Teams, Company sign-in.",
+                        "Changes are paused, because this tool removed access from unusually many people. An administrator can look and resume under Teams, Provisioning.",
                     )
                 return self._route(client, method, [p for p in path.split("/") if p], query, body, match)
         except AppError as exc:
@@ -654,7 +654,7 @@ class Scim:
         if stop:
             raise Problem(
                 503,
-                "Changes are paused, because this tool removed access from unusually many people. An administrator can look and resume under Teams, Company sign-in.",
+                "Changes are paused, because this tool removed access from unusually many people. An administrator can look and resume under Teams, Provisioning.",
             )
 
     # -- groups

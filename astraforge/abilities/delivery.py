@@ -98,7 +98,6 @@ def scan(d: Draft, q: dict) -> None:
         fields=[["Connection", None, code[0]["name"]]],
         team=code[0]["team"],
     )
-    d.new += [repo] if branch == "main" else [repo, branch]
     d.title, d.label, d.slow = f"Scan {repo}, branch {branch}", "Scan", True
 
 
@@ -400,7 +399,6 @@ def ask_review(d: Draft, q: dict) -> None:
 def check_connection(d: Draft, q: dict) -> None:
     found = d.among(d.app.connectors.list(), words_of(q, "connection", "name", "item"), "connection")
     d.add(found["name"], "POST", f"/api/connections/{found['id']}/test", {})
-    d.new.append(words_of(q, "connection", "name", "item") or found["name"])
     d.title = d.label = f"Test the connection {found['name']}"
     d.slow = True
 
@@ -409,6 +407,5 @@ def new_team(d: Draft, q: dict) -> None:
     name = words_of(q, "name", "team", "title")[:80]
     if not name:
         raise Missing("It needs a name.", "What is the new team called?")
-    d.new.append(name)
     d.add(name, "POST", "/api/teams", {"name": name})
     d.title, d.label = f"Add the team {name}", "Add the team"

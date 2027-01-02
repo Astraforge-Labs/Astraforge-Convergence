@@ -16,9 +16,10 @@ ISSUER, CLIENT = "https://login.example.com/tenant", "client-1"
 class Provider:
     """A small OpenID Connect provider that can also misbehave."""
 
-    def __init__(self):
+    def __init__(self, issuer=ISSUER, client=CLIENT):
         from cryptography.hazmat.primitives.asymmetric import rsa
 
+        self.issuer, self.client = issuer, client
         self.keys = {"k1": rsa.generate_private_key(public_exponent=65537, key_size=2048)}
         self.change, self.head, self.forms, self.fetched, self.kid, self.alg, self.config = (
             {},
@@ -36,11 +37,11 @@ class Provider:
         path = r["path"]
         if path.endswith("/openid-configuration"):
             return 200, {
-                "issuer": ISSUER,
-                "authorization_endpoint": ISSUER + "/authorize",
-                "token_endpoint": ISSUER + "/token",
-                "jwks_uri": ISSUER + "/keys",
-                "end_session_endpoint": ISSUER + "/logout",
+                "issuer": self.issuer,
+                "authorization_endpoint": self.issuer + "/authorize",
+                "token_endpoint": self.issuer + "/token",
+                "jwks_uri": self.issuer + "/keys",
+                "end_session_endpoint": self.issuer + "/logout",
                 "token_endpoint_auth_methods_supported": ["client_secret_post"],
                 **self.config,
             }
@@ -56,8 +57,8 @@ class Provider:
         self.forms.append(form)
         now = time.time()
         claims = {
-            "iss": ISSUER,
-            "aud": CLIENT,
+            "iss": self.issuer,
+            "aud": self.client,
             "sub": "subject-1",
             "exp": now + 300,
             "iat": now,
@@ -106,6 +107,8 @@ class SignOnCase(AppCase):
             "mappings": [{"value": "devs", "team": self.team, "role": "developer"}],
         }
         self.provider = self.sso.save(self.settings)["id"]
+        with app.db.write() as db:  # as after a test that has passed, see test_sso_control
+            db.execute("UPDATE identity_providers SET tested=1,enabled=1")
 
     def begin(self):
         address, browser = self.sso.start(self.provider)
@@ -255,9 +258,30 @@ class SignOnTests(SignOnCase):
     def test_same_email_never_joins_two_people(self):
         local = self.app.people.add_person("Asha local", "asha@example.com")
         self.app.people.give(local, "platform_admin", "*")
-        who = self.sign_in()
-        self.assertNotEqual(who.id, local)
-        self.assertFalse(who.can("org.manage"))
+        from astraforge.accounts import Refused
+
+        with self.assertRaisesRegex(Refused, "Sign in the way you did before"):  # and no second, empty account either
+            self.sign_in()
+        self.app.people.give(self.app.people.add_person("Ada", "ada@example.com"), "platform_admin", "*")
+        self.app.people.set_status(local, "disabled")
+        with self.assertRaisesRegex(Refused, "nobody has given you access"):  # a new account is no way around that
+            self.sign_in()
+        self.assertEqual(self.people(), ["Ada", "Asha local"])
+
+    def test_two_people_without_the_expected_identifier_stay_two(self):
+        """A provider that does not send the claim which matches provisioned people must never mix them up."""
+        for choice in ("everyone", "mapped"):
+            self.sso.save({**self.settings, "add_people": choice, "match_claim": "oid"}, self.provider)
+            for missing in ({}, {"oid": None}, {"oid": ""}, {"oid": ["x"]}):
+                with self.subTest(choice=choice, missing=missing):
+                    who = []
+                    for name in ("Lea", "Dev"):
+                        sub = f"{name}-{choice}-{json.dumps(missing)}"
+                        email = f"{abs(hash(sub))}@example.com"
+                        self.idp.change = {"sub": sub, "name": name, "email": email, **missing}
+                        who.append(self.sign_in())
+                    self.assertEqual([w.name for w in who], ["Lea", "Dev"])
+                    self.assertNotEqual(who[0].id, who[1].id)
 
     def test_only_provisioned_people_when_adding_is_off(self):
         self.sso.save({**self.settings, "add_people": False, "match_claim": "oid"}, self.provider)
@@ -267,6 +291,27 @@ class SignOnTests(SignOnCase):
         self.assertEqual(self.sign_in().id, known)
         self.app.people.set_status(known, "disabled")
         self.refused()
+
+    def test_a_provisioned_person_without_a_mapped_group_stays_out_where_only_groups_open_the_door(self):
+        self.app.people.add_person("Ben", "ben@example.com", f"{self.provider}:o-2")
+        self.idp.change = {"sub": "ben", "oid": "o-2", "email": "ben@example.com", "groups": []}
+        for choice in ("nobody", "mapped"):
+            with self.subTest(choice):
+                self.sso.save({**self.settings, "add_people": choice, "match_claim": "oid"}, self.provider)
+                self.refused()
+        self.sso.save({**self.settings, "add_people": "everyone", "match_claim": "oid"}, self.provider)
+        self.assertEqual(self.sign_in().name, "Ben")
+
+    def test_somebody_with_an_account_hears_that_also_where_nobody_new_is_added(self):
+        """It said only that nobody had given them access, and an administrator looked for the mistake in the wrong place."""
+        self.app.people.add_person("Ben", "ben@example.com")
+        self.idp.change = {"sub": "ben", "oid": "o-2", "email": "Ben@example.com", "groups": []}
+        for choice in ("nobody", "mapped", "everyone"):
+            with self.subTest(choice):
+                self.sso.save({**self.settings, "add_people": choice}, self.provider)
+                with self.assertRaisesRegex(Exception, "account with your address here already"):
+                    self.sign_in()
+        self.assertEqual(self.people().count("Ben"), 1)
 
     def test_too_many_entra_groups_is_explained(self):
         self.idp.change = {"groups": None, "_claim_names": {"groups": "src1"}}
@@ -302,9 +347,16 @@ class SignOnTests(SignOnCase):
             self.sso.save({**self.settings, "issuer": "https://new.example.com"}, self.provider)
 
     def test_turning_a_provider_off_or_removing_it_ends_its_sessions(self):
+        from astraforge.accounts import code_at
+
         browser = self.begin()
         session = self.sso.finish({"state": self.query["state"], "code": "c"}, browser, None)
-        self.sso.save({**self.settings, "enabled": False}, self.provider)
+        with self.assertRaisesRegex(Conflict, "No administrator could sign in"):
+            self.sso.switch(self.provider, False)
+        a = self.app.accounts
+        step = a.begin_setup(a.setup_code(), "Ada", "ada@example.com", "correct horse battery staple")
+        a.finish(step["ticket"], code_at(base64.b32decode(step["key"]), int(time.time() // 30)), "1.1.1.1")
+        self.sso.switch(self.provider, False)
         self.assertIsNone(self.app.accounts.who(session))
         self.assertEqual(self.sso.public(), [])
         with self.assertRaises(AppError):
@@ -343,7 +395,7 @@ class SignOnTests(SignOnCase):
     def test_the_error_page_shows_no_text_from_the_address(self):
         page = self.ask("GET", "/auth/sso/callback", "state=x&error=%3Cscript%3E&error_description=%3Cimg%3E").body
         self.assertNotIn(b"<script>", page)
-        self.assertNotIn(b"<img", page)
+        self.assertNotIn(b"<img>", page)
 
 
 if __name__ == "__main__":

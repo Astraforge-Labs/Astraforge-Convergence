@@ -536,6 +536,26 @@ CREATE INDEX objectives_by_conversation ON objectives(person_id, conversation_id
 ALTER TABLE plans ADD COLUMN objective_id TEXT REFERENCES objectives(id) ON DELETE SET NULL;
 CREATE INDEX plans_by_objective ON plans(objective_id);
 """,
+    """
+-- Which kind of provider it is, and when a test of its sign-in has passed. Those that are in use already have shown that they work.
+ALTER TABLE identity_providers ADD COLUMN kind TEXT NOT NULL DEFAULT 'other';
+ALTER TABLE identity_providers ADD COLUMN tested REAL;
+UPDATE identity_providers SET kind='entra' WHERE issuer LIKE 'https://login.microsoftonline.com/%';
+UPDATE identity_providers SET kind='okta' WHERE issuer LIKE 'https://%.okta.com%';
+UPDATE identity_providers SET tested=created WHERE enabled=1;
+""",
+    """
+-- Who may use a connection of a team. 0: everyone with a fitting role, 1: only the list, 2: the list and the IAM administrators.
+ALTER TABLE connections ADD COLUMN guard INTEGER NOT NULL DEFAULT 0;
+UPDATE connections SET guard=2 WHERE personal=0 AND connector IN ('auth0','cyberark-pam','entra-id','okta','sailpoint-isc');
+CREATE TABLE connection_access(
+  id TEXT PRIMARY KEY, connection_id TEXT NOT NULL REFERENCES connections(id) ON DELETE CASCADE, team_id TEXT NOT NULL, kind TEXT NOT NULL, who TEXT NOT NULL,
+  level TEXT NOT NULL, ends REAL, by_id TEXT NOT NULL, created REAL NOT NULL, UNIQUE(connection_id, kind, who));
+CREATE INDEX connection_access_by_who ON connection_access(who);
+""",
+    """
+ALTER TABLE models ADD COLUMN autonomy TEXT NOT NULL DEFAULT '';
+""",
 ]
 
 

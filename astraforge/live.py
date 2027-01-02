@@ -10,6 +10,8 @@ When a page hears nothing, because this is off or the server is away, it works a
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import threading
 import time
@@ -137,17 +139,24 @@ class Live:
                 if r[0] <= moment:
                     break
                 new.append(r)
-        if not moment or moment > until + 60:
-            return {"on": True, "at": until, "changed": []}
-        if moment < start - 5:  # this server does not remember that far
-            return {"on": True, "at": until, "changed": ["all"]}
         me, out = access.current(), set()
+        mark = _mark(me)
+        if not moment or moment > until + 60:
+            return {"on": True, "at": until, "changed": [], "rights": mark}
+        if moment < start - 5:  # this server does not remember that far
+            return {"on": True, "at": until, "changed": ["all"], "rights": mark}
         for _, kind, right, team, _, people, who in new:
             if kind in out or who and who == me.id:  # the own page knows already what its person did
                 continue
             if me.id in people if people is not None else me.can(right, team or access.EVERYWHERE):
                 out.add(kind)
-        return {"on": True, "at": max(until, moment), "changed": sorted(out)}
+        return {"on": True, "at": max(until, moment), "changed": sorted(out), "rights": mark}
+
+
+def _mark(person) -> str:
+    """Another text after each change of what this person may do, so that an open page knows that it must read its menu again."""
+    kept = [sorted((place, sorted(rights)) for place, rights in part.items()) for part in (person.rights, person.guest)]
+    return hashlib.sha256(json.dumps(kept).encode()).hexdigest()[:16]
 
 
 def _parts(items: list, size: int = 500):

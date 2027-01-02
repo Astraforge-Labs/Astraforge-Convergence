@@ -64,7 +64,11 @@ function signIn() {
     [
       field("Email address", email),
       field("Password", password),
-      field("Authenticator code", second, "Lost your phone? Type a recovery code."),
+      field(
+        "Authenticator code",
+        second,
+        "The 6 digits that your authenticator app or password manager shows for AstraForge. Lost it? Type a recovery code.",
+      ),
     ],
     "Sign in",
     async () => {
@@ -96,7 +100,7 @@ const companies = (more = {}) =>
           }
         },
       },
-      `Continue with ${p.name}`,
+      `Login with ${p.name}`,
     ),
   );
 function begin(kind, secret) {
@@ -207,7 +211,7 @@ fetch("/auth/look")
     );
     if (look.providers?.length) {
       providers = look.providers;
-      if (!location.hash || location.hash.startsWith("#join=")) route();
+      if (!/^#(setup|reset=)/.test(location.hash)) route(); // a link to a page inside, such as #home, shows the sign-in too
     }
     if (look.name) {
       $("#brandName").textContent = look.name;

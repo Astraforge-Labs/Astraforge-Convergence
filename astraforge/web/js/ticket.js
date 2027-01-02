@@ -354,7 +354,9 @@ function waits(t, again) {
       h(
         "div",
         {class: "grow"},
-        n.id ? h("a", {href: `#orchestrator/${n.project_id}/ticket/${n.id}`}, `#${n.number} ${n.title}`) : n.title,
+        n.id
+          ? h("a", {href: `#orchestrator/${n.project_id}/ticket/${n.id}`}, `${n.code}-${n.number} ${n.title}`)
+          : n.title,
         h(
           "div",
           {class: "muted small"},
@@ -469,12 +471,12 @@ export async function ticketPage(id, form, typeNames, go) {
                   h(
                     "button",
                     {type: "button", class: "link-btn", onclick: () => go(t.parent.id)},
-                    `#${t.parent.number} ${t.parent.title}`,
+                    `${t.code}-${t.parent.number} ${t.parent.title}`,
                   ),
                   " / ",
                 ]
               : null,
-            `${typeNames[t.type]} ${t.key || "#" + t.number}`,
+            `${typeNames[t.type]} ${t.key}`,
           ),
           h("h2", {}, t.title, lock(t.closed)),
         ),
@@ -488,7 +490,7 @@ export async function ticketPage(id, form, typeNames, go) {
                 h(
                   "button",
                   {type: "button", class: "link truncate", onclick: () => go(b.id)},
-                  `#${b.number} ${b.title}`,
+                  `${t.code}-${b.number} ${b.title}`,
                 ),
               ),
             )

@@ -47,6 +47,7 @@ PERMISSIONS = {
     "connection.use": "Read data from a connected service",
     "connection.change": "Prepare and approve a change in a connected service",
     "connection.own": "Connect an own account that nobody else can use",
+    "connection.identity": "Use and set up connections to identity tools, such as Entra ID, Okta or CyberArk",
     "connection.manage": "Add and remove connections, their limits and their keys",
     "code.read": "See repositories, files and test results",
     "code.edit": "Edit files as drafts",
@@ -100,6 +101,7 @@ WITH = {
     "connection.use": "connection.read",
     "connection.change": "connection.use",
     "connection.own": "connection.use",
+    "connection.identity": "connection.use",
     "connection.manage": "connection.read",
     "application.manage": "application.read",
     "team.manage": "team.read",
@@ -119,6 +121,8 @@ APPROVAL_RIGHTS = {
 }
 EVERYWHERE = "*"
 PERSONAL_TEAM = "personal"
+OWN = "own"  # no team at all: somebody who has only their own chats, to-dos, calendar and files
+NO_TEAM = ("", PERSONAL_TEAM, OWN, EVERYWHERE)  # stands where a team could stand, and is none
 REFUSED = "You do not have access to do this."
 
 # What a role for one project can give. Whoever has one is not in the team and sees nothing else of it
@@ -129,6 +133,16 @@ LEVELS = {
     "lead": ("Also plan sprints", frozenset({"app.use", "work.read", "work.comment", "work.edit", "work.plan"})),
 }
 
+# Two rights that one person should not hold in the same team. Nobody can decide about their own request in any case, so this warns
+# and does not refuse: a small team may have no other choice, and an auditor will ask about it.
+CONFLICTS = (
+    ("release.ask", "release.approve", "asks for releases and approves them"),
+    ("code.publish", "change.review", "publishes code and decides about changes"),
+    ("connection.manage", "risk.approve", "sets up connections and agrees that they may write"),
+    ("connection.identity", "risk.approve", "manages identity tools and decides about exceptions"),
+    ("org.roles", "case.manage", "makes roles and opens investigations"),
+    ("org.manage", "release.approve", "gives roles and approves releases"),
+)
 DECIDES = {"risk.approve", "change.review", "release.approve"}  # the word of a person. A token never has these
 ORGANIZATION = {
     "org.manage",
@@ -139,7 +153,9 @@ ORGANIZATION = {
     "app.ai",
     "case.manage",
 }  # these change something for every team
-STRONG = DECIDES | ORGANIZATION | {"release.emergency"}  # an administrator gives these only with a second one
+STRONG = (
+    DECIDES | ORGANIZATION | {"release.emergency", "connection.identity"}
+)  # an administrator gives these only with a second one
 
 
 @dataclass(frozen=True)

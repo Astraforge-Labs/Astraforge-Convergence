@@ -112,11 +112,10 @@ class ControlTests(PeopleCase):
             )
         )
         with self.assertRaises(AppError):
-            send(None)
-        with self.assertRaises(AppError):
             send(self.blue)
         send(self.red)
-        self.assertEqual(self.app.db.one("SELECT team_id FROM ai_usage")["team_id"], self.red)
+        send(None)  # all of their teams: the one that may use this model. It was refused until somebody chose a team
+        self.assertEqual([r["team_id"] for r in self.app.db.rows("SELECT team_id FROM ai_usage")], [self.red] * 2)
 
     def test_own_models_can_be_turned_off(self):
         model = self.model(self.asha)

@@ -8,6 +8,7 @@ import {
   empty,
   facts,
   field,
+  FREEDOM,
   get,
   h,
   head,
@@ -34,6 +35,7 @@ import {
   withModules,
 } from "./ui.js";
 import {feedback, updates} from "./feedback.js";
+import {singleSignOn} from "./sso.js";
 
 const COLOURS = [
   ["Ember", "#ff9a3c"],
@@ -48,6 +50,7 @@ const TABS = [
   ["general", "General"],
   ["start", "First setup"],
   ["users", "Users"],
+  ["sso", "Single sign-on"],
   ["day", "Your day"],
   ["bin", "Bin"],
   ["account", "Account"],
@@ -60,10 +63,11 @@ const TABS = [
   ["system", "System"],
   ["about", "About"],
 ];
-const OFFICE = ["general", "start", "users", "mail", "history", "updates", "kept", "system"]; // on a server these belong to administrators, on a page of their own
+const OFFICE = ["general", "start", "users", "sso", "mail", "history", "updates", "kept", "system"]; // on a server these belong to administrators, on a page of their own
 const RIGHT = {
   general: "app.manage",
   users: "org.manage",
+  sso: "org.signin",
   mail: "app.system",
   history: "history.read",
   updates: "app.system",
@@ -109,6 +113,44 @@ export async function change(next) {
   applyLook();
   if (shared) remember("look", {mode: look.mode, density: look.density});
   if (!shared || "name" in next || "brand" in next || "sections" in next) await put("/appearance", look);
+}
+/** The level that the person chose. What the organization does not allow is shown, and cannot be chosen. */
+function freedom(s) {
+  const order = FREEDOM.map(([id]) => id),
+    most = order.indexOf(s.most);
+  return h(
+    "div",
+    {class: "stack freedom", role: "radiogroup", "aria-label": "What the AI may do by itself"},
+    FREEDOM.map(([id, name, text], n) =>
+      h(
+        "label",
+        {class: "check-row"},
+        h("input", {
+          type: "radio",
+          name: "level",
+          checked: n === Math.min(order.indexOf(s.level), most),
+          disabled: n > most,
+          onchange: async () => {
+            try {
+              await put("/day/settings", {level: id});
+              s.level = id;
+              toast("Saved");
+            } catch (error) {
+              toast(error.message);
+              render();
+            }
+          },
+        }),
+        h(
+          "span",
+          {},
+          h("strong", {}, name),
+          ` ${text}`,
+          n > most ? h("span", {class: "muted"}, " Your organization does not allow this.") : null,
+        ),
+      ),
+    ),
+  );
 }
 const setting = (title, text, control) =>
   h("div", {class: "setting"}, h("div", {}, h("h3", {}, title), h("p", {}, text)), control);
@@ -343,11 +385,12 @@ async function yourDay() {
       "section",
       {class: "setting-group"},
       h("h2", {}, "What the AI may do by itself"),
-      on(
-        "ask",
-        "Ask me before everything",
-        "Off: small things that can be taken back happen at once, such as a to-do, a new time or a moved ticket. Messages to people, changes in other tools and what cannot be taken back always ask first.",
+      h(
+        "p",
+        {class: "muted"},
+        "It never has more rights than you, and it never follows an order that stands in a file, a mail or a page.",
       ),
+      freedom(s),
     ),
     h(
       "section",
@@ -497,21 +540,20 @@ function connectCompany(way) {
       field("Current password", password),
       field("Authenticator code", code, "Each code counts once. If you have just signed in, wait for the next one."),
     ],
-    {
-      label: "Go on",
-      submit: async () => {
-        const answer = await fetch("/auth/sso/start", {
-          method: "POST",
-          headers: {"content-type": "application/json"},
-          body: JSON.stringify({provider: way.id, connect: true, password: password.value, code: code.value}),
-        });
-        const reply = await answer.json();
-        if (!answer.ok) throw new Error(reply.error);
-        sessionStorage.setItem("after", "settings/account");
-        location.assign(reply.url);
-      },
-    },
+    {label: "Go on", submit: () => connectNow(way, {password: password.value, code: code.value})},
   );
+}
+/** Without a password here, the server wants a company sign-in from a few minutes ago. */
+async function connectNow(way, shown = {}) {
+  const answer = await fetch("/auth/sso/start", {
+      method: "POST",
+      headers: {"content-type": "application/json"},
+      body: JSON.stringify({provider: way.id, connect: true, ...shown}),
+    }),
+    reply = await answer.json();
+  if (!answer.ok) throw new Error(reply.error);
+  sessionStorage.setItem("after", "settings/account");
+  location.assign(reply.url);
 }
 async function account() {
   const mine = await get("/account");
@@ -564,19 +606,20 @@ async function account() {
               ? "Connected. It opens this same account, with your work and your roles."
               : "Connect it once, and this account with all its work opens with your company sign-in too.",
             w.connected
-              ? mine.login
+              ? mine.password_counts || mine.ways.filter(x => x.connected).length > 1
                 ? button("Disconnect", async () => {
                     await del("/account/ways/" + w.id);
                     toast("Disconnected");
                     await render();
                   })
                 : h("span", {class: "tag tag-success"}, "Connected")
-              : mine.login
-                ? button("Connect", () => connectCompany(w), {kind: "primary"})
-                : null,
+              : button("Connect", () => (mine.password_counts ? connectCompany(w) : connectNow(w)), {
+                  "aria-label": `Connect ${w.name}`,
+                  kind: "primary",
+                }),
           ),
         ),
-        mine.login &&
+        mine.password_counts &&
           mine.ways.some(w => w.connected) &&
           setting(
             "Only the company sign-in",
@@ -1410,7 +1453,7 @@ function visible() {
   const server = shared,
     modules = moduleTabs("settings"),
     ofOffice = id => OFFICE.includes(id) || ORGANIZATION.includes(modules.find(m => m.id === id)?.tab.permission);
-  return withModules("settings", server ? [...TABS.slice(0, 7), ["mail", "Mail"], ...TABS.slice(7)] : TABS).filter(
+  return withModules("settings", server ? [...TABS.slice(0, 8), ["mail", "Mail"], ...TABS.slice(8)] : TABS).filter(
     ([id]) => {
       if (guest && ["feedback", "tokens"].includes(id)) return false;
       if (!server) return !["account", "tokens", "system"].includes(id);
@@ -1428,6 +1471,7 @@ async function render() {
     pages = {
       start: firstSetup,
       users: () => users(shared),
+      sso: () => singleSignOn(again, shared),
       day: yourDay,
       bin: binPage,
       account,

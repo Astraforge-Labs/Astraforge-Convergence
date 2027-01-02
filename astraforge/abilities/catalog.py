@@ -49,7 +49,7 @@ ABILITIES = {
     "ticket.create": Ability(
         "Create tickets",
         "work.edit",
-        'project, under (number or key of the parent), sprint (its name, "running" or "next"), tickets: a list of {"title", "description", "owner", "due", "priority", "points", "type" (epic, feature, story, task, bug), "tickets": the ones below it}',
+        'project, under (number or key of the parent), sprint (its name, "running" or "next"), tickets: a list of {"title", "description", "owner", "due", "priority", "points", "type" (epic, feature, story, task, bug), "state" (a column of the board), "tickets": the ones below it}',
         work.new_tickets,
     ),
     "ticket.change": Ability(
@@ -144,9 +144,7 @@ ABILITIES = {
         "Close the pull request in your code tool to take it back.",
         "This changes something in another tool.",
     ),
-    "scan.run": Ability(
-        "Scan a branch", "scan.run", "repository, branch, connection", delivery.scan, NEVER, light=True
-    ),
+    "scan.run": Ability("Scan a branch", "scan.run", "repository, branch, connection", delivery.scan, NEVER),
     "release.ask": Ability(
         "Ask for a release",
         "release.ask",
@@ -163,7 +161,6 @@ ABILITIES = {
         "work.manage",
         'project, add: [{"name": "Testing", "after": "In progress"}], rename: {"Review": "Check"}, remove: ["Waiting"] (only an empty one)',
         work.change_board,
-        asks="Everyone in the project sees this board.",
     ),
     "ticket.watch": Ability("Watch tickets", "work.read", "items or where, on (false to stop)", work.watch, own=True),
     "scan.import": Ability(
@@ -213,7 +210,7 @@ ABILITIES = {
     "day.change": Ability(
         "Change the own day and home page",
         "app.use",
-        "from and to (hours, such as 9 and 17), suggestions, sentence (true or false), ask (true for a yes before every change)",
+        "from and to (hours, such as 9 and 17), suggestions, sentence (true or false), level (what the AI may do by itself: look, ask, normal or auto)",
         own.day_settings,
         own=True,
     ),
@@ -248,7 +245,6 @@ ABILITIES = {
         delivery.check_connection,
         NEVER,
         own=True,
-        light=True,
     ),
     "team.create": Ability(
         "Add a team",
@@ -258,18 +254,15 @@ ABILITIES = {
         NEVER,
         "Everyone in the organization can see the new team.",
     ),
-    "chat.name": Ability("Name this chat", "model.use", "name", own.name_chat, own=True, light=True),
+    "chat.name": Ability("Name this chat", "model.use", "name", own.name_chat, own=True),
     "chat.folder": Ability(
         "Put this chat into a folder",
         "model.use",
         "folder (its name). A new one is made",
         own.file_chat,
         own=True,
-        light=True,
     ),
-    "file.name": Ability(
-        "Rename an own file", "app.use", "file (its name or number), name", own.name_file, own=True, light=True
-    ),
+    "file.name": Ability("Rename an own file", "app.use", "file (its name or number), name", own.name_file, own=True),
     "file.remove": Ability(
         "Delete an own file",
         "app.use",
@@ -390,63 +383,6 @@ ABILITIES = {
         "This cannot be brought back.",
     ),
 }
-
-
-SAYS = {
-    "application.create": "register application create catalog",
-    "environment.create": "create environment deploy configure",
-    "project.create": "create add make new start set project plan",
-    "ticket.create": "create add make new write open split break plan log raise ticket task bug story epic",
-    "ticket.change": "change set update assign reassign give rename edit make priority owner due mark put move raise lower",
-    "ticket.move": "move put close finish done complete start reopen mark resolve set progress review",
-    "ticket.close": "close finish done complete mark resolve move set",
-    "ticket.comment": "comment write note reply answer say tell add ask",
-    "ticket.wait": "wait link block depend first before",
-    "ticket.free": "wait link block depend unlink remove free",
-    "ticket.delete": "delete remove clear bin trash clean drop erase",
-    "ticket.plan": "plan sprint put move add backlog schedule",
-    "sprint.create": "create add make new plan sprint start",
-    "sprint.change": "change rename move extend shorten set update edit goal",
-    "issue.give": "give assign ticket owner create make hand send distribute",
-    "code.change": "change fix write add update edit refactor remove make implement create rename replace delete correct",
-    "project.change": "rename change name call update project",
-    "board.change": "column columns state board add rename remove change",
-    "ticket.watch": "watch follow tell notify keep stop unwatch",
-    "scan.import": "import scan upload sarif result load read add",
-    "freeze.add": "freeze stop release releases holiday block no",
-    "freeze.end": "freeze end stop lift open release",
-    "environment.lock": "lock block stop close release",
-    "application.change": "change set update owner rename application importance",
-    "made.share": "share give show open send team",
-    "day.change": "day start end begin work hours ask suggestions home set change turn",
-    "feedback.send": "feedback idea problem praise tell report suggest send bug",
-    "tests.import": "test result junit import add read upload load",
-    "review.ask": "review ask check look approve change plan",
-    "connection.test": "test check connection work connect",
-    "team.create": "team add create new make",
-    "chat.name": "rename name call chat conversation title",
-    "chat.folder": "folder put move file sort chat conversation",
-    "file.name": "rename name call file",
-    "file.remove": "delete remove clear clean drop erase",
-    "scan.run": "scan check test run look",
-    "list.add": "add create make put remind remember list todo note need want",
-    "list.change": "change move put set rename edit update due tomorrow later",
-    "list.done": "done finish complete tick check did mark close",
-    "list.remove": "delete remove clear bin trash clean drop erase",
-    "calendar.add": "add put book schedule plan create make calendar meeting event remind block set",
-    "calendar.change": "move change reschedule shift postpone push bring rename later earlier instead set update edit extend shorten delay",
-    "calendar.remove": "delete remove cancel clear bin drop erase",
-    "document.make": "write make create draft put turn save keep prepare generate give want need export document doc word pdf report file page letter summary summarize",
-    "document.change": "change edit rewrite update add remove shorten extend fix correct replace write make translate improve put insert rename",
-    "sheet.make": "make create put turn save keep prepare generate give want need export table sheet excel spreadsheet list csv xlsx",
-    "sheet.change": "change edit update add remove fix correct replace put set insert calculate sum make rename",
-    "made.remove": "delete remove clear bin trash clean drop",
-    "memory.add": "remember note know keep save",
-    "memory.change": "remember change update correct",
-    "memory.remove": "forget delete remove",
-    "bin.restore": "restore bring back undelete recover return undo",
-}
-ABILITIES = {name: a._replace(says=SAYS.get(name, "")) for name, a in ABILITIES.items()}
 
 
 # what models call these when they do not remember the name

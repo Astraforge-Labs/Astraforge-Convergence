@@ -24,7 +24,8 @@ import {
 } from "/js/ui.js";
 
 let tab = "holds",
-  data = {};
+  data = {},
+  asked = []; // investigations of this person that wait for somebody else
 const KIND = {person: "Person", team: "Team", project: "Project"},
   today = () => new Date().toLocaleDateString("sv");
 const note = text => h("p", {class: "note"}, icon("info", true), h("span", {}, text));
@@ -263,7 +264,18 @@ function stop(c, again) {
     },
   );
 }
-const cases = again =>
+const cases = again => [
+  asked.map(w =>
+    h(
+      "p",
+      {class: "note note-warning"},
+      icon("clock", true),
+      h("span", {}, `${w.title}. It opens as soon as a second person has agreed under Second person.`),
+    ),
+  ),
+  listed(again),
+];
+const listed = again =>
   data.cases.length
     ? h(
         "ul",
@@ -307,7 +319,8 @@ const cases = again =>
 
 export async function open(view) {
   tab = view === "cases" ? "cases" : "holds";
-  data = await get("/cases");
+  [data, asked] = await Promise.all([get("/cases"), get("/second")]);
+  asked = asked.filter(w => w.own && w.kind === "case.open");
   const again = () => open(tab);
   layout({
     main: [

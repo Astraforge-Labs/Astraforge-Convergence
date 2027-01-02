@@ -117,7 +117,7 @@ class Tickets:
             "fields": json.loads(task["fields"]),
             "state": board.state_of(design, task["state"], task["stage"])["id"],
             "design": design,
-            "key": f"{task['code']}-{task['number']}" if task["code"] else "",
+            "key": f"{task['code']}-{task['number']}",
             "comments": comments,
             "files": files,
             "watching": me in watching,

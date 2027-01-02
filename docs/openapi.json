@@ -234,9 +234,9 @@
      "ai"
     ],
     "summary": "Ai usage",
-    "description": "Permissions: report.read",
+    "description": "For whoever reads reports, and for whoever sets the limits. The list holds totals of teams and no person. Permissions: model.read",
     "x-permissions": [
-     "report.read"
+     "model.read"
     ],
     "responses": {
      "200": {
@@ -2253,7 +2253,7 @@
      "connections"
     ],
     "summary": "Connections",
-    "description": "Permissions: connection.read",
+    "description": "Those that this person may use, and with `settings` also those that they only set up. Permissions: connection.read",
     "x-permissions": [
      "connection.read"
     ],
@@ -2517,6 +2517,91 @@
      "connections"
     ],
     "summary": "Remove connection",
+    "description": "Permissions: connection.read",
+    "x-permissions": [
+     "connection.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/connections/{id}/access": {
+   "get": {
+    "operationId": "get_api_v1_connections_id_access",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Connection access",
+    "description": "Permissions: connection.read",
+    "x-permissions": [
+     "connection.read"
+    ],
+    "responses": {
+     "200": {
+      "description": "Done",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Problem"
+     }
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Team"
+     }
+    ]
+   },
+   "put": {
+    "operationId": "put_api_v1_connections_id_access",
+    "tags": [
+     "connections"
+    ],
+    "summary": "Change connection access",
     "description": "Permissions: connection.read",
     "x-permissions": [
      "connection.read"

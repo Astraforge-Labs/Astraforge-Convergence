@@ -4,6 +4,7 @@ import {
   area,
   asked,
   askedList,
+  askedMyself,
   button,
   dialog,
   empty,
@@ -442,7 +443,7 @@ export async function issuePanel(id, again) {
         ? h(
             "a",
             {class: "btn", href: `#orchestrator/${i.task.project_id}/ticket/${i.task.id}`},
-            `Open ticket #${i.task.number}`,
+            `Open ticket ${i.task.code}-${i.task.number}`,
           )
         : i.state === "open" && may("work.edit")
           ? button("Add to board", toTask, {kind: "primary", symbol: "plus"})
@@ -517,7 +518,7 @@ export async function exceptionsView(again) {
                 h(
                   "td",
                   {},
-                  e.state === "asked" && may("risk.approve")
+                  e.state === "asked" && may("risk.approve") && !askedMyself(e)
                     ? h(
                         "div",
                         {class: "btn-row"},

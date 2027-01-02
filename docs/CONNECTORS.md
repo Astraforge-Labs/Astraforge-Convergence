@@ -46,8 +46,8 @@ Only add an action that you found in the service's own documentation, and link i
 | Octopus Deploy | List projects | API specification |
 | Auth0 | List users; List applications | API specification |
 | CyberArk PAM | List safes; List privileged accounts | API specification |
-| Microsoft Entra ID | List users; List app registrations; List conditional access policies; List service principals | API specification |
-| Okta | List users; List applications; List recent events | API specification |
+| Microsoft Entra ID (read directory) | List users; List app registrations; List conditional access policies; List service principals | API specification |
+| Okta (read directory) | List users; List applications; List recent events | API specification |
 | SailPoint Identity Security Cloud | List identities; List access profiles; List roles; List sources; List certification campaigns | API specification |
 | Azure DevOps | List projects; List recent builds; List repositories; List repositories of all projects; List results of a test run | Documentation page |
 | Confluence Cloud | List spaces; List recent pages | API specification |

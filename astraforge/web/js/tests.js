@@ -160,7 +160,7 @@ export async function testsPage(project, types, run, openTask, again) {
                     h(
                       "button",
                       {type: "button", class: "link truncate", onclick: () => openTask(t.id)},
-                      `#${t.number} ${t.title}`,
+                      `${project.code}-${t.number} ${t.title}`,
                     ),
                   ),
                   h("td", {class: "muted"}, types[t.type]),

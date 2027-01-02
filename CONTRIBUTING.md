@@ -18,7 +18,7 @@ Thank you for helping.
 - Errors say what happened and what to do next.
 - Add a test for each fix that fails without it.
 - A new request that changes something goes into [docs/actions.csv](docs/actions.csv), with whether the chat can do it.
-- An ability of the AI prepares exact requests and nothing else. `Plans._why` decides whether it waits for a yes, never the model.
+- An ability of the AI prepares exact requests and nothing else. `abilities/rules.py` decides whether it waits for a yes, never the model. It looks at what the change does and where the words came from, and never at how a sentence starts.
 
 | File | Purpose |
 | --- | --- |
@@ -40,7 +40,7 @@ Thank you for helping.
 | `teamserver.py`, `postgres.py`, `keys.py` | Web server, database and key encryption of the server edition |
 | `providers.py`, `chatgpt.py`, `context.py`, `chat.py` | AI models and conversations |
 | `ask.py`, `answering.py`, `objectives.py` | What the AI can look up, one answer from the question to the end, and what is still open of a request |
-| `abilities/` | What the AI can change. `catalog.py` lists it, `orders.py` reads what the person has asked for, `plans.py` runs and undoes it |
+| `abilities/` | What the AI can change. `catalog.py` lists it, `rules.py` decides what waits for a yes, `orders.py` compares a change with the typed words after a text of others, `plans.py` runs and undoes it |
 | `work_import.py`, `ideas.py` | Project plans from a file, and the ideas under the question box |
 | `connector.py`, `connectors/` | Connections |
 | `github.py`, `cops.py`, `rules.py`, `deploy.py`, `projects.py` | The four Astra sections |

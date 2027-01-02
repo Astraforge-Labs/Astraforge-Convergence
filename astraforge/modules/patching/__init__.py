@@ -164,14 +164,12 @@ def start(app) -> Patching:
         update,
         "You can undo this. A file that you have changed since is left alone.",
         own=True,
-        says="update patch upgrade fix",
     )
     app.plans.abilities["patch.ticket"] = Ability(
         "Create tickets for updates",
         "work.edit",
         "items (from the look patches), project, owner, due",
         ticket,
-        says="ticket create make give assign add patch update",
     )
     app.focus.pages["patching"] = Shown(
         "Patching", "scan.read", "patching", {"text": WORDS, "urgent": YES, "state": tuple(TEXT)}, "patches", "patch"

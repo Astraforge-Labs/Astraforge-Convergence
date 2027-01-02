@@ -215,12 +215,13 @@ function answer(message, last, links) {
     length: "This answer was cut off.",
     stopped: "You stopped this answer.",
     filtered: "The provider blocked part of this answer.",
+    failed: "This answer broke off.",
   };
   const actions = h(
     "div",
     {class: "msg-actions"},
     iconButton("copy", "Copy answer", async () => {
-      await navigator.clipboard.writeText(message.content);
+      await navigator.clipboard.writeText(named(message));
       toast("Copied");
     }),
     iconButton("file-text", "Keep as a document", () => keep(message)),
@@ -234,13 +235,17 @@ function answer(message, last, links) {
         )
       : null,
   );
-  if (last && message.id)
+  if (last && message.id) {
+    const repeat = () => {
+      const q = current.messages.at(-2);
+      return sendAgain(q.content, q);
+    };
     actions.append(
-      iconButton("refresh-cw", "Ask again, with the model that is chosen now", () => {
-        const q = current.messages.at(-2);
-        return sendAgain(q.content, q);
-      }),
+      message.finish === "failed"
+        ? button("Ask again", repeat)
+        : iconButton("refresh-cw", "Ask again, with the model that is chosen now", repeat),
     );
+  }
   if (last && ["length", "stopped"].includes(message.finish))
     actions.append(
       button("Continue", () => send("Continue exactly where your last answer stopped. Do not repeat anything.")),
@@ -679,8 +684,7 @@ function keep(message) {
     },
   );
 }
-const named = m =>
-  m.content.replace(/\[(\d{1,4})\](?!\()/g, (all, n) => (m.work?.refs?.[n] ? `(${m.work.refs[n][2]})` : all));
+const named = m => m.plain ?? m.content;
 /** Its instructions, its files and its conversations. */
 function folderPage() {
   const items = conversations.filter(c => c.folder_id === folder.id),
@@ -1249,7 +1253,7 @@ async function send(forced, instead, sure, more = {}) {
     await new Promise(r => setTimeout(r, 150)); // let the server save the part that arrived
     await refresh();
     if (error.careful) again = await lookFirst(error.careful);
-    else if (error.name !== "AbortError") note(error.message, true);
+    else if (error.name !== "AbortError" && current?.messages.at(-1)?.finish !== "failed") note(error.message, true); // it stands below the question then
   } finally {
     stopper = null;
     measure();

@@ -66,7 +66,18 @@ const SECTIONS = [
     "Second person",
     "users",
     waiting,
-    ["team.manage", "org.manage", "org.roles", "org.signin", "risk.approve", "release.manage", "release.approve"],
+    [
+      "team.manage",
+      "org.manage",
+      "org.roles",
+      "org.signin",
+      "risk.approve",
+      "release.manage",
+      "release.approve",
+      "case.manage",
+      "app.ai",
+      "app.system",
+    ], // who may agree to something, and who asks for it
   ],
   ["admin", "Administration", "shield-check", settings.administration, [...settings.ORGANIZATION, "history.read"]],
   ["settings", "Settings", "settings", settings, "app.use"],
@@ -335,6 +346,24 @@ roomy.addEventListener("change", () => {
   rail();
   mark();
 });
+/** For a link to a page that this person may not open, or that this edition does not have. */
+function noEntry([id, label]) {
+  const name = SECTION[id] ? section(id) : label;
+  return layout({
+    main: [
+      head(name, ""),
+      scroll(
+        name,
+        shared
+          ? empty(
+              "You have no access to this page",
+              "Your role does not include it. If you need it for your work, ask an administrator for a role that does.",
+            )
+          : empty("This page is not here", "It belongs to the server edition, or it is turned off."),
+      ),
+    ],
+  });
+}
 let turn = 0;
 async function route() {
   let parts;
@@ -346,7 +375,9 @@ async function route() {
   const mine = ++turn;
   if (parts[0] === "open") return follow(parts[1], parts[2], mine);
   const [name, ...rest] = parts,
-    section = open.find(s => s[0] === (name === "chat" ? "home" : name)) || open[0];
+    id = name === "chat" ? "home" : name,
+    closed = !open.some(s => s[0] === id) && SECTIONS.find(s => s[0] === id),
+    section = open.find(s => s[0] === id) || open[0];
   if (!section)
     return layout({
       main: [
@@ -360,9 +391,11 @@ async function route() {
   $("#askBtn").hidden = !may("model.use") || section[0] === "home";
   if (section[0] === "home") chat.closeSide(true);
   document.querySelectorAll("dialog:not(.palette)").forEach(d => d.close());
-  if (section[0] === "home" && rest[0]) remember("conversation", rest[0]);
+  if (closed) return noEntry(closed);
+  const known = section[0] === id; // an address that leads nowhere opens the first page, without the rest of the address
+  if (section[0] === "home" && known && rest[0]) remember("conversation", rest[0]);
   try {
-    await section[3].open(...rest);
+    await section[3].open(...(known ? rest : []));
     if (mine === turn && section[0] !== "home") chat.follow().catch(() => {});
     await status();
   } catch (error) {
@@ -675,7 +708,19 @@ async function again(asked) {
 }
 let since = 0,
   misses = 0,
+  rights,
   ticking;
+/** Somebody has given this person a role, or has taken one away. The menu follows at once, without a new sign-in. */
+async function accessChanged() {
+  const info = await get("/status");
+  allow(info.can);
+  turnOn(info.features);
+  rail();
+  mark();
+  await teamSwitch();
+  toast("Your access has changed");
+  await again();
+}
 /** Asks for news every three seconds, and less often when nobody looks or the server is away. */
 async function news() {
   clearTimeout(ticking);
@@ -683,6 +728,8 @@ async function news() {
   try {
     const got = await quietly(() => get("/live?since=" + since));
     [on, since, misses] = [got.on, got.at, 0];
+    if (rights && got.rights && rights !== got.rights) await quietly(accessChanged);
+    rights = got.rights;
     const has = kind => got.changed?.includes(kind) || got.changed?.includes("all");
     if (has("notices")) quietly(notices).catch(() => {});
     if (has("talk")) quietly(talk).catch(() => {});

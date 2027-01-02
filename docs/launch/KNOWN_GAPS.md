@@ -9,13 +9,13 @@
 | Two-way sync with Jira (T42) and Azure Boards (T43) | A test project in each |
 | ServiceNow (T44) | A developer instance |
 | GitHub, GitLab and Azure Repos, also watching a repository (T45) | A test repository in each |
-| Company sign-in and provisioning | Entra ID, Okta and SailPoint. Keycloak was tested as a real server |
-| AI providers and the ChatGPT plan | One real answer from each, and one picture and one scanned PDF for each that can see |
+| Company sign-in and provisioning | Okta and SailPoint, and provisioning from Entra ID. Keycloak was tested as a real server. Entra ID was tried with one person in a real test tenant |
+| AI providers and the ChatGPT plan | One real answer from each but OpenAI, and one picture and one scanned PDF for each that can see |
 | Files in Amazon S3 and Azure Blob | A real bucket and a real container. The S3 signature was compared with the one of Amazon's own library. Both were tried with local stand-ins: moto, and Azurite from Microsoft |
 | ClamAV | A real one. The test speaks its protocol |
 | 45 connections | A real account for each |
 | Email | A real mail server, also for an invitation to a meeting |
-| **The AI interface** | One real model with the questions in [GUIDE.md](../GUIDE.md). It decides whether a model picks the right look, page and change |
+| **The AI interface** | The questions in [GUIDE.md](../GUIDE.md), and a second model. One model from OpenAI answered 13 other questions and prepared some changes, in an invented company |
 | Goals | One repository from a finding to its fix, with a real scan before and after |
 | Patching | deps.dev, osv.dev, endoflife.date and the list of CISA, and the script for Windows on a real Windows machine |
 | Calendar | The private address of a real Outlook and a real Google calendar |
@@ -26,7 +26,8 @@
 
 - A review by a second person, and a penetration test.
 - Use by a real team, a test with a screen reader, and a test on a touch screen.
-- A start on a real Windows PC by a person. GitHub runs all tests on Windows.
+- A start by a person who has never seen it. The owner runs it on a Windows PC, and GitHub runs all tests on Windows.
+- A release that is signed with a key that is kept offline.
 - The extension in a real Visual Studio Code.
 - The security lab and the test step of the improvement pipeline inside a container. Both ran on Linux without one.
 - Generated pipelines on GitHub Actions and Azure Pipelines, and the Bicep and Terraform examples in their own tools.
@@ -34,7 +35,7 @@
 ## Known limits
 
 - The chat can carry out about 80 of the changes that the app has. About 125 more work by hand only, and about 65 stay with a person or a secure form on purpose. [The list](../actions.csv) names each one.
-- How often a model picks the right step depends on the model. Nobody has measured it with a real one. A wrong step that the person did not ask for waits for a yes.
+- How often a model understands a sentence depends on the model. Nobody has measured it yet. `python tools/try_model.py` measures it with your own model, on a copy without your work. A wrong step that can be taken back happens at once in the level Normal, with an Undo beside it.
 
 - Files are scanned for malware only when you set up ClamAV. See [SERVER.md](../SERVER.md).
 - A person or token may make 600 requests a minute on each server. Visitors who are not signed in are limited only at sign-in. Set a limit in the proxy.
@@ -56,4 +57,4 @@
 - A file with checksums or a lock file is not changed by AstraForge. It writes a ticket with the command.
 - AstraForge loads its own new version and checks it, and a person installs it.
 
-[The security review](../security/ASVS.md) lists 7 gaps of 253 points with the reason for each.
+[The security review](../security/ASVS.md) lists 3 gaps of 253 points with the reason for each.

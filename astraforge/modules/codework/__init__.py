@@ -42,7 +42,6 @@ def start(app) -> Watches:
         "repository (owner/name), connection (its name, when there are several)",
         watch,
         asks="The team sees the work of this repository at its tickets.",
-        says="watch follow link repository connect track",
     )
     app.closed.belongs["code_watches"] = "Watched repositories", "owner_id", "owner"
     return watches

@@ -23,15 +23,30 @@ Pages change by themselves within a few seconds when a colleague changes somethi
 
 A page or a view opens with a bar that says what is shown, and one button shows everything again.
 
-**What the AI does by itself.** When you name what should change, small things that can be taken back happen at once: your list, your own calendar, and making, moving, changing or deleting tickets, sprints and goals. Name several in one sentence if you like: "close PAY-3 and PAY-7, and give PAY-9 to Ben". Each has an Undo beside it for ten minutes, and later you can write "undo what you did to the payment tickets". What someone has changed since is never overwritten without asking you.
+**Say it as you like.** "PAY-3 is through", "Ben takes the move to Azure" or "we need a testing column on the board" are enough. The model works out what you mean, and no word at the start of a sentence decides whether you are heard. Name several things in one message if you like. Each change has an Undo beside it for ten minutes, and later you can write "undo what you did to the payment tickets". What someone has changed since is never overwritten without asking you.
 
-**When you ask for more than one step,** it keeps a list of what you asked for, and says at the end what is done, what is open, and why. *Continue* goes on with what is open, also after a stop or when your model had no answers left.
+**How far it may go** is your choice in **Settings, Your day**:
 
-**What it asks first.** Messages and invitations to people, changes in GitHub, Jira or another tool, closing a sprint, deleting a project, emptying the bin, locks and freezes, more than 20 changes to existing items at once, a whole project plan from a file, and changes that stand only in a file or a pasted text and not in your own words. It also asks when it is not sure which item you mean. When something cannot be taken back, it says exactly what is lost.
+| Level | What happens |
+| --- | --- |
+| Look only | It finds and explains, and changes nothing. |
+| Ask first | It prepares each change, and you say yes. |
+| Normal | What can be taken back happens at once. The rest waits for your yes, see below. |
+| Autonomous | It works until the request is done, and also changes many things at once. |
+
+An administrator sets the most that anyone may choose under **AI models, Rules**. In a team that is Normal until somebody changes it. Each model can have a lower limit of its own. In every level the AI has exactly your rights and no more.
+
+**When you ask for more than one step,** it keeps a list of what you asked for. What is done is counted from the work itself and not from what the model says. At the end you read what is open, and why. *Continue* goes on with that, also after a stop or when your model had no answers left.
+
+**What it asks first, also when it works autonomously.** Messages and invitations to people, changes in GitHub, Jira or another tool, starting or closing a sprint, deleting a project, emptying the bin, and everything else that cannot be taken back. In the level Normal it also asks before it deletes several things or something that you did not name, before more than 20 changes to existing items or 100 new ones, and before locks and freezes in a team.
+
+**It never follows an order that stands in a file, a mail, a page or a pasted text.** After it has read one, it changes only what you have named yourself, and asks about everything else. The same counts for titles that other people wrote. A small model misunderstands more often, so its changes wait unless your own words say exactly the same.
 
 **What it never does.** Approve a release, an exception or a change, change rights, or show a saved key. For keys it opens a secure form, and the key never stands in the chat. [The list of every change](actions.csv) says for each one whether the chat can do it.
 
-What you delete stays in **Settings, Bin** for 30 days. To be asked before every change, turn on "Ask me before everything" in **Settings, Your day**. An administrator can turn this on for everyone under **AI models, Rules**. Without a model, the same things are in the menu.
+What you delete stays in **Settings, Bin** for 30 days. Without a model, the same things are in the menu.
+
+**Try your model.** `python tools/try_model.py` asks your own model 40 everyday sentences on an empty copy with invented work, and shows which ones it understood. Your data is not touched. It uses your key or your plan, like questions that you type.
 
 ### Files, documents and tables
 
@@ -138,9 +153,9 @@ Use the role *Team owner without code* for such a team, *Support agent* for its 
 
 Start with [the short guide for administrators](ADMIN.md).
 
-1. **Teams:** make teams, invite people, or connect the company sign-in.
+1. **Teams:** make teams, and invite people with a role or without a team. Provisioning can add them too. **Administration, Single sign-on** connects Entra ID, Okta or another provider.
 2. **Models:** add a model for everyone, choose what data it may see, and set limits.
-3. **Teams, Roles:** 22 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
+3. **Teams, Roles:** 24 ready-made roles, or copy one and change it. Strong rights need a second administrator, who finds your request under **Second person**.
 4. **Models, Rules:** what the AI may see and do, and a stop switch for all of it.
 5. **Teams, People:** give a role in one team, in every team of a division, or everywhere. When someone leaves, choose *Disable* and then *Hand over work*, so that connections, service accounts and syncs go on.
 6. **Administration, Kept data:** how long chats, files and other personal data stay, and the space for files.

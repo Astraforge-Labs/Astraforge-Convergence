@@ -24,6 +24,7 @@ from .db import MIGRATIONS, Database, checked, default_folder
 from .errors import AppError, ServiceError
 from .rowrules import (
     AREAS,
+    CONNECTIONS,
     FUNCTIONS,
     GUESTS,
     HOLDS,
@@ -55,6 +56,7 @@ CREATE TRIGGER {name}_no_change BEFORE UPDATE OR DELETE OR TRUNCATE ON {name} FO
 
 # Row rules, added after the migration with that number. Each transaction names its person and teams (see `_session`).
 ROW_RULES = {
+    42: CONNECTIONS + rule("connection_access", area("connection")),
     40: rule("objectives", PERSON),
     39: rule("checklist_imports", f"{PERSON} AND {area('work')}"),
     38: GUESTS + SEARCH,

@@ -2,10 +2,8 @@
 """What the AI may do, what needs a yes first, and how it is taken back.
 
 The model names an ability and what it should do. This file turns that into a plan: exact requests to AstraForge, with the
-items, the old and the new values, and the version of each item. Fixed rules in `Plans._why` decide, and never the model, whether
-the plan starts at once or waits for the yes of the person. Small things that can be taken back start at once. What reaches other
-people or other services, what cannot be taken back, and many changes together wait. So does everything that was not asked for in
-the chat itself, and what others can see after the model has read long text that other people wrote.
+items, the old and the new values, and the version of each item. Fixed rules in `rules.py` decide, and never the model, whether the
+plan starts at once or waits for the yes of the person.
 
 Every item is read again before it is changed or taken back. One that changed in the meantime is left alone. Each request runs
 through the same door as a click, with the rights that the person has at that moment, so the AI can never do more than the person.
@@ -23,11 +21,11 @@ from ..ai import STOPPED
 from ..db import new_id
 from ..errors import AppError, Conflict, Forbidden, NotFound
 from ..history import log
-from . import orders
+from ..objectives import may_count, once
+from . import rules
 from .base import (
     AT_ONCE,
     BATCH_ACTIONS,
-    BATCH_DIRECT_MAX,
     BATCH_SAFE,
     CAN,
     GONE,
@@ -41,7 +39,6 @@ from .base import (
     plural,
 )
 from .catalog import ABILITIES, ALSO
-from .orders import Reader, mentions
 
 # what an item looks like, by kind. A change is taken back only while this is what the change has left
 MARKS = {
@@ -79,6 +76,13 @@ class Plans:
         """The right "ai.change" is about work that others share. What belongs to the person needs no more than the chat itself."""
         return me.can(ability.right) and (ability.own or me.can("ai.change"))
 
+    def _may_change(self, said: Said | None) -> None:
+        level, who = rules.level(self.app, said.autonomy if said else "")
+        if said:
+            said.level, said.level_of = level, who
+        if level == "look":
+            raise Forbidden(rules.LOOKS[who])
+
     # -- making ---------------------------------------------------------------------------
     def prepare(
         self,
@@ -105,6 +109,7 @@ class Plans:
         ability = self.abilities.get(name)
         if self.app.models.control.stopped():
             raise AppError(STOPPED)
+        self._may_change(said)
         if not access.current().can("ai.change") and not (ability and ability.own):
             raise Forbidden(
                 "Your role lets you ask the AI, but not change anything through it. You can make this change yourself in the tab."
@@ -118,21 +123,13 @@ class Plans:
         draft = Draft(self.app, known or {})
         draft.offset, draft.undo, draft.conversation = offset, ability.undo, conversation
         draft.import_file, draft.objective = import_file, objective
-        if objective:
-            from ..objectives import find_named_todo
-
-            original = self.db.one(
-                "SELECT request FROM objectives WHERE id=? AND person_id=?", objective, access.current().id
-            )
-            if original:
-                find_named_todo(self.db.rows, original["request"])  # says at once when it is missing or not clear
         ability.prepare(draft, data)
         if name == "list.remove" and data.get("all"):
             draft.why = f"This deletes {len(draft.steps)} items, so look at them first."
         same = {json.dumps(s["request"], sort_keys=True) for s in draft.steps}
         if said and said.done >= same:  # a model that repeats itself does not do it twice
             raise AppError("This was done already in this answer. Do not write it again, and say that it is done.")
-        why = note or self._why(name, ability, draft, said)
+        why = note or rules.why(self.app, [(name, ability, draft.steps)], draft, said)
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)
@@ -304,6 +301,7 @@ class Plans:
         """
         if self.app.models.control.stopped():
             raise AppError(STOPPED)
+        self._may_change(said)
         actions = data.get("actions")
         if not isinstance(actions, list) or not (1 if track_goal else 2) <= len(actions) <= BATCH_ACTIONS:
             raise AppError(f"A batch needs 2 to {BATCH_ACTIONS} actions.")
@@ -336,27 +334,6 @@ class Plans:
                 team = draft.steps[first]["team"]
                 if not access.current().can("work.edit", team):
                     raise Forbidden("This person may not create tickets in that team.")
-        # For a delegated two-column split, put the new tickets in their requested
-        # final states in the same preview/transactional plan, including file plans.
-        from ..objectives import category, creates, mixed_states
-
-        request = said.request if said else ""
-        if objective:
-            original = self.db.one(
-                "SELECT request FROM objectives WHERE id=? AND person_id=?", objective, access.current().id
-            )
-            request = original["request"] if original else request
-        if mixed_states(request):
-            tickets = [
-                s
-                for s in draft.steps
-                if creates(s) and category(s) == "Board tickets" and isinstance(s["request"][1], dict)
-            ]
-            if len(tickets) >= 2:
-                for i, step in enumerate(tickets):
-                    state = "s1" if i < len(tickets) // 2 else "s0"
-                    step["request"][2]["state"] = state
-                    step["fields"].append(["State", None, "In progress" if state == "s1" else "Backlog"])
         requests = [json.dumps(s["request"], sort_keys=True) for s in draft.steps]
         if len(requests) != len(set(requests)):
             raise AppError("A batch cannot contain identical changes.")
@@ -381,9 +358,8 @@ class Plans:
             draft.steps[at]["needs"] = needs
             draft.undo = "You can undo eligible project, ticket and calendar changes. The goal is a separate monitor; stop it in Goals if no longer needed."
             draft.title = draft.label = "Create work and track goal"
-        why = self._why("plan.batch", None, draft, said, groups=groups, batch=True)
+        why = note or rules.why(self.app, groups, draft, said)
         direct = why is None
-        why = note or why or ""
         plan, now = new_id(), time.time()
         with self.db.write() as db:
             self._once(db, objective, draft.steps)
@@ -401,7 +377,7 @@ class Plans:
                     source[:100],
                     now,
                     now + life,
-                    why,
+                    why or "",
                     int(direct),
                     objective,
                 ),
@@ -412,252 +388,32 @@ class Plans:
             self._start(plan, "plan.asked")
         return self.get(plan)
 
-    def _once(self, db, objective: str | None, steps: list[dict]) -> None:
+    def _once(self, db, objective: str | None, steps: list[dict], plan: str = "") -> None:
+        """Work of one request is done once, also when the model forgets that it has done it, or when two answers run at a time."""
         if not objective:
             return
         self.db.lock(db, "objectives", objective)
-        record = db.execute(
-            "SELECT id,items,request,created FROM objectives WHERE id=? AND person_id=?",
-            (objective, access.current().id),
-        ).fetchone()
-        if not record:
-            raise NotFound("That objective is not available.")
-        from ..objectives import may_count, reserve
-
-        requested = {json.dumps(s["request"], sort_keys=True) for s in steps}
-        past = [
-            s
+        if not db.execute(
+            "SELECT 1 FROM objectives WHERE id=? AND person_id=?", (objective, access.current().id)
+        ).fetchone():
+            raise Conflict("This request does not exist any more. Ask again.")
+        past = {
+            key
             for row in db.execute(
-                "SELECT steps,status FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)
+                "SELECT id,steps,status,expires FROM plans WHERE objective_id=? AND person_id=?",
+                (objective, access.current().id),
             )
+            if row["id"] != plan
+            and row["status"] not in ("refused", "undone")
+            and not (row["status"] == "waiting" and row["expires"] < time.time())
             for s in json.loads(row["steps"])
-            if row["status"] != "refused" and may_count(s)
-        ]
-        prior = {json.dumps(s["request"], sort_keys=True) for s in past}
-        if requested & prior:
+            if may_count(s) and (not plan or s["state"])  # a plan that waits too does not keep this one from running
+            for key in once(s)
+        }
+        if any(past & once(s) for s in steps):
             raise Conflict(
-                "Some of this work was already prepared for this objective. Review the existing plan; do not repeat it."
+                "Some of this was already prepared or done for this request. Do not repeat it. Go on with what is missing."
             )
-        reserve(db, dict(record), past, steps)
-
-    def _objective_guard(self, db, row: dict) -> None:
-        """Recheck persisted reservations before an approval or a restarted worker."""
-        from ..objectives import may_count, reserve
-
-        objective = row["objective_id"]
-        self.db.lock(db, "objectives", objective)
-
-        record = db.execute(
-            "SELECT id,items,request,created FROM objectives WHERE id=? AND person_id=?",
-            (objective, access.current().id),
-        ).fetchone()
-        if not record:
-            raise Conflict("The objective is no longer available. Ask again before running this plan.")
-        prior = [
-            s
-            for r in db.execute(
-                "SELECT steps FROM plans WHERE objective_id=? AND person_id=?", (objective, access.current().id)
-            )
-            for s in json.loads(r["steps"])
-            if may_count(s)
-        ]
-        reserve(db, dict(record), prior, [], reviewing=json.loads(row["steps"]))
-
-    def _is_named_parent(self, ticket, said: Said) -> bool:
-        """ "Phase 2" says enough when only one ticket that this person may change is called that, or "Phase 2: Integrations"."""
-        if not isinstance(ticket, str):
-            return False
-        able = {r["id"]: r for r in self.db.rows("SELECT id,code,team_id FROM projects")}
-        row = self.db.one("SELECT project_id,number,title FROM tasks WHERE id=?", ticket)
-        if not row or row["project_id"] not in able:
-            return False
-        if mentions(said.request, f"{able[row['project_id']]['code']}-{row['number']}"):
-            return True
-        short = row["title"].split(":")[0].strip()
-        if not mentions(said.request, short):
-            return False
-        like = short.casefold().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        same = [
-            r["id"]
-            for r in self.db.rows("SELECT id,title,project_id FROM tasks WHERE lower(title) LIKE ? ESCAPE '\\'", like)
-            if r["title"].split(":")[0].strip().casefold() == short.casefold()
-            and r["project_id"] in able
-            and access.current().can("work.edit", able[r["project_id"]]["team_id"])
-        ]
-        return same == [ticket]
-
-    def _is_clear_project(self, project: str, said: Said, parent=None) -> bool:
-        """New work goes where the person says, to the project that is open, or to the only one that they have."""
-        if self._is_named_parent(parent, said):
-            return True
-        if project == said.opened:
-            return True
-        able = [
-            r
-            for r in self.db.rows("SELECT id,name,code,team_id FROM projects")
-            if access.current().can("work.edit", r["team_id"])
-        ]
-        named = [r["id"] for r in able if mentions(said.request, r["name"]) or mentions(said.request, r["code"])]
-        return named == [project] or not named and [r["id"] for r in able] == [project]
-
-    def _why(
-        self, name: str, ability: Ability | None, draft: Draft, said: Said | None, *, groups=None, batch=False
-    ) -> str | None:
-        """One decision for single and compound plans. None is direct permission."""
-        from ..ask import work_requested
-        from ..objectives import category, created_tickets, creates, is_detail, kinds, mixed_states, step_action
-
-        shown = [s for s in draft.steps if not s["quiet"]]
-        if said is None or access.through_token():
-            return ""
-        if draft.conversation or batch:
-            for step in shown:
-                if not creates(step) and orders.spared(self.app, said, step):
-                    raise Conflict(f"The person said that this stays as it is: {step['text']}. Nothing was prepared.")
-        if self.app.models.control.policy()["ask_all"]:
-            return "Your organization wants a yes before each change."
-        if self.app.day.settings()["ask"]:
-            return "You want to be asked before each change."
-        if draft.why:
-            return draft.why
-        if said.pasted:
-            return "You pasted this request, so look at it first."
-        groups = groups or [(name, ability, draft.steps)]
-        if any(a.asks for _, a, _ in groups):
-            return next(a.asks for _, a, _ in groups if a.asks)
-        if (
-            name.endswith((".delete", ".remove"))
-            and len(shown) > 1
-            and not orders.clear(self.app, said, [(name, shown)])
-        ):
-            return f"This deletes {len(shown)} items, so look at them first."
-        if not batch and ability and ability.light and orders.plainly(said, ability.says, draft.new):
-            return None
-
-        def creation(step):
-            return (
-                creates(step)
-                or is_detail(step)
-                or step["request"][:2] in (["POST", "/api/made"], ["POST", "/api/memories"])
-            )
-
-        existing = [s for s in shown if not creation(s)]
-        if said.attached and (draft.conversation or draft.objective or batch):
-            # Text of others stands beside the request. What the person has typed themselves still counts.
-            if (
-                batch
-                or not all(creates(s) and orders.in_own_words(said, s) for s in shown if creation(s))
-                or existing
-                and not orders.clear(self.app, said, [(name, existing)])
-            ):
-                return "This request came with a file or pasted text, so look at it first."
-        if said.count + len(shown) > (
-            BATCH_DIRECT_MAX if (batch or name == "project.create") and not existing else AT_ONCE
-        ):
-            return "These are many changes, so look at them first."
-        authority = said.typed if said.typed is not None else said.request
-        if batch and (
-            not work_requested(authority) or said.strange or said.looked or draft.import_file or draft.undo != CAN
-        ):
-            return "These changes belong together, so look at them first."
-        # "Assign them to Ben" and "move some to in progress" mean what this same request has created
-        created = set()
-        if draft.objective:
-            prior = [
-                s
-                for r in self.db.rows(
-                    "SELECT steps FROM plans WHERE objective_id=? AND person_id=?", draft.objective, access.current().id
-                )
-                for s in json.loads(r["steps"])
-            ]
-            created = created_tickets(prior)
-        if draft.conversation or batch:
-            permitted = {(i["area"], i["action"]) for i in kinds(authority)}
-            waiting = [
-                (action, [s for s in steps if not creation(s) and not s["quiet"]]) for action, _, steps in groups
-            ]
-            waiting = [(action, steps) for action, steps in waiting if steps]
-            split = (
-                created
-                and mixed_states(said.request)
-                and all(Reader.item(s)[1] in created for _, steps in waiting for s in steps)
-            )
-            if waiting and not split and not orders.clear(self.app, said, waiting, created):
-                return "I am not sure that you asked for exactly this, so look at it first."
-            for action, a, steps in groups:
-                for step in steps:
-                    # A newly created parent and its children have no existing target.
-                    if is_detail(step):
-                        continue
-                    if creation(step):
-                        affirmative = work_requested(authority) or bool(
-                            re.match(
-                                r"\s*(?:(?:please|can you|could you)\s+)*(?:put|remind|remember|write|book|draft|generate|save)\b",
-                                authority,
-                                re.I,
-                            )
-                        )
-                        if not affirmative or not said.wants(a.says):
-                            return "I am not sure that you asked for this, so look at it first."
-                        area = category(step)
-                        # A generic creation verb cannot authorize creating a
-                        # different kind of record. The model only proposes it.
-                        extra = {
-                            "list.add": r"\b(?:list|to[ -]?dos?|remind(?:ers?)?)\b",
-                            "calendar.add": r"\b(?:calendar|events?|meetings?|appointments?|calls?|reminders?|schedule|book)\b",
-                            "document.make": r"\b(?:document|letter|report|file|word|pdf)\b",
-                            "sheet.make": r"\b(?:table|sheet|spreadsheet|excel|csv)\b",
-                            "memory.add": r"\bremember\b",
-                            "ticket.create": r"\b(?:ticket|task|bug|story|epic)s?\b",
-                        }
-                        if (area, "create") not in permitted and not (
-                            action in extra and re.search(extra[action], authority, re.I)
-                        ):
-                            return "I am not sure that you asked for this, so look at it first."
-                        path = step["request"][1]
-                        parent = (
-                            re.fullmatch(r"/api/projects/([0-9a-f]{32})/(?:tasks|sprints)", path)
-                            if isinstance(path, str)
-                            else None
-                        )
-                        if parent:
-                            if not self._is_clear_project(parent[1], said, step["request"][2].get("parent_id")):
-                                return "You did not say which project, so check that this one is right."
-                        if batch and ((category(step), step_action(step)) not in permitted or not step["back"]):
-                            return "These changes belong together, so look at them first."
-                        continue
-                    # Existing-record scope was checked across the whole message above.
-            if not said.request.strip():
-                return "Your message names no change, so look at this first."
-        if said.resuming:
-            permitted = {(i["area"], i["action"]) for i in kinds(said.request)}
-            if not all(
-                (category(s), step_action(s)) in permitted and (s["back"] or s.get("already")) for s in draft.steps
-            ):
-                return "This goes beyond your first request, so look at it first."
-        if said.looked and any(
-            not said.wants(a.says)
-            or said.strange
-            and not a.own
-            and not all(
-                said.names(s["item"])
-                or (s.get("item") or {}).get("id") in created
-                or creates(s)
-                and orders.in_own_words(said, s)
-                for s in steps
-                if not s["quiet"]
-            )
-            for _, a, steps in groups
-        ):
-            # Scope above already validates named existing records in live chat.
-            if not (draft.conversation and existing and not any(creates(s) for s in shown)):
-                return "The AI has read text that other people wrote, so look at this first."
-        if (
-            not (draft.conversation and existing)
-            and any(n.endswith((".delete", ".remove")) and not said.wants(a.says) for n, a, _ in groups)
-        ) or not all(said.knows(t) for t in draft.new):
-            return "This did not come up in the chat, so look at it first."
-        return None
 
     def now(self, kind: str, record) -> dict:
         """A check for a step: this item has to look then as it looks now."""
@@ -758,7 +514,7 @@ class Plans:
             if row["status"] == "waiting" and row["expires"] < time.time():
                 raise Conflict("This waited too long. Ask again, so that you see what is true now.")
             if next_ == "running" and row.get("objective_id"):
-                self._objective_guard(db, row)
+                self._once(db, row["objective_id"], json.loads(row["steps"]), plan)
             db.execute("UPDATE plans SET status=? WHERE id=?", (next_, plan))
             if job:
                 big = row["slow"] and next_ == "running" or len(json.loads(row["steps"])) > AT_ONCE
@@ -939,7 +695,7 @@ class Plans:
         if not back and row.get("objective_id"):
             try:
                 with self.db.write() as db:
-                    self._objective_guard(db, row)
+                    self._once(db, row["objective_id"], steps, plan)
             except Conflict as exc:
                 stopped = True
                 for step in steps:

@@ -1,12 +1,18 @@
 # Changelog
 
-## 1.0.0rc1, not released
+## 1.0.0rc1, 2 January 2027
 
 ### The chat does the work
 
 - **It carries out the whole request.** A message with several steps becomes a list. The chat works through it, shows what is done and what is open, says why, and goes on with *Continue*, also after a stop, a restart or when the model had no answers left. It never calls something done that is not.
-- **Clear requests start at once.** "Close PAY-3 and give PAY-7 to Ben" needs no yes, and has an Undo. The app reads the words of the person itself and compares each change with them. What a model adds, what stands only in a file or a pasted text, and what is not clear waits for a yes.
+- **It understands people, and not commands.** "PAY-3 is through" closes it, and "we need a testing column" makes one. Earlier a list of verbs decided what counted as a request, and good sentences were refused or waited. Now the model decides what is meant, and fixed rules decide only what may happen without a yes: by what the change does, how far you let the AI go, and whether its text came from somebody else.
+- **Four levels for the AI:** look only, ask first, normal and autonomous. Each person chooses in *Settings, Your day*, an administrator sets the most that is allowed, and a model can have a lower limit. "Ask me before everything" became *Ask first*.
+- **"Done" comes from the work itself.** The chat no longer writes "Still open" under work that is done, because it counts what was really changed and not the words for it. An answer without words is asked for once more, and then you read the reason.
+- **The AI sees sprints and board columns,** and "connect Slack" opens the secure form, also when you call it "hook up" or correct a wrong ticket.
+- **A wrong item is not deleted.** When the model wants to delete something that you did not speak of, or one of two with the same name, it asks.
 - **A pasted prompt works.** A short request that you paste as the whole message is understood, and asks once before it changes something. A pasted mail or a longer text stays material.
+- **An answer that breaks off is asked for once more.** When that fails too, the reason stays below your question with a button to ask again. Earlier the question stood there alone. A model that puts several lines into one call is understood now.
+- **The name of a ticket stands once in an answer,** and a copied answer has names where it had numbers. The AI also reads the points, so "what is the shortest" has an answer.
 - **After your yes, the answer above the card no longer asks for it.** And naming a phase is enough to say which project you mean.
 - **A project from your plan.** An Excel or CSV file from MS Project, Excel or Jira becomes a project with phases, sprints, tickets, owners, dates and states after one yes. Rows that could not be read are named, and importing it twice makes nothing double.
 - **More of the app through the chat:** board columns, freezes, locks, applications, scans and test results from a file, reviews, audits and their questions, duties, steps for joiners and leavers, access reviews, own files, folders, sharing, your day, messages to colleagues, teams and watched repositories. [The list](docs/actions.csv) says for every change in the app whether the chat can do it.
@@ -17,8 +23,28 @@
 
 ### Everything else
 
+- **A legal hold and an investigation can be agreed to.** The page *Second person* did not open for the people who may do that, so both waited for nothing. Whoever asked for an investigation now sees that it waits.
+- **Nobody is offered a decision about what they asked for themselves.** The buttons stood there for a change, a release and an exception, and the server refused them.
+- **The list of releases fits the window,** so *Approve*, *Start* and *Finish* are there without moving the table.
+- **Labels on the arc of your day no longer cover each other,** also when several things happen within minutes.
+- A tech lead can add an own model of a provider, such as Ollama, also when the organization provides one of the same kind.
+- The page of the AI models opens also when a saved model belongs to a provider that this edition does not offer.
+- The sign-in page says where the authenticator code comes from.
+- A release shows the ServiceNow button only when ServiceNow is connected.
+- Somebody who has an account already and presses the company sign-in button before connecting it now always reads exactly that, and what to do. It could say that nobody had given them access.
+- **A new role counts at once.** Whoever has the app open gets the new menu within seconds, without signing in again, and reads that their access has changed.
+- **A page that your role does not include says so,** and no longer shows an error about a conversation.
+- Fixed: in the server edition, a question in the chat was refused with "Choose a team first" when somebody had their own place and one team, or several teams, or all. Now it counts for a team of theirs that may use the model, and the strictest rule for sensitive data of their teams applies.
+- Fixed: administrators could set AI limits but not see the page for it, because that needed the right to read reports.
+- Fixed: "No team, only their own things" could not be saved as what new people start with.
+- A ticket has one number everywhere, such as PAY-12. The board and the home page wrote #12.
 - Fixed: work that moves from the personal edition into a team belongs to its person there. Before, its owner was called "You".
 - Fixed: a request to hand out security issues could stop the answer with an error.
+- **Administration, Single sign-on:** Entra ID, Okta and other providers beside each other, each with its own switch and its own button on the sign-in page. Entra ID needs only the tenant ID. **Test sign-in** tries everything and signs nobody in, and a provider can be enabled only after that. **Only the company sign-in** ends passwords for everyone but one or two emergency administrators. No change can leave you without an administrator who gets in.
+- **Who may use a connection.** Each one can be open for the team, or only for the roles and people on its list, for reading or also for changing, until a day that you choose. Clicks, the chat, exports and work in the background ask the same question, and PostgreSQL asks it once more. Whoever would give themselves access needs a second person.
+- **New role: IAM administrator.** Connections to Entra ID, Okta, CyberArk, Auth0 and SailPoint are only for this role and for whoever it adds. **After the update, give the role to somebody,** because until then nobody sees such connections.
+- **New role: Member.** Somebody new can start without a team, with only their own chat, to-dos, calendar and files. Everyone whom the company sign-in lets in starts the same way at the first sign-in, without an invitation. An administrator can choose a team and a role that all new people get.
+- **Separation of duties is visible.** When one person holds two rights that should be apart, AstraForge says so when the role is given, and on the page People.
 - **From passwords to the company sign-in without losing anything.** People connect their Entra ID, Okta or other company account to the account that they have, and turn the password off when it works. Roles can stay in AstraForge. An invitation can be accepted with the company account too.
 - **Astra Talk:** messages between two people, in groups, and beside a ticket, a release or an issue, with files. Off until a company turns it on; a team or a person can stay out. No administrator can open one in the app. It is private and not end-to-end encrypted. A model reads a conversation only when a member asks, and everyone in it sees that.
 - **Guests:** someone from outside, or from another team, works in one project and sees nothing else of the team. Four levels, with an end date if you like.

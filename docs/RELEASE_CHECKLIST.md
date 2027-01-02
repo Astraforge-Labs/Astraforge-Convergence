@@ -32,6 +32,8 @@ Results below are for **1.0.0rc1**, checked on 1 January 2027 on Linux with Pyth
 - [x] What a file or a pasted text says is never taken as an order of the person
 - [x] It calls nothing done that is not, and goes on after a stop, a limit and a restart
 - [x] Every change in the app is on the list of what the chat can do, and decisions stay with people
+- [x] 200 ways to ask for 28 things lead to the same change, and none waits because of its words (stand-in for a model)
+- [ ] **`python tools/try_model.py --all` with a strong model:** at least 9 of 10 sentences understood
 - [ ] **The questions in the guide asked three times with a strong and with a small real model**
 
 ## Every feature works
@@ -64,7 +66,7 @@ Results below are for **1.0.0rc1**, checked on 1 January 2027 on Linux with Pyth
 - [x] Other websites, other addresses and requests without the launch key are refused
 - [x] The page allows no outside scripts and never builds HTML from text
 - [x] The security lab finds ten planted weaknesses, and none in the app
-- [x] 253 points of OWASP ASVS 5.0 reviewed. The 10 gaps are listed
+- [x] 253 points of OWASP ASVS 5.0 reviewed. The 3 gaps are listed
 - [x] Two builds from the same source are equal, with a parts list, and a changed package is refused
 - [ ] The release is signed with a key that is kept offline
 - [ ] **A penetration test**

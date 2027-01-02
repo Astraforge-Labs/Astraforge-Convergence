@@ -125,7 +125,6 @@ def begin(app) -> Talk:
         _write,
         "You can take a message back in Astra Talk.",
         "This goes to someone else in your name.",
-        says="tell write message send say let know ask ping",
     )
     return service
 

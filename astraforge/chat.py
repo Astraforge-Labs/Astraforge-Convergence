@@ -12,14 +12,14 @@ from collections.abc import Iterator
 
 from . import access, context, files, objectives, press, providers, speech
 from .abilities import Said
-from .ai import AiControl, is_local
+from .ai import LEVELS, AiControl, is_local
 from .answering import Answer
 from .ask import (
     Desk,
+    named_once,
     pasted_ranges,
     request_parts,
     sent_alone,
-    work_requested,
 )
 from .catalog import SENSITIVITY
 from .chatgpt import ChatGPTSignIn
@@ -37,7 +37,8 @@ PICTURES, MOST_MEDIA = 10, 10_000_000  # pictures that a model gets at once, and
 def _named(message: dict) -> str:
     """The text with the names of the items, because their numbers mean nothing outside of the conversation."""
     refs = message["work"].get("refs", {}) if message["work"] else {}
-    return re.sub(r"\[(\d{1,4})\](?!\()", lambda m: f"({refs[m[1]][2]})" if m[1] in refs else m[0], message["content"])
+    text = named_once(message["content"], refs, plain_text=True)
+    return re.sub(r"\[(\d{1,4})\](?!\()", lambda m: f"({refs[m[1]][2]})" if m[1] in refs else m[0], text)
 
 
 class Models:
@@ -49,7 +50,7 @@ class Models:
     def list(self) -> list[dict]:
         where, teams = access.only("model.read")
         rows = self.db.rows(
-            f"SELECT id,team_id AS team,name,provider,base_url,model,context,max_output,temperature,max_sensitivity,price_in,price_out,teams,sees FROM models WHERE {where} OR team_id='*' ORDER BY created",  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
+            f"SELECT id,team_id AS team,name,provider,base_url,model,context,max_output,temperature,max_sensitivity,price_in,price_out,teams,sees,autonomy FROM models WHERE {where} OR team_id='*' ORDER BY created",  # astraforge-ignore: python-sql-text the added part is our own text with ? marks
             *teams,
         )
         mine = access.current().teams("model.read")
@@ -144,6 +145,9 @@ class Models:
             if old
             else []
         )
+        autonomy = data.get("autonomy", old["autonomy"] if old else "") or ""
+        if autonomy not in ("", *LEVELS):
+            raise AppError("Choose how far this model may go from the list.")
         sees = (
             data["sees"]
             if "sees" in data
@@ -157,6 +161,7 @@ class Models:
             "price_in": prices[0],
             "price_out": prices[1],
             "teams": json.dumps([str(t) for t in teams][:500]),
+            "autonomy": autonomy,
         }
 
     def add(self, data: dict) -> dict:
@@ -179,7 +184,7 @@ class Models:
         model = {"id": new_id(), "name": str(data.get("name") or name).strip()[:80]}
         with self.db.write() as db:
             db.execute(
-                "INSERT INTO models(id,name,provider,base_url,model,context,max_output,temperature,secret_ref,created,team_id,sees,max_sensitivity,price_in,price_out,teams) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO models(id,name,provider,base_url,model,context,max_output,temperature,secret_ref,created,team_id,sees,max_sensitivity,price_in,price_out,teams,autonomy) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     model["id"],
                     model["name"],
@@ -226,7 +231,7 @@ class Models:
         }
         with self.db.write() as db:
             db.execute(
-                "UPDATE models SET name=?,context=?,max_output=?,temperature=?,sees=?,max_sensitivity=?,price_in=?,price_out=?,teams=?,secret_ref=? WHERE id=?",
+                "UPDATE models SET name=?,context=?,max_output=?,temperature=?,sees=?,max_sensitivity=?,price_in=?,price_out=?,teams=?,autonomy=?,secret_ref=? WHERE id=?",
                 (*values.values(), ref, model_id),
             )
             found = changes(row, values)
@@ -392,6 +397,14 @@ class Chat:
         self._settle(conversation, row["messages"])
         row["objective"] = self.objectives.latest(conversation)
         return row
+
+    def shown(self, conversation: str) -> dict:
+        """The conversation as the page shows it. `plain` is an answer as it is copied or kept, without numbers."""
+        found = self.get(conversation)
+        for m in found["messages"]:
+            if refs := m["work"].get("refs"):
+                m["plain"], m["content"] = _named(m), named_once(m["content"], refs)
+        return found
 
     def _settle(self, conversation: str, messages: list[dict]) -> None:
         """An answer that asked for a yes says so no longer when the person has answered. The card shows what came of it."""
@@ -578,7 +591,7 @@ class Chat:
         ]
 
     def _work_context(self, desk: Desk, history: list[dict], text: str, added: list[dict], pasted=()) -> str:
-        """Hints from the person's own messages and still-owned spreadsheet files, never their content."""
+        """What the prompt should have room for: the own words of this message and of the one before."""
         for f in [*added, *(f for m in history for f in m.get("files", []))]:
             if f.get("gone") or not f.get("name", "").lower().endswith((".xlsx", ".csv")):
                 continue
@@ -588,27 +601,8 @@ class Chat:
                 continue
             if not meta["note"]:
                 desk.checklist_attached = True
-                if any(a["id"] == f["id"] for a in added):
-                    desk.current_checklist_attached = True
-        request, typed, foreign = request_parts(text, pasted)
-        if not foreign and re.match(
-            r"\s*(?:you (?:decide|choose)|go ahead|continue|proceed|yes[, .!]*$)", request, re.I
-        ):
-            previous = next(
-                (
-                    request_parts(m["content"], m.get("pasted", []))[1]
-                    for m in reversed(history)
-                    if m["role"] == "user"
-                    and not re.match(
-                        r"\s*(?:you (?:decide|choose)|go ahead|continue|proceed|yes[, .!]*$)", m["content"], re.I
-                    )
-                ),
-                "",
-            )
-            if work_requested(previous):
-                request = previous[:3000] + "\n" + request
-                typed = previous[:3000] + "\n" + typed
-        desk.write_requested = not foreign and work_requested(typed)
+        before = (request_parts(m["content"], m.get("pasted", []))[1] for m in reversed(history) if m["role"] == "user")
+        request = next((words[:3000] + "\n" for words in before if words.strip()), "") + request_parts(text, pasted)[1]
         return request
 
     def room(
@@ -655,12 +649,11 @@ class Chat:
     def _said(messages: list[dict]) -> Said:
         """What the person wrote, without attached files: someone else may have written those."""
         latest = next((m for m in reversed(messages) if m["role"] == "user"), {})
-        request, typed, foreign = request_parts(latest.get("content", ""), latest.get("pasted", []))
-        # Earlier files do not confer permission or permanently taint a new
-        # independently typed request. Current material still requires review.
-        said = Said(request, typed, foreign or bool(latest.get("files")))
-        said.request, said.typed = request, typed
-        said.pasted = sent_alone(latest.get("content", ""), latest.get("pasted", []))
+        text, pasted = latest.get("content", ""), latest.get("pasted", [])
+        request, typed, foreign = request_parts(text, pasted)
+        # Files of earlier messages taint nothing that the person types now. What came with this message does.
+        said = Said(request, typed, foreign or request != typed or bool(latest.get("files")))
+        said.pasted = sent_alone(text, pasted)
         return said
 
     def _with_folder(

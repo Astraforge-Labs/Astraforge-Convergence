@@ -4,6 +4,7 @@ import {
   approve,
   area,
   askedList,
+  askedMyself,
   button,
   confirmDialog,
   del,
@@ -236,7 +237,10 @@ export async function changePanel(id, again) {
           ),
         )
       : null,
-    c.state === "asked" && may("change.review")
+    c.state === "asked" && askedMyself(c) && may("change.review")
+      ? h("p", {class: "muted small"}, "You asked for this, so someone else decides.")
+      : null,
+    c.state === "asked" && !askedMyself(c) && may("change.review")
       ? h(
           "div",
           {class: "btn-row"},
@@ -472,6 +476,7 @@ export async function releasesView(again, chosen) {
       moduleParts("release"),
     ]),
     manage = may("release.manage");
+  await Promise.all(parts.map(m => m.before?.()));
   const kept = askedList("deploy/releases", releases, {
     words: r => `${r.version} ${r.repo} ${r.place} ${r.asked_name} ${r.commit}`,
     states: Object.fromEntries(
@@ -548,7 +553,10 @@ export async function releasesView(again, chosen) {
     );
   const actions = r =>
     [
-      r.state === "asked" && may("release.approve") && !r.mine
+      r.state === "asked" && may("release.approve") && askedMyself(r)
+        ? h("span", {class: "muted small"}, "Someone else decides")
+        : null,
+      r.state === "asked" && may("release.approve") && !r.mine && !askedMyself(r)
         ? [button("Approve", () => decide(r, true), {kind: "primary"}), button("Refuse", () => decide(r, false))]
         : null,
       r.state === "approved" && may("pipeline.run")
@@ -558,7 +566,9 @@ export async function releasesView(again, chosen) {
       ["asked", "approved"].includes(r.state) && may("pipeline.run") ? button("Stop", () => finish(r)) : null,
       ...parts.map(m => m.release(r, again)),
       talkAbout("release", r.id),
-      r.needs_review && may("release.approve") ? button("Review", () => review(r), {kind: "primary"}) : null,
+      r.needs_review && may("release.approve") && !askedMyself(r)
+        ? button("Review", () => review(r), {kind: "primary"})
+        : null,
     ].flat();
   return h(
     "div",
@@ -641,7 +651,7 @@ export async function releasesView(again, chosen) {
                 {class: r.emergency ? "emergency" : "", "aria-selected": r.id === chosen ? "true" : null},
                 h(
                   "td",
-                  {},
+                  {class: "wrap words"},
                   h("strong", {}, r.version),
                   r.links.map(l =>
                     h(
@@ -678,7 +688,7 @@ export async function releasesView(again, chosen) {
                 h("td", {}, tag(r.state), h("div", {class: "muted small"}, when(r.finished || r.created))),
                 h(
                   "td",
-                  {class: "wrap small"},
+                  {class: "wrap words small"},
                   r.problems.map(p => h("div", {}, p)),
                   risks(r),
                 ),

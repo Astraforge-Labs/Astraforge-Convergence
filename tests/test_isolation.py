@@ -278,7 +278,7 @@ class IsolationTests(Records):
                 compared += 1
         self.assertNotIn(429, seen, "the limit for requests must not hide the check behind it")
         self.assertEqual(self.red_data(), before)
-        self.assertEqual(compared, 22 * 2 * len(routes))
+        self.assertEqual(compared, 24 * 2 * len(routes))
         self.assertLess(
             seen.get(400, 0), compared * 0.12, "most requests must reach the check, not stop at a wrong value"
         )

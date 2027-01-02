@@ -8,8 +8,10 @@ import json
 import re
 
 from .. import access, sheets
+from ..ai import LEVELS
 from ..errors import AppError, Missing
 from .base import BACK, SOME, Draft, day, plural, words_of
+from .rules import NAMES
 
 
 def todo(d: Draft, q: dict) -> None:
@@ -22,7 +24,6 @@ def todo(d: Draft, q: dict) -> None:
                 "Each task needs a text.",
                 "What should I put on your list? You can add a day, such as “Send the report by Friday”.",
             )
-        d.new.append(text)
         d.add(
             text,
             "POST",
@@ -379,7 +380,6 @@ def remember(d: Draft, q: dict) -> None:
     text = " ".join(str(q.get("text") or "").split())[:300]
     if not text:
         raise Missing("Say what to remember.", "What should I remember about you?")
-    d.new.append(text)
     d.add(text, "POST", "/api/memories", {"text": text}, back=["DELETE", "/api/memories/$id", {}])
     d.title, d.label = "Remember this about you", "Remember it"
 
@@ -555,7 +555,6 @@ def event(d: Draft, q: dict) -> None:
     if len(begin) <= 10:
         raise Missing("The time of day is missing.", f"At what time does “{title}” start?")
     starts, ends = (t.timestamp() - d.offset * 60 for t in (first, last))
-    d.new.append(title)
     people = [str(p)[:100] for p in q.get("people") or []][:50] if isinstance(q.get("people") or [], list) else []
     d.add(
         title,
@@ -591,17 +590,19 @@ DAY = {
     "to": "The day ends",
     "suggestions": "Suggestions",
     "sentence": "The sentence on the home page",
-    "ask": "A yes before every change",
+    "level": "What the AI may do by itself",
 }
 
 
 def day_settings(d: Draft, q: dict) -> None:
-    """The own day and home page. A yes before every change can be turned on here. Only the person turns it off, in the settings."""
+    """The own day and home page. The AI can lower what it may do by itself, and only the person raises it, in the settings."""
     old, wanted = d.app.day.settings(), {k: q[k] for k in DAY if k in q}
-    if wanted.get("ask") is False:
-        raise AppError("The person turns that off in Settings, General.")
+    if "level" in wanted and wanted["level"] not in LEVELS:
+        raise AppError(f"level is one of {', '.join(LEVELS)}.")
+    if "level" in wanted and LEVELS.index(wanted["level"]) > LEVELS.index(old["level"]):
+        raise AppError("Only the person lets the AI do more by itself, in Settings, Your day.")
     new = {**old, **wanted}
-    show = lambda k, v: f"{int(v):02}:00" if k in ("from", "to") else "on" if v else "off"
+    show = lambda k, v: f"{int(v):02}:00" if k in ("from", "to") else NAMES[v] if k == "level" else "on" if v else "off"
     shown = [[DAY[k], show(k, old[k]), show(k, new[k])] for k in wanted if new[k] != old[k]]
     if not shown:
         raise AppError(f"Say what changes: {', '.join(DAY)}.")
@@ -637,7 +638,6 @@ def name_chat(d: Draft, q: dict) -> None:
     if not name:
         raise Missing("It needs a name.", "What should this chat be called?")
     path, now = f"/api/conversations/{d.conversation}", d.app.chat.get(d.conversation)["title"]
-    d.new.append(name)
     d.add(name, "PUT", path, {"title": name}, fields=[["Name", now, name]], back=["PUT", path, {"title": now}])
     d.title = d.label = f"Call this chat “{name}”"
 
@@ -650,7 +650,6 @@ def file_chat(d: Draft, q: dict) -> None:
     if not name:
         raise Missing("Which folder?", "Into which folder should this chat go?")
     path, now = f"/api/conversations/{d.conversation}", d.app.chat.get(d.conversation)["folder_id"]
-    d.new.append(name)
     folder = next((f["id"] for f in d.app.chat.folders() if f["name"].casefold() == name.casefold()), None)
     if not folder:
         folder = {"$step": d.add(f"The folder {name}", "POST", "/api/folders", {"name": name})}
@@ -667,7 +666,6 @@ def name_file(d: Draft, q: dict) -> None:
     if not name:
         raise Missing("It needs a name.", f"What should {file['name']} be called?")
     path = f"/api/my-files/{file['id']}"
-    d.new += [words_of(q, "file", "item") or file["name"], name]
     d.add(
         file["name"],
         "PUT",

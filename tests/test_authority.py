@@ -1,5 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Requests that once went wrong: a model may change only what the person asked for, whatever it proposes."""
+"""Requests that once went wrong with a model that proposes something else than the person wrote.
+
+A small model is used here, because it misunderstands most often. So its changes need the own words of the person, like those of any
+model that has text of other people in front of it. What a strong model may do with any words is in `test_language.py`.
+"""
 
 import json
 
@@ -13,7 +17,7 @@ class AuthorityTests(test_ask.AskCase):
         self.say = []
         self.net = self.online(lambda r: (200, test_ask.openai_reply(self.say.pop(0) if self.say else "Nothing more.")))
         with access.acting_as(self.lea):
-            self.model = self.add_model(context=32000)
+            self.model = self.add_model(context=8000)
             self.chat = self.app.chat.create(self.model)["id"]
 
     ask = test_ask.AnswerTests.ask

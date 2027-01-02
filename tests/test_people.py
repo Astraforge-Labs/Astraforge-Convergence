@@ -7,7 +7,7 @@ import time
 import unittest
 
 from astraforge import access, people, server
-from astraforge.access import EVERYWHERE, PERMISSIONS, Actor
+from astraforge.access import EVERYWHERE, OWN, PERMISSIONS, Actor
 from astraforge.errors import AppError, Conflict, Forbidden, NotFound
 from tests.modules import facts
 from tests.support import AppCase
@@ -33,6 +33,8 @@ CAN = {  # the reviewed table: what each role may do, beyond opening the app and
     "team_owner": "team.manage access.review report.read model.read model.use ai.change goal.run application.read work.read work.comment work.edit work.delete work.plan work.manage",
     "partner": "work.read work.comment work.edit",
     "access_admin": "model.read model.use ai.change org.manage org.roles org.signin team.manage access.review history.read history.export",
+    "member": "model.read model.use",
+    "iam_admin": "application.read model.read work.read model.use ai.change goal.run work.comment connection.read connection.use connection.change connection.manage connection.own connection.identity history.read",
     "integration_owner": "app.ai model.read model.manage application.read connection.read connection.manage",
     "platform_admin": "model.read model.use ai.change app.manage app.system app.ai org.manage org.roles org.signin team.manage access.review history.read history.export model.read model.manage application.read application.manage connection.read connection.manage",
 }
@@ -72,9 +74,9 @@ class PeopleCase(AppCase):
 class RoleTests(PeopleCase):
     def test_each_role_against_each_permission(self):
         self.assertEqual(set(CAN), set(people.BUILT_IN))
-        self.assertEqual(len(CAN), 22)
+        self.assertEqual(len(CAN), 24)
         for role, text in CAN.items():
-            allowed = set(text.split()) | {"app.use", "team.read"}
+            allowed = set(text.split()) | {"app.use", *(["team.read"] if role != "member" else [])}
             who = self.person(role.title().replace("_", ""), (role, self.red))
             for permission in PERMISSIONS:
                 with self.subTest(f"{role} {permission}"):
@@ -113,6 +115,47 @@ class RoleTests(PeopleCase):
                     self.people.give(other.id, role, team)
                 with self.subTest(f"invite {role} {team}"), self.assertRaises(error):
                     self.people.invite("X", "x@example.com", role, team)
+
+    def test_somebody_new_starts_with_only_their_own_things(self):
+        boss = self.person("Boss", ("platform_admin", EVERYWHERE))
+        lead = self.person("Lead", ("tech_lead", self.red))
+        with access.acting_as(lead), self.assertRaises(Forbidden):  # it is nobody's team
+            self.people.invite("Nia", "nia@example.com", "member", OWN)
+        with access.acting_as(boss):
+            with self.assertRaisesRegex(AppError, "Choose a team for this role"):
+                self.people.invite("Nia", "nia@example.com", "developer", OWN)
+            secret = self.people.invite("Nia", "nia@example.com", "member", OWN)["secret"]
+        nia = self.people.actor(self.people.accept(secret))
+        self.assertEqual(nia.rights, {OWN: frozenset({"app.use", "model.read", "model.use"})})
+        for method, path, body in (
+            ("GET", "/api/home", None),
+            ("POST", "/api/todos", {"text": "My first note"}),
+            ("GET", "/api/conversations", None),
+            ("GET", "/api/my-files", None),
+        ):
+            with self.subTest(path):
+                self.call(nia, method, path, body)
+        for path in (
+            "/api/projects",
+            "/api/connections",
+            "/api/issues",
+            "/api/releases",
+            "/api/people",
+            "/api/history",
+        ):
+            with self.subTest(path), self.assertRaises((Forbidden, NotFound)):
+                self.call(nia, "GET", path)
+        self.people.give(nia.id, "developer", self.red)  # from then on also what the role gives there
+        self.assertTrue(self.people.actor(nia.id).can("work.edit", self.red))
+
+    def test_two_rights_that_should_be_apart_are_named(self):
+        who = self.person("Asha", ("developer", self.red))
+        self.assertIsNone(self.people.give(who.id, "qa", self.red))
+        said = self.people.give(who.id, "cloud_reviewer", self.red)["conflicts"]
+        self.assertEqual(said, ["Asha now publishes code and decides about changes, in Red"])
+        self.assertIsNone(self.people.give(who.id, "cloud_reviewer", self.blue))  # apart in different teams
+        found = {p["name"]: p["conflicts"] for p in self.people.everyone()}
+        self.assertEqual(found["Asha"], ["publishes code and decides about changes, in Red"])
 
     def test_custom_roles(self):
         role = self.people.save_role("Release helper", ["app.use", "team.read", "pipeline.read"])["id"]

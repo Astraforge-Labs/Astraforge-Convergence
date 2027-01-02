@@ -58,6 +58,15 @@ Confidential tickets, projects and issues are open only to the people on their l
 - **Managers see only totals** is a switch on the page of a team. It counts for people whose only role there is Manager.
 - **Connections only read at first.** To let one change something, untick *For reading only*. Someone with the right to decide about security exceptions, such as the AppSec lead, has to agree. When nobody else has that right, it goes on at once and the history says so. An own connection of one person needs no second one.
 
+## Who sees what
+
+- **Somebody new starts with only their own things:** chat, to-dos, calendar and files. **Teams, People, Invite a new person** does that. What belongs to a team comes with a role in that team, for as long as you choose.
+- **The AI has the rights of the person who asks, and no others.** Every change that it makes goes through the same request as a click, and is checked again at the moment when it runs. A right that you take away also stops what was prepared before.
+- **How far the AI may go without a yes** is set under **AI models, Rules**: look only, ask first, normal or autonomous. It starts with normal. People can choose a lower level for themselves, and a model can have a lower limit of its own. Messages to people, changes in other tools and what cannot be taken back wait for a yes in every level.
+- **Each connection can have a list.** *Who may use it* on its page opens it for everyone in the team whose role uses connections, or only for the roles and people that you name, for reading or also for changing, with an end date if you like. The list never gives more than a role. Whoever would give themselves access needs a second person.
+- **Identity tools** (Entra ID, Okta, CyberArk, Auth0, SailPoint) are only for the role *IAM administrator*, and for whoever that person adds. Nobody else finds them, also not through the chat. **After an update** from a version without this role, give it to somebody first: until then nobody sees such connections.
+- **One person, two sides.** When somebody gets two rights that should be apart, such as asking for releases and approving them, AstraForge says so, and **Teams, People** shows it. It does not refuse it, because a small team may have no choice. Decisions about one's own request are always refused.
+
 ## Microsoft Purview
 
 If your company uses Entra ID and Purview, **Administration, Microsoft Purview** connects them. Purview then says whether a question may go to a model, and keeps questions and answers for its own search, holds and investigations.

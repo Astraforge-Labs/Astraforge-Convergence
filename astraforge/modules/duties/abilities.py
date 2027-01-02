@@ -78,7 +78,6 @@ def begin(d: Draft, q: dict) -> None:
 def step(d: Draft, q: dict) -> None:
     found = d.among(d.app.part("duties").duties.page()["steps"], words_of(q, "step", "title", "item"), "step", "title")
     path = f"/api/steps/{found['id']}/done"
-    d.new.append(words_of(q, "step", "title", "item") or found["title"])
     d.add(found["title"], "POST", path, {"done": True}, back=["POST", path, {"done": False}])
     d.title = d.label = f"“{found['title']}” is done"
 
@@ -124,7 +123,6 @@ ABILITIES = {
         done,
         "This cannot be undone.",
         KEPT,
-        says="duty done did finished checked reviewed complete",
     ),
     "duty.add": Ability(
         "Add a duty that comes back",
@@ -132,7 +130,6 @@ ABILITIES = {
         "title, every (days between two times, 0 for once), next (the first day), owner (a name), team",
         add,
         asks="The owner is told.",
-        says="duty add create make remind every review test again",
     ),
     "steps.start": Ability(
         "Start the steps for somebody who joins or leaves",
@@ -141,15 +138,12 @@ ABILITIES = {
         begin,
         "You can remove the list in Duties and audits. Who was told has read it already.",
         "Several people are told what to do.",
-        says="join joins joiner leave leaves leaver start starts begin onboard offboard steps new",
     ),
     "step.done": Ability(
         "Tick off an own step for a joiner or leaver",
         "app.use",
         "step (its title)",
         step,
-        light=True,
-        says="step done did finished complete tick",
     ),
     "audit.answer": Ability(
         "Answer a question of an auditor",
@@ -158,7 +152,6 @@ ABILITIES = {
         answer,
         "You can answer again until the audit is finished.",
         KEPT,
-        says="answer reply say tell audit question write",
     ),
     "audit.start": Ability(
         "Start an audit",
@@ -167,7 +160,6 @@ ABILITIES = {
         audit,
         "An audit stays. Finish it when it is not needed.",
         KEPT,
-        says="audit start add create new make begin",
     ),
     "audit.ask": Ability(
         "Ask somebody a question for an audit",
@@ -176,6 +168,5 @@ ABILITIES = {
         ask,
         "This cannot be undone.",
         "This person is asked in your name.",
-        says="ask question audit send",
     ),
 }

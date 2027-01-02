@@ -243,8 +243,8 @@ def main():
             )
             assert status == 201, made[name]
 
-        def sign_in(name):
-            address, cookie = sso.start(provider)
+        def sign_in(name, test=""):
+            address, cookie = sso.start(provider, test=test)
             browser = Browser()
             address, page = browser.go(address + "&kc_idp_hint=company")
             if page:
@@ -256,10 +256,12 @@ def main():
                 )
             if page:
                 raise SystemExit("Stopped at a page: " + re.sub(r"\s+", " ", re.sub("<[^>]+>", " ", page))[:800])
-            return accounts.who(
-                sso.finish({k: v[0] for k, v in parse_qs(urlsplit(address).query).items()}, cookie, None)
-            )
+            found = sso.finish({k: v[0] for k, v in parse_qs(urlsplit(address).query).items()}, cookie, None)
+            return found if test else accounts.who(found)
 
+        sign_in("asha", test=made["asha"]["id"])  # a provider counts only after a test that signs nobody in
+        assert not sso.public()
+        sso.switch(provider, True)
         for _ in range(2):  # the first time links the account, the second time uses the link
             who = sign_in("asha")
             assert who.id == made["asha"]["id"] and set(who.rights) == {team}, who
