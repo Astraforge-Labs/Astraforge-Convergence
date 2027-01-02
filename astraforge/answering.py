@@ -18,7 +18,7 @@ from collections.abc import Iterator
 from . import access, context, objectives, speech
 from .abilities import rules
 from .ask import EACH, EACH_LARGE, HELP_ROUNDS, ROUNDS, SMALL, pasted_ranges, sent_alone, wanted
-from .errors import AppError, Conflict, NotFound, UsageLimit
+from .errors import AppError, Broken, Conflict, NotFound, UsageLimit
 from .history import log
 
 CONTROLS = ("continue", "next", "accept", "stop")  # "next" goes on by itself after the person said yes to a plan
@@ -90,6 +90,11 @@ class Answer:
         self.progress: dict | None = None
         self.question: int | None = None  # the stored question
         self.words: list[str] = []  # the answer so far
+        self.reply, self.shown, self.again = (
+            "",
+            "",
+            False,
+        )  # again: an answer that broke off was asked for a second time
         self.finish, self.desk = "stopped", None
 
     @staticmethod
@@ -127,12 +132,13 @@ class Answer:
         except GeneratorExit:
             self._cut("broken off")
             raise
-        except AppError:
-            self._cut("error")
+        except AppError as exc:
+            self._fail(exc)
             raise
         except StopIteration:
-            self._cut("silent")
-            raise AppError("The model did not answer. Try again.") from None
+            exc = AppError("The model did not answer. Try again.")
+            self._fail(exc, "silent")
+            raise exc from None
         finally:
             self._store()
             with self.chat.lock:
@@ -149,6 +155,13 @@ class Answer:
             self.objectives.adopt(self.objective, self.desk.plans)
             self._note_objective()
         self._mark(note, "cut", retry_at)
+
+    def _fail(self, exc: AppError, note: str = "error") -> None:
+        """The reason stays below the question, so that it is still there when the person looks later."""
+        self._cut(note)
+        if self.question:
+            self.finish = "failed"
+            self.words.append(("\n\n" if "".join(self.words).strip() else "") + str(exc))
 
     @staticmethod
     def _waits(progress: dict) -> bool:
@@ -392,7 +405,17 @@ class Answer:
                 return
 
     def _talk(self) -> Iterator[dict]:
-        """One question to the model. The words come as they arrive. What could be a line for AstraForge is held back."""
+        """One question to the model. When its answer breaks off before the person has read a word, it is asked once more."""
+        try:
+            yield from self._listen()
+        except Broken:
+            if self.again or self.shown:
+                raise
+            self.again = True
+            yield from self._listen()
+
+    def _listen(self) -> Iterator[dict]:
+        """The words come as they arrive. What could be a line for AstraForge is held back."""
         most = self.model["max_sensitivity"]
         events = self.chat.models.talk(self.model, self.system, self.messages, "chat", self.used, "public")
         event: dict | None = next(events)  # fails before anything is saved when the provider refuses

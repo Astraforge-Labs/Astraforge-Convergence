@@ -11,6 +11,8 @@
 - **The AI sees sprints and board columns,** and "connect Slack" opens the secure form, also when you call it "hook up" or correct a wrong ticket.
 - **A wrong item is not deleted.** When the model wants to delete something that you did not speak of, or one of two with the same name, it asks.
 - **A pasted prompt works.** A short request that you paste as the whole message is understood, and asks once before it changes something. A pasted mail or a longer text stays material.
+- **An answer that breaks off is asked for once more.** When that fails too, the reason stays below your question with a button to ask again. Earlier the question stood there alone. A model that puts several lines into one call is understood now.
+- **The name of a ticket stands once in an answer,** and a copied answer has names where it had numbers. The AI also reads the points, so "what is the shortest" has an answer.
 - **After your yes, the answer above the card no longer asks for it.** And naming a phase is enough to say which project you mean.
 - **A project from your plan.** An Excel or CSV file from MS Project, Excel or Jira becomes a project with phases, sprints, tickets, owners, dates and states after one yes. Rows that could not be read are named, and importing it twice makes nothing double.
 - **More of the app through the chat:** board columns, freezes, locks, applications, scans and test results from a file, reviews, audits and their questions, duties, steps for joiners and leavers, access reviews, own files, folders, sharing, your day, messages to colleagues, teams and watched repositories. [The list](docs/actions.csv) says for every change in the app whether the chat can do it.

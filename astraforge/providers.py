@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from urllib.parse import quote, urlsplit
 
 from . import net
-from .errors import AppError, ServiceError, UsageLimit
+from .errors import AppError, Broken, ServiceError, UsageLimit
 
 # kind: which request format the provider uses. local: may run on your own network over plain HTTP.
 PRESETS = [
@@ -269,17 +269,22 @@ TOOL_DESCRIPTION = "Prepare or look up one AstraForge operation. The application
 
 
 def _call_line(args) -> str | None:
+    """The instruction of a tool call. Some models put several lines into one call, and each of them has to be complete."""
     try:
         data = json.loads(args) if isinstance(args, str) else args
         if not isinstance(data, dict) or set(data) != {"instruction"} or not isinstance(data["instruction"], str):
             return None
-        match = re.fullmatch(r"\s*(LOOK|SHOW|DO)\s+(\{.*\})\s*", data["instruction"], re.S)
-        if not match or len(data["instruction"]) > 40000:
+        rest, lines = data["instruction"].strip(), []
+        if len(rest) > 40000:
             return None
-        body = json.loads(match[2])
-        if not isinstance(body, dict):
-            return None
-        return match[1] + " " + json.dumps(body, ensure_ascii=False)
+        while rest:
+            match = re.match(r"(LOOK|SHOW|DO)\s+(?=\{)", rest)
+            if not match:
+                return None
+            body, end = json.JSONDecoder().raw_decode(rest, match.end())
+            lines.append(match[1] + " " + json.dumps(body, ensure_ascii=False))
+            rest = rest[end:].strip()
+        return "\n".join(lines) or None
     except (ValueError, TypeError, RecursionError):
         return None
 
@@ -481,7 +486,7 @@ def _lines(response) -> Iterator[dict]:
         try:
             raw = response.readline(1024 * 1024)
         except OSError:
-            raise ServiceError("The connection to the model was lost.") from None
+            raise Broken("The connection to the model was lost.") from None
         if not raw:
             return
         total += len(raw)
@@ -495,7 +500,7 @@ def _lines(response) -> Iterator[dict]:
         try:
             yield json.loads(line)
         except ValueError:
-            raise ServiceError("The model sent a reply that could not be read.") from None
+            raise Broken("The model sent a reply that could not be read.") from None
 
 
 def _failure(status: int, raw: bytes, host: str, retry_after=None, plan=False) -> ServiceError:
@@ -680,7 +685,7 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
                             response.getheader("Retry-After"),
                             True,
                         )
-                    raise ServiceError("ChatGPT could not complete the request. Try again later.")
+                    raise Broken("ChatGPT could not complete the request. Try again later.")
             else:
                 tokens = (event.get("usage") or {}).get("prompt_tokens", tokens)
                 for choice in event.get("choices", [])[:1]:
@@ -698,14 +703,14 @@ def stream(model: dict, key: str, system: str, messages: list[dict], native=Fals
             if text:
                 yield {"text": text}
     if not ended:
-        raise ServiceError("The model stopped before finishing its answer.")
+        raise Broken("The model stopped before finishing its answer.")
     reason = STOPS.get(finish, "complete")
     if native and calls and reason == "complete":
         decoded = []
         for call in list(calls.values())[:6]:  # it asks again for the rest when it has read these results
             line = _call_line(call.get("args"))
             if call.get("name") != TOOL_NAME or not line or (kind != "gemini" and not call.get("id")):
-                raise ServiceError("The model sent an invalid tool call. No calls from this response were used.")
+                raise Broken("The model sent an invalid tool call. No calls from this response were used.")
             decoded.append(
                 {
                     "id": call.get("id"),

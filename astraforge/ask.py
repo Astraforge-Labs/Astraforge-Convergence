@@ -144,7 +144,7 @@ def _tickets(app, q: dict) -> tuple[list[Item], int]:
     def shape(r: dict) -> Item:
         due = f", due {r['due']}{' (late)' if r['due'] < today and r['stage'] < 3 else ''}" if r["due"] else ""
         return Item(
-            f"{r['code']}-{r['number']} {r['title']} | {r['type']} in {r['project']} | {_column(r)} | owner {r['owner'] or 'nobody'} | priority {r['priority']} of 4{due}{', sprint ' + r['sprint'] if r['sprint'] else ''}",
+            f"{r['code']}-{r['number']} {r['title']} | {r['type']} in {r['project']} | {_column(r)} | owner {r['owner'] or 'nobody'} | priority {r['priority']} of 4{', ' + str(r['points']) + ' points' if r['points'] else ''}{due}{', sprint ' + r['sprint'] if r['sprint'] else ''}",
             "ticket",
             r["id"],
         )
@@ -152,7 +152,7 @@ def _tickets(app, q: dict) -> tuple[list[Item], int]:
     return _list(
         app,
         _ticket_rows(q),
-        "t.id,t.number,t.title,t.type,t.stage,t.state,t.owner,t.priority,t.due,p.code,p.design,p.name AS project,(SELECT s.name FROM sprints s WHERE s.id=t.sprint_id) AS sprint",
+        "t.id,t.number,t.title,t.type,t.stage,t.state,t.owner,t.priority,t.points,t.due,p.code,p.design,p.name AS project,(SELECT s.name FROM sprints s WHERE s.id=t.sprint_id) AS sprint",
         "CASE WHEN t.due IS NULL THEN 1 ELSE 0 END,t.due,t.priority DESC,t.number",
         shape,
         q.get("most", SHOWN),
@@ -883,6 +883,41 @@ def relevant_forms(text: str, names: list[str], abilities: dict, budget: int) ->
     return forms
 
 
+ONE = re.compile(r"\[(\d{1,4})\](?!\()")
+
+
+def named_once(text: str, refs: dict[str, list], plain_text=False) -> str:
+    """Moves the number of an item to where the answer has written its name. The page shows the name there, so it stands once.
+
+    With `plain_text` the name stays and the number goes, for everything that is read outside of the conversation."""
+    plain = lambda part: " ".join(re.findall(r"\w+", part.casefold()))
+    lines = []
+    for line in text.split("\n"):
+        out, at = "", 0
+        for m in ONE.finditer(line):
+            piece, rest = line[at : m.start()], line[m.end() :]
+            at = m.end()
+            _, _, label, title = refs.get(m[1]) or (None, None, "", "")
+            found = [*re.finditer(rf"(?<![\w-]){re.escape(label)}(?![\w-])", piece)] if label else []
+            if found:
+                name = found[-1]
+                before, between = piece[: name.start()], piece[name.end() :]
+                own = plain(between) in ("", plain(title.replace(label, "", 1)))
+                last = not rest.strip() or rest.lstrip()[0] in ".,;:!?)|"
+                if (
+                    (own or last and not re.search(r"[.!?;]\s", between))
+                    and not between.startswith("]")
+                    and (out + before).count("`") % 2 == 0
+                ):
+                    if between.endswith("(") and rest.startswith(")"):
+                        between, at = between[:-1], at + 1
+                    out += before + (label if plain_text else m[0]) + between.rstrip()
+                    continue
+            out += piece + m[0]
+        lines.append(out + line[at:])
+    return "\n".join(lines)
+
+
 def numbers(text: str) -> set[int]:
     return {int(n) for group in NUMBER.findall(text) for n in group.split(",")}
 
@@ -1084,7 +1119,8 @@ Examples. Each instruction stands alone on its line:
         return (
             "Understand what the person means, in whatever words, and do it. When they correct you, follow the correction. "
             "A tool, an app or a service that they want to connect is a connection, not a ticket. "
-            "When several projects, sprints or items fit and they named none, ask which one."
+            "When several projects, sprints or items fit and they named none, ask which one. "
+            "When a message holds several things, do each of them, and say which one you left out and why."
         )
 
     def _freedom(self) -> str:

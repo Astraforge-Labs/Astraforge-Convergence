@@ -779,7 +779,7 @@ class Day:
             last = self.db.one(
                 "SELECT role,finish FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 1", r["id"]
             )
-            r["unfinished"] = last["role"] == "user" or last["finish"] in ("length", "stopped")
+            r["unfinished"] = last["role"] == "user" or last["finish"] in ("length", "stopped", "failed")
         return rows
 
     def page(self, when: Clock) -> dict:
