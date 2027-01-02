@@ -37,6 +37,7 @@ import {planCard, showLink} from "./agree.js";
 import {chooseConnection} from "./connections.js";
 import {markdown} from "./markdown.js";
 import {choose, face, saveAs, shown, takes, upload} from "./files.js";
+import {robotComes, robotFeels, robotHears, robotPlace} from "./robot.js";
 
 let models = [],
   ideas = [],
@@ -47,6 +48,7 @@ let models = [],
   files = [],
   handed = null,
   stopper = null,
+  fresh = false, // an answer has just arrived
   draft = "",
   filter = "",
   where = "page",
@@ -369,7 +371,7 @@ const chosenModel = () =>
     ? current?.model_id || recall("model")
     : models[0]?.id;
 /** The box to write in. There is only one of them on the screen. */
-function composer(placeholder) {
+function composer(placeholder, robot = null) {
   const box = h("textarea", {id: "message", rows: 2, placeholder, "aria-label": "Message", value: draft}),
     chosen = chosenModel();
   const picker = h("input", {
@@ -435,6 +437,7 @@ function composer(placeholder) {
   return h(
     "div",
     {class: "composer-wrap", hidden: !models.length},
+    robot,
     h("div", {id: "chatNote"}),
     form,
     provenance,
@@ -510,8 +513,8 @@ const noModel = () =>
           h(
             "p",
             {},
-            h("strong", {}, "You can ask an AI here as soon as there is a model for you."),
-            " Ask your administrator or team lead to add one for your team.",
+            h("strong", {}, "Your assistant is asleep."),
+            " Your administrator or team lead has to connect an AI model for your team first. Everything else works without it.",
           ),
         )
       : h(
@@ -520,11 +523,11 @@ const noModel = () =>
           h(
             "p",
             {},
-            h("strong", {}, "Add an AI model, then ask for what you need here."),
+            h("strong", {}, "Your assistant is asleep. Connect an AI model to wake it up."),
             " A strong online model works best, with an API key or your ChatGPT plan. Choose one on your own machine when your data may not leave it.",
           ),
           button(
-            "Add a model",
+            "Connect an AI model",
             () => {
               location.hash = "models";
             },
@@ -553,6 +556,14 @@ function write(text) {
   box.focus();
   if (gap) box.setSelectionRange(gap.index, gap.index + gap[0].length);
   measure();
+}
+/** How the robot feels about the conversation. */
+function mood() {
+  const last = current?.messages.at(-1);
+  if (stopper) return "thinking";
+  if (last?.finish === "failed") return "lost";
+  if (current?.objective?.items.some(i => i.state === "waiting for yes")) return "waiting";
+  return fresh ? "done" : "ready";
 }
 function render() {
   if (where === "page" && folder && !current)
@@ -646,9 +657,10 @@ function render() {
         ),
         noModel(),
         thread(),
-        composer("What do you need?"),
+        composer("What do you need?", robotPlace(mood(), {small: true})),
       ],
     });
+  robotComes();
   chips();
   const scroller = $("#chatScroll");
   if (scroller) scroller.scrollTop = 0;
@@ -930,6 +942,7 @@ function measure() {
   const box = $("#message");
   if (!box) return;
   draft = box.value;
+  robotHears(draft);
   box.style.setProperty("height", "auto");
   box.style.setProperty("height", Math.min(box.scrollHeight, 200) + "px");
   const text = box.value,
@@ -1241,7 +1254,10 @@ async function send(forced, instead, sure, more = {}) {
     take(rest);
     paint();
     say("Answer ready");
+    fresh = true;
     await refresh();
+    fresh = false;
+    setTimeout(() => stopper || mood() !== "ready" || robotFeels("ready"), 4500);
     if ((told = warning)) note(warning);
     if (going) await goThere(going);
   } catch (error) {

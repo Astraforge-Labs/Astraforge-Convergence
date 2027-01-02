@@ -35,6 +35,7 @@ import {
   withModules,
 } from "./ui.js";
 import {feedback, updates} from "./feedback.js";
+import {robotShown, showRobot} from "./robot.js";
 import {singleSignOn} from "./sso.js";
 
 const COLOURS = [
@@ -248,6 +249,19 @@ function general(status) {
               ],
               look.density,
               density => change({density}),
+            ),
+          ),
+          setting(
+            "Robot",
+            "It stands on the home page and beside the chat, and shows what the AI is doing.",
+            segment(
+              "Robot",
+              [
+                ["yes", "Show"],
+                ["no", "Hide"],
+              ],
+              robotShown() ? "yes" : "no",
+              yes => showRobot(yes === "yes"),
             ),
           ),
         ),

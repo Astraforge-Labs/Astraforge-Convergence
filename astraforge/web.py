@@ -241,7 +241,8 @@ def static(path: str) -> Response:
     file = (WEB / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
     if not file.is_relative_to(WEB) or not file.is_file() or file.suffix not in TYPES:
         raise NotFound("Not found.")
-    return Response(200, file.read_bytes(), TYPES[file.suffix])
+    kept = {"Cache-Control": "private, max-age=31536000, immutable"} if file.parent == WEB / "vendor" else {}
+    return Response(200, file.read_bytes(), TYPES[file.suffix], kept)  # the name of such a file holds its version
 
 
 def lines(first: dict, events) -> Iterator[bytes]:
